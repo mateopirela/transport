@@ -1,6 +1,7 @@
 'use client';
 
 import { PRIORITIES, type Priority } from '@transport/pipeline';
+import { useRouter } from 'next/navigation';
 import { useId, useState, useTransition } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -12,6 +13,7 @@ import { pipelineCopy } from '@/lib/pipeline/copy';
 import { cn } from '@/lib/utils';
 
 const c = pipelineCopy.newRequest;
+const MAX_DESCRIPTION = 5000;
 
 /**
  * A new change request. `fromPage` (the floating button) prefixes the
@@ -26,10 +28,14 @@ export function RequestForm({ fromPage, className }: { fromPage?: string; classN
   const [formError, setFormError] = useState<string>();
   const [formSuccess, setFormSuccess] = useState(false);
   const [isPending, startTransition] = useTransition();
+  const router = useRouter();
+  // The pipeline's limit applies to the final text, the page prefix included.
+  const prefix = fromPage ? `${c.fromPage(fromPage)}\n\n` : '';
+  const maxLength = MAX_DESCRIPTION - prefix.length;
 
   function validate(): boolean {
     const trimmed = description.trim();
-    if (trimmed.length < 10 || trimmed.length > 5000) {
+    if (trimmed.length < 10 || trimmed.length > maxLength) {
       setDescError(c.descriptionHint);
       return false;
     }
@@ -50,7 +56,7 @@ export function RequestForm({ fromPage, className }: { fromPage?: string; classN
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            description: fromPage ? `${c.fromPage(fromPage)}\n\n${text}` : text,
+            description: prefix + text,
             priority,
           }),
         });
@@ -62,6 +68,8 @@ export function RequestForm({ fromPage, className }: { fromPage?: string; classN
         setDescription('');
         setPriority('medium');
         setFormSuccess(true);
+        // Realtime also refreshes the list, but it may be unavailable.
+        router.refresh();
       } catch {
         setFormError(c.error);
       }
@@ -77,7 +85,7 @@ export function RequestForm({ fromPage, className }: { fromPage?: string; classN
           onChange={(e) => setDescription(e.target.value)}
           placeholder={c.descriptionPlaceholder}
           minLength={10}
-          maxLength={5000}
+          maxLength={maxLength}
           rows={4}
           required
           aria-describedby={fieldHelpId(descId)}

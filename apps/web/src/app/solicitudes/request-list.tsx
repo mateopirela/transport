@@ -1,31 +1,14 @@
 import type { PipelineRequest } from '@transport/pipeline';
+import { formatDate } from '@transport/shared';
 import Link from 'next/link';
 
 import { Pill } from '@/components/ui/pill';
 import { Table, TableCell, TableRow } from '@/components/ui/table';
 import { Empty } from '@/components/ui/empty';
 import { pipelineCopy, priorityTone, statusTone } from '@/lib/pipeline/copy';
+import { truncate } from '@/lib/pipeline/text';
 
 const c = pipelineCopy.list;
-
-/** Format a date string to a short Spanish locale string. */
-function shortDate(iso: string): string {
-  try {
-    return new Date(iso).toLocaleDateString('es-MX', {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-    });
-  } catch {
-    return iso;
-  }
-}
-
-/** Truncate text to a given length. */
-function truncate(text: string, maxLen = 80): string {
-  if (text.length <= maxLen) return text;
-  return text.slice(0, maxLen).trimEnd() + '…';
-}
 
 export function RequestList({ rows }: { rows: PipelineRequest[] }) {
   if (rows.length === 0) {
@@ -39,13 +22,13 @@ export function RequestList({ rows }: { rows: PipelineRequest[] }) {
     >
       {rows.map((r) => (
         <TableRow key={r.id}>
-          <TableCell label={c.columns.date}>{shortDate(r.created_at)}</TableCell>
+          <TableCell label={c.columns.date}>{formatDate(r.created_at)}</TableCell>
           <TableCell label={c.columns.description} primary>
             <Link
               href={`/solicitudes/${r.id}`}
               className="rounded-sm font-semibold text-text underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text"
             >
-              {truncate(r.description)}
+              {truncate(r.description, 80)}
             </Link>
           </TableCell>
           <TableCell label={c.columns.status}>

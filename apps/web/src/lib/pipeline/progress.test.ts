@@ -27,6 +27,13 @@ describe('pipelineProgress', () => {
     ]);
   });
 
+  it('leaves the phases of a stopped request pending and says how it ended', () => {
+    const steps = pipelineProgress('cancelled');
+    expect(steps.slice(0, -1).every((s) => s.state === 'upcoming')).toBe(true);
+    expect(steps.at(-1)).toEqual({ label: 'Cancelado', state: 'current' });
+    expect(pipelineProgress('rejected').at(-1)?.label).toBe('Rechazado');
+  });
+
   it('completes every phase once merged', () => {
     expect(states('merged').every((s) => s === 'done')).toBe(true);
   });

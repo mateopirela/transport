@@ -1,4 +1,5 @@
 import type { PipelineRequest, PipelineStep } from '@transport/pipeline';
+import { formatDateTime } from '@transport/shared';
 import { ExternalLink } from 'lucide-react';
 
 import { Pill } from '@/components/ui/pill';
@@ -8,21 +9,6 @@ import { pipelineCopy, priorityTone } from '@/lib/pipeline/copy';
 import { pipelineProgress } from '@/lib/pipeline/progress';
 
 const c = pipelineCopy;
-
-/** Format a date string to a short Spanish locale string. */
-function shortDateTime(iso: string): string {
-  try {
-    return new Date(iso).toLocaleDateString('es-MX', {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  } catch {
-    return iso;
-  }
-}
 
 export function RequestDetail({
   request,
@@ -155,7 +141,7 @@ export function RequestDetail({
               steps={steps.map((s) => ({
                 label: s.action,
                 description: s.detail ?? undefined,
-                meta: shortDateTime(s.created_at),
+                meta: formatDateTime(s.created_at),
                 state: 'done' as const,
               }))}
             />

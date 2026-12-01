@@ -4,7 +4,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(22);
+select plan(31);
 
 create schema tests;
 grant usage on schema tests to anon, authenticated;
@@ -106,6 +106,28 @@ select throws_ok(
 
 select is((select count(*)::int from public.pipeline_clients), 1, 'a client reads only their own client row');
 
+select throws_ok(
+  $$ update public.pipeline_clients set is_active = true $$,
+  '42501', null,
+  'a client cannot update pipeline_clients'
+);
+select throws_ok(
+  $$ delete from public.pipeline_clients $$,
+  '42501', null,
+  'a client cannot delete from pipeline_clients'
+);
+select throws_ok(
+  $$ delete from public.pipeline_requests $$,
+  '42501', null,
+  'a client cannot delete requests'
+);
+select throws_ok(
+  $$ insert into public.pipeline_steps (request_id, agent, action)
+     select id, 'planner', 'fake' from public.pipeline_requests $$,
+  '42501', null,
+  'a client cannot write steps'
+);
+
 -- ---------------------------------------------------------------------------
 -- Others
 -- ---------------------------------------------------------------------------
@@ -143,6 +165,14 @@ select throws_ok(
 reset role;
 set local role service_role;
 
+-- The SQL role alone is not enough: the JWT role claim must be service_role.
+select throws_ok(
+  $$ select public.pipeline_transition((select id from public.pipeline_requests), 'planning', 'planner', 'x') $$,
+  '42501', null,
+  'pipeline_transition refuses a user JWT even under the service_role SQL role'
+);
+select set_config('request.jwt.claims', '{"role": "service_role"}', true);
+
 select is(
   public.pipeline_transition((select id from public.pipeline_requests), 'planning', 'planner', 'Plan iniciado') ->> 'status',
   'planning',
@@ -166,8 +196,27 @@ set local role authenticated;
 select tests.login('00000000-0000-0000-0000-0000000000a1');
 select is((select count(*)::int from public.pipeline_steps), 1, 'the client reads the steps of their request');
 
+select throws_ok(
+  $$ update public.pipeline_steps set detail = 'x' $$,
+  '42501', null,
+  'a client cannot update steps'
+);
+select throws_ok(
+  $$ delete from public.pipeline_steps $$,
+  '42501', null,
+  'a client cannot delete steps'
+);
+
 select tests.login('00000000-0000-0000-0000-0000000000b1');
 select is((select count(*)::int from public.pipeline_steps), 0, 'another client does not read those steps');
+
+-- A deactivated client keeps no access to their own requests or steps.
+reset role;
+update public.pipeline_clients set is_active = false where user_id = '00000000-0000-0000-0000-0000000000a1';
+set local role authenticated;
+select tests.login('00000000-0000-0000-0000-0000000000a1');
+select is((select count(*)::int from public.pipeline_requests), 0, 'a deactivated client no longer reads their requests');
+select is((select count(*)::int from public.pipeline_steps), 0, 'a deactivated client no longer reads their steps');
 
 select * from finish();
 rollback;

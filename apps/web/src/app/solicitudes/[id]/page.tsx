@@ -1,3 +1,4 @@
+import { formatDate } from '@transport/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -8,6 +9,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { Pill } from '@/components/ui/pill';
 import { pipelineCopy, statusTone } from '@/lib/pipeline/copy';
 import { getClientRequest, getClientRequestSteps } from '@/lib/pipeline/queries';
+import { truncate } from '@/lib/pipeline/text';
 import { requireAccess } from '@/lib/session';
 import { createClient } from '@/lib/supabase/server';
 
@@ -16,11 +18,6 @@ import { RequestDetail } from './request-detail';
 const c = pipelineCopy;
 
 export const metadata: Metadata = { title: c.detail.description };
-
-function titleTruncate(text: string, maxLen = 60): string {
-  if (text.length <= maxLen) return text;
-  return text.slice(0, maxLen).trimEnd() + '…';
-}
 
 export default async function RequestDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -48,13 +45,9 @@ export default async function RequestDetailPage({ params }: { params: Promise<{ 
             {c.detail.back}
           </Link>
         }
-        title={titleTruncate(request.description)}
+        title={truncate(request.description, 60)}
         status={<Pill tone={statusTone(request.status)}>{c.status[request.status]}</Pill>}
-        description={new Date(request.created_at).toLocaleDateString('es-MX', {
-          day: 'numeric',
-          month: 'long',
-          year: 'numeric',
-        })}
+        description={formatDate(request.created_at)}
       />
 
       <RequestDetail request={request} steps={steps} />

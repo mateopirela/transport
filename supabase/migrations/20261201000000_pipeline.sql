@@ -154,6 +154,12 @@ declare
   v_current public.pipeline_status;
   v_row     public.pipeline_requests%rowtype;
 begin
+  -- Explicit caller check on top of the grants: only the service role key
+  -- (its JWT role claim) moves a request.
+  if (select auth.role()) is distinct from 'service_role' then
+    raise exception 'service role required' using errcode = '42501';
+  end if;
+
   select status into v_current
     from public.pipeline_requests
     where id = p_request_id

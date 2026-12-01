@@ -4,7 +4,7 @@ import { MessageSquarePlus } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
-import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
+import { Sheet, SheetClose, SheetContent, SheetTrigger } from '@/components/ui/sheet';
 import { pipelineCopy } from '@/lib/pipeline/copy';
 
 import { RequestForm } from './request-form';
@@ -25,12 +25,14 @@ export function PipelineOrb() {
       <SheetContent title={c.open} description={c.description}>
         {/* Remounts on every open, so a sent request leaves an empty form. */}
         <RequestForm fromPage={pathname} />
-        <Link
-          href="/solicitudes"
-          className="inline-block rounded-sm text-subhead font-semibold text-accent-text underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text"
-        >
-          {c.viewAll}
-        </Link>
+        <SheetClose asChild>
+          <Link
+            href="/solicitudes"
+            className="inline-block rounded-sm text-subhead font-semibold text-accent-text underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text"
+          >
+            {c.viewAll}
+          </Link>
+        </SheetClose>
       </SheetContent>
     </Sheet>
   );

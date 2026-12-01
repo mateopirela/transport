@@ -35,6 +35,7 @@ export * from './notifications';
 export * from './onboarding-steps';
 export * from './quick-pay';
 export * from './permissions';
+export * from './pipeline';
 export * from './roads';
 export * from './share-links';
 export * from './trip-link';

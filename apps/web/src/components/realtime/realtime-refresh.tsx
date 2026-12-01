@@ -19,8 +19,8 @@ export function RealtimeRefresh({
   column,
   value,
 }: {
-  table: 'offers';
-  column: 'load_id' | 'negotiation_id';
+  table: 'offers' | 'pipeline_requests' | 'pipeline_steps';
+  column: 'load_id' | 'negotiation_id' | 'id' | 'submitted_by' | 'request_id';
   value: string;
 }) {
   const router = useRouter();

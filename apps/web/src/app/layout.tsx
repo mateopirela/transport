@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { Geist, Geist_Mono } from 'next/font/google';
 import { cookies } from 'next/headers';
 
+import { PipelineOrbGate } from '@/components/pipeline/pipeline-orb-gate';
 import { themeClass, themeChoiceFromCookie, THEME_COOKIE } from '@/lib/theme';
 
 import './globals.css';
@@ -31,7 +32,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       lang="es-MX"
       className={`${geist.variable} ${geistMono.variable} ${themeClass(choice)}`.trim()}
     >
-      <body className="min-h-dvh">{children}</body>
+      <body className="min-h-dvh">
+        {children}
+        <PipelineOrbGate />
+      </body>
     </html>
   );
 }

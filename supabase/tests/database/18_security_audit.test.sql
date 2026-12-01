@@ -41,6 +41,8 @@ select set_eq(
     'license_unit_compatibility:INSERT', 'license_unit_compatibility:UPDATE',
     'trip_document_requirements:UPDATE',
     'operators:INSERT', 'operators:UPDATE', 'profiles:UPDATE', 'trip_evidence_requirements:UPDATE',
+    -- P1: a pipeline client submits description and priority (72_pipeline).
+    'pipeline_requests:INSERT',
     'vehicles:INSERT', 'vehicles:UPDATE'
   ],
   'only the reviewed tables accept direct inserts or updates from clients'
@@ -118,7 +120,9 @@ select is_empty(
 );
 select set_eq(
   $$ select schemaname || '.' || tablename from pg_publication_tables where pubname = 'supabase_realtime' $$,
-  array['public.offers', 'public.messages', 'public.message_reads', 'public.notifications'],
+  array['public.offers', 'public.messages', 'public.message_reads', 'public.notifications',
+        -- P1: a client follows their own change requests (72_pipeline).
+        'public.pipeline_requests', 'public.pipeline_steps'],
   'only the reviewed tables are published to Realtime'
 );
 
@@ -266,7 +270,9 @@ select set_eq(
     'admin_reject_quick_pay',
     -- Trip document gate (R4): the carrier staff read what blocks the
     -- hombre-camión's units, codes and names only (68_trip_document_gate).
-    'carrier_owner_operator_gate'
+    'carrier_owner_operator_gate',
+    -- Change requests (P1): whether the caller is an active pipeline client (72_pipeline).
+    'is_pipeline_client'
   ],
   'every client-callable security definer function is on the reviewed list'
 );
@@ -319,7 +325,9 @@ select set_eq(
     'freight_ledger_sync_trip',
     -- I5: the validate-carrier-cfdi and issue-client-cfdi Edge Functions check
     -- the uploader by the JWT's user and every rule (56_freight_invoices).
-    'check_freight_invoice_service', 'record_freight_invoice_service'
+    'check_freight_invoice_service', 'record_freight_invoice_service',
+    -- P1: the pipeline agents move a change request through its state machine (72_pipeline).
+    'pipeline_transition'
   ],
   'service-role-only security definer functions are the reviewed triggers and Edge Function RPCs'
 );

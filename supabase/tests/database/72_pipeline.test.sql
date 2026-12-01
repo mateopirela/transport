@@ -1,10 +1,11 @@
--- P1 · Solicitudes de cambio: only active pipeline clients submit and read
--- their own requests; statuses change through pipeline_transition only, and
--- only the service role may call it.
+-- P1/P2 · Solicitudes de cambio: every signed-in account submits and reads
+-- its own requests (no pipeline_clients row needed) and nobody else's;
+-- statuses change through pipeline_transition only, and only the service
+-- role may call it.
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(31);
+select plan(26);
 
 create schema tests;
 grant usage on schema tests to anon, authenticated;
@@ -25,15 +26,11 @@ as $$
   select set_config('request.jwt.claims', jsonb_build_object('sub', p_id, 'role', 'authenticated', 'aal', 'aal1')::text, true);
 $$;
 
--- a: active client · b: another active client · c: not a client · d: inactive client
+-- a: a regular account · b: another account, listed as a pipeline client
 select tests.new_user('00000000-0000-0000-0000-0000000000a1');
 select tests.new_user('00000000-0000-0000-0000-0000000000b1');
-select tests.new_user('00000000-0000-0000-0000-0000000000c1');
-select tests.new_user('00000000-0000-0000-0000-0000000000d1');
-insert into public.pipeline_clients (user_id, name, email, is_active) values
-  ('00000000-0000-0000-0000-0000000000a1', 'A', 'a@pipeline.test', true),
-  ('00000000-0000-0000-0000-0000000000b1', 'B', 'b@pipeline.test', true),
-  ('00000000-0000-0000-0000-0000000000d1', 'D', 'd@pipeline.test', false);
+insert into public.pipeline_clients (user_id, name, email) values
+  ('00000000-0000-0000-0000-0000000000b1', 'B', 'b@pipeline.test');
 
 select ok(
   (select bool_and(relrowsecurity) from pg_class
@@ -42,17 +39,15 @@ select ok(
 );
 
 -- ---------------------------------------------------------------------------
--- Client A submits a request
+-- A (not in pipeline_clients) submits a request
 -- ---------------------------------------------------------------------------
 set local role authenticated;
 select tests.login('00000000-0000-0000-0000-0000000000a1');
 
-select ok(public.is_pipeline_client(), 'an active client is a pipeline client');
-
 select lives_ok(
   $$ insert into public.pipeline_requests (submitted_by, description, priority)
      values ('00000000-0000-0000-0000-0000000000a1', 'Cambiar el color del botón', 'high') $$,
-  'an active client submits a request'
+  'any signed-in account submits a request'
 );
 
 select throws_ok(
@@ -104,7 +99,7 @@ select throws_ok(
   'nobody adds themselves to pipeline_clients'
 );
 
-select is((select count(*)::int from public.pipeline_clients), 1, 'a client reads only their own client row');
+select is((select count(*)::int from public.pipeline_clients), 0, 'an account does not read others'' client rows');
 
 select throws_ok(
   $$ update public.pipeline_clients set is_active = true $$,
@@ -134,22 +129,7 @@ select throws_ok(
 select tests.login('00000000-0000-0000-0000-0000000000b1');
 select is((select count(*)::int from public.pipeline_requests), 0, 'another client does not read it');
 
-select tests.login('00000000-0000-0000-0000-0000000000c1');
-select ok(not public.is_pipeline_client(), 'a regular user is not a pipeline client');
-select throws_ok(
-  $$ insert into public.pipeline_requests (submitted_by, description)
-     values ('00000000-0000-0000-0000-0000000000c1', 'No soy cliente del pipeline') $$,
-  '42501', null,
-  'a regular user cannot submit requests'
-);
-
-select tests.login('00000000-0000-0000-0000-0000000000d1');
-select throws_ok(
-  $$ insert into public.pipeline_requests (submitted_by, description)
-     values ('00000000-0000-0000-0000-0000000000d1', 'Cliente desactivado') $$,
-  '42501', null,
-  'an inactive client cannot submit requests'
-);
+select is((select count(*)::int from public.pipeline_clients), 1, 'a listed client reads their own client row');
 
 reset role;
 set local role anon;
@@ -209,14 +189,6 @@ select throws_ok(
 
 select tests.login('00000000-0000-0000-0000-0000000000b1');
 select is((select count(*)::int from public.pipeline_steps), 0, 'another client does not read those steps');
-
--- A deactivated client keeps no access to their own requests or steps.
-reset role;
-update public.pipeline_clients set is_active = false where user_id = '00000000-0000-0000-0000-0000000000a1';
-set local role authenticated;
-select tests.login('00000000-0000-0000-0000-0000000000a1');
-select is((select count(*)::int from public.pipeline_requests), 0, 'a deactivated client no longer reads their requests');
-select is((select count(*)::int from public.pipeline_steps), 0, 'a deactivated client no longer reads their steps');
 
 select * from finish();
 rollback;

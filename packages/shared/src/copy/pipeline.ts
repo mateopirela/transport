@@ -1,5 +1,5 @@
 // Change requests sent to the development pipeline (/solicitudes and the
-// floating button), visible only to accounts listed in pipeline_clients.
+// floating button), open to every signed-in account (P2).
 
 export const pipelineCopy = {
   nav: 'Solicitudes',

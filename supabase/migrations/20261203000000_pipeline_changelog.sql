@@ -65,7 +65,7 @@ end;
 $$;
 
 create index pipeline_requests_merged_at_idx
-  on public.pipeline_requests (merged_at desc)
+  on public.pipeline_requests (merged_at desc, id desc)
   where status = 'merged';
 
 -- The feed, newest first. Security definer so every account reads the
@@ -83,7 +83,7 @@ as $$
     and r.status = 'merged'
     and r.merged_at is not null
     and nullif(btrim(r.client_summary), '') is not null
-  order by r.merged_at desc
+  order by r.merged_at desc, r.id desc
   limit least(greatest(coalesce(p_limit, 20), 1), 50)
   offset greatest(coalesce(p_offset, 0), 0);
 $$;

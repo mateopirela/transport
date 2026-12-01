@@ -3,7 +3,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(9);
+select plan(10);
 
 create schema tests;
 grant usage on schema tests to anon, authenticated;
@@ -47,6 +47,22 @@ select is(
 );
 select is((select total from public.pipeline_changelog()), 1::bigint, 'the feed returns its total');
 select is((select count(*)::int from public.pipeline_changelog(20, 1)), 0, 'the feed pages with an offset');
+
+-- Two changes integrated at the same instant page in a stable order.
+reset role;
+insert into public.pipeline_requests (submitted_by, description, status, merged_at, client_summary)
+select '00000000-0000-0000-0000-0000000000a1', 'Petición privada ' || n, 'merged', '2026-12-01 12:00-06', 'Cambio empatado ' || n
+from generate_series(1, 4) n;
+set local role authenticated;
+select is(
+  (select array_agg(summary order by summary) from (
+     select summary from public.pipeline_changelog(2, 1)
+     union all
+     select summary from public.pipeline_changelog(2, 3)
+   ) p),
+  array['Cambio empatado 1', 'Cambio empatado 2', 'Cambio empatado 3', 'Cambio empatado 4'],
+  'pages over tied dates neither repeat nor skip a change'
+);
 select is(
   (select count(*)::int from public.pipeline_changelog() c where c.summary like '%privad%'),
   0,

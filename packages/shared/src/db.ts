@@ -2116,6 +2116,7 @@ export interface Database {
           fix_iterations: number;
           id: string;
           max_iterations: number;
+          merged_at: string | null;
           plan: Json | null;
           pr_number: number | null;
           pr_url: string | null;
@@ -2136,6 +2137,7 @@ export interface Database {
           fix_iterations?: number;
           id?: string;
           max_iterations?: number;
+          merged_at?: string | null;
           plan?: Json | null;
           pr_number?: number | null;
           pr_url?: string | null;
@@ -2155,6 +2157,7 @@ export interface Database {
           fix_iterations?: number;
           id?: string;
           max_iterations?: number;
+          merged_at?: string | null;
           plan?: Json | null;
           pr_number?: number | null;
           pr_url?: string | null;
@@ -5152,6 +5155,14 @@ export interface Database {
       };
       owner_operator_id: { Args: { p_company_id: string }; Returns: string };
       owner_operator_ready: { Args: { p_company_id: string }; Returns: boolean };
+      pipeline_changelog: {
+        Args: { p_limit?: number; p_offset?: number };
+        Returns: {
+          merged_at: string;
+          summary: string;
+          total: number;
+        }[];
+      };
       pipeline_transition: {
         Args: {
           p_action: string;

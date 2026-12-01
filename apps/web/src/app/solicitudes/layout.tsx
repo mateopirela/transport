@@ -1,5 +1,5 @@
 import { pipelineCopy } from '@transport/shared';
-import { ArrowLeft, MessageSquarePlus } from 'lucide-react';
+import { ArrowLeft, MessageSquarePlus, Sparkles } from 'lucide-react';
 
 import { AppShell, type ShellNavGroup } from '@/components/app-shell';
 import { homeFor } from '@/lib/routing';
@@ -16,6 +16,11 @@ export default async function SolicitudesLayout({ children }: { children: React.
           href: '/solicitudes',
           label: pipelineCopy.nav,
           icon: <MessageSquarePlus aria-hidden />,
+        },
+        {
+          href: '/solicitudes/novedades',
+          label: pipelineCopy.changelog.nav,
+          icon: <Sparkles aria-hidden />,
         },
         { href: homeFor(viewer), label: pipelineCopy.backHome, icon: <ArrowLeft aria-hidden /> },
       ],

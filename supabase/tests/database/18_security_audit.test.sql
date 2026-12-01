@@ -270,7 +270,10 @@ select set_eq(
     'admin_reject_quick_pay',
     -- Trip document gate (R4): the carrier staff read what blocks the
     -- hombre-camión's units, codes and names only (68_trip_document_gate).
-    'carrier_owner_operator_gate'
+    'carrier_owner_operator_gate',
+    -- Novedades (P3): the summaries and dates of integrated change requests,
+    -- nothing else of them (73_pipeline_changelog).
+    'pipeline_changelog'
   ],
   'every client-callable security definer function is on the reviewed list'
 );

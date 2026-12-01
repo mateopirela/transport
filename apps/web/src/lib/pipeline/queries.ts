@@ -13,16 +13,18 @@ export async function isPipelineClient(supabase: Supabase): Promise<boolean> {
   return data === true;
 }
 
-/** A single pipeline request of the viewer (RLS limits it to their own). */
+/** A single pipeline request of the viewer (RLS limits it to their own); throws if loading fails. */
 export async function getClientRequest(
   supabase: Supabase,
   requestId: string,
 ): Promise<PipelineRequest | null> {
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('pipeline_requests')
     .select('*')
     .eq('id', requestId)
     .maybeSingle();
+  // 22P02: not a uuid, so no such request. Any other failure goes to the error page.
+  if (error && error.code !== '22P02') throw new Error(error.message);
   return data as PipelineRequest | null;
 }
 
@@ -42,15 +44,16 @@ export async function listClientRequests(
   return { rows: (data ?? []) as PipelineRequest[], total: count ?? 0, error: error !== null };
 }
 
-/** The steps of a pipeline request, oldest first. */
+/** The steps of a pipeline request, oldest first; throws if loading fails. */
 export async function getClientRequestSteps(
   supabase: Supabase,
   requestId: string,
 ): Promise<PipelineStep[]> {
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('pipeline_steps')
     .select('*')
     .eq('request_id', requestId)
     .order('created_at', { ascending: true });
+  if (error && error.code !== '22P02') throw new Error(error.message);
   return (data ?? []) as PipelineStep[];
 }

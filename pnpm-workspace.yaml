@@ -33,6 +33,13 @@ minimumReleaseAgeExclude:
 allowBuilds:
   '@sentry/cli': false
 
+# Patched releases of transitive dependencies (Expo and React Native tooling):
+# cross-spawn GHSA-ghv9-86vm-4v8m, ws GHSA-37g9-w4hg-h9qr.
+overrides:
+  cross-spawn@>=7.0.0 <7.1.0: ^7.1.0
+  ws@>=7.0.0 <7.5.14: ^7.5.14
+  ws@>=8.0.0 <8.23.0: ^8.23.0
+
 # B24: advisories reviewed in docs/seguridad.md ("Dependencias"). Both are in
 # development tooling, never in what the apps ship, and have no patched
 # release yet. CI (`pnpm audit --audit-level high`) fails on any other high or

@@ -790,7 +790,10 @@ insert into tests.self_scoped values
   ('carrier_quick_pay_fee_bps'),
   -- R4: what blocks the hombre-camión's units, of the caller's own company
   -- only (no argument); others get 42501 (68_trip_document_gate).
-  ('carrier_owner_operator_gate');
+  ('carrier_owner_operator_gate'),
+  -- P3: the public feed of integrated changes, summaries and dates only, the
+  -- same for every account (73_pipeline_changelog).
+  ('pipeline_changelog');
 
 select set_eq(
   $$ select fn from tests.rpc_calls union select fn from tests.self_scoped $$,

@@ -5,6 +5,15 @@ export const pipelineCopy = {
   nav: 'Solicitudes',
   area: 'Solicitudes',
   backHome: 'Volver al inicio',
+  changelog: {
+    nav: 'Novedades',
+    title: 'Novedades',
+    listTitle: 'Cambios integrados',
+    description: 'Los cambios que hemos integrado a partir de las solicitudes de los usuarios.',
+    empty: 'Todavía no hay cambios integrados',
+    emptyHelp: 'Aquí aparecerá cada cambio en cuanto se integre.',
+    loadFailed: 'No pudimos cargar las novedades.',
+  },
   title: 'Solicitudes de cambio',
   description: 'Envía solicitudes de cambio y sigue su progreso.',
   newRequest: {

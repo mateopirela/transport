@@ -50,6 +50,7 @@ export interface PipelineRequest {
   readonly preview_url: string | null;
   readonly client_summary: string | null;
   readonly error_message: string | null;
+  readonly merged_at: string | null;
   readonly created_at: string;
   readonly updated_at: string;
 }

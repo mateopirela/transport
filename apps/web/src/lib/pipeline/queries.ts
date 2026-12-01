@@ -51,3 +51,25 @@ export async function getClientRequestSteps(
   if (error && error.code !== '22P02') throw new Error(error.message);
   return (data ?? []) as PipelineStep[];
 }
+
+export interface ChangelogEntry {
+  summary: string;
+  mergedAt: string;
+}
+
+/** The public feed of integrated changes (P3), newest first. */
+export async function listChangelog(
+  supabase: Supabase,
+  { page = 1, perPage = 20 }: { page?: number; perPage?: number } = {},
+): Promise<{ entries: ChangelogEntry[]; total: number; error: boolean }> {
+  const { data, error } = await supabase.rpc('pipeline_changelog', {
+    p_limit: perPage,
+    p_offset: (page - 1) * perPage,
+  });
+  const rows = data ?? [];
+  return {
+    entries: rows.map((r) => ({ summary: r.summary, mergedAt: r.merged_at })),
+    total: Number(rows[0]?.total ?? 0),
+    error: error !== null,
+  };
+}

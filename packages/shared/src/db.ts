@@ -4904,7 +4904,6 @@ export interface Database {
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean };
       is_company_approved: { Args: Record<PropertyKey, never>; Returns: boolean };
       is_conversation_participant: { Args: { p_conversation_id: string }; Returns: boolean };
-      is_pipeline_client: { Args: Record<PropertyKey, never>; Returns: boolean };
       issue_operator_provisioning_ticket_service: {
         Args: { p_email: string; p_nonce: string };
         Returns: undefined;

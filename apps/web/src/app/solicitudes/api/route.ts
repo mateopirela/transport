@@ -8,7 +8,7 @@ import { createClient } from '@/lib/supabase/server';
 
 const c = pipelineCopy.api;
 
-/** POST: a pipeline client submits a change request (RLS refuses everyone else). */
+/** POST: the signed-in account submits a change request. */
 export async function POST(request: NextRequest) {
   const viewer = await getViewer();
   if (!viewer) return NextResponse.json({ error: c.unauthenticated }, { status: 401 });
@@ -39,9 +39,7 @@ export async function POST(request: NextRequest) {
     .single();
 
   if (error) {
-    // 42501: RLS refused it, the account is not an active pipeline client.
-    const status = error.code === '42501' ? 403 : 500;
-    return NextResponse.json({ error: c.createFailed }, { status });
+    return NextResponse.json({ error: c.createFailed }, { status: 500 });
   }
   return NextResponse.json(row, { status: 201 });
 }

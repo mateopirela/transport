@@ -41,7 +41,7 @@ select set_eq(
     'license_unit_compatibility:INSERT', 'license_unit_compatibility:UPDATE',
     'trip_document_requirements:UPDATE',
     'operators:INSERT', 'operators:UPDATE', 'profiles:UPDATE', 'trip_evidence_requirements:UPDATE',
-    -- P1: a pipeline client submits description and priority (72_pipeline).
+    -- P1/P2: a signed-in account submits description and priority (72_pipeline).
     'pipeline_requests:INSERT',
     'vehicles:INSERT', 'vehicles:UPDATE'
   ],
@@ -270,9 +270,7 @@ select set_eq(
     'admin_reject_quick_pay',
     -- Trip document gate (R4): the carrier staff read what blocks the
     -- hombre-camión's units, codes and names only (68_trip_document_gate).
-    'carrier_owner_operator_gate',
-    -- Change requests (P1): whether the caller is an active pipeline client (72_pipeline).
-    'is_pipeline_client'
+    'carrier_owner_operator_gate'
   ],
   'every client-callable security definer function is on the reviewed list'
 );

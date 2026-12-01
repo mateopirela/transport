@@ -7,12 +7,6 @@ import type { Supabase } from '../viewer';
 // `plan` is jsonb and `priority`/`agent` are text in the generated types; the
 // database checks keep them within the pipeline package's unions.
 
-/** Whether the signed-in user is an active pipeline client (P1). */
-export async function isPipelineClient(supabase: Supabase): Promise<boolean> {
-  const { data } = await supabase.rpc('is_pipeline_client');
-  return data === true;
-}
-
 /** A single pipeline request of the viewer (RLS limits it to their own); throws if loading fails. */
 export async function getClientRequest(
   supabase: Supabase,

@@ -2075,6 +2075,134 @@ export interface Database {
           },
         ];
       };
+      pipeline_clients: {
+        Row: {
+          company: string | null;
+          created_at: string;
+          email: string;
+          id: string;
+          is_active: boolean;
+          name: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          company?: string | null;
+          created_at?: string;
+          email: string;
+          id?: string;
+          is_active?: boolean;
+          name: string;
+          user_id: string;
+        };
+        Update: {
+          company?: string | null;
+          created_at?: string;
+          email?: string;
+          id?: string;
+          is_active?: boolean;
+          name?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
+      pipeline_requests: {
+        Row: {
+          branch_name: string | null;
+          client_summary: string | null;
+          created_at: string;
+          description: string;
+          error_message: string | null;
+          fix_iterations: number;
+          id: string;
+          max_iterations: number;
+          plan: Json | null;
+          pr_number: number | null;
+          pr_url: string | null;
+          preview_url: string | null;
+          priority: string;
+          review_score: number | null;
+          status: Database['public']['Enums']['pipeline_status'];
+          submitted_by: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          branch_name?: string | null;
+          client_summary?: string | null;
+          created_at?: string;
+          description: string;
+          error_message?: string | null;
+          fix_iterations?: number;
+          id?: string;
+          max_iterations?: number;
+          plan?: Json | null;
+          pr_number?: number | null;
+          pr_url?: string | null;
+          preview_url?: string | null;
+          priority?: string;
+          review_score?: number | null;
+          status?: Database['public']['Enums']['pipeline_status'];
+          submitted_by: string;
+          updated_at?: string;
+        };
+        Update: {
+          branch_name?: string | null;
+          client_summary?: string | null;
+          created_at?: string;
+          description?: string;
+          error_message?: string | null;
+          fix_iterations?: number;
+          id?: string;
+          max_iterations?: number;
+          plan?: Json | null;
+          pr_number?: number | null;
+          pr_url?: string | null;
+          preview_url?: string | null;
+          priority?: string;
+          review_score?: number | null;
+          status?: Database['public']['Enums']['pipeline_status'];
+          submitted_by?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      pipeline_steps: {
+        Row: {
+          action: string;
+          agent: string;
+          created_at: string;
+          detail: string | null;
+          id: string;
+          request_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          action: string;
+          agent: string;
+          created_at?: string;
+          detail?: string | null;
+          id?: string;
+          request_id: string;
+        };
+        Update: {
+          action?: string;
+          agent?: string;
+          created_at?: string;
+          detail?: string | null;
+          id?: string;
+          request_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'pipeline_steps_request_id_fkey';
+            columns: ['request_id'];
+            isOneToOne: false;
+            referencedRelation: 'pipeline_requests';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       platform_settings: {
         Row: {
           description: string | null;
@@ -4776,6 +4904,7 @@ export interface Database {
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean };
       is_company_approved: { Args: Record<PropertyKey, never>; Returns: boolean };
       is_conversation_participant: { Args: { p_conversation_id: string }; Returns: boolean };
+      is_pipeline_client: { Args: Record<PropertyKey, never>; Returns: boolean };
       issue_operator_provisioning_ticket_service: {
         Args: { p_email: string; p_nonce: string };
         Returns: undefined;
@@ -5024,6 +5153,16 @@ export interface Database {
       };
       owner_operator_id: { Args: { p_company_id: string }; Returns: string };
       owner_operator_ready: { Args: { p_company_id: string }; Returns: boolean };
+      pipeline_transition: {
+        Args: {
+          p_action: string;
+          p_agent: string;
+          p_detail?: string;
+          p_new_status: Database['public']['Enums']['pipeline_status'];
+          p_request_id: string;
+        };
+        Returns: Json;
+      };
       process_document_expiry: { Args: { p_thresholds?: number[] }; Returns: number };
       process_freight_due: { Args: Record<PropertyKey, never>; Returns: number };
       product_event_properties_valid: {
@@ -5670,6 +5809,19 @@ export interface Database {
         | 'company_rejected';
       offer_side: 'shipper' | 'carrier';
       offer_status: 'pending' | 'accepted' | 'rejected' | 'countered' | 'withdrawn' | 'expired';
+      pipeline_status:
+        | 'pending'
+        | 'planning'
+        | 'planned'
+        | 'coding'
+        | 'coded'
+        | 'reviewing'
+        | 'fixing'
+        | 'approved'
+        | 'notified'
+        | 'merged'
+        | 'rejected'
+        | 'cancelled';
       product_event_name: 'recommendations_viewed' | 'recommendation_opened' | 'offer_submitted';
       provider_status: 'approved' | 'rejected' | 'revoked';
       push_platform: 'ios' | 'android';
@@ -5983,6 +6135,20 @@ export const Constants = {
       ],
       offer_side: ['shipper', 'carrier'],
       offer_status: ['pending', 'accepted', 'rejected', 'countered', 'withdrawn', 'expired'],
+      pipeline_status: [
+        'pending',
+        'planning',
+        'planned',
+        'coding',
+        'coded',
+        'reviewing',
+        'fixing',
+        'approved',
+        'notified',
+        'merged',
+        'rejected',
+        'cancelled',
+      ],
       product_event_name: ['recommendations_viewed', 'recommendation_opened', 'offer_submitted'],
       provider_status: ['approved', 'rejected', 'revoked'],
       push_platform: ['ios', 'android'],

@@ -180,6 +180,15 @@ values ('5eed0001-0000-4000-8000-000000000005', 'password', 0, now() + interval 
 insert into public.product_events (name, user_id, user_role, company_id, properties)
 values ('recommendations_viewed', '5eed0001-0000-4000-8000-000000000005', 'manager', tests.val('carrier_company'),
         '{"recommendations": 3}');
+-- P1: a pipeline client (Ana, Aceros del Norte) with a change request and
+-- its first step; nobody else may read them.
+insert into public.pipeline_clients (user_id, name, email)
+values ('5eed0001-0000-4000-8000-000000000002', 'Ana Garza', 'ana.garza@demo.test');
+insert into public.pipeline_requests (id, submitted_by, description, priority)
+values ('f2400000-0000-4000-8000-000000000010', '5eed0001-0000-4000-8000-000000000002',
+        'Agregar un filtro por fecha en la lista de cargas', 'medium');
+insert into public.pipeline_steps (request_id, agent, action)
+values ('f2400000-0000-4000-8000-000000000010', 'orchestrator', 'received');
 -- A tracking link of Aceros del Norte on T1 (G7). Only the hash of the token is
 -- stored; the outsiders below try to revoke it and to open links by token.
 insert into public.share_links (id, kind, company_id, trip_id, token_hash, created_by, expires_at)
@@ -330,6 +339,10 @@ insert into tests.ownership values
   $$),
   -- Personal rows.
   ('public.notifications', 't.user_id = $2'),
+  -- P1: a pipeline client's own row, requests and their steps.
+  ('public.pipeline_clients', 't.user_id = $2'),
+  ('public.pipeline_requests', 't.submitted_by = $2'),
+  ('public.pipeline_steps', 'exists (select 1 from public.pipeline_requests x where x.id = t.request_id and x.submitted_by = $2)'),
   ('public.push_tokens', 't.user_id = $2'),
   ('public.location_consents', 't.user_id = $2'),
   ('public.terms_acceptances', 't.user_id = $2'),
@@ -777,7 +790,9 @@ insert into tests.self_scoped values
   ('carrier_quick_pay_fee_bps'),
   -- R4: what blocks the hombre-camión's units, of the caller's own company
   -- only (no argument); others get 42501 (68_trip_document_gate).
-  ('carrier_owner_operator_gate');
+  ('carrier_owner_operator_gate'),
+  -- P1: whether the caller is an active pipeline client (no argument).
+  ('is_pipeline_client');
 
 select set_eq(
   $$ select fn from tests.rpc_calls union select fn from tests.self_scoped $$,

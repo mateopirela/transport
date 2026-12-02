@@ -39,6 +39,7 @@ overrides:
   cross-spawn@>=7.0.0 <7.1.0: ^7.1.0
   ws@>=7.0.0 <7.5.14: ^7.5.14
   ws@>=8.0.0 <8.23.0: ^8.23.0
+  js-yaml@>=4.0.0 <4.3.2: ^4.3.2
 
 # B24: advisories reviewed in docs/seguridad.md ("Dependencias"). Both are in
 # development tooling, never in what the apps ship, and have no patched

@@ -28,6 +28,9 @@ export function RequestForm({ fromPage, className }: { fromPage?: string; classN
   const [description, setDescription] = useState('');
   // Words still being recognized while the user dictates, shown after the text.
   const [interim, setInterim] = useState('');
+  // While dictating, the field and the submit button wait for the last phrase:
+  // the browser settles it only when dictation stops.
+  const [dictating, setDictating] = useState(false);
   const [priority, setPriority] = useState<Priority>('medium');
   const [descError, setDescError] = useState<string>();
   const [formError, setFormError] = useState<string>();
@@ -52,7 +55,7 @@ export function RequestForm({ fromPage, className }: { fromPage?: string; classN
     e.preventDefault();
     setFormError(undefined);
     setFormSuccess(false);
-    if (!validate()) return;
+    if (dictating || !validate()) return;
 
     startTransition(async () => {
       try {
@@ -87,10 +90,8 @@ export function RequestForm({ fromPage, className }: { fromPage?: string; classN
         <Textarea
           id={descId}
           value={interim ? appendTranscript(description, interim, maxLength) : description}
-          onChange={(e) => {
-            setInterim('');
-            setDescription(e.target.value);
-          }}
+          onChange={(e) => setDescription(e.target.value)}
+          readOnly={dictating}
           placeholder={c.descriptionPlaceholder}
           minLength={10}
           maxLength={maxLength}
@@ -104,6 +105,7 @@ export function RequestForm({ fromPage, className }: { fromPage?: string; classN
       <VoiceInput
         disabled={isPending}
         onInterim={setInterim}
+        onListeningChange={setDictating}
         onFinal={(text) => setDescription((current) => appendTranscript(current, text, maxLength))}
       />
 
@@ -124,7 +126,7 @@ export function RequestForm({ fromPage, className }: { fromPage?: string; classN
       {formError && <Notice tone="error">{formError}</Notice>}
       {formSuccess && <Notice tone="success">{c.success}</Notice>}
 
-      <Button type="submit" loading={isPending} size="lg">
+      <Button type="submit" loading={isPending} disabled={dictating} size="lg">
         {c.submit}
       </Button>
     </form>

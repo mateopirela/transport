@@ -45,10 +45,13 @@ const noSubscribe = () => () => undefined;
 export function VoiceInput({
   onInterim,
   onFinal,
+  onListeningChange,
   disabled,
 }: {
   onInterim: (text: string) => void;
   onFinal: (text: string) => void;
+  /** While listening the form locks the field and the submit button. */
+  onListeningChange: (listening: boolean) => void;
   disabled?: boolean;
 }) {
   const supported = useSyncExternalStore(
@@ -59,9 +62,9 @@ export function VoiceInput({
   const [listening, setListening] = useState(false);
   const [error, setError] = useState<string>();
   const recognition = useRef<Recognition | null>(null);
-  const handlers = useRef({ onInterim, onFinal });
+  const handlers = useRef({ onInterim, onFinal, onListeningChange });
   useEffect(() => {
-    handlers.current = { onInterim, onFinal };
+    handlers.current = { onInterim, onFinal, onListeningChange };
   });
 
   useEffect(() => () => recognition.current?.abort(), []);
@@ -94,12 +97,14 @@ export function VoiceInput({
     };
     r.onend = () => {
       handlers.current.onInterim('');
+      handlers.current.onListeningChange(false);
       setListening(false);
       recognition.current = null;
     };
     setError(undefined);
     recognition.current = r;
     r.start();
+    handlers.current.onListeningChange(true);
     setListening(true);
   }
 

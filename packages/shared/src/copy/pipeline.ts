@@ -33,7 +33,7 @@ export const pipelineCopy = {
     start: 'Dictar',
     stop: 'Detener',
     listening:
-      'Te escuchamos. Habla con naturalidad; el texto aparece arriba y puedes corregirlo antes de enviar.',
+      'Te escuchamos. Habla con naturalidad; al terminar pulsa Detener para revisar el texto y enviarlo.',
     denied: 'Permite el uso del micrófono en tu navegador para dictar.',
     failed: 'No pudimos transcribir tu voz. Inténtalo de nuevo o escribe la solicitud.',
   },

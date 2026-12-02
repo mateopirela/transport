@@ -47,6 +47,7 @@ export const pipelineCopy = {
     unavailable: 'Servicio no disponible.',
     invalidBody: 'Cuerpo de la solicitud inválido.',
     createFailed: 'No pudimos crear la solicitud. Inténtalo de nuevo.',
+    rateLimited: 'Enviaste muchas solicitudes en la última hora. Inténtalo más tarde.',
     listFailed: 'No pudimos cargar las solicitudes.',
   },
   list: {

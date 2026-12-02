@@ -328,7 +328,9 @@ select set_eq(
     -- the uploader by the JWT's user and every rule (56_freight_invoices).
     'check_freight_invoice_service', 'record_freight_invoice_service',
     -- P1: the pipeline agents move a change request through its state machine (72_pipeline).
-    'pipeline_transition'
+    'pipeline_transition',
+    -- P5: recovery closes a stuck request only if it did not move (74_pipeline_jobs).
+    'pipeline_recovery_close'
   ],
   'service-role-only security definer functions are the reviewed triggers and Edge Function RPCs'
 );

@@ -189,6 +189,10 @@ values ('f2400000-0000-4000-8000-000000000010', '5eed0001-0000-4000-8000-0000000
         'Agregar un filtro por fecha en la lista de cargas', 'medium');
 insert into public.pipeline_steps (request_id, agent, action)
 values ('f2400000-0000-4000-8000-000000000010', 'orchestrator', 'received');
+-- P5: the planner job's stored result for that request; only the agents read it.
+insert into public.pipeline_job_results (result_key, request_id, agent, response)
+values ('f2400000-0000-4000-8000-000000000011', 'f2400000-0000-4000-8000-000000000010',
+        'planner', '{"success": true}');
 -- A tracking link of Aceros del Norte on T1 (G7). Only the hash of the token is
 -- stored; the outsiders below try to revoke it and to open links by token.
 insert into public.share_links (id, kind, company_id, trip_id, token_hash, created_by, expires_at)
@@ -251,6 +255,8 @@ insert into tests.ownership values
   ('public.billing_events', 'false'),
   -- I1: the 24-hour cargo insurance reminders, written only by pg_cron.
   ('public.cargo_insurance_reminders', 'false'),
+  -- P5: the pipeline agents' job results, service role only.
+  ('public.pipeline_job_results', 'false'),
   -- Freight ledger (I3): admins only; each side reads its own columns
   -- through shipper_freight_ledger and carrier_freight_ledger.
   ('public.freight_ledgers', 'false'),

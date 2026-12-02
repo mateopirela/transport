@@ -2106,6 +2106,39 @@ export interface Database {
         };
         Relationships: [];
       };
+      pipeline_job_results: {
+        Row: {
+          agent: string;
+          created_at: string;
+          request_id: string;
+          response: NonNullable<Json>;
+          result_key: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          agent: string;
+          created_at?: string;
+          request_id: string;
+          response: NonNullable<Json>;
+          result_key: string;
+        };
+        Update: {
+          agent?: string;
+          created_at?: string;
+          request_id?: string;
+          response?: NonNullable<Json>;
+          result_key?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'pipeline_job_results_request_id_fkey';
+            columns: ['request_id'];
+            isOneToOne: false;
+            referencedRelation: 'pipeline_requests';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       pipeline_requests: {
         Row: {
           branch_name: string | null;
@@ -5162,6 +5195,16 @@ export interface Database {
           summary: string;
           total: number;
         }[];
+      };
+      pipeline_recovery_close: {
+        Args: {
+          p_expected_status: Database['public']['Enums']['pipeline_status'];
+          p_expected_updated_at: string;
+          p_message: string;
+          p_new_status: Database['public']['Enums']['pipeline_status'];
+          p_request_id: string;
+        };
+        Returns: boolean;
       };
       pipeline_transition: {
         Args: {

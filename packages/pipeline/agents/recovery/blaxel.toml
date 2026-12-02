@@ -1,0 +1,17 @@
+# Blaxel job: the pipeline recovery (deployed by scripts/deploy.sh).
+name = "transport-recovery"
+type = "job"
+workspace = "mateo"
+
+[runtime]
+memory = 512
+timeout = 600
+maxRetries = 0
+maxConcurrentTasks = 10
+
+[[triggers]]
+id = "recovery-cron"
+type = "cron"
+
+[triggers.configuration]
+schedule = "*/15 * * * *"

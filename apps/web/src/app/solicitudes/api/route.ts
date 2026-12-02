@@ -2,6 +2,7 @@ import { createRequestSchema } from '@transport/pipeline';
 import { pipelineCopy } from '@transport/shared';
 import { NextResponse, type NextRequest } from 'next/server';
 
+import { startPipeline } from '@/lib/pipeline/orchestrator';
 import { listClientRequests } from '@/lib/pipeline/queries';
 import { getViewer } from '@/lib/session';
 import { createClient } from '@/lib/supabase/server';
@@ -39,7 +40,19 @@ export async function POST(request: NextRequest) {
     .single();
 
   if (error) {
+    // PT429: the account's hourly limit of change requests (create_pipeline_request).
+    if (error.code === 'PT429') {
+      return NextResponse.json({ error: c.rateLimited }, { status: 429 });
+    }
     return NextResponse.json({ error: c.createFailed }, { status: 500 });
+  }
+
+  // The request is saved either way; if the orchestrator cannot be started now
+  // it stays pending and the recovery job starts it later.
+  try {
+    await startPipeline(row.id);
+  } catch (startError) {
+    console.error('[solicitudes] Could not start the pipeline:', startError);
   }
   return NextResponse.json(row, { status: 201 });
 }

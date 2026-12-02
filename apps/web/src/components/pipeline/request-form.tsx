@@ -10,7 +10,10 @@ import { Notice } from '@/components/ui/notice';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { pipelineCopy } from '@/lib/pipeline/copy';
+import { appendTranscript } from '@/lib/pipeline/speech';
 import { cn } from '@/lib/utils';
+
+import { VoiceInput } from './voice-input';
 
 const c = pipelineCopy.newRequest;
 const MAX_DESCRIPTION = 5000;
@@ -23,6 +26,8 @@ export function RequestForm({ fromPage, className }: { fromPage?: string; classN
   const descId = useId();
   const prioId = useId();
   const [description, setDescription] = useState('');
+  // Words still being recognized while the user dictates, shown after the text.
+  const [interim, setInterim] = useState('');
   const [priority, setPriority] = useState<Priority>('medium');
   const [descError, setDescError] = useState<string>();
   const [formError, setFormError] = useState<string>();
@@ -81,8 +86,11 @@ export function RequestForm({ fromPage, className }: { fromPage?: string; classN
       <Field label={c.descriptionLabel} htmlFor={descId} error={descError} hint={c.descriptionHint}>
         <Textarea
           id={descId}
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
+          value={interim ? appendTranscript(description, interim, maxLength) : description}
+          onChange={(e) => {
+            setInterim('');
+            setDescription(e.target.value);
+          }}
           placeholder={c.descriptionPlaceholder}
           minLength={10}
           maxLength={maxLength}
@@ -92,6 +100,12 @@ export function RequestForm({ fromPage, className }: { fromPage?: string; classN
           aria-invalid={descError ? true : undefined}
         />
       </Field>
+
+      <VoiceInput
+        disabled={isPending}
+        onInterim={setInterim}
+        onFinal={(text) => setDescription((current) => appendTranscript(current, text, maxLength))}
+      />
 
       <Field label={c.priorityLabel} htmlFor={prioId}>
         <Select

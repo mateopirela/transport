@@ -8,6 +8,7 @@ import {
 } from '../../src/runtime/db';
 import { runJob } from '../../src/runtime/jobs';
 import { log } from '../../src/runtime/log';
+import { mergeWhenGreen } from '../../src/runtime/merge';
 
 const MINUTE = 60_000;
 /** How long the orchestrator waits for each step; each job's own timeout is a bit longer. */
@@ -17,6 +18,7 @@ const WAIT = {
   reviewer: 35 * MINUTE,
   fixer: 70 * MINUTE,
   notifier: 15 * MINUTE,
+  merge: 45 * MINUTE,
 };
 
 /**
@@ -103,6 +105,7 @@ export async function runPipeline(
     // ---- Review, with fix rounds ---------------------------------------
     const repo = { owner: config.repo.owner, name: config.repo.name };
     let fixIterations = 0;
+    let approvedSha: string | undefined;
     for (;;) {
       await transitionRequest(db, requestId, 'reviewing', 'orchestrator', 'start_reviewing');
       const reviewed = await runJob(
@@ -122,7 +125,10 @@ export async function runPipeline(
       }
       const review = reviewed.data as ReviewResult | undefined;
       if (review) await updateRequest(db, requestId, { review_score: review.confidence });
-      if (review?.approved) break;
+      if (review?.approved) {
+        approvedSha = review.headSha;
+        break;
+      }
 
       if (fixIterations >= config.maxFixIterations) {
         await updateRequest(db, requestId, {
@@ -162,6 +168,27 @@ export async function runPipeline(
 
     // ---- Approved: notify ----------------------------------------------
     await transitionRequest(db, requestId, 'approved', 'orchestrator', 'review_approved');
+
+    // Owner decision 2026-12-01: approved PRs merge themselves, and merging to
+    // main deploys to production, so it only happens once all of CI passed.
+    const githubToken = process.env['GITHUB_TOKEN'];
+    let mergeProblem: string | null;
+    if (!githubToken) mergeProblem = 'GITHUB_TOKEN is not set; not merging.';
+    else if (!approvedSha)
+      mergeProblem = 'The review did not report the commit it approved; not merging.';
+    else {
+      try {
+        mergeProblem = await mergeWhenGreen(repo, prNumber, githubToken, {
+          approvedSha,
+          maxWaitMs: WAIT.merge,
+        });
+      } catch (error) {
+        // The code is approved either way; a failed merge must not reject the request.
+        mergeProblem = `Merge failed: ${error instanceof Error ? error.message : String(error)}`;
+      }
+    }
+    const mergeOutcome = mergeProblem ?? `PR #${String(prNumber)} merged.`;
+    log(`[orchestrator] ${mergeOutcome}`);
     const notified = await runJob(
       db,
       config.jobs.notifier,
@@ -180,7 +207,14 @@ export async function runPipeline(
       // The code is approved; a failed notification does not undo that.
       console.error(`[orchestrator] Notifier failed for ${requestId}: ${notified.error ?? ''}`);
     }
-    await transitionRequest(db, requestId, 'notified', 'orchestrator', 'notification_sent');
+    await transitionRequest(
+      db,
+      requestId,
+      'notified',
+      'orchestrator',
+      'notification_sent',
+      mergeOutcome,
+    );
     log(`[orchestrator] Pipeline completed for request ${requestId}`);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

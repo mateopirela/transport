@@ -76,6 +76,8 @@ export interface ReviewResult {
   readonly approved: boolean;
   readonly confidence: number;
   readonly comments: readonly ReviewComment[];
+  /** The PR head commit this review covered; only that commit may be merged. */
+  readonly headSha?: string;
 }
 
 /** A single review comment on a file. */

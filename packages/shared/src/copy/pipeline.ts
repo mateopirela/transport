@@ -29,6 +29,14 @@ export const pipelineCopy = {
     /** Prefix that tells the pipeline which screen the request came from. */
     fromPage: (pathname: string) => `[Desde: ${pathname}]`,
   },
+  voice: {
+    start: 'Dictar',
+    stop: 'Detener',
+    listening:
+      'Te escuchamos. Habla con naturalidad; al terminar pulsa Detener para revisar el texto y enviarlo.',
+    denied: 'Permite el uso del micrófono en tu navegador para dictar.',
+    failed: 'No pudimos transcribir tu voz. Inténtalo de nuevo o escribe la solicitud.',
+  },
   orb: {
     open: 'Solicitud de cambio',
     description: 'Describe qué quieres cambiar en esta pantalla.',

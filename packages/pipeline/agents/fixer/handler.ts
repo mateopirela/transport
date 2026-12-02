@@ -2,6 +2,7 @@ import type { SandboxInstance } from '@blaxel/core';
 
 import type { AgentResponse, ReviewComment } from '../../src/types';
 import type { RepoConfig } from '../../src/runtime/config';
+import { lockfileToPublish, WORKSPACE_LOCKFILE } from '../../src/runtime/edits';
 import { fixValidationErrors } from '../../src/runtime/fix-validation';
 import {
   assertPipelineBranch,
@@ -57,6 +58,7 @@ export async function fixCode(input: FixerInput): Promise<AgentResponse<FixerOut
     );
 
     const changed = new Map<string, string>();
+    const lockfileBefore = await box.fs.read(repositoryPath(WORKSPACE_LOCKFILE)).catch(() => null);
     const ordered = [...reviewComments].sort(
       (a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity],
     );
@@ -99,6 +101,13 @@ export async function fixCode(input: FixerInput): Promise<AgentResponse<FixerOut
         changed.set(fix.path, fix.content);
       }
     }
+
+    const lockfile = lockfileToPublish(
+      changed.keys(),
+      lockfileBefore,
+      await box.fs.read(repositoryPath(WORKSPACE_LOCKFILE)).catch(() => null),
+    );
+    if (lockfile) changed.set(lockfile.path, lockfile.content);
 
     const commitSha = await publishRepositoryChanges({
       repo,

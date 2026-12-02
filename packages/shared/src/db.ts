@@ -5196,6 +5196,16 @@ export interface Database {
           total: number;
         }[];
       };
+      pipeline_recovery_close: {
+        Args: {
+          p_expected_status: Database['public']['Enums']['pipeline_status'];
+          p_expected_updated_at: string;
+          p_message: string;
+          p_new_status: Database['public']['Enums']['pipeline_status'];
+          p_request_id: string;
+        };
+        Returns: boolean;
+      };
       pipeline_transition: {
         Args: {
           p_action: string;

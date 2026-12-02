@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { applyEdits, isLockfile } from './edits';
+import { applyEdits, isLockfile, lockfileToPublish } from './edits';
 
 const block = (search: string, replace: string) =>
   `<<<<<<< SEARCH\n${search}\n=======\n${replace}\n>>>>>>> REPLACE`;
@@ -36,5 +36,23 @@ describe('isLockfile', () => {
     expect(isLockfile('pnpm-lock.yaml')).toBe(true);
     expect(isLockfile('apps/web/package-lock.json')).toBe(true);
     expect(isLockfile('package.json')).toBe(false);
+  });
+});
+
+describe('lockfileToPublish', () => {
+  it('publishes the regenerated lockfile when a manifest changed', () => {
+    expect(lockfileToPublish(['apps/web/package.json'], 'old', 'new')).toEqual({
+      path: 'pnpm-lock.yaml',
+      content: 'new',
+    });
+  });
+
+  it('ignores a rewrite when no manifest changed', () => {
+    expect(lockfileToPublish(['src/a.ts'], 'old', 'new')).toBeNull();
+  });
+
+  it('ignores an unchanged or missing lockfile', () => {
+    expect(lockfileToPublish(['package.json'], 'same', 'same')).toBeNull();
+    expect(lockfileToPublish(['package.json'], 'old', null)).toBeNull();
   });
 });

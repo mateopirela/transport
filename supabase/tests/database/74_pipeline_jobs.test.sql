@@ -3,7 +3,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(10);
+select plan(18);
 
 create schema tests;
 grant usage on schema tests to anon, authenticated;
@@ -90,17 +90,72 @@ select lives_ok(
   'the limit is per account'
 );
 
+-- tests.login left user claims in the transaction: clear them, so this runs
+-- as the service role with no auth.uid() at all.
 reset role;
+select set_config('request.jwt.claims', '{"role": "service_role"}', true);
+set local role service_role;
+select is((select auth.uid()), null, 'the service insert below runs without a user');
 select lives_ok(
   $$ insert into public.pipeline_requests (submitted_by, description)
      values ('00000000-0000-0000-0000-0000000005a1', 'Escrita por el servicio, sin usuario') $$,
-  'inserts without a user (service role, seed) are not limited'
+  'inserts without a user (service role, seed) are not limited, even for a full account'
 );
 select is(
   (select count(*)::int from public.pipeline_requests
    where submitted_by = '00000000-0000-0000-0000-0000000005a1'),
   12,
   'the refused request left no row (the fixture, ten within the limit and the service insert)'
+);
+
+-- ---------------------------------------------------------------------------
+-- pipeline_recovery_close: closes only what recovery selected, unchanged
+-- ---------------------------------------------------------------------------
+select ok(
+  not has_function_privilege('anon', 'public.pipeline_recovery_close(uuid, public.pipeline_status, timestamptz, public.pipeline_status, text)', 'execute')
+  and not has_function_privilege('authenticated', 'public.pipeline_recovery_close(uuid, public.pipeline_status, timestamptz, public.pipeline_status, text)', 'execute'),
+  'only the service role may run pipeline_recovery_close'
+);
+
+select public.pipeline_transition((select id from public.pipeline_requests where description = 'Escrita por el servicio, sin usuario'), 'planning', 'planner', 'test');
+
+select is(
+  public.pipeline_recovery_close((select id from public.pipeline_requests where description = 'Escrita por el servicio, sin usuario'), 'pending',
+    (select updated_at from public.pipeline_requests where id = (select id from public.pipeline_requests where description = 'Escrita por el servicio, sin usuario')),
+    'cancelled', 'stuck'),
+  false,
+  'a request that moved on (pending -> planning) is not closed as pending'
+);
+select is(
+  public.pipeline_recovery_close((select id from public.pipeline_requests where description = 'Escrita por el servicio, sin usuario'), 'planning',
+    (select updated_at - interval '1 hour' from public.pipeline_requests where id = (select id from public.pipeline_requests where description = 'Escrita por el servicio, sin usuario')),
+    'rejected', 'stuck'),
+  false,
+  'a request touched after it was selected (newer updated_at) is not closed'
+);
+select is(
+  (select status::text from public.pipeline_requests where id = (select id from public.pipeline_requests where description = 'Escrita por el servicio, sin usuario')),
+  'planning',
+  'the skipped closes left the live request alone'
+);
+select is(
+  public.pipeline_recovery_close((select id from public.pipeline_requests where description = 'Escrita por el servicio, sin usuario'), 'planning',
+    (select updated_at from public.pipeline_requests where id = (select id from public.pipeline_requests where description = 'Escrita por el servicio, sin usuario')),
+    'rejected', 'Stuck in planning'),
+  true,
+  'an unchanged stuck request is closed'
+);
+select is(
+  (select status::text || ' / ' || error_message from public.pipeline_requests where id = (select id from public.pipeline_requests where description = 'Escrita por el servicio, sin usuario')),
+  'rejected / Stuck in planning',
+  'the close sets the status and the error message together'
+);
+
+select set_config('request.jwt.claims', '{"role": "authenticated"}', true);
+select throws_ok(
+  $$ select public.pipeline_recovery_close((select id from public.pipeline_requests where description = 'Escrita por el servicio, sin usuario'), 'rejected', now(), 'cancelled', 'x') $$,
+  '42501', null,
+  'pipeline_recovery_close refuses a JWT that is not the service role'
 );
 
 select * from finish();

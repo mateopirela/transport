@@ -2,7 +2,7 @@ import type { SandboxInstance } from '@blaxel/core';
 
 import type { AgentResponse, PlanOutput } from '../../src/types';
 import type { RepoConfig } from '../../src/runtime/config';
-import { isLockfile } from '../../src/runtime/edits';
+import { isLockfile, lockfileToPublish, WORKSPACE_LOCKFILE } from '../../src/runtime/edits';
 import { fixValidationErrors } from '../../src/runtime/fix-validation';
 import {
   assertPipelineBranch,
@@ -69,6 +69,7 @@ export async function executeCode(input: CoderInput): Promise<AgentResponse<Code
 
     const changed = new Map<string, string>();
     const deleted = new Set<string>();
+    const lockfileBefore = await box.fs.read(repositoryPath(WORKSPACE_LOCKFILE)).catch(() => null);
 
     for (const [index, file] of plan.files.entries()) {
       if (isLockfile(file.path)) {
@@ -132,6 +133,13 @@ export async function executeCode(input: CoderInput): Promise<AgentResponse<Code
         changed.set(fix.path, fix.content);
       }
     }
+
+    const lockfile = lockfileToPublish(
+      changed.keys(),
+      lockfileBefore,
+      await box.fs.read(repositoryPath(WORKSPACE_LOCKFILE)).catch(() => null),
+    );
+    if (lockfile) changed.set(lockfile.path, lockfile.content);
 
     const commit = await publishRepositoryChanges({
       repo,

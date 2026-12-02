@@ -44,3 +44,21 @@ export function applyEdits(content: string, response: string): EditResult {
 export function isLockfile(path: string): boolean {
   return /(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$/.test(path);
 }
+
+/** The workspace lockfile the validation install may rewrite. */
+export const WORKSPACE_LOCKFILE = 'pnpm-lock.yaml';
+
+/**
+ * The lockfile to publish with a change: only when the change touched a
+ * package.json (so a pnpm version difference alone never rewrites it) and
+ * the install left it different from the checkout.
+ */
+export function lockfileToPublish(
+  changedPaths: Iterable<string>,
+  before: string | null,
+  after: string | null,
+): { path: string; content: string } | null {
+  const touchesManifest = [...changedPaths].some((path) => /(^|\/)package\.json$/.test(path));
+  if (!touchesManifest || after === null || after === before) return null;
+  return { path: WORKSPACE_LOCKFILE, content: after };
+}

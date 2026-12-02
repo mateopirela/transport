@@ -1,6 +1,6 @@
 import type { PipelineRequest, PipelineStatus } from '../types';
 import { isTerminal } from '../steps';
-import { transitionRequest, updateRequest, type PipelineDb } from './db';
+import type { PipelineDb } from './db';
 
 /** Longer than the slowest step (the coder job can run two hours). */
 export const STUCK_THRESHOLD_MINUTES = 180;
@@ -11,6 +11,9 @@ export interface RecoverySummary {
   stuck: number;
   retried: number;
   closed: number;
+  /** Closes skipped because the request moved after it was selected. */
+  skipped: number;
+  failed: number;
 }
 
 /**
@@ -56,28 +59,58 @@ export async function runRecovery(
   now = new Date(),
 ): Promise<RecoverySummary> {
   const stuck = await stuckRequests(db, now);
-  const summary: RecoverySummary = { stuck: stuck.length, retried: 0, closed: 0 };
+  const summary: RecoverySummary = {
+    stuck: stuck.length,
+    retried: 0,
+    closed: 0,
+    skipped: 0,
+    failed: 0,
+  };
 
   for (const request of stuck) {
-    const action = recoveryAction(request.status, await retryCount(db, request.id));
-    if (action === 'none') continue;
-    if (action === 'retry') {
-      // A log line, not a transition: the request stays pending for the orchestrator.
-      const { error } = await db.from('pipeline_steps').insert({
-        request_id: request.id,
-        agent: 'orchestrator',
-        action: RETRY_ACTION,
-        detail: `Still pending after ${String(STUCK_THRESHOLD_MINUTES)} min; starting the orchestrator again`,
-      });
-      if (error) throw new Error(`recovery log failed: ${error.message}`);
-      await startOrchestrator(request.id);
-      summary.retried++;
-      continue;
+    try {
+      const outcome = await recoverOne(db, request, startOrchestrator);
+      if (outcome !== 'none') summary[outcome]++;
+    } catch (error) {
+      // One request's failure must not hold back the rest of the batch.
+      summary.failed++;
+      console.error(
+        `[recovery] ${request.id} failed:`,
+        error instanceof Error ? error.message : error,
+      );
     }
-    const message = `Stuck in ${request.status} for more than ${String(STUCK_THRESHOLD_MINUTES)} min`;
-    await updateRequest(db, request.id, { error_message: message });
-    await transitionRequest(db, request.id, action, 'orchestrator', 'recovery_closed', message);
-    summary.closed++;
   }
   return summary;
+}
+
+async function recoverOne(
+  db: PipelineDb,
+  request: PipelineRequest,
+  startOrchestrator: (requestId: string) => Promise<void>,
+): Promise<'retried' | 'closed' | 'skipped' | 'none'> {
+  const action = recoveryAction(request.status, await retryCount(db, request.id));
+  if (action === 'none') return 'none';
+  if (action === 'retry') {
+    // A log line, not a transition: the request stays pending for the orchestrator.
+    const { error } = await db.from('pipeline_steps').insert({
+      request_id: request.id,
+      agent: 'orchestrator',
+      action: RETRY_ACTION,
+      detail: `Still pending after ${String(STUCK_THRESHOLD_MINUTES)} min; starting the orchestrator again`,
+    });
+    if (error) throw new Error(`recovery log failed: ${error.message}`);
+    await startOrchestrator(request.id);
+    return 'retried';
+  }
+  const message = `Stuck in ${request.status} for more than ${String(STUCK_THRESHOLD_MINUTES)} min`;
+  // Closes only if status and updated_at still match what was selected.
+  const { data, error } = await db.rpc('pipeline_recovery_close', {
+    p_request_id: request.id,
+    p_expected_status: request.status,
+    p_expected_updated_at: request.updated_at,
+    p_new_status: action,
+    p_message: message,
+  });
+  if (error) throw new Error(`pipeline_recovery_close failed: ${error.message}`);
+  return data === true ? 'closed' : 'skipped';
 }

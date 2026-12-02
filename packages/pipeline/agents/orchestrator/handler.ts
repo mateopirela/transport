@@ -105,6 +105,7 @@ export async function runPipeline(
     // ---- Review, with fix rounds ---------------------------------------
     const repo = { owner: config.repo.owner, name: config.repo.name };
     let fixIterations = 0;
+    let approvedSha: string | undefined;
     for (;;) {
       await transitionRequest(db, requestId, 'reviewing', 'orchestrator', 'start_reviewing');
       const reviewed = await runJob(
@@ -124,7 +125,10 @@ export async function runPipeline(
       }
       const review = reviewed.data as ReviewResult | undefined;
       if (review) await updateRequest(db, requestId, { review_score: review.confidence });
-      if (review?.approved) break;
+      if (review?.approved) {
+        approvedSha = review.headSha;
+        break;
+      }
 
       if (fixIterations >= config.maxFixIterations) {
         await updateRequest(db, requestId, {
@@ -168,9 +172,21 @@ export async function runPipeline(
     // Owner decision 2026-12-01: approved PRs merge themselves, and merging to
     // main deploys to production, so it only happens once all of CI passed.
     const githubToken = process.env['GITHUB_TOKEN'];
-    const mergeProblem = githubToken
-      ? await mergeWhenGreen(repo, prNumber, githubToken, { maxWaitMs: WAIT.merge })
-      : 'GITHUB_TOKEN is not set; not merging.';
+    let mergeProblem: string | null;
+    if (!githubToken) mergeProblem = 'GITHUB_TOKEN is not set; not merging.';
+    else if (!approvedSha)
+      mergeProblem = 'The review did not report the commit it approved; not merging.';
+    else {
+      try {
+        mergeProblem = await mergeWhenGreen(repo, prNumber, githubToken, {
+          approvedSha,
+          maxWaitMs: WAIT.merge,
+        });
+      } catch (error) {
+        // The code is approved either way; a failed merge must not reject the request.
+        mergeProblem = `Merge failed: ${error instanceof Error ? error.message : String(error)}`;
+      }
+    }
     const mergeOutcome = mergeProblem ?? `PR #${String(prNumber)} merged.`;
     log(`[orchestrator] ${mergeOutcome}`);
     const notified = await runJob(

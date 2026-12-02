@@ -228,5 +228,8 @@ export async function runGreptileReview(input: {
   if ((await readPullRequest(repo, input.prNumber, input.githubToken)).head !== pr.head) {
     throw new Error('The PR changed while Greptile was reviewing it.');
   }
-  return reviewVerdict(confidence, toReviewComments(comments), input.threshold);
+  return {
+    ...reviewVerdict(confidence, toReviewComments(comments), input.threshold),
+    headSha: pr.head,
+  };
 }

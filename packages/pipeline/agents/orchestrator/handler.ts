@@ -8,6 +8,7 @@ import {
 } from '../../src/runtime/db';
 import { runJob } from '../../src/runtime/jobs';
 import { log } from '../../src/runtime/log';
+import { mergeWhenGreen } from '../../src/runtime/merge';
 
 const MINUTE = 60_000;
 /** How long the orchestrator waits for each step; each job's own timeout is a bit longer. */
@@ -17,6 +18,7 @@ const WAIT = {
   reviewer: 35 * MINUTE,
   fixer: 70 * MINUTE,
   notifier: 15 * MINUTE,
+  merge: 45 * MINUTE,
 };
 
 /**
@@ -162,6 +164,15 @@ export async function runPipeline(
 
     // ---- Approved: notify ----------------------------------------------
     await transitionRequest(db, requestId, 'approved', 'orchestrator', 'review_approved');
+
+    // Owner decision 2026-12-01: approved PRs merge themselves, and merging to
+    // main deploys to production, so it only happens once all of CI passed.
+    const githubToken = process.env['GITHUB_TOKEN'];
+    const mergeProblem = githubToken
+      ? await mergeWhenGreen(repo, prNumber, githubToken, { maxWaitMs: WAIT.merge })
+      : 'GITHUB_TOKEN is not set; not merging.';
+    const mergeOutcome = mergeProblem ?? `PR #${String(prNumber)} merged.`;
+    log(`[orchestrator] ${mergeOutcome}`);
     const notified = await runJob(
       db,
       config.jobs.notifier,
@@ -180,7 +191,14 @@ export async function runPipeline(
       // The code is approved; a failed notification does not undo that.
       console.error(`[orchestrator] Notifier failed for ${requestId}: ${notified.error ?? ''}`);
     }
-    await transitionRequest(db, requestId, 'notified', 'orchestrator', 'notification_sent');
+    await transitionRequest(
+      db,
+      requestId,
+      'notified',
+      'orchestrator',
+      'notification_sent',
+      mergeOutcome,
+    );
     log(`[orchestrator] Pipeline completed for request ${requestId}`);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

@@ -63,7 +63,7 @@ const pkg = JSON.parse(readFileSync(join(pipelineDir, 'package.json'), 'utf8'));
 // Blaxel with SANDBOX_API_KEY (the platform reserves BL_API_KEY).
 const base = ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'SANDBOX_API_KEY'];
 const required = {
-  orchestrator: base,
+  orchestrator: [...base, 'GITHUB_TOKEN'],
   planner: [...base, 'ANTHROPIC_API_KEY', 'GITHUB_TOKEN'],
   coder: [...base, 'ANTHROPIC_API_KEY', 'GITHUB_TOKEN'],
   reviewer: [...base, 'GREPTILE_API_KEY', 'GITHUB_TOKEN'],

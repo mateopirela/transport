@@ -1,0 +1,10 @@
+# Blaxel job: the pipeline reviewer (deployed by scripts/deploy.sh).
+name = "transport-reviewer"
+type = "job"
+workspace = "mateo"
+
+[runtime]
+memory = 1024
+timeout = 2100
+maxRetries = 0
+maxConcurrentTasks = 10

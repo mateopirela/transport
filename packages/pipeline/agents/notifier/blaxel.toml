@@ -1,0 +1,10 @@
+# Blaxel job: the pipeline notifier (deployed by scripts/deploy.sh).
+name = "transport-notifier"
+type = "job"
+workspace = "mateo"
+
+[runtime]
+memory = 1024
+timeout = 900
+maxRetries = 0
+maxConcurrentTasks = 10

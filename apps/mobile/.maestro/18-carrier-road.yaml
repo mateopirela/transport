@@ -40,11 +40,18 @@ tags: [carrier, roads]
 # The route of the load: its map (an iPhone always has one; an Android build
 # without its Google Maps key keeps the stops alone) and the navigation.
 - scrollUntilVisible:
-    element: 'Abrir en Google Maps'
+    element: 'Abrir en Google Maps.*La navegación pasa por los puntos de la ruta asignada.*'
     direction: DOWN
     timeout: 20000
-- assertVisible: 'La navegación pasa por los puntos de la ruta asignada.'
-- takeScreenshot: 18-3-carrier-route-map
+- takeScreenshot: 18-3-carrier-route-open-maps
+# The map itself, on the phones that have one (optional: see above).
+- scrollUntilVisible:
+    element: 'Mapa de la ruta asignada'
+    direction: UP
+    centerElement: true
+    timeout: 10000
+    optional: true
+- takeScreenshot: 18-4-carrier-route-map
 - scrollUntilVisible:
     element: 'Ruta asignada'
     direction: DOWN

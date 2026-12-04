@@ -76,7 +76,7 @@ tags: [carrier, owner-operator, operator]
     timeout: 15000
 - takeScreenshot: 14-6-owner-operator-assigned-route
 - scrollUntilVisible:
-    element: 'Abrir en Google Maps'
+    element: 'Abrir en Google Maps.*'
     centerElement: true
     timeout: 15000
 - takeScreenshot: 14-7-owner-operator-route-segments

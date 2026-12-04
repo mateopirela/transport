@@ -3,7 +3,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(7);
+select plan(14);
 
 insert into auth.users (id, aud, role, email, email_confirmed_at, raw_user_meta_data, created_at, updated_at)
 values ('00000000-0000-0000-0000-0000000000e1', 'authenticated', 'authenticated', 'e1@changelog-entries.test', now(),
@@ -29,10 +29,23 @@ select is(
   'wave T entries follow, in their order'
 );
 select throws_ok($$ select * from public.changelog_entries $$, '42501', null, 'authenticated cannot read the table directly');
+select throws_ok($$ insert into public.changelog_entries (summary, merged_at) values ('Prueba', now()) $$, '42501', null, 'authenticated cannot insert');
+select throws_ok($$ update public.changelog_entries set summary = 'Prueba' $$, '42501', null, 'authenticated cannot update');
+select throws_ok($$ delete from public.changelog_entries $$, '42501', null, 'authenticated cannot delete');
 
 reset role;
 set local role anon;
 select throws_ok($$ select * from public.pipeline_changelog() $$, '42501', null, 'anon cannot read the feed');
+select throws_ok($$ select * from public.changelog_entries $$, '42501', null, 'anon cannot read the table');
+select throws_ok($$ insert into public.changelog_entries (summary, merged_at) values ('Prueba', now()) $$, '42501', null, 'anon cannot insert');
+select throws_ok($$ delete from public.changelog_entries $$, '42501', null, 'anon cannot delete');
+
+reset role;
+set local role service_role;
+select lives_ok(
+  $$ insert into public.changelog_entries (summary, merged_at) values ('Entrada del backend.', now()) $$,
+  'the backend (service role) writes entries'
+);
 
 select * from finish();
 rollback;

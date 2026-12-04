@@ -10,8 +10,9 @@
 --     física that is also its own operator, D13).
 --   * 8 units of several kinds and types, and 7 operators (5 with an account,
 --     one of them a phone-only operator provisioned by an invitation link, G2).
---   * Business units (G1a.2): Transportes Regios del Norte has two, each with
---     its coordinator; the other carriers have their "Principal" one.
+--   * Business units (G1a.2, D19-E1): Transportes Regios del Norte registered
+--     two, each with its coordinator; the other carriers registered none and
+--     keep only their internal unit (is_default), which no screen names.
 --   * 24 loads in both directions and in every status, with their
 --     negotiations, offers, trips, timelines, GPS points and chat messages
 --     (nine of them older trips that measure waiting times, H5).
@@ -908,9 +909,11 @@ set last_message_at = (select max(m.created_at) from public.messages m where m.c
 where exists (select 1 from public.messages m where m.conversation_id = c.id);
 
 -- ---------------------------------------------------------------------------
--- Business units (G1a.2). Every carrier got its "Principal" business unit when
--- it was created, and everything above went to it. Transportes Regios del
--- Norte splits its fleet in two, each run by its coordinator:
+-- Business units (G1a.2, D19-E1). Every carrier got its internal business unit
+-- (is_default) when it was created, and everything above went to it.
+-- Transportes Regios del Norte registered two: the first one is the internal
+-- row itself with its new name (a named unit stops being internal, as when
+-- create_business_unit absorbs it), each run by its coordinator:
 --   * "Corredor MTY–GDL" (Andrea Cavazos): TRN-01, CS53-01 and Pedro López,
 --     with the trips and negotiations of the company;
 --   * "Regional Monterrey" (Héctor Ibarra): RF53-01, TT-01, Raúl Méndez and

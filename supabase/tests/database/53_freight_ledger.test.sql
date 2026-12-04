@@ -8,7 +8,9 @@
 --     definir" and no receivable without terms;
 --   * the read matrix by side and role (Gerente, coordinator of the unit and
 --     of another, operator, shipper, another shipper, another carrier,
---     admin): each side only gets its own amounts and payments;
+--     admin): each side only gets its own amounts and payments. Since T1
+--     (D53) the carrier's side is the Gerente's alone: a coordinator reads
+--     nothing and gets no collection notification, not even of their unit;
 --   * payments only by the admin, partial ones adding up, never over what is
 --     owed, idempotent by SPEI reference and direction, with notifications to
 --     each side with its own amount, and audited;
@@ -19,7 +21,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(96);
+select plan(97);
 
 -- ---------------------------------------------------------------------------
 -- Test helpers (rolled back with the transaction)
@@ -409,10 +411,10 @@ select is(tests.sees('a5100000-0000-4000-8000-000000000003', 'select * from publ
   'the carrier gets nothing from the shipper''s read');
 select is(tests.sees('a5100000-0000-4000-8000-000000000003', 'select * from public.carrier_freight_ledger()'), 4::bigint,
   'the Gerente reads every trip of the company');
-select is(tests.sees('a5100000-0000-4000-8000-000000000004', 'select * from public.carrier_freight_ledger()'), 3::bigint,
-  'the coordinator of unit A reads the trips of unit A');
-select is(tests.sees('a5100000-0000-4000-8000-000000000005', 'select * from public.carrier_freight_ledger()'), 1::bigint,
-  'the coordinator of unit B reads only the trip of unit B');
+select is(tests.sees('a5100000-0000-4000-8000-000000000004', 'select * from public.carrier_freight_ledger()'), 0::bigint,
+  'D53: the coordinator of unit A reads nothing, not even the trips of unit A');
+select is(tests.sees('a5100000-0000-4000-8000-000000000005', 'select * from public.carrier_freight_ledger()'), 0::bigint,
+  'nor the coordinator of unit B');
 select is(tests.sees('a5100000-0000-4000-8000-000000000006', 'select * from public.carrier_freight_ledger()'), 0::bigint,
   'the operator reads nothing, even of the trip they drive');
 select is(tests.sees('a5100000-0000-4000-8000-000000000007', 'select * from public.carrier_freight_ledger()'), 0::bigint,
@@ -513,12 +515,18 @@ select is(
   'the shipper reads its two payments and none of the carrier''s'
 );
 select is(
-  tests.read('a5100000-0000-4000-8000-000000000004',
+  tests.read('a5100000-0000-4000-8000-000000000003',
     format($$ select concat_ws(',', status, paid_cents, pending_cents, jsonb_array_length(payments),
                                  payments @> '[{"amountCents": 400000}]')
               from public.carrier_freight_ledger() where trip_id = %L $$, tests.val('trip1'))),
   'scheduled,100000,870000,1,f',
-  'the coordinator reads "Programado", its payment and none of the client''s'
+  'the Gerente reads "Programado", its payment and none of the client''s'
+);
+select is(
+  tests.read('a5100000-0000-4000-8000-000000000004',
+    format($$ select count(*)::text from public.carrier_freight_ledger() where trip_id = %L $$, tests.val('trip1'))),
+  '0',
+  'D53: the coordinator of the trip''s unit reads none of it'
 );
 
 -- Notifications: each side, its own amount.
@@ -539,8 +547,8 @@ select is(
                 ('a5100000-0000-4000-8000-000000000008', 'Z'))
         as u(id, letter) on u.id = n.user_id
    where n.type = 'freight_payment_received' and n.data ->> 'tripId' = tests.val('trip1')::text),
-  'A:fulmis_to_carrier:100000,M:fulmis_to_carrier:100000',
-  'Fulmis''s payment goes to the Gerente and the coordinator of the unit, never to the operator nor the admin'
+  'M:fulmis_to_carrier:100000',
+  'D53: Fulmis''s payment goes to the Gerente only, never to the coordinator of the unit, the operator nor the admin'
 );
 
 select lives_ok($$ select tests.pay(tests.val('trip1'), 'fulmis_to_carrier', 870000, 'SPEI0003') $$,
@@ -591,8 +599,8 @@ select is(tests.notified('a5100000-0000-4000-8000-000000000001', 'freight_overdu
 select is(
   (select string_agg(n.user_id::text, ',' order by n.user_id) from public.notifications n
    where n.type = 'freight_on_hold' and n.data ->> 'tripId' = tests.val('trip2')::text),
-  'a5100000-0000-4000-8000-000000000003,a5100000-0000-4000-8000-000000000004',
-  'the held payment is told to the Gerente and the coordinator of the unit, never to the operator'
+  'a5100000-0000-4000-8000-000000000003',
+  'D53: the held payment is told to the Gerente only, never to the coordinator of the unit nor the operator'
 );
 select is(
   (select (data ->> 'amountCents')::bigint from public.notifications

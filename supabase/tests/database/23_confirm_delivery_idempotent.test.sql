@@ -8,6 +8,12 @@ create extension if not exists pgtap with schema extensions;
 
 select plan(12);
 
+-- The trips of this suite run between cities the road catalog covers (H4).
+-- The assigned route and its confirmation before leaving (D31-E1) have their
+-- own suite (75_trip_routes); here the catalog has no corridor, so the trips
+-- get no route and leave as before.
+update public.road_corridors set archived_at = now() where archived_at is null;
+
 -- R4 (D45): the units and operators this test creates come with every
 -- required document approved and current, so the trip document gate lets
 -- them through (68_trip_document_gate tests the gate itself). Rolled back

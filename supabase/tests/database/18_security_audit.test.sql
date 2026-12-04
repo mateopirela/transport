@@ -243,6 +243,9 @@ select set_eq(
     'site_dwell_estimate', 'trip_estimated_end',
     -- Carga de regreso (I7, D40): the staff of the trip's unit and admins, no money (55_backhaul_suggestions).
     'trip_backhaul',
+    -- Assigned route (T1, D31-E1): only the operator assigned to the trip confirms it,
+    -- through lock_trip_as_operator, before leaving (75_trip_routes).
+    'acknowledge_trip_route',
     -- Rate limits (B24).
     'consume_rate_limit',
     -- Subscription (H3): the caller's company (any one for admins) and the
@@ -297,6 +300,9 @@ select set_eq(
     'fleet_block_archive_with_trips', 'open_conversation', 'notify_offer', 'notify_trip_event',
     'notify_document_review', 'notify_load_match', 'vehicles_end_availability',
     'companies_create_default_business_unit', 'default_business_unit', 'require_active_business_unit',
+    -- T1 (D19-E1): keep the internal business unit alone and without coordinators
+    -- (76_own_business_units); they write only is_default of the row's own company.
+    'business_units_keep_internal_alone', 'business_unit_coordinators_register_unit',
     'operators_revoke_invitations_on_unit_change',
     'trips_sync_document_shares', 'trips_lock_document_shares', 'documents_sync_shares',
     'notify_trip_document_added',

@@ -1,11 +1,11 @@
 -- I4 · Quick pay (D38):
 --   * the settings: the fee (250 by default, 250..9999) and the exposure
---     limit (null or positive cents), admins only; the carrier staff read the
---     current fee through carrier_quick_pay_fee_bps, nobody else;
+--     limit (null or positive cents), admins only; the carrier's Gerente
+--     reads the current fee through carrier_quick_pay_fee_bps, nobody else;
 --   * the preconditions: a delivered trip, the carrier's CFDI registered,
 --     its side pending or held with nothing paid, the fee the caller saw;
---   * who requests (the Gerente, a Coordinador of the trip's unit) and who
---     decides (the admin); the fee frozen at the request; the calculation
+--   * who requests (only the Gerente since T1, D53: no Coordinador, not
+--     even of the trip's unit) and who decides (the admin); the fee frozen at the request; the calculation
 --     ($9,700 net at 2.5 %: $9,457.50);
 --   * approval schedules the quick net and the admin pays exactly that;
 --     rejection (with a reason) goes back to pending, held or scheduled;
@@ -16,7 +16,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(64);
+select plan(67);
 
 -- ---------------------------------------------------------------------------
 -- Test helpers (rolled back with the transaction)
@@ -244,8 +244,8 @@ select is(
   '250', 'the Gerente reads the current fee'
 );
 select is(
-  tests.as_user('a5900000-0000-4000-8000-000000000005', 'select public.carrier_quick_pay_fee_bps()::text'),
-  '250', 'and a Coordinador'
+  tests.try('a5900000-0000-4000-8000-000000000004', 'select public.carrier_quick_pay_fee_bps()'),
+  '42501:', 'D53: a Coordinador no longer reads it'
 );
 select is(
   tests.try('a5900000-0000-4000-8000-000000000001', 'select public.carrier_quick_pay_fee_bps()'),
@@ -292,6 +292,8 @@ select is(tests.req('a5900000-0000-4000-8000-000000000003', 'trip3'), '55000:inv
   'no quick pay without the carrier''s CFDI (I5)');
 select is(tests.req('a5900000-0000-4000-8000-000000000001', 'trip1'), '42501:', 'the client cannot request it');
 select is(tests.req('a5900000-0000-4000-8000-000000000006', 'trip1'), '42501:', 'nor the operator');
+select is(tests.req('a5900000-0000-4000-8000-000000000004', 'trip1'), '42501:',
+  'D53: nor the Coordinador of the trip''s business unit');
 select is(tests.req('a5900000-0000-4000-8000-000000000005', 'trip1'), '42501:',
   'nor a Coordinador of another business unit');
 select is(tests.req('a5900000-0000-4000-8000-000000000007', 'trip1'), '42501:', 'nor another carrier');
@@ -315,14 +317,14 @@ select is(
 -- The request: $9,700 net at 2.5 % pays $9,457.50
 -- ---------------------------------------------------------------------------
 select is(
-  tests.as_user('a5900000-0000-4000-8000-000000000004',
+  tests.as_user('a5900000-0000-4000-8000-000000000003',
     format('select public.request_quick_pay(%L, 250)::text', tests.val('trip1')))::jsonb,
   '{"feeBps": 250, "feeCents": 24250, "quickNetCents": 945750}'::jsonb,
-  'the Coordinador of the unit asks: a $242.50 fee and $9,457.50 to receive'
+  'the Gerente asks: a $242.50 fee and $9,457.50 to receive'
 );
 select is(
   tests.ledger('trip1', 'carrier_status, quick_pay_fee_bps, quick_pay_fee_cents, carrier_net_cents, quick_pay_requested_by'),
-  'quick_pay_requested,250,24250,970000,a5900000-0000-4000-8000-000000000004',
+  'quick_pay_requested,250,24250,970000,a5900000-0000-4000-8000-000000000003',
   'the fee is frozen in the ledger, with who asked'
 );
 select is(tests.req('a5900000-0000-4000-8000-000000000003', 'trip1'), '55000:not_open', 'it is requested once');
@@ -351,6 +353,11 @@ select is(
   tests.as_user('a5900000-0000-4000-8000-000000000005', format($$
     select count(*)::text from public.carrier_freight_ledger() where trip_id = %L $$, tests.val('trip1'))),
   '0', 'a Coordinador of another unit does not see it'
+);
+select is(
+  tests.as_user('a5900000-0000-4000-8000-000000000004', format($$
+    select count(*)::text from public.carrier_freight_ledger() where trip_id = %L $$, tests.val('trip1'))),
+  '0', 'D53: nor the Coordinador of its unit'
 );
 
 -- ---------------------------------------------------------------------------
@@ -382,8 +389,8 @@ select is(
   (select array_agg(user_id::text order by user_id::text) from public.notifications
    where type = 'quick_pay_approved' and (data ->> 'amountCents')::bigint = 945750
      and data ->> 'tripId' = tests.val('trip1')::text),
-  array['a5900000-0000-4000-8000-000000000003', 'a5900000-0000-4000-8000-000000000004'],
-  'the Gerente and the Coordinador of the unit are told, with what Fulmis pays'
+  array['a5900000-0000-4000-8000-000000000003'],
+  'D53: only the Gerente is told, with what Fulmis pays; never the Coordinador of the unit'
 );
 select is(
   tests.as_user('a5900000-0000-4000-8000-000000000003', format($$
@@ -460,15 +467,20 @@ select is(
 );
 select is(
   (select data ->> 'reason' from public.notifications
-   where user_id = 'a5900000-0000-4000-8000-000000000004' and type = 'quick_pay_rejected'
+   where user_id = 'a5900000-0000-4000-8000-000000000003' and type = 'quick_pay_rejected'
      and data ->> 'tripId' = tests.val('trip4')::text),
-  'Revisa la carta porte.', 'the carrier staff are told why'
+  'Revisa la carta porte.', 'the Gerente is told why'
+);
+select is(
+  (select count(*)::int from public.notifications
+   where user_id = 'a5900000-0000-4000-8000-000000000004' and type::text like 'quick_pay%'),
+  0, 'D53: the Coordinador of the unit gets no quick pay notification'
 );
 select is(
   tests.try('a5900000-0000-4000-8000-000000000008', format('select public.admin_approve_quick_pay(%L)', tests.val('trip4'))),
   '55000:not_requested', 'a decided request cannot be approved'
 );
-select is(tests.req('a5900000-0000-4000-8000-000000000004', 'trip4'), 'ok', 'the carrier may ask again');
+select is(tests.req('a5900000-0000-4000-8000-000000000003', 'trip4'), 'ok', 'the carrier may ask again');
 select is(tests.ledger('trip4', 'carrier_status, coalesce(quick_pay_rejection_reason, $$-$$)'), 'quick_pay_requested,-',
   'which clears the old rejection');
 

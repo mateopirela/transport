@@ -409,6 +409,11 @@ select tests.peek($sql$
       (select id from public.trips where offer_id = 'f2f20000-0000-4000-8000-000000000001'))
 $sql$)::uuid as id;
 
+-- D31-E1: O confirmed the assigned route of the trip (75_trip_routes tests the confirmation itself).
+select extensions.dblink_exec('setup', format(
+  'update public.trip_routes set acknowledged_at = now(), acknowledged_by = %L where trip_id = %L',
+  'a2f00000-0000-4000-8000-000000000003', (select id from tests.departing)
+));
 select extensions.dblink_exec('s1', 'begin');
 select extensions.dblink_exec('s1', 'set local lock_timeout = ''15s''');
 select extensions.dblink_exec('s1', tests.write_estimate_sql());
@@ -446,6 +451,11 @@ select tests.peek($sql$
     'e2f00000-0000-4000-8000-000000000001',
     (select id from public.trips where offer_id = 'f2f20000-0000-4000-8000-000000000001'))::text
 $sql$)::uuid as id;
+-- D31-E1: O confirmed the assigned route of the trip (75_trip_routes tests the confirmation itself).
+select extensions.dblink_exec('setup', format(
+  'update public.trip_routes set acknowledged_at = now(), acknowledged_by = %L where trip_id = %L',
+  'a2f00000-0000-4000-8000-000000000003', (select id from tests.holding)
+));
 select extensions.dblink_exec('s2', 'begin');
 select extensions.dblink_exec('s2', 'set local lock_timeout = ''15s''');
 select * from extensions.dblink('s2', format(

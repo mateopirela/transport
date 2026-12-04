@@ -21,7 +21,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(36);
+select plan(38);
 
 create schema tests;
 grant usage on schema tests to anon, authenticated;
@@ -209,6 +209,13 @@ insert into public.road_segment_risks (id, segment_id, level, from_hour, to_hour
 values ('e2400000-0000-4000-8000-000000000003', tests.val('road_segment'), 'medium', 22, 6, 'Prueba', 'Prueba',
         current_date);
 insert into tests.vals values ('road_risk', 'e2400000-0000-4000-8000-000000000003');
+-- T1 (D31-E1): the assigned route of the seed's trip, as assign_trip stores
+-- it (the seed inserts its trips directly, so none has one).
+insert into public.trip_routes (trip_id, corridor_id, corridor_code, corridor_name, reversed, distance_km, toll_class,
+                                tolls_cents, tolls_missing, segments)
+select tests.val('trip'), c.id, c.code, c.name, false, 971, 'c5', 74800, true,
+       '[{"id": "e2400000-0000-4000-8000-000000000005", "code": "B24", "name": "Prueba"}]'::jsonb
+from public.road_corridors c where c.id = tests.val('road_corridor');
 -- A Stripe event applied to the seed's carrier (H3): admins only.
 insert into public.billing_events (stripe_event_id, type, company_id, processed_at)
 values ('evt_b24fixture', 'customer.subscription.updated', tests.val('carrier_company'), now());
@@ -267,6 +274,9 @@ insert into tests.ownership values
              and ((t.direction = 'fulmis_to_client' and x.shipper_company_id = $1)
                   or (t.direction = 'carrier_to_fulmis' and x.carrier_company_id = $1)))
   $$),
+  -- Assigned routes (T1, D31-E1): the carrier side of the trip only, never
+  -- its client.
+  ('public.trip_routes', 'exists (select 1 from public.trips x where x.id = t.trip_id and x.carrier_company_id = $1)'),
   -- Brokered loads (I6): the client's price, its shipper only (and admins).
   ('public.load_client_prices', 't.shipper_company_id = $1'),
   -- Catalogs every signed-in user reads.
@@ -409,10 +419,10 @@ insert into tests.unit_ownership values
   ('public.incidents', 'exists (select 1 from public.trips x where x.id = t.trip_id and x.business_unit_id = any ($3))'),
   ('public.trip_locations', 'exists (select 1 from public.trips x where x.id = t.trip_id and x.business_unit_id = any ($3))'),
   ('public.trip_backhaul_checks', 'exists (select 1 from public.trips x where x.id = t.trip_id and x.business_unit_id = any ($3))'),
-  ('public.freight_invoices', $$
-     t.direction = 'carrier_to_fulmis'
-     and exists (select 1 from public.trips x where x.id = t.trip_id and x.business_unit_id = any ($3))
-  $$),
+  ('public.trip_routes', 'exists (select 1 from public.trips x where x.id = t.trip_id and x.business_unit_id = any ($3))'),
+  -- T1 (D53): Cobranza is the Gerente's. A coordinator reads no invoice, not
+  -- even the carrier's own of the trips of their business units.
+  ('public.freight_invoices', 'false'),
   ('public.messages', 'public.conversation_business_unit_id_as_owner(t.conversation_id) = any ($3)'),
   ('public.message_reads', 'public.conversation_business_unit_id_as_owner(t.conversation_id) = any ($3)'),
   ('storage.objects', $$
@@ -758,7 +768,9 @@ insert into tests.rpc_calls values
   ('request_quick_pay', $$ public.request_quick_pay(tests.val('trip'), 250) $$),
   ('admin_approve_quick_pay', $$ public.admin_approve_quick_pay(tests.val('trip'), true) $$),
   ('admin_reject_quick_pay', $$ public.admin_reject_quick_pay(tests.val('trip'), 'x') $$),
-  ('admin_quick_pay_exposure', $$ (select count(*) from public.admin_quick_pay_exposure()) $$);
+  ('admin_quick_pay_exposure', $$ (select count(*) from public.admin_quick_pay_exposure()) $$),
+  -- Assigned route (T1, D31-E1): only the operator assigned to the trip confirms it.
+  ('acknowledge_trip_route', $$ public.acknowledge_trip_route(tests.val('trip')) $$);
 
 -- The seed's notifications, captured as the owner: the outsider cannot read
 -- them (notifications_select_own), so the call must get their ids from here.
@@ -911,11 +923,25 @@ select is_empty(
        'is_conversation_participant', 'make_offer', 'counter_offer', 'reject_offer', 'withdraw_offer', 'accept_offer',
        'create_invitation', 'revoke_invitation', 'create_share_link', 'create_trip_operator_link',
        'trip_shared_documents', 'revoke_document_share', 'trip_estimated_end', 'carrier_freight_ledger',
-       'trip_backhaul', 'request_quick_pay',
+       'trip_backhaul', 'request_quick_pay', 'acknowledge_trip_route',
        'vehicle_release_context', 'release_vehicle', 'rename_business_unit', 'archive_business_unit',
        'set_coordinator_units', 'remove_company_member', 'move_vehicle_to_unit', 'move_operator_to_unit']) $$,
   'RPCs: the coordinator of another business unit cannot act on the rows of a business unit'
 );
+
+-- T1 (D53): Cobranza is the Gerente's alone. Andrea Cavazos coordinates
+-- "Corredor MTY–GDL", the business unit of trip T1, and still gets nothing of
+-- its collection; nor may she confirm the operator's route for him.
+select is_empty(
+  $$ select * from tests.rpc_breaches_of('5eed0001-0000-4000-8000-000000000011', array[
+       'carrier_freight_ledger', 'request_quick_pay', 'acknowledge_trip_route']) $$,
+  'RPCs: the coordinator of the trip''s own business unit cannot read or act on its collection (D53)'
+);
+select throws_ok(
+  $$ select tests.act_as('5eed0001-0000-4000-8000-000000000011'), public.carrier_quick_pay_fee_bps() $$,
+  '42501', null, 'RPCs: nor read the quick pay fee'
+);
+reset role;
 
 -- Sanity check of the harness: the same call by the right party does change
 -- data, so a refusal above is not an artifact of the fixtures.

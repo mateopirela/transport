@@ -220,10 +220,24 @@ El Coordinador conserva lo de D19: los viajes, las negociaciones, los documentos
 
 `assert_billing_allows` ya no rechaza nunca y `company_billing_state` responde lo mismo para todas las empresas. No se borró nada: tablas, planes, RPC de servicio y las tres Edge Functions de Stripe siguen ahí, sin uso. `company_billing_state` conserva su control de quién llama.
 
+### Vista previa de la invitación (T4)
+
+`invitation_preview` devolvía el nombre de las unidades de la invitación, y para un operador invitado a la unidad interna ese nombre era el interno ("Principal"), que ninguna pantalla debe mostrar (D19-E1). Desde T4 (`20261206000400_invitation_preview_internal_unit.sql`) lista solo las unidades que la empresa registró; para la interna, la lista va vacía y la web y la app omiten el renglón. La función devuelve **menos** que antes, nunca más: misma firma, mismo tipo de fila, mismos permisos (`anon` a propósito: el enlace es la credencial, G1b) y el mismo `22023` para un enlace desconocido, usado, revocado, vencido o con todas sus unidades archivadas. Suite 79.
+
+### Lo que T2 y T3 quitaron de las pantallas
+
+Nada de esto era un permiso, así que no cambia ninguna política:
+
+- **Selector de unidad de negocio (D19-E2).** La web ya no lee la cookie `transport_business_unit`; cada pantalla lista todo lo que quien entra opera, que es lo que RLS le entrega (el Gerente, toda la empresa; el Coordinador, sus unidades). El filtro de Flota (`?unidad=<id>`) solo **reduce** esa lista: un id ajeno, mal formado o el de la unidad interna se ignora (lo prueba `profiles.spec.ts` con la Coordinadora y una unidad que no es suya).
+- **Suscripción (D24-E2).** Las páginas `/transportista/suscripcion` y `/admin/suscripciones` redirigen al inicio; ninguna pantalla llama a las Edge Functions de Stripe. T4 borró del paquete compartido el copy y los helpers de la suscripción (`billing.ts`, `copy/billing.ts`), que ya nadie usaba.
+- **Cobranza del Coordinador (D53).** Esto sí era un permiso y lo cerró T1 en Postgres (arriba); T2 y T3 quitaron la entrada del menú y del inicio, y `/transportista/cobranza` lo manda al inicio.
+- **Mapas (D31-E1).** Las llaves de Google Maps de la web y de la app viajan dentro del cliente, como cualquier llave de Maps: lo que las protege es su restricción de sitio, paquete o bundle id y su restricción de API ([release.md §3.7](release.md)). La llave de servidor (`GOOGLE_ROUTES_API_KEY`) solo existe como secreto de las Edge Functions. Para trazar la ruta, la web le manda a Google (Directions) las coordenadas de la recolección y de la entrega de la carga y los extremos de los tramos del catálogo: los mismos puntos que ese mapa ya dibuja para quien puede ver la carga. Nunca manda la posición del camión, el folio ni datos de la empresa.
+
 ### Pasos para Mateo
 
+- **Llaves de Google Maps** por plataforma, con sus APIs y restricciones: [release.md §3.7](release.md).
 - **App publicada.** Las builds anteriores a T3 no saben confirmar la ruta: en un viaje **nuevo** con corredor en el catálogo (hoy, Monterrey ↔ Guadalajara) su operador no podrá registrar la salida hasta instalar la build de T3. Conviene publicar esa build junto con la ola.
-- Decidir si se desmontan las Edge Functions de Stripe en producción (plan-ajustes.md §4).
+- Edge Functions de Stripe en producción: dejarlas sin secretos (recomendado) o desmontarlas con un PR; los pasos están en [release.md §3.8](release.md).
 
 ## Dependencias
 

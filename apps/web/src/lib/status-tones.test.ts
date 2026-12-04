@@ -21,7 +21,6 @@ import {
   offerStatusTone,
   providerStateTone,
   requirementStateTone,
-  subscriptionStatusTone,
   tripStatusTone,
   verificationStatusTone,
   verificationTone,
@@ -79,14 +78,5 @@ describe('status tones', () => {
     expect(negotiationTone('accepted')).toBe('done');
     expect(negotiationTone('awaiting_carrier')).toBe('pending');
     expect(negotiationTone('closed')).toBe('inactive');
-  });
-
-  it('gives every subscription status a tone', () => {
-    for (const status of ['pilot_free', 'active', 'past_due', 'canceled', 'none'] as const) {
-      expect(PILL_TONES).toContain(subscriptionStatusTone(status));
-    }
-    expect(subscriptionStatusTone('pilot_free')).toBe('progress');
-    expect(subscriptionStatusTone('active')).toBe('done');
-    expect(subscriptionStatusTone('past_due')).toBe('problem');
   });
 });

@@ -1,7 +1,6 @@
 // The status tones of Fulmis (docs/plan-fulmis.md §1.1): one map for the web
 // and the app. A tone says what a status asks of whoever looks at it, never
 // what colour it is; the kit of each platform turns it into a filled pill.
-import type { SubscriptionStatus } from '../billing';
 import type {
   FreightCarrierStatus,
   FreightClientStatus,
@@ -137,21 +136,6 @@ export function providerStateTone(state: ProviderState): StateTone {
     case 'rejected':
     case 'revoked':
       return 'problem';
-  }
-}
-
-/** A subscription: the free pilot is running, an unpaid one is a problem. */
-export function subscriptionTone(status: SubscriptionStatus): StateTone {
-  switch (status) {
-    case 'pilot_free':
-      return 'progress';
-    case 'active':
-      return 'done';
-    case 'past_due':
-      return 'problem';
-    case 'canceled':
-    case 'none':
-      return 'inactive';
   }
 }
 

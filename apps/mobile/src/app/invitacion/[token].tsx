@@ -174,9 +174,12 @@ function InvitationDetails({ preview }: { preview: Preview }) {
   const units = preview.business_unit_names.join(', ');
   return (
     <Group inset={groupInset.icon}>
-      <TextCell icon="people">
-        {`${preview.kind === 'coordinator' ? copy.coordinatorUnits : copy.operatorUnit}: ${units}`}
-      </TextCell>
+      {/* Empty for the internal unit, which no screen names (D19-E1). */}
+      {units ? (
+        <TextCell icon="people">
+          {`${preview.kind === 'coordinator' ? copy.coordinatorUnits : copy.operatorUnit}: ${units}`}
+        </TextCell>
+      ) : null}
       {preview.inviter_name ? (
         <TextCell icon="person">{copy.invitedBy(preview.inviter_name)}</TextCell>
       ) : null}

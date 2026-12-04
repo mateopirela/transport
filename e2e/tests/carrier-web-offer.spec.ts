@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { carrierLoadsCopy, carrierWebCopy } from '@transport/shared';
+import { carrierLoadsCopy, carrierWebCopy, managerCompanyCopy } from '@transport/shared';
 
 import { ids } from '../support/demo';
 import { signInOnWeb } from '../support/web';
@@ -98,7 +98,7 @@ test('the carrier staff negotiate on the web within their business units', async
     await jorge.goto(`/transportista/cargas/${ids.flatbedLoad}`);
     await expect(jorge.getByRole('heading', { name: FLATBED_ROUTE })).toBeVisible();
     // No business unit picker in the top bar nor anywhere on the load (D19-E2).
-    await expect(jorge.getByLabel(carrierWebCopy.businessUnit.label)).toHaveCount(0);
+    await expect(jorge.getByLabel(managerCompanyCopy.fleetSections.filterLabel)).toHaveCount(0);
     await jorge.getByText(carrierLoadsCopy.actions.negotiate, { exact: true }).click();
     const form = jorge
       .locator('form')

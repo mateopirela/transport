@@ -80,7 +80,7 @@ export default function KitScreen() {
 
 function Kit() {
   const { choice, setChoice } = useTheme();
-  const [tab, setTab] = useState<'loads' | 'trips' | 'units' | 'home'>('loads');
+  const [tab, setTab] = useState<'loads' | 'trips' | 'fleet' | 'home'>('loads');
   const [notify, setNotify] = useState(true);
   const [accepted, setAccepted] = useState(true);
   const [query, setQuery] = useState('');
@@ -260,7 +260,7 @@ function Kit() {
           options={[
             { value: 'loads', label: mobileNavCopy.loads, count: 4 },
             { value: 'trips', label: mobileNavCopy.trips, count: 2 },
-            { value: 'units', label: mobileNavCopy.units },
+            { value: 'fleet', label: mobileNavCopy.fleet },
             { value: 'home', label: mobileNavCopy.home },
           ]}
         />

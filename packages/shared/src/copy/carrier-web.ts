@@ -14,15 +14,6 @@ export const carrierWebCopy = {
     trips: 'Viajes',
     fleet: 'Flota',
   },
-  businessUnit: {
-    label: 'Unidad de negocio',
-    /** Option that shows every business unit the viewer operates. */
-    all: 'Todas las unidades de negocio',
-    /** A Coordinador without business units sees nothing of the fleet (G1a). */
-    none: 'Sin unidades de negocio asignadas',
-    apply: 'Cambiar',
-    column: 'Unidad de negocio',
-  },
   home: {
     title: 'Inicio',
     description: 'Viajes de regreso y cargas recomendadas para tus camiones.',

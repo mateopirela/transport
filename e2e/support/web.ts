@@ -50,8 +50,16 @@ export async function signInOnWeb(
  */
 export async function acceptPendingOffer(page: Page): Promise<void> {
   const actions = offersCopy.actions;
-  await page.getByText(actions.accept, { exact: true }).click();
-  await page.getByRole('button', { name: actions.acceptConfirm }).click();
+  const confirm = page.getByRole('button', { name: actions.acceptConfirm });
+  // A click that lands before the page hydrates opens nothing (seen on CI
+  // after T2/T3): click "Aceptar" again until the dialog is open.
+  await expect(async () => {
+    if (!(await confirm.isVisible())) {
+      await page.getByText(actions.accept, { exact: true }).click();
+    }
+    await expect(confirm).toBeVisible({ timeout: 3_000 });
+  }).toPass({ timeout: 30_000 });
+  await confirm.click();
   await expect(
     page.getByText(actions.accepted).or(page.getByText(offersCopy.negotiation.contracted)).first(),
   ).toBeVisible();

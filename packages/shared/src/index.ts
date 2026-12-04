@@ -3,7 +3,6 @@
 export * from './account-checklist';
 export * from './auth-security';
 export * from './backhaul';
-export * from './billing';
 export * from './brokered';
 export * from './cargo-insurance';
 export * from './carrier-dashboard';

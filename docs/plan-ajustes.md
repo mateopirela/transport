@@ -136,4 +136,38 @@ Hasta decidir, las casetas y los avisos salen del catálogo propio (H4).
 ## 4. Preguntas abiertas
 
 - **JP:** secciones exactas del Coordinador y del Operador; borrador de términos; qué significa "obligatoria" en la operación (¿basta con que el operador la confirme, o se quiere alerta al desviarse?).
-- **Mateo:** llaves de Google Maps para Android e iOS; ¿se desmontan después las Edge Functions de Stripe en producción?
+- **Mateo:** llaves de Google Maps para Android e iOS; ¿se desmontan después las Edge Functions de Stripe en producción? Los pasos de las dos cosas están en [release.md §3.7 y §3.8](release.md).
+
+---
+
+## 5. Seguimiento consolidado (T4)
+
+Lo que T1–T4 dejaron anotado en sus PR (#130, #131, #132 y el de T4), ya sin repetidos. Lo que T4 cerró no aparece: el nombre de la unidad interna en la vista previa de la invitación, el copy y los helpers de la suscripción y del selector que quedaron sin uso, `producto-v1.md`, `seguridad.md` y `release.md`.
+
+### Pasos de Mateo (paneles externos)
+
+| Paso | Dónde | Detalle |
+|---|---|---|
+| Llaves de Google Maps: web, Android, iOS y servidor, con sus APIs y restricciones | Google Cloud, Vercel, EAS y Supabase | [release.md §3.7](release.md) |
+| Volver a desplegar la web y sacar una build nueva de la app después de cargar las llaves | Actions → _Deploy production_ y _Mobile release_ | Las llaves se incrustan al compilar |
+| Publicar la build de T3 junto con la ola | TestFlight y Play (interna) | Las builds anteriores no saben confirmar la ruta: en un viaje **nuevo** con corredor (hoy, Monterrey ↔ Guadalajara) su operador no puede registrar la salida hasta actualizar |
+| Edge Functions de Stripe: comprobar que producción no tiene sus secretos; decidir si se desmontan | Supabase y, si existe, Stripe | [release.md §3.8](release.md) |
+| Apagar los stacks viejos `transport-s2` y `transport-s3` de la Mac del piloto, si siguen encendidos | Docker de la Mac | Con ellos Docker (8 GB) se queda sin memoria al correr los E2E |
+
+### Decisiones pendientes
+
+- **JP:** qué significa "obligatoria" en la operación: ¿basta con que el operador confirme la ruta, o se quiere una alerta al desviarse? Hoy no se detectan desvíos (§3).
+- **JP:** secciones exactas del Coordinador y del Operador; borrador de términos.
+- **Mateo:** el mapa especializado en transporte (§3) y si se desmontan las funciones de Stripe.
+
+### Mejoras para una ola siguiente
+
+- **Trazo por carretera en la app.** Hoy une los extremos de los tramos con rectas y lo dice. Hace falta guardar la geometría del corredor en el catálogo, o pedirla del lado del servidor con Routes: las llaves del SDK móvil no sirven para Directions.
+- **Trazo de la web con Routes.** Usa `DirectionsService` de Maps JavaScript, que depende de Directions API, un servicio que Google lista como _Legacy_. Con la geometría guardada del punto anterior, la web tampoco la necesitaría.
+- **"Abrir en Google Maps" con el viaje en tránsito:** hoy sale desde la recolección; convendría salir desde la posición actual y quitar los puntos ya pasados.
+- **Tema oscuro del mapa de Google en la app** (Apple Maps ya sigue el tema).
+- **Rechazo de `register_company` a la lista de unidades** (`authCopy.businessUnits.rejected`): en la app cae en el error genérico. El formulario valida lo mismo antes, así que solo pasaría con una build vieja.
+- **Avisos de cobro en cola:** los que estaban en cola de envío para un Coordinador en el minuto del despliegue de T1 todavía se enviaron; después ya no se generan. No requiere acción.
+- **Borrar el backend de la suscripción** (tablas, planes, RPC de servicio y las tres funciones): fuera de esta ola a propósito (§0.1); se haría con un PR propio después de la decisión de Mateo.
+- **Next.js 16.4.1:** el CLI avisa de una vulnerabilidad conocida al compilar y recomienda actualizar. Conviene un PR aparte.
+- **Capturas de T2** (`assets/T2-screenshots`): quedaron pendientes en su PR por falta de memoria para un stack local; las pantallas están cubiertas por Playwright.

@@ -65,10 +65,9 @@ test('Gerente: the whole company without a picker, Flota by business unit and it
   await expect(page).toHaveURL(/\/transportista/u);
   // D19-E2: no picker in the top bar and no supervision per business unit;
   // the home is the whole company. D53: what Fulmis owes is on his home.
-  await expect(page.getByLabel(carrierWebCopy.businessUnit.label)).toHaveCount(0);
-  await expect(
-    page.getByRole('heading', { name: managerCompanyCopy.supervision.title }),
-  ).toHaveCount(0);
+  await expect(page.getByLabel(managerCompanyCopy.fleetSections.filterLabel)).toHaveCount(0);
+  // 'Supervisión' was the title of the removed section (its copy is gone too).
+  await expect(page.getByRole('heading', { name: 'Supervisión' })).toHaveCount(0);
   await expect(page.getByRole('main').getByText('Corredor MTY–GDL')).toHaveCount(0);
   await expect(page.getByText(kpis.receivable, { exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: freightCopy.collections.title })).toBeVisible();
@@ -131,7 +130,7 @@ test('Coordinador: only her business unit, without a picker, Cobranza or the coo
   browser,
 }) => {
   await signInOnWeb(page, 'andrea');
-  await expect(page.getByLabel(carrierWebCopy.businessUnit.label)).toHaveCount(0);
+  await expect(page.getByLabel(managerCompanyCopy.fleetSections.filterLabel)).toHaveCount(0);
   await expect(page.getByRole('link', { name: managerCompanyCopy.title })).toHaveCount(0);
   // D53: no Cobranza in her menu nor on her home, and its address sends her home.
   await expect(page.getByRole('link', { name: freightCopy.collections.title })).toHaveCount(0);

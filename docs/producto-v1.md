@@ -1,6 +1,6 @@
 # Especificación de producto: V1
 
-> Consolida el deck de JP, la reunión del 14 oct 2026, las respuestas de JP y Mateo del 16 oct 2026 y las decisiones en [decisiones.md](decisiones.md). Las fuentes originales están en [fuentes/](fuentes/). Cómo se construye lo nuevo del 16 oct: [plan-v1.md §G](plan-v1.md).
+> Consolida el deck de JP, la reunión del 14 oct 2026, las respuestas de JP y Mateo del 16 oct 2026, los ajustes de la reunión del 3 dic 2026 (ola T, [plan-ajustes.md](plan-ajustes.md)) y las decisiones en [decisiones.md](decisiones.md). Las fuentes originales están en [fuentes/](fuentes/). Cómo se construye lo nuevo del 16 oct: [plan-v1.md §G](plan-v1.md).
 
 ## 1. Visión y problema
 
@@ -20,20 +20,20 @@
 
 **Competidor directo:** BeGo, que tiene 3 apps separadas. Nos diferenciamos con viajes de regreso, anticipación de disponibilidad, mejor UX y altas simples.
 
-**Lanzamiento:** una sola ruta, **Monterrey ↔ Guadalajara**. El primer transportista es la empresa familiar de JP. La prueba piloto es **gratis** (D24, D30: bandera global de piloto) y el flete se paga fuera de la plataforma (D08-E1).
+**Lanzamiento:** una sola ruta, **Monterrey ↔ Guadalajara**. El primer transportista es la empresa familiar de JP. **No hay suscripción** para ningún perfil (D24-E2) y el flete se paga fuera de la plataforma (D08-E1).
 
 ## 2. Perfiles
 
 | Perfil | Quién es | Plataforma V1 |
 |---|---|---|
 | **Cliente** | Empresa que necesita mover carga | Web |
-| **Gerente** (transportista) | Dueño o director de la empresa transportista: lo legal, la flota, las unidades de negocio, los coordinadores y la suscripción (D24, D30) | App móvil y web (D06-E1) |
+| **Gerente** (transportista) | Dueño o director de la empresa transportista: lo legal, la flota, las unidades de negocio, los coordinadores y la cobranza (D53) | App móvil y web (D06-E1) |
 | **Coordinador** (transportista) | Opera una o varias unidades de negocio: busca cargas, negocia, asigna y supervisa | App móvil y web (D06-E1) |
 | **Operador** | Conductor que ejecuta el viaje | App móvil (vista de operador) |
 | **Hombre-camión** | Transportista independiente: una sola cuenta con los perfiles de Gerente y Operador (D13) | App móvil y web |
 | **Admin** | Equipo interno: verifica, supervisa y resuelve | Web |
 
-- **Unidad de negocio** (grupo): conjunto de camiones y operadores de una empresa transportista, con uno o varios coordinadores asignados (D19). Toda empresa transportista tiene al menos una ("Principal"). Un camión y un operador pertenecen a una sola; un coordinador puede tener varias.
+- **Unidad de negocio** (grupo): conjunto de camiones y operadores de una empresa transportista, con uno o varios coordinadores asignados (D19). **Cada empresa registra las suyas** (D19-E1): el Gerente puede agregarlas al capturar los datos fiscales (opcional) y las administra en Mi Empresa. La empresa que no registra ninguna trabaja igual: la plataforma usa una unidad interna que ninguna pantalla nombra, y al registrar la primera, todo lo que tenía pasa a ella. Un camión y un operador pertenecen a una sola; un coordinador puede tener varias. "Unidad de negocio" solo aparece en **Flota** y en **Mi Empresa** (D19-E2): no hay selector en la barra ni columnas, filtros o campos de unidad de negocio en el inicio, las cargas, el historial, los viajes, la oferta, la asignación o la cobranza. Cada quien ve junto todo lo que opera (el Gerente, toda la empresa; el Coordinador, solo sus unidades) y la unidad de una oferta o de un viaje sale del camión.
 - Cada empresa (cliente o transportista) pasa por **verificación** antes de operar. Mientras está "en revisión" puede completar su perfil, pero no publicar cargas ni ofertar.
 - **Cómo entra cada quien:** Cliente, Gerente, Coordinador y hombre-camión, con correo y contraseña. El Operador, con **teléfono y contraseña** (D15-E1). La web y la app tienen un solo campo "Correo o teléfono".
 - **Alta por pasos y acceso (2026-11-12):** el registro pasa a cinco pasos con progreso, se entra por invitación desde el login y el registro, el operador suma una selfie, ningún camión ni operador viaja sin sus documentos obligatorios aprobados y vigentes, y los admins entran con segundo factor (D42–D47, D10-E1, D15-E2, D16-E3). Se construye con [plan-registro.md](plan-registro.md); lo demás de esta especificación describe lo que ya está en `main`.
@@ -64,29 +64,31 @@
 - **Cargas intermediadas** (D39): al publicar, la opción "Que la plataforma consiga el transportista" manda la carga a Transport con un precio objetivo opcional ("Por cotizar" si se deja vacío). Transport le envía **su precio**; la carga queda "Esperando tu aprobación" hasta que el cliente lo acepta, y entonces se publica a los transportistas. El cliente no edita esa carga ni ve las ofertas de los transportistas: ve su precio, cuando Transport consigue el transportista ("Tu carga tiene transportista") y el viaje como cualquier otro. Nunca ve la tarifa del transportista.
 
 ### Gerente (app y web)
-- Registro de la empresa: RFC y razón social, Constancia de Situación Fiscal, representante legal (nombre e identificación) y domicilio fiscal. Usuario con nombre, correo, teléfono y contraseña.
+- Registro de la empresa: RFC y razón social, Constancia de Situación Fiscal, representante legal (nombre e identificación) y domicilio fiscal; en el mismo formulario puede agregar sus **unidades de negocio** (opcional, D19-E1: "Puedes hacerlo después en Mi Empresa"). Usuario con nombre, correo, teléfono y contraseña.
+- **Flota** (D52), en la web y en la app: los **camiones** ("Unidades"), los **operadores** y los **coordinadores** de la empresa, con un filtro por unidad de negocio cuando la empresa registró alguna. Desde ahí invita operadores y coordinadores (para invitar a un coordinador hace falta una unidad de negocio registrada).
 - **Mi empresa**:
   - unidades de negocio: crear, renombrar y archivar
   - coordinadores: invitar por enlace, asignarlos a una o varias unidades de negocio, moverlos o darlos de baja
   - camiones: alta con placas, tipo de unidad, capacidad, número de ejes (decide la tarifa de casetas, D31) y documentos (tarjeta de circulación, permisos, seguro vigente); editarlos, moverlos de unidad de negocio o darlos de baja
   - operadores: invitar por enlace, moverlos de unidad de negocio, restablecerles el acceso o darlos de baja
   - las bajas nunca rompen un viaje activo (se bloquean mientras haya uno)
-- Supervisar **todos** los viajes de la empresa, con filtro por unidad de negocio.
+- Supervisar **todos** los viajes de la empresa, juntos (sin filtro por unidad de negocio, D19-E2).
 - Todo lo que hace un coordinador, en cualquier unidad de negocio.
-- **Suscripción** (D24, D30): durante la prueba piloto todo es gratis ("Piloto gratis"). Después, el Gerente contrata y administra el pago en la web (Stripe Checkout y Customer Portal, en MXN); el Coordinador solo ve el estado. En la app, "Más → Suscripción" muestra estado, plan y avisos, sin precios para contratar ni botones o enlaces a la compra: solo dice que se administra desde la web (reglas de las tiendas, docs/tiendas.md).
+- **Cobranza** (D53): lo que Fulmis le debe y le ha pagado por cada viaje, su CFDI a Fulmis y el pago rápido. Solo el Gerente (y el hombre-camión): el Coordinador no la ve en el menú ni en el inicio, y Postgres tampoco se la entrega.
+- "**Historial**" (D54) es el nombre de la lista de las ofertas de la empresa (antes "Negociaciones"), en la web y en la app.
 
 ### Coordinador (app y web)
 - Registro por enlace del Gerente: nombre, correo, teléfono y contraseña. No vuelve a registrar la empresa.
-- Ve y opera solo **sus unidades de negocio**: sus camiones, operadores, negociaciones y viajes.
+- Ve y opera solo **sus unidades de negocio**: sus camiones, operadores, negociaciones y viajes, todos juntos y sin selector (D19-E2). En Flota ve los camiones y los operadores de sus unidades; no ve la lista de coordinadores ni **Cobranza** (D53).
 - Disponibilidad de sus unidades (dónde y desde cuándo queda libre cada una) y rutas habituales de la empresa.
 - **Cargas recomendadas**, incluido el modo **viaje de regreso**, y notificaciones de cargas nuevas cercanas a sus camiones disponibles y compatibles.
 - Búsqueda y filtro de cargas, con detalle de la carga (mapa y distancia en vacío).
-- **Ruta sugerida** de cada carga (D31): el corredor del catálogo por donde conviene ir, las **casetas estimadas** para la clase del camión (por número de ejes) con su fuente y fecha, y los **avisos de tramos inseguros** a la hora en que pasaría el camión. Las recomendaciones muestran "Casetas ~$X" y el aviso, y puntúan el precio sin casetas. Lo que no tiene fuente dice "Sin dato".
-- En sus rutas habituales, **tramos preferidos y tramos a evitar**: la ruta sugerida los respeta.
-- **Tiempos de espera** (D32), medidos con los eventos de los viajes: "Espera típica en descarga" en los viajes de regreso (y la hora en que la unidad queda libre los usa), "Espera típica al cargar" en la ruta sugerida de la carga y el **fin estimado de descarga** de cada viaje. Con menos de 5 viajes medidos se usan 4 h y se dice; las estadísticas con viajes de otras empresas solo se muestran si vienen de al menos 2.
+- **Ruta asignada** de cada carga (D31, D31-E1): la ruta es **obligatoria**, no una sugerencia. El detalle de la carga y el del viaje muestran un **mapa real** (Google Maps en la web y en Android; en iOS, Google Maps o Apple Maps) con el trazo de esa ruta, sus tramos ("Cuota" o "Libre") y kilómetros, y la etiqueta "Ruta obligatoria". En la web el trazo sigue la carretera cuando la llave de Google lo permite; si no, y en la app, une los puntos del catálogo con líneas rectas y lo dice ("Trazo aproximado"). Sin llave de mapas, cada pantalla muestra su alternativa (diagrama o vista esquemática). Al asignar el viaje, la ruta queda **guardada en el viaje**: es el corredor del catálogo por donde hay que ir, con las **casetas estimadas** para la clase del camión (por número de ejes) con su fuente y fecha, y los **avisos de tramos inseguros** a la hora en que pasaría el camión. Las recomendaciones muestran "Casetas ~$X" y el aviso, y puntúan el precio sin casetas. Lo que no tiene fuente dice "Sin dato".
+- En sus rutas habituales, **tramos preferidos y tramos a evitar**: la ruta asignada los respeta.
+- **Tiempos de espera** (D32), medidos con los eventos de los viajes: "Espera típica en descarga" en los viajes de regreso (y la hora en que la unidad queda libre los usa), "Espera típica al cargar" en la ruta asignada de la carga y el **fin estimado de descarga** de cada viaje. Con menos de 5 viajes medidos se usan 4 h y se dice; las estadísticas con viajes de otras empresas solo se muestran si vienen de al menos 2.
 - **Carga de regreso** (D40): cuando el operador marca la llegada a descarga, o su ubicación queda a 50 km o menos del destino (lo que pase primero, una vez por viaje), la plataforma busca las cargas compatibles a 150 km o menos del destino para cuando la unidad queda libre (fin estimado de descarga). Si hay al menos una, avisa al Gerente y a los coordinadores de la unidad de negocio ("3 cargas cerca de Guadalajara para cuando la unidad CS53-01 quede libre"); nunca al operador. El viaje en curso muestra "Para el regreso" con las 3 mejores. Si la unidad ya tiene su siguiente viaje, no se avisa. Son las mismas recomendaciones por reglas (B08), no IA.
 - Ofertar y contraofertar (precio y disponibilidad), con chat con el cliente.
-- Confirmar camión y operador del viaje ganado; ver si el cliente ya lo dio de alta como proveedor.
+- Confirmar camión y operador del viaje ganado (la unidad de negocio del viaje es la del camión: nadie la elige); ver si el cliente ya lo dio de alta como proveedor y si el operador ya **confirmó la ruta**.
 - **Enviar viaje al operador** (D29): al asignar, y mientras el viaje esté en curso, le manda al operador un enlace del viaje. En la app, con la hoja de compartir del sistema; en la web, "Enviar por WhatsApp" (al teléfono del operador), "Enviar por SMS", "Copiar enlace" y "Revocar". El enlace solo abre con la sesión del operador asignado y vence al cambiar de operador, al cerrar o cancelar el viaje, o a los 30 días. La notificación de viaje asignado sigue.
 - Subir los documentos del viaje (D22): orden de servicio, CFDI con Carta Porte y factura.
 - **Compartir** una carga por enlace con operadores u otros coordinadores de la empresa (D23).
@@ -98,6 +100,7 @@
 ### Operador (app móvil)
 - Registro por enlace: nombre, teléfono y contraseña; correo opcional; identificación oficial y licencia de conducir vigente y adecuada al vehículo.
 - Notificación de viaje asignado y pantalla del viaje: origen, destino, ruta, instrucciones, contactos y documentos del viaje.
+- **Ruta obligatoria** (D31-E1): ve la "Ruta asignada" en el mapa, con sus tramos, y antes de salir la revisa y confirma ("Seguiré la ruta asignada"); sin esa confirmación no puede registrar la salida. "Abrir en Google Maps" abre la navegación con los puntos intermedios del corredor. Un viaje sin corredor en el catálogo no pide nada. La plataforma todavía no detecta desvíos.
 - **Viaje por enlace** (D29): el enlace que le manda su coordinador (`https://<sitio>/viaje/<token>` o `transport://viaje/<token>`) abre la app en su viaje; sin sesión, le pide entrar con su teléfono y contraseña y después lo abre. Si no es el viaje en curso, lo ve como "Siguiente viaje" en solo lectura. Un enlace vencido, revocado o de otro operador dice "Este enlace ya no está disponible. Pide uno nuevo a tu coordinador." La página web del enlace no muestra datos del viaje: solo "Abrir en la app" y, si están configuradas, las tiendas.
 - Botones de estado:
   - salida
@@ -117,14 +120,13 @@
 - En el registro elige "Hombre camión": una sola cuenta crea la empresa, su perfil de Gerente y su perfil de Operador (D13).
 - Mientras trabaje solo, la app y la web le ocultan el chat interno del viaje, que sería consigo mismo; sigue en el chat con el cliente (D13-E1, D28).
 - Sube sus documentos fiscales, personales (identificación y licencia) y del camión.
-- Hace todo lo del Gerente y del Operador: buscar cargas, ofertar, aceptar viajes, compartir ubicación y subir evidencias. Paga la suscripción como Gerente, en la web (D13-E1, D30).
+- Hace todo lo del Gerente y del Operador: buscar cargas, ofertar, aceptar viajes, compartir ubicación y subir evidencias. Como Gerente, lleva su propia Cobranza (D53). No paga suscripción (D24-E2).
 
 ### Admin (web)
 - Cola de verificación de empresas, documentos, unidades y operadores: aprobar o rechazar con motivo.
 - Usuarios: buscar, suspender y reactivar.
 - Supervisión de cargas y viajes, con asignación manual.
 - Incidencias: seguimiento y resolución.
-- **Suscripciones** (D30): la bandera de la prueba piloto, su fecha de fin (avisa 14 días antes), el modo sin suscripción después del piloto (apagado, aviso o bloqueo de ofertas y disponibilidad nuevas; nunca de viajes en curso), los planes (hombre camión y empresa transportista, precio "Por definir" hasta que se fije) y el estado de cada empresa transportista. Cada cambio queda en la bitácora.
 - Estadísticas básicas: cargas publicadas, ofertas, viajes, viajes de regreso logrados y km en vacío.
 - Bitácora de auditoría de acciones administrativas.
 - **Cargas intermediadas** (D39, `/admin/intermediadas`): fija el **precio al cliente** y la **tarifa al transportista** (menor o igual); una vez que el cliente acepta su precio, solo cambia la tarifa. Responde las ofertas de los transportistas **en nombre de Transport** (aceptar, rechazar o contraofertar, nunca por encima del precio al cliente). En el libro del flete, la carga intermediada no cobra comisión y su **margen** (precio al cliente − precio acordado con el transportista) solo lo ve el admin.
@@ -142,7 +144,6 @@
   - un documento aprobado, rechazado o por vencer
   - un mensaje del chat interno del viaje (solo push y bandeja, nunca correo; los mensajes seguidos se agrupan en un aviso, D28)
   - un mensaje del chat del viaje o de la negociación entre cliente y transportista (al cliente, al Gerente y a los coordinadores de la unidad de negocio, nunca al operador; solo push y bandeja, nunca correo; agrupados como los del chat interno)
-  - la prueba piloto por terminar (14 días antes) o una suscripción no activa después del piloto (banner en la web y la app del transportista, D30)
 - Alertas de **documentos por vencer** (licencias, seguros y demás documentos con vigencia).
 - Aviso de privacidad (LFPDPPP) y términos, con consentimiento de ubicación registrado.
 
@@ -163,7 +164,7 @@
 
 ## 4. Fuera de la V1
 
-Hardware propio, pago del flete dentro de la plataforma y comisiones, emisión o validación de Carta Porte, predicción de disponibilidad con IA, comparación de fotos con IA, inglés, calificaciones y reputación, e integración con GPS de terceros o de flotas (D17). La suscripción está en la V1 (D24-E1, D30) con el piloto **gratis**: mientras la bandera de piloto esté activa nadie paga y nada se bloquea. Fuera: cobro del flete y comisiones, factura CFDI de la suscripción, OXXO y transferencia, precio por camión o por usuario y cupones. Los datos de la V1 (eventos con hora y fotos con metadatos) se guardan pensando en las funciones de IA.
+Hardware propio, pago del flete dentro de la plataforma y comisiones, emisión o validación de Carta Porte, predicción de disponibilidad con IA, comparación de fotos con IA, inglés, calificaciones y reputación, e integración con GPS de terceros o de flotas (D17). **No hay suscripción** (D24-E2): nadie paga por usar la plataforma y nada se bloquea por eso; las tablas y las funciones de Stripe de D30 siguen en el backend, apagadas ([release.md §3.8](release.md)). Los datos de la V1 (eventos con hora y fotos con metadatos) se guardan pensando en las funciones de IA.
 
 ## 5. Indicadores de éxito del piloto (MTY ↔ GDL)
 
@@ -182,7 +183,7 @@ Hardware propio, pago del flete dentro de la plataforma y comisiones, emisión o
 |---|---|---|---|---|---|
 | Registrar y editar la empresa y sus documentos | ✅ (la suya) | ✅ (la suya) | 👁 | — | ✅ |
 | Crear, renombrar y archivar unidades de negocio | — | ✅ | — | — | — |
-| Invitar coordinadores y asignarlos a unidades de negocio | — | ✅ | — | — | — |
+| Invitar coordinadores, verlos en Flota y asignarlos a unidades de negocio (D52) | — | ✅ | — | — | — |
 | Alta, edición, cambio de unidad de negocio y baja de camiones | — | ✅ | 🔸 editar datos operativos y documentos | — | — |
 | Invitar operadores, restablecerles el acceso | — | ✅ | 🔸 | — | — |
 | Cambiar de unidad de negocio o dar de baja operadores | — | ✅ | — | — | — |
@@ -203,16 +204,19 @@ Hardware propio, pago del flete dentro de la plataforma y comisiones, emisión o
 | Enviar el viaje al operador por enlace (D29) | — | ✅ | 🔸 | ✅ abrirlo (su viaje) | — |
 | Marcar tramos preferidos o a evitar en las rutas habituales (D31) | — | ✅ | ✅ (rutas de la empresa) | — | 👁 |
 | Editar el catálogo de carreteras: tramos, casetas, inseguridad y corredores (D31) | — | — | — | — | ✅ |
-| Pagar y administrar la suscripción (D30; gratis durante el piloto) | — | ✅ (web) | 👁 estado | — | 👁 |
+| Ver Cobranza: lo que Fulmis debe y pagó, subir el CFDI a Fulmis y pedir pago rápido (D53) | — | ✅ | — | — | 👁 (en "Flete") |
+| Ver la ruta asignada del viaje (D31-E1) | — | ✅ | 🔸 | ✅ (su viaje; la confirma antes de salir) | ✅ |
 
 ## 7. Glosario
 
 - **Carga:** necesidad de transporte publicada por un cliente.
-- **Negociación:** conversación entre un cliente y un transportista (una unidad de negocio) sobre una carga. Contiene ofertas y chat.
+- **Negociación:** conversación entre un cliente y un transportista (una unidad de negocio) sobre una carga. Contiene ofertas y chat. La lista de las negociaciones de un transportista se llama "Historial" (D54).
 - **Oferta:** propuesta de precio y condiciones de una de las partes.
 - **Viaje:** carga contratada y en ejecución, con unidad y operador asignados.
 - **Unidad** (o camión): tractocamión, camión unitario o remolque de la flota.
-- **Unidad de negocio** (grupo): conjunto de camiones y operadores de una empresa transportista que opera uno o varios coordinadores.
+- **Unidad de negocio** (grupo): conjunto de camiones y operadores de una empresa transportista que opera uno o varios coordinadores. Las registra cada empresa (D19-E1).
+- **Ruta asignada:** el corredor del catálogo de carreteras que la plataforma guarda en el viaje al asignarlo. Es obligatoria: el operador la confirma antes de salir (D31-E1).
+- **Cobranza:** lo que Fulmis le debe y le ha pagado a un transportista por sus viajes. Solo la ve el Gerente (D53).
 - **Disponibilidad:** momento y lugar en que una unidad queda libre.
 - **Pendiente de liberar:** estado de una unidad cuyo viaje se canceló después de salir; vuelve a estar disponible cuando el coordinador confirma dónde quedó.
 - **Proveedor aprobado:** transportista que un cliente dio de alta como proveedor.

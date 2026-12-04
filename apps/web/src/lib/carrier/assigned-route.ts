@@ -96,7 +96,11 @@ export function assignedRouteWarnings(
   return warnings;
 }
 
-/** A trip still ahead or on the road: the warnings of its route still matter. */
+/**
+ * A trip still ahead or on the road: the warnings of its route still matter.
+ * Once it is delivered, closed (the shipper confirmed the delivery) or
+ * cancelled, they no longer do.
+ */
 export function routeWarningsApply(status: TripStatus): boolean {
-  return status !== 'delivered' && status !== 'cancelled';
+  return status !== 'delivered' && status !== 'closed' && status !== 'cancelled';
 }

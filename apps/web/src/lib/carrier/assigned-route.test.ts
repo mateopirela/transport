@@ -1,4 +1,10 @@
-import type { AssignedRoute, RoadCorridor, RoadRisk, RoadSegment } from '@transport/shared';
+import {
+  TRIP_STATUSES,
+  type AssignedRoute,
+  type RoadCorridor,
+  type RoadRisk,
+  type RoadSegment,
+} from '@transport/shared';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -150,10 +156,18 @@ describe('assignedRouteWarnings', () => {
 
 describe('routeWarningsApply', () => {
   it('keeps the warnings until the trip ends', () => {
-    for (const status of ['pending_assignment', 'assigned', 'in_transit', 'unloading'] as const) {
-      expect(routeWarningsApply(status)).toBe(true);
-    }
-    expect(routeWarningsApply('delivered')).toBe(false);
-    expect(routeWarningsApply('cancelled')).toBe(false);
+    const ended = ['delivered', 'closed', 'cancelled'];
+    // Every status of the enum: a new one must be placed on purpose.
+    expect(TRIP_STATUSES.filter((status) => !routeWarningsApply(status))).toEqual(ended);
+    expect(TRIP_STATUSES.filter(routeWarningsApply)).toEqual([
+      'pending_assignment',
+      'assigned',
+      'en_route_to_pickup',
+      'at_pickup',
+      'loading',
+      'in_transit',
+      'at_delivery',
+      'unloading',
+    ]);
   });
 });

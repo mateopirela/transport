@@ -16,6 +16,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 
+import { BusinessUnitNamesField } from '../components/business-unit-names';
 import { CarrierKindChoice } from '../components/carrier-kind-choice';
 import { useFieldScroll } from '../components/field-scroll';
 import { KeyboardBottomBar } from '../components/keyboard-bar';
@@ -68,6 +69,7 @@ const FIELD_ORDER: readonly (keyof CompanyFormValues)[] = [
   'contactName',
   'contactEmail',
   'contactPhone',
+  'businessUnits',
 ];
 
 /** The company saved at sign-up (D42, R2), if it is a carrier's and still valid. */
@@ -83,7 +85,9 @@ function carrierPendingCompany(metadata: unknown): CompanyRegistrationValues | n
  * on to their area. The form is for what is left: an account from before the
  * steps, or a saved company the RPC refused (e.g. a taken RFC), shown again
  * with the error on its field. The company starts "en revisión". A persona
- * física has a "Nombre fiscal" and no legal representative (D42). One group
+ * física has a "Nombre fiscal" and no legal representative (D42). The
+ * company may name its business units here or later in Mi Empresa (D19-E1,
+ * optional; without them it keeps its internal unit). One group
  * per part of the form, "Guardar y continuar" the only primary, fixed at the
  * bottom.
  */
@@ -114,6 +118,7 @@ export default function CompanySetup() {
           contactName: profile?.fullName ?? '',
           contactEmail: session?.user.email ?? '',
           contactPhone: profile?.phone ?? '',
+          businessUnits: [],
         },
   );
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -122,7 +127,10 @@ export default function CompanySetup() {
   const [barHeight, setBarHeight] = useState(0);
   const { scrollRef, register, scrollTo } = useFieldScroll();
 
-  type TextField = Exclude<keyof CompanyFormValues, 'kind' | 'personType' | 'fiscalState'>;
+  type TextField = Exclude<
+    keyof CompanyFormValues,
+    'kind' | 'personType' | 'fiscalState' | 'businessUnits'
+  >;
   const set = (field: TextField) => (text: string) =>
     setValues((current) => ({ ...current, [field]: text }));
 
@@ -334,6 +342,13 @@ export default function CompanySetup() {
             keyboardType="phone-pad"
           />
         </Group>
+        <View ref={register('businessUnits')}>
+          <BusinessUnitNamesField
+            names={values.businessUnits}
+            onChange={(businessUnits) => setValues((current) => ({ ...current, businessUnits }))}
+            error={errors.businessUnits}
+          />
+        </View>
         <Button
           label={mobileAuthCopy.signOut}
           variant="plain"

@@ -24,8 +24,7 @@ import type { Supabase } from './supabase';
 // "Cobranza" in the app (I3, D34-E1): what Fulmis pays the carrier for each
 // trip. carrier_freight_ledger returns only the carrier's columns (freight,
 // commission, net, its date, its status and its own payments): the Gerente
-// gets the whole company, a Coordinador their business units and an operator
-// nothing.
+// gets the whole company; a Coordinador (D53) and an operator, nothing.
 
 type Row = Database['public']['Functions']['carrier_freight_ledger']['Returns'][number];
 

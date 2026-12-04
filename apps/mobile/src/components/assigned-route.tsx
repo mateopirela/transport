@@ -1,0 +1,218 @@
+import {
+  appAdjustmentsCopy,
+  assignedRouteTollSegments,
+  assignedRouteWaypoints,
+  directionsUrl,
+  formatDateTime,
+  formatDistance,
+  roadsCopy,
+  routeAcknowledgementError,
+  type AssignedRoute,
+  type LatLng,
+} from '@transport/shared';
+import { useImperativeHandle, useRef, useState, type Ref } from 'react';
+import { Linking, Text } from 'react-native';
+
+import { routeLine } from '../lib/maps';
+import { isRetryableError } from '../lib/trip-queue';
+import { useTheme } from '../theme';
+import { mapProvider, RouteMap } from './route-map';
+import { Sheet, type SheetHandle } from './sheet';
+import { StatusRow } from './status-row';
+import { Button, Cell, Checkbox, ErrorText, Footnote, Group, SectionHeader, TextCell } from './ui';
+
+const copy = roadsCopy;
+const local = appAdjustmentsCopy.route;
+
+/** "920 km · 6 tramos: 5 de cuota y 1 libre". */
+export function routeSummary(route: Pick<AssignedRoute, 'segments' | 'distanceKm'>): string {
+  const { toll, free } = assignedRouteTollSegments(route);
+  return local.summary(formatDistance(route.distanceKm), copy.segmentsSummary(toll, free));
+}
+
+/**
+ * Where "Abrir en Google Maps" goes (directionsUrl, the universal link of
+ * Google Maps: no key needed): from the pickup to the delivery through the
+ * intermediate points of the assigned corridor, so the navigation follows it
+ * and not its own way. `start` is where the unit is free before the pickup.
+ */
+export function routeDirectionsUrl(
+  pickup: LatLng,
+  delivery: LatLng,
+  route: Pick<AssignedRoute, 'segments'> | null | undefined,
+  start?: LatLng | null,
+): string {
+  return directionsUrl(pickup, delivery, start, route ? assignedRouteWaypoints(route) : []);
+}
+
+/**
+ * Whose eyes read the confirmation: the operator's own ("Confirmaste la
+ * ruta…") or the staff's ("El operador confirmó…").
+ */
+export type RouteViewer = 'operator' | 'staff';
+
+/** What the section says about the confirmation, or null for a route of the catalog. */
+export function acknowledgementLine(
+  route: Pick<AssignedRoute, 'source' | 'acknowledgedAt'>,
+  viewer: RouteViewer,
+): string | null {
+  if (route.source !== 'trip') return null;
+  if (route.acknowledgedAt) {
+    const when = formatDateTime(route.acknowledgedAt);
+    return viewer === 'operator' ? copy.acknowledge.doneAt(when) : copy.acknowledge.doneStaff(when);
+  }
+  return viewer === 'operator' ? copy.mandatoryHint : copy.acknowledge.pendingStaff;
+}
+
+/**
+ * "Ruta asignada" of a trip (T3, D31-E1): the real map with the trace of the
+ * route (the schematic list alone when the build has no map), the corridor
+ * with its kilometres and how many segments charge tolls, each segment with
+ * "Cuota" or "Libre", and "Abrir en Google Maps" with the points of the
+ * corridor. It is labelled "Ruta obligatoria"; the line under it says whether
+ * the operator confirmed it.
+ */
+export function AssignedRouteSection({
+  route,
+  pickup,
+  delivery,
+  viewer,
+}: {
+  route: AssignedRoute;
+  pickup: LatLng;
+  delivery: LatLng;
+  viewer: RouteViewer;
+}) {
+  const line = routeLine(pickup, delivery, route);
+  const hasMap = mapProvider() !== null;
+  const status = acknowledgementLine(route, viewer);
+  return (
+    <>
+      <SectionHeader title={copy.section} />
+      <Group>
+        {hasMap ? (
+          <RouteMap line={line} />
+        ) : (
+          <TextCell tone="dim">{`${copy.map.unavailable} ${copy.map.unavailableHint}`}</TextCell>
+        )}
+        <StatusRow
+          strong
+          title={route.corridor.name}
+          lines={[routeSummary(route)]}
+          pill={{ label: copy.mandatory, tone: 'attention' }}
+        />
+        {route.segments.map((segment) => (
+          <Cell
+            key={segment.id}
+            title={segment.highway ? `${segment.name} · ${segment.highway}` : segment.name}
+            subtitle={`${local.segmentEnds(segment.from.city, segment.to.city)} · ${formatDistance(
+              segment.distanceKm,
+            )}`}
+            pill={{
+              label: copy.segmentKind(segment.isToll),
+              tone: segment.isToll ? 'pending' : 'inactive',
+            }}
+          />
+        ))}
+        <Cell
+          icon="navigate"
+          role="link"
+          title={copy.map.openGoogleMaps}
+          subtitle={copy.map.openGoogleMapsHint}
+          onPress={() => void Linking.openURL(routeDirectionsUrl(pickup, delivery, route))}
+        />
+      </Group>
+      {hasMap ? <Footnote>{copy.map.straightLines}</Footnote> : null}
+      {status ? <Footnote>{status}</Footnote> : null}
+    </>
+  );
+}
+
+export interface RouteAckSheetHandle {
+  open: () => void;
+}
+
+/**
+ * The operator's confirmation of the assigned route before leaving (D31-E1):
+ * the corridor and its summary, the box "Seguiré la ruta asignada" and
+ * "Confirmar ruta", which stays off until the box is ticked. `confirm` calls
+ * acknowledge_trip_route; when it fails the sheet stays open and says why
+ * (no connection: the confirmation is never queued on the phone). A trip
+ * whose route is gone has nothing left to confirm, so that closes it too.
+ */
+export function RouteAckSheet({
+  ref,
+  route,
+  confirm,
+  onConfirmed,
+}: {
+  ref: Ref<RouteAckSheetHandle>;
+  route: Pick<AssignedRoute, 'corridor' | 'segments' | 'distanceKm'>;
+  confirm: () => Promise<void>;
+  onConfirmed: () => void;
+}) {
+  const { type } = useTheme();
+  const sheet = useRef<SheetHandle>(null);
+  const [checked, setChecked] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useImperativeHandle(
+    ref,
+    () => ({
+      open: () => {
+        setChecked(false);
+        setError(null);
+        sheet.current?.open();
+      },
+    }),
+    [],
+  );
+
+  async function submit() {
+    if (!checked || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await confirm();
+    } catch (failure) {
+      const known = routeAcknowledgementError(
+        typeof failure === 'object' && failure !== null && 'message' in failure
+          ? String(failure.message)
+          : null,
+      );
+      // No route any more: nothing to confirm, the trip reloads without the step.
+      if (known !== 'none') {
+        setError(
+          known
+            ? copy.acknowledge.errors[known]
+            : isRetryableError(failure)
+              ? local.offline
+              : copy.acknowledge.errors.generic,
+        );
+        setBusy(false);
+        return;
+      }
+    }
+    setBusy(false);
+    sheet.current?.close();
+    onConfirmed();
+  }
+
+  return (
+    <Sheet ref={sheet} title={copy.acknowledge.title}>
+      <Text style={type.body}>{copy.acknowledge.body}</Text>
+      <Text style={type.headline}>{route.corridor.name}</Text>
+      <Text style={type.footnote}>{routeSummary(route)}</Text>
+      <Checkbox checked={checked} onChange={setChecked}>
+        {copy.acknowledge.checkbox}
+      </Checkbox>
+      {error ? <ErrorText>{error}</ErrorText> : null}
+      <Button
+        label={copy.acknowledge.submit}
+        disabled={!checked}
+        loading={busy}
+        onPress={() => void submit()}
+      />
+    </Sheet>
+  );
+}

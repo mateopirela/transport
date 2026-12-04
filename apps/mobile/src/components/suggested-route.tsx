@@ -11,13 +11,17 @@ import {
   type RoadSuggestion,
 } from '@transport/shared';
 
+import { StatusRow } from './status-row';
 import { Cell, Footnote, Group, Notice, SectionHeader, TextCell, ValueRow } from './ui';
 
 /**
- * "Ruta sugerida" of a load (H4, D31) in the app: the corridor, the estimated
- * tolls for the unit's class with their source and date, the warnings of
- * unsafe segments at the hour the truck passes, and the segments in order.
- * H5: the typical waiting and loading time at the pickup, when known.
+ * "Ruta asignada" of a load (H4, D31; mandatory since D31-E1) in the app: the
+ * corridor its trip will be assigned, labelled "Ruta obligatoria", the
+ * estimated tolls for the unit's class with their source and date, the
+ * warnings of unsafe segments at the hour the truck passes, and the segments
+ * in order, each "Cuota" or "Libre". Its map is the one of the load's route
+ * (RoutePreview). H5: the typical waiting and loading time at the pickup,
+ * when known.
  */
 export function SuggestedRoute({
   road,
@@ -49,11 +53,14 @@ export function SuggestedRoute({
       {road.usesAvoided ? <Notice tone="warning">{roadsCopy.usesAvoided}</Notice> : null}
       <Group>
         <ValueRow label={roadsCopy.tolls} value={tollsAmount(road)} strong />
-        <Cell
+        <StatusRow
           title={road.corridor.name}
-          subtitle={`${roadsCopy.tollClass(tollClassLabels[road.tollClass])} · ${roadsCopy.distance(
-            formatDistance(road.distanceKm),
-          )}`}
+          lines={[
+            `${roadsCopy.tollClass(tollClassLabels[road.tollClass])} · ${roadsCopy.distance(
+              formatDistance(road.distanceKm),
+            )}`,
+          ]}
+          pill={{ label: roadsCopy.mandatory, tone: 'attention' }}
         />
         {road.warnings.map((w) => (
           <TextCell key={`${w.segmentId}-${w.fromHour}-${w.level}`} icon="warning">
@@ -68,6 +75,7 @@ export function SuggestedRoute({
           {roadsCopy.source(s.dataStatus, s.source, s.validFrom)}
         </Footnote>
       ))}
+      <Footnote>{`${roadsCopy.mandatoryHint} ${roadsCopy.beforeAssignment}`}</Footnote>
       <Footnote>{estimateFor}</Footnote>
       {road.tollsMissing ? <Footnote>{roadsCopy.tollsMissing}</Footnote> : null}
       <Group>
@@ -76,6 +84,8 @@ export function SuggestedRoute({
             key={s.id}
             title={s.highway ? `${s.name} · ${s.highway}` : s.name}
             subtitle={[
+              // "Cuota" or "Libre" in words; the amount of a toll segment follows.
+              roadsCopy.segmentKind(s.isToll),
               formatDistance(s.distanceKm),
               roadsCopy.segmentPass(formatTime(s.enterAt)),
               s.isToll

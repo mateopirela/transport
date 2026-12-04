@@ -6,7 +6,8 @@
 //   - a trip of TT-01 sets off and the shipper cancels it (G5), so the
 //     coordinator has a unit to release,
 //   - G9: Héctor assigns Iván Garza (phone only) a trip of RF53-01; Sofía
-//     publishes a load for the hombre-camión and accepts his offer,
+//     publishes a load for the hombre-camión on the pilot corridor (so its
+//     trip gets an assigned route to confirm, T3) and accepts his offer,
 //   - H2: the coordinator sends the operator the link of his trip (twice, so
 //     the first one is revoked),
 //   - I4: the Gerente's CFDI to Fulmis of the seed's held trip (the document
@@ -69,6 +70,22 @@ const RAUL = '5eed0003-0000-4000-8000-000000000002';
 const REEFER = '5eed0004-0000-4000-8000-000000000003';
 const IVAN = '5eed0003-0000-4000-8000-000000000007';
 const OWNER_OPERATOR_LOAD = 'Rollos de cartón (E2E G9, hombre-camión)';
+// T3 (D31-E1): that load runs the pilot corridor MTY–GDL (both ends within its
+// 60 km), so assign_trip stores its route and José confirms it before leaving.
+const CORRIDOR_ORIGIN = {
+  address: 'Av. Manuel Ordóñez 100',
+  city: 'Santa Catarina',
+  state: 'Nuevo León',
+  lat: 25.6733,
+  lng: -100.4584,
+};
+const CORRIDOR_DESTINATION = {
+  address: 'Av. Tonaltecas 200',
+  city: 'Tonalá',
+  state: 'Jalisco',
+  lat: 20.6242,
+  lng: -103.2342,
+};
 // H2: Andrea Cavazos sends Pedro López (operator row) the link of his trip.
 const TRIP_LINK_COORDINATOR = 'andrea.cavazos@demo.test';
 // I1: the Gerente who issues the operator link of 20-terms-acceptance, and
@@ -311,21 +328,29 @@ async function tripCancelledOnTheWay(status) {
   );
 }
 
-/** A published load of Sofía (Empaques Plásticos Regios), Monterrey → Saltillo. */
-async function sofiaPublishes(status, shipper, { unitType, description, startsIn }) {
+/**
+ * A published load of Sofía (Empaques Plásticos Regios): Monterrey → Saltillo,
+ * or the `origin` and `destination` given, delivered `transitHours` after the
+ * pickup opens.
+ */
+async function sofiaPublishes(
+  status,
+  shipper,
+  { unitType, description, startsIn, origin, destination, transitHours = 6 },
+) {
   const at = (hours) => new Date(Date.now() + hours * 3_600_000).toISOString();
   const loadId = await api(status, '/rest/v1/rpc/create_load', {
     token: shipper,
     body: {
       p_load: {
-        origin: {
+        origin: origin ?? {
           address: 'Av. Constitución 100',
           city: 'Monterrey',
           state: 'Nuevo León',
           lat: 25.6866,
           lng: -100.3161,
         },
-        destination: {
+        destination: destination ?? {
           address: 'Blvd. Venustiano Carranza 2000',
           city: 'Saltillo',
           state: 'Coahuila',
@@ -333,7 +358,10 @@ async function sofiaPublishes(status, shipper, { unitType, description, startsIn
           lng: -100.9737,
         },
         pickupWindow: { start: at(startsIn), end: at(startsIn + 4) },
-        deliveryWindow: { start: at(startsIn + 6), end: at(startsIn + 10) },
+        deliveryWindow: {
+          start: at(startsIn + transitHours),
+          end: at(startsIn + transitHours + 4),
+        },
         cargoType: 'palletized',
         description,
         weightKg: 8000,
@@ -376,15 +404,21 @@ async function tripForIvan(status) {
   console.log(`${RELEASE_COORDINATOR} assigned RF53-01 and Iván Garza to Sofía's trip.`);
 }
 
-/** G9: a torton load for the hombre-camión's JSM-01 (available in 12 hours). */
+/**
+ * G9: a torton load for the hombre-camión's JSM-01 (available in 12 hours),
+ * on the pilot corridor (T3): Santa Catarina → Tonalá.
+ */
 async function ownerOperatorLoad(status) {
   const shipper = await signIn(status, RELEASE_SHIPPER);
   await sofiaPublishes(status, shipper, {
     unitType: 'torton',
     description: OWNER_OPERATOR_LOAD,
     startsIn: 14,
+    origin: CORRIDOR_ORIGIN,
+    destination: CORRIDOR_DESTINATION,
+    transitHours: 20,
   });
-  console.log(`${RELEASE_SHIPPER} published the Monterrey → Saltillo load for JSM-01.`);
+  console.log(`${RELEASE_SHIPPER} published the Santa Catarina → Tonalá load for JSM-01.`);
 }
 
 /** G9: Sofía accepts José's offer on that load (13-owner-operator-offer.yaml). */
@@ -650,8 +684,8 @@ const steps = [
     needs: 'trip-links-for-pedro',
     run: () => flow('16-operator-trip-link', tripLinks ?? {}),
   },
-  // H3: read-only, so it runs on whatever the flows above left.
-  { name: '17-manager-subscription', run: () => flow('17-manager-subscription') },
+  // T3 (D52): Flota and "Más" of the Gerente. Read-only, on whatever the flows above left.
+  { name: '17-manager-fleet', run: () => flow('17-manager-fleet') },
   // I3: read-only, nothing above pays the seed's Escobedo → Saltillo trip.
   { name: '21-carrier-collections', run: () => flow('21-carrier-collections') },
   // I6: read-only, nothing above offers on the seed's brokered load.

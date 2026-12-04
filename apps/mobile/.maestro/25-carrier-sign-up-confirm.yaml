@@ -24,6 +24,28 @@ tags: [carrier, sign-up]
     timeout: 30000
 - assertNotVisible: 'Datos de tu empresa'
 - takeScreenshot: 25-1-company-in-review
+# D19-E1 (T3): the business unit she named at sign-up is the company's, in
+# Mi Empresa; there is no "Principal".
+- tapOn: 'Más, tab.*'
+- tapOn: 'Mi empresa'
+- extendedWaitUntil:
+    visible: 'Regional Norte'
+    timeout: 15000
+- assertNotVisible: 'Principal'
+- takeScreenshot: 25-5-company-business-unit
+# Back to the tabs ("Mi empresa" is a stack screen with a back button); tap
+# again if the tabs are not there yet.
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          point: '9%,8%'
+      - waitForAnimationToEnd
+      - assertVisible: 'Inicio, tab.*'
+- tapOn: 'Inicio, tab.*'
+- extendedWaitUntil:
+    visible: 'Continuar mi alta.*'
+    timeout: 15000
 # R3 (D42): the steps go on from the home: the common documents (3), her
 # truck and her own documents as its operator (4) and "En verificación" (5).
 - tapOn: 'Continuar mi alta.*'

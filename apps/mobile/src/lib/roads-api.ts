@@ -1,8 +1,11 @@
 import {
   createRoadSuggester,
+  parseAssignedRoute,
   parseRoadCatalog,
   ROAD_PREFERENCE_SELECT,
+  TRIP_ROUTE_SELECT,
   vehicleAxles,
+  type AssignedRoute,
   type CarrierRoadPreferenceRow,
   type MatchCandidate,
   type RoadContext,
@@ -62,6 +65,28 @@ export async function roadSuggesterFor(
     });
   } catch {
     return undefined;
+  }
+}
+
+/**
+ * The route assigned to a trip (trip_routes, D31-E1) as its carrier's staff
+ * reads it: RLS shows it to whoever sees the trip. Null when the trip has
+ * none (no corridor for it, or not assigned yet) or it cannot be read: the
+ * trip's screen then simply has no "Ruta asignada".
+ */
+export async function loadTripRoute(
+  client: Supabase,
+  tripId: string,
+): Promise<AssignedRoute | null> {
+  try {
+    const { data, error } = await client
+      .from('trip_routes')
+      .select(TRIP_ROUTE_SELECT)
+      .eq('trip_id', tripId)
+      .maybeSingle();
+    return error || !data ? null : parseAssignedRoute(data);
+  } catch {
+    return null;
   }
 }
 

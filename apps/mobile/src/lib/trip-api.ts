@@ -1,7 +1,10 @@
 import {
   evidenceMinimumsFrom,
+  type AssignedRoute,
   type DwellEstimate,
+  parseAssignedRoute,
   pickOperatorTrip,
+  TRIP_ROUTE_SELECT,
   type EvidenceMinimums,
   type Tables,
   type TripDocumentKind,
@@ -90,6 +93,12 @@ export interface OperatorTrip {
    * of unloading. Null when unknown; absent in copies saved before H5.
    */
   unloadDwell?: DwellEstimate | null;
+  /**
+   * The route assigned to the trip (D31-E1), which the operator confirms
+   * before leaving. Null when the catalog has no corridor for it; absent in
+   * copies saved on the phone before T3.
+   */
+  route?: AssignedRoute | null;
 }
 
 export type OperatorTripDocument = Pick<
@@ -149,7 +158,7 @@ export async function loadOperatorTrip(client: Supabase): Promise<OperatorTrip |
   const trip = pickOperatorTrip(candidates);
   if (!trip) return null;
 
-  const [events, incidents, vehicle, evidence, minimums, documents, unloadDwell] =
+  const [events, incidents, vehicle, evidence, minimums, documents, unloadDwell, route] =
     await Promise.all([
       client
         .from('trip_events')
@@ -185,8 +194,11 @@ export async function loadOperatorTrip(client: Supabase): Promise<OperatorTrip |
         { lat: trip.load.destination_lat, lng: trip.load.destination_lng },
         { shipperCompanyId: trip.shipper_company_id },
       ),
+      client.from('trip_routes').select(TRIP_ROUTE_SELECT).eq('trip_id', trip.id).maybeSingle(),
     ]);
   if (vehicle.error) throw vehicle.error;
+  // The departure waits for its confirmation: never shown as "no route" by a failed read.
+  if (route.error) throw route.error;
 
   return {
     id: trip.id,
@@ -200,7 +212,18 @@ export async function loadOperatorTrip(client: Supabase): Promise<OperatorTrip |
     evidenceMinimums: evidenceMinimumsFrom(check(minimums)),
     documents: check(documents),
     unloadDwell,
+    route: route.data ? parseAssignedRoute(route.data) : null,
   };
+}
+
+/**
+ * The operator confirms the route assigned to their trip (acknowledge_trip_route,
+ * D31-E1), which the departure asks for. Throws the PostgREST error as is
+ * (routeAcknowledgementError names the known ones).
+ */
+export async function acknowledgeTripRoute(client: Supabase, tripId: string): Promise<void> {
+  const { error } = await client.rpc('acknowledge_trip_route', { p_trip_id: tripId });
+  if (error) throw error;
 }
 
 /** Short-lived link to open a trip document (the bucket policy checks the reader). */

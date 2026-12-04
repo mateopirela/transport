@@ -1,0 +1,266 @@
+import {
+  appAdjustmentsCopy,
+  roadsCopy,
+  type AssignedRoute,
+  type AssignedRouteSegment,
+} from '@transport/shared';
+import { act, createRef, type ReactElement } from 'react';
+import { create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+
+import { resetSheetCalls, sheetCalls } from '../../test/stubs/bottom-sheet';
+import {
+  acknowledgementLine,
+  AssignedRouteSection,
+  RouteAckSheet,
+  routeDirectionsUrl,
+  routeSummary,
+  type RouteAckSheetHandle,
+} from './assigned-route';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+// react-test-renderer warns that it is deprecated on every render; nothing else is silenced.
+const consoleError = console.error;
+beforeAll(() => {
+  vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => {
+    if (String(args[0]).includes('react-test-renderer is deprecated')) return;
+    consoleError(...args);
+  });
+});
+afterAll(() => vi.restoreAllMocks());
+
+let renderer: ReactTestRenderer | undefined;
+afterEach(() => {
+  act(() => renderer?.unmount());
+  renderer = undefined;
+  resetSheetCalls();
+});
+
+async function render(element: ReactElement): Promise<ReactTestInstance> {
+  const made = await act(async () => create(element));
+  renderer = made;
+  return made.root;
+}
+
+const is = (node: ReactTestInstance, name: string) => node.type === name;
+const texts = (root: ReactTestInstance) =>
+  root
+    .findAll((n) => is(n, 'Text'))
+    .flatMap((n) => n.children.filter((c) => typeof c === 'string'));
+const pressable = (root: ReactTestInstance, label: string) =>
+  root.find(
+    (n) =>
+      is(n, 'Pressable') &&
+      n.findAll((t) => is(t, 'Text') && t.children.includes(label)).length > 0,
+  );
+
+const MTY = { lat: 25.6866, lng: -100.3161 };
+const SALTILLO = { lat: 25.4383, lng: -100.9737 };
+const SLP = { lat: 22.1565, lng: -100.9855 };
+const GDL = { lat: 20.6597, lng: -103.3496 };
+
+function segment(
+  id: string,
+  name: string,
+  from: { lat: number; lng: number; city: string },
+  to: { lat: number; lng: number; city: string },
+  isToll: boolean,
+): AssignedRouteSegment {
+  return {
+    id,
+    code: id,
+    name,
+    highway: isToll ? 'MEX-40D' : null,
+    from: { ...from, state: '' },
+    to: { ...to, state: '' },
+    distanceKm: 85,
+    isToll,
+    tollCents: isToll ? 30_600 : 0,
+    dataStatus: null,
+  };
+}
+
+const route: AssignedRoute = {
+  source: 'trip',
+  corridor: { id: 'c1', code: 'MTY-GDL', name: 'MTY–GDL por Saltillo y San Luis Potosí' },
+  reversed: false,
+  segments: [
+    segment(
+      's1',
+      'Monterrey – Saltillo',
+      { ...MTY, city: 'Monterrey' },
+      { ...SALTILLO, city: 'Saltillo' },
+      true,
+    ),
+    segment(
+      's2',
+      'Saltillo – San Luis Potosí',
+      { ...SALTILLO, city: 'Saltillo' },
+      { ...SLP, city: 'San Luis Potosí' },
+      false,
+    ),
+    segment(
+      's3',
+      'San Luis Potosí – Guadalajara',
+      { ...SLP, city: 'San Luis Potosí' },
+      { ...GDL, city: 'Guadalajara' },
+      true,
+    ),
+  ],
+  distanceKm: 920,
+  tollClass: 'c5',
+  tollsCents: 61_200,
+  tollsMissing: false,
+  assignedAt: '2026-12-03T15:00:00Z',
+  acknowledgedAt: null,
+};
+
+describe('the assigned route of a trip (T3, D31-E1)', () => {
+  it('sums the route up: its kilometres and how many segments charge tolls', () => {
+    expect(routeSummary(route)).toBe('920 km · 3 tramos: 2 de cuota y 1 libre');
+  });
+
+  it('opens Google Maps through the intermediate points of the corridor', () => {
+    const url = new URL(routeDirectionsUrl(MTY, GDL, route));
+    expect(`${url.origin}${url.pathname}`).toBe('https://www.google.com/maps/dir/');
+    expect(url.searchParams.get('api')).toBe('1');
+    expect(url.searchParams.get('origin')).toBe('25.68660,-100.31610');
+    expect(url.searchParams.get('destination')).toBe('20.65970,-103.34960');
+    // The ends of the corridor are the load's own ends: only what lies between is a waypoint.
+    expect(url.searchParams.get('waypoints')).toBe('25.43830,-100.97370|22.15650,-100.98550');
+  });
+
+  it('starts where the unit is free and still passes through the pickup', () => {
+    const start = { lat: 25.78, lng: -100.19 };
+    const url = new URL(routeDirectionsUrl(MTY, GDL, route, start));
+    expect(url.searchParams.get('origin')).toBe('25.78000,-100.19000');
+    expect(url.searchParams.get('waypoints')?.split('|')[0]).toBe('25.68660,-100.31610');
+  });
+
+  it('goes from end to end without a corridor', () => {
+    const url = new URL(routeDirectionsUrl(MTY, GDL, null));
+    expect(url.searchParams.get('waypoints')).toBeNull();
+  });
+
+  it('says who still has to confirm the route, in the words of who reads it', () => {
+    expect(acknowledgementLine(route, 'operator')).toBe(roadsCopy.mandatoryHint);
+    expect(acknowledgementLine(route, 'staff')).toBe(roadsCopy.acknowledge.pendingStaff);
+    const confirmed = { ...route, acknowledgedAt: '2026-12-03T18:30:00Z' };
+    expect(acknowledgementLine(confirmed, 'operator')).toMatch(/^Confirmaste la ruta el /u);
+    expect(acknowledgementLine(confirmed, 'staff')).toMatch(/^El operador confirmó la ruta el /u);
+    // A route of the catalog (no trip yet) has nothing to confirm.
+    expect(acknowledgementLine({ ...route, source: 'catalog' }, 'staff')).toBeNull();
+  });
+});
+
+describe('AssignedRouteSection', () => {
+  it('labels the route as mandatory and each segment as "Cuota" or "Libre"', async () => {
+    const root = await render(
+      <AssignedRouteSection route={route} pickup={MTY} delivery={GDL} viewer="operator" />,
+    );
+    const shown = texts(root);
+    expect(shown).toContain(roadsCopy.section);
+    expect(shown).toContain(roadsCopy.mandatory);
+    expect(shown).toContain(route.corridor.name);
+    expect(shown.filter((t) => t === 'Cuota')).toHaveLength(2);
+    expect(shown.filter((t) => t === 'Libre')).toHaveLength(1);
+    expect(shown).toContain('Monterrey → Saltillo · 85 km');
+    expect(shown).toContain(roadsCopy.map.openGoogleMaps);
+  });
+
+  it('draws the route on the map from the pickup to the delivery through its points', async () => {
+    const root = await render(
+      <AssignedRouteSection route={route} pickup={MTY} delivery={GDL} viewer="staff" />,
+    );
+    const map = root.find((n) => is(n, 'MapView'));
+    expect(map.props.accessibilityLabel).toBe(roadsCopy.map.label);
+    const line = root.find((n) => is(n, 'Polyline'));
+    expect(line.props.coordinates).toEqual(
+      [MTY, SALTILLO, SLP, GDL].map((p) => ({ latitude: p.lat, longitude: p.lng })),
+    );
+    // The ends are named, not only coloured.
+    expect(texts(root)).toEqual(
+      expect.arrayContaining([roadsCopy.map.origin, roadsCopy.map.destination]),
+    );
+    expect(texts(root)).toContain(roadsCopy.map.straightLines);
+  });
+});
+
+describe('RouteAckSheet', () => {
+  async function open(confirm: () => Promise<void>, onConfirmed = vi.fn()) {
+    const ref = createRef<RouteAckSheetHandle>();
+    const root = await render(
+      <RouteAckSheet ref={ref} route={route} confirm={confirm} onConfirmed={onConfirmed} />,
+    );
+    act(() => ref.current?.open());
+    return { root, onConfirmed };
+  }
+  const submit = (root: ReactTestInstance) => pressable(root, roadsCopy.acknowledge.submit);
+  const box = (root: ReactTestInstance) =>
+    root.find((n) => is(n, 'Pressable') && n.props.accessibilityRole === 'checkbox');
+
+  it('asks for the box "Seguiré la ruta asignada" before it confirms', async () => {
+    const confirm = vi.fn().mockResolvedValue(undefined);
+    const { root, onConfirmed } = await open(confirm);
+    expect(sheetCalls.present).toBe(1);
+    expect(texts(root)).toContain(roadsCopy.acknowledge.checkbox);
+    expect(submit(root).props.disabled).toBe(true);
+    // Disabled is not enough: pressing it anyway confirms nothing.
+    await act(async () => submit(root).props.onPress());
+    expect(confirm).not.toHaveBeenCalled();
+
+    act(() => box(root).props.onPress());
+    expect(box(root).props.accessibilityState).toEqual({ checked: true });
+    expect(submit(root).props.disabled).toBe(false);
+    await act(async () => submit(root).props.onPress());
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(onConfirmed).toHaveBeenCalledOnce();
+    expect(sheetCalls.dismiss).toBe(1);
+  });
+
+  it('stays open and says there is no connection when the confirmation cannot be sent', async () => {
+    const confirm = vi.fn().mockRejectedValue(new TypeError('Network request failed'));
+    const { root, onConfirmed } = await open(confirm);
+    act(() => box(root).props.onPress());
+    await act(async () => submit(root).props.onPress());
+    expect(texts(root)).toContain(appAdjustmentsCopy.route.offline);
+    expect(onConfirmed).not.toHaveBeenCalled();
+    expect(sheetCalls.dismiss).toBe(0);
+    expect(submit(root).props.disabled).toBe(false);
+  });
+
+  it('says why the server refused it', async () => {
+    const confirm = vi.fn().mockRejectedValue({
+      code: 'P0001',
+      message: 'cannot acknowledge the route of a trip in status en_route_to_pickup',
+    });
+    const { root } = await open(confirm);
+    act(() => box(root).props.onPress());
+    await act(async () => submit(root).props.onPress());
+    expect(texts(root)).toContain(roadsCopy.acknowledge.errors.started);
+    expect(sheetCalls.dismiss).toBe(0);
+  });
+
+  it('closes when the trip has no route left to confirm', async () => {
+    const confirm = vi
+      .fn()
+      .mockRejectedValue({ code: 'P0001', message: 'the trip has no assigned route' });
+    const { root, onConfirmed } = await open(confirm);
+    act(() => box(root).props.onPress());
+    await act(async () => submit(root).props.onPress());
+    expect(onConfirmed).toHaveBeenCalledOnce();
+    expect(sheetCalls.dismiss).toBe(1);
+  });
+
+  it('starts unticked every time it opens', async () => {
+    const ref = createRef<RouteAckSheetHandle>();
+    const root = await render(
+      <RouteAckSheet ref={ref} route={route} confirm={vi.fn()} onConfirmed={vi.fn()} />,
+    );
+    act(() => ref.current?.open());
+    act(() => box(root).props.onPress());
+    act(() => ref.current?.open());
+    expect(box(root).props.accessibilityState).toEqual({ checked: false });
+  });
+});

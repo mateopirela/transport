@@ -2,7 +2,10 @@
 # CS53-01 shows its estimated tolls (the CAPUFE tariffs of the pilot corridor:
 # Los Chorros $306 + Lagos de Moreno $442 for a 5-axle truck; the other
 # segments have no published tariff, hence "desde"), and the load detail shows
-# the road its trip will be assigned ("Ruta asignada", D31-E1). Reads only: it runs first, on the fresh seed.
+# the road its trip will be assigned ("Ruta asignada", D31-E1): the route of
+# the load opens in Google Maps through the points of the corridor, and the
+# corridor is labelled "Ruta obligatoria" (T3). Reads only: it runs first, on
+# the fresh seed.
 # Seed: jorge.villarreal@demo.test, load 02 of supabase/seed.sql; road catalog
 # from supabase/migrations/20261101030100_road_pilot_corridor.sql.
 appId: ${APP_ID}
@@ -34,6 +37,14 @@ tags: [carrier, roads]
 - extendedWaitUntil:
     visible: 'Detalle de la carga'
     timeout: 15000
+# The route of the load: its map (an iPhone always has one; an Android build
+# without its Google Maps key keeps the stops alone) and the navigation.
+- scrollUntilVisible:
+    element: 'Abrir en Google Maps'
+    direction: DOWN
+    timeout: 20000
+- assertVisible: 'La navegación pasa por los puntos de la ruta asignada.'
+- takeScreenshot: 18-3-carrier-route-map
 - scrollUntilVisible:
     element: 'Ruta asignada'
     direction: DOWN
@@ -42,6 +53,7 @@ tags: [carrier, roads]
     element: '.*MTY–GDL por Saltillo y San Luis Potosí.*'
     direction: DOWN
     timeout: 20000
+- assertVisible: 'Ruta obligatoria'
 - assertVisible: '.*desde \$748.*'
 - assertNotVisible: '.*desde \$748\.00.*'
 - takeScreenshot: 18-2-carrier-suggested-road

@@ -15,6 +15,7 @@ import {
   tripFolio,
   tripStatusLabels,
   tripStatusTone,
+  type AssignedRoute,
   type TripChatTab,
   type TripEndEstimate,
 } from '@transport/shared';
@@ -22,6 +23,7 @@ import * as Linking from 'expo-linking';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 
+import { AssignedRouteSection } from '../../../components/assigned-route';
 import { KeyboardBottomBar } from '../../../components/keyboard-bar';
 import { ChatPanel } from '../../../components/chat-panel';
 import { DetailRow } from '../../../components/detail-row';
@@ -54,6 +56,7 @@ import { tripBackhaul, type TripBackhaul } from '../../../lib/backhaul-api';
 import { loadCarrierTrip, type CarrierTripDetail } from '../../../lib/carrier-trips-api';
 import { tripEndEstimate } from '../../../lib/dwell-api';
 import { nextStep, stepDetails } from '../../../lib/next-step';
+import { loadTripRoute } from '../../../lib/roads-api';
 import { useCarrierData, type CarrierContext } from '../../../lib/use-carrier';
 import { usePolling } from '../../../lib/use-polling';
 import { useSession } from '../../../providers/session';
@@ -63,7 +66,8 @@ const copy = carrierTripsCopy.detail;
 /**
  * A won trip for the carrier (B20): its folio, status and route over the four
  * steps of the trip (the operator's, V7) and the agreed price, the map while
- * it is on the road, "Asignar operador" in the bottom bar until the operator departs,
+ * it is on the road, the assigned route with whether the operator confirmed it
+ * (D31-E1), "Asignar operador" in the bottom bar until the operator departs,
  * the documents, what is shared with the shipper and its provider status
  * (G6), the timeline, incidents, evidence, the trip chat ("Cliente" and the
  * internal one with the operator, "Interno": H1; `?chat=interno` opens it)
@@ -74,14 +78,16 @@ export default function CarrierTripScreen() {
   const load = useCallback(
     async ({ client, companyId, isManager }: CarrierContext) => {
       // H5: the estimated end of unloading, with the times measured at the site.
-      const [detail, endEstimate] = await Promise.all([
+      const [detail, endEstimate, route] = await Promise.all([
         loadCarrierTrip(client, companyId, id, isManager),
         tripEndEstimate(client, id),
+        // D31-E1: the route stored with the trip when it was assigned.
+        loadTripRoute(client, id),
       ]);
       if (!detail) return null;
       // I7 (D40): the return loads, once the trip arrived or came near its destination.
       const backhaul = await tripBackhaul(client, detail.trip);
-      return { ...detail, endEstimate, backhaul };
+      return { ...detail, endEstimate, backhaul, route };
     },
     [id],
   );
@@ -127,6 +133,7 @@ function TripBody({
   detail: CarrierTripDetail & {
     endEstimate: TripEndEstimate | null;
     backhaul: TripBackhaul | null;
+    route: AssignedRoute | null;
   };
   reload: () => Promise<void>;
   initialChat: TripChatTab;
@@ -243,6 +250,15 @@ function TripBody({
           />
           <TripEndRow estimate={detail.endEstimate} />
         </Group>
+
+        {detail.route && !cancelled ? (
+          <AssignedRouteSection
+            route={detail.route}
+            pickup={{ lat: l.origin_lat, lng: l.origin_lng }}
+            delivery={{ lat: l.destination_lat, lng: l.destination_lng }}
+            viewer="staff"
+          />
+        ) : null}
 
         {cancelled ? null : assignment.section}
         {trip.unitName && trip.operatorName ? (

@@ -1,7 +1,9 @@
 # Hombre-camión (D13): the shipper accepted José's offer (`pnpm e2e:mobile`,
 # step owner-operator-accepted). He assigns JSM-01 and himself to the trip,
 # opens "Mi viaje" (the operator's trip screen inside the carrier tabs),
-# accepts sharing his location and sets off.
+# confirms the assigned route, which is mandatory (T3, D31-E1: the trip runs
+# the pilot corridor, so it got its route when it was assigned), accepts
+# sharing his location and sets off.
 appId: ${APP_ID}
 name: Hombre-camión · opera su propio viaje
 tags: [carrier, owner-operator, operator]
@@ -18,9 +20,9 @@ tags: [carrier, owner-operator, operator]
     timeout: 30000
 - tapOn: 'Viajes, tab.*'
 - extendedWaitUntil:
-    visible: 'Monterrey → Saltillo.*'
+    visible: 'Santa Catarina → Tonalá.*'
     timeout: 15000
-- tapOn: 'Monterrey → Saltillo.*'
+- tapOn: 'Santa Catarina → Tonalá.*'
 - extendedWaitUntil:
     visible: 'Asignación'
     timeout: 15000
@@ -63,6 +65,40 @@ tags: [carrier, owner-operator, operator]
     visible: 'Tu siguiente paso'
     timeout: 30000
 - takeScreenshot: 14-3-owner-operator-my-trip
+# D31-E1: before leaving, the block's step is the confirmation of the route.
+- assertVisible: 'Confirma la ruta asignada'
+- assertNotVisible: 'Salir a recolección'
+# The route itself, right under the steps: mandatory, with its segments and
+# the navigation through the corridor.
+- scrollUntilVisible:
+    element: 'Ruta obligatoria'
+    centerElement: true
+    timeout: 15000
+- takeScreenshot: 14-6-owner-operator-assigned-route
+- scrollUntilVisible:
+    element: 'Abrir en Google Maps'
+    centerElement: true
+    timeout: 15000
+- takeScreenshot: 14-7-owner-operator-route-segments
+- scrollUntilVisible:
+    element: 'Revisar y confirmar la ruta'
+    direction: UP
+    timeout: 15000
+- tapOn: 'Revisar y confirmar la ruta'
+# The sheet slides up: "Confirmar ruta" stays off until the box is ticked.
+- waitForAnimationToEnd
+- assertVisible: 'Seguiré la ruta asignada'
+- takeScreenshot: 14-8-owner-operator-confirm-route
+- tapOn: 'Seguiré la ruta asignada'
+- tapOn: 'Confirmar ruta'
+- extendedWaitUntil:
+    notVisible: 'Confirmar ruta'
+    timeout: 15000
+# Confirmed: the step is the departure again.
+- extendedWaitUntil:
+    visible: 'Salir a recolección'
+    timeout: 15000
+- takeScreenshot: 14-9-owner-operator-route-confirmed
 - runFlow:
     file: subflows/status-step.yaml
     env:

@@ -1,15 +1,19 @@
 import {
   carrierLoadsCopy,
-  directionsUrl,
   estimateRoadKm,
   formatDistance,
+  roadsCopy,
+  type AssignedRoute,
   type LatLng,
 } from '@transport/shared';
 import * as Linking from 'expo-linking';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { routeLine } from '../lib/maps';
 import { lookOf, shape, spacing, useTheme, type Look } from '../theme';
-import { Cell, Group } from './ui';
+import { routeDirectionsUrl } from './assigned-route';
+import { mapProvider, RouteMap } from './route-map';
+import { Cell, Footnote, Group } from './ui';
 
 const copy = carrierLoadsCopy.detail;
 
@@ -19,44 +23,62 @@ interface Stop extends LatLng {
 }
 
 /**
- * Schematic route of a load, as a group: where the unit is free (when
- * known), the pickup and the delivery on a line of stops, with the empty and
- * loaded km. There is no embedded map yet (it needs the Google Maps SDK keys);
- * "Abrir en mapas" opens the route in the phone's maps app, which needs no key.
+ * The route of a load, as a group: the real map with the trace of the
+ * assigned route when the build has one (T3, D31-E1; components/route-map),
+ * and under it where the unit is free (when known), the pickup and the
+ * delivery on a line of stops, with the empty and loaded km. Without a map
+ * (an Android build without its Google Maps key) the stops alone, as before.
+ * "Abrir en Google Maps" opens the navigation through the intermediate
+ * points of the assigned corridor (`route`); without a corridor, "Abrir en
+ * mapas" opens it from end to end. Neither needs a key.
  */
 export function RoutePreview({
   pickup,
   delivery,
   emptyLeg,
+  route = null,
 }: {
   pickup: Stop;
   delivery: Stop;
   emptyLeg: { km: number; start: LatLng & { city: string } } | null;
+  /** The route the catalog assigns to the load's trip, or null without a corridor. */
+  route?: AssignedRoute | null;
 }) {
   const { theme, colors } = useTheme();
   const styles = STYLES[theme];
   const loadedKm = estimateRoadKm(pickup, delivery);
+  const hasMap = mapProvider() !== null;
   return (
-    <Group>
-      <View accessibilityLabel={copy.mapPlaceholder} style={styles.box}>
-        {emptyLeg ? (
-          <>
-            <StopRow color={colors.textDim} label={emptyLeg.start.city} />
-            <Leg text={copy.emptyLeg(formatDistance(emptyLeg.km), emptyLeg.start.city)} dashed />
-          </>
-        ) : (
-          <Text style={styles.leg}>{copy.emptyLegUnknown}</Text>
-        )}
-        <StopRow color={colors.accent} label={`${pickup.city}, ${pickup.state}`} />
-        <Leg text={copy.loadedLeg(formatDistance(loadedKm))} />
-        <StopRow color={colors.info} label={`${delivery.city}, ${delivery.state}`} />
-      </View>
-      <Cell
-        icon="navigate"
-        title={copy.openMaps}
-        onPress={() => void Linking.openURL(directionsUrl(pickup, delivery, emptyLeg?.start))}
-      />
-    </Group>
+    <>
+      <Group>
+        {hasMap ? (
+          <RouteMap line={routeLine(pickup, delivery, route)} start={emptyLeg?.start} />
+        ) : null}
+        <View accessibilityLabel={hasMap ? undefined : copy.mapPlaceholder} style={styles.box}>
+          {emptyLeg ? (
+            <>
+              <StopRow color={colors.textDim} label={emptyLeg.start.city} />
+              <Leg text={copy.emptyLeg(formatDistance(emptyLeg.km), emptyLeg.start.city)} dashed />
+            </>
+          ) : (
+            <Text style={styles.leg}>{copy.emptyLegUnknown}</Text>
+          )}
+          <StopRow color={colors.accent} label={`${pickup.city}, ${pickup.state}`} />
+          <Leg text={copy.loadedLeg(formatDistance(loadedKm))} />
+          <StopRow color={colors.info} label={`${delivery.city}, ${delivery.state}`} />
+        </View>
+        <Cell
+          icon="navigate"
+          role="link"
+          title={route ? roadsCopy.map.openGoogleMaps : copy.openMaps}
+          subtitle={route ? roadsCopy.map.openGoogleMapsHint : undefined}
+          onPress={() =>
+            void Linking.openURL(routeDirectionsUrl(pickup, delivery, route, emptyLeg?.start))
+          }
+        />
+      </Group>
+      {hasMap ? <Footnote>{roadsCopy.map.straightLines}</Footnote> : null}
+    </>
   );
 }
 

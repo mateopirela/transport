@@ -1,5 +1,5 @@
 import {
-  billingCopy,
+  canSeeCollections,
   carrierAppCopy,
   fleetCopy,
   freightCopy,
@@ -31,12 +31,9 @@ const COLLECTIONS: [string, Href, IconName] = [
   '/collections',
   'wallet',
 ];
-const FLEET: [string, Href, IconName][] = [
-  [fleetCopy.onboarding.operators, '/operators', 'people'],
-  [fleetCopy.onboarding.routes, '/routes', 'route'],
-];
+// The operators live in the Flota tab with the units and the coordinators (D52).
+const ROUTES: [string, Href, IconName] = [fleetCopy.onboarding.routes, '/routes', 'route'];
 const MY_COMPANY: [string, Href, IconName] = [managerCompanyCopy.title, '/my-company', 'company'];
-const SUBSCRIPTION: [string, Href, IconName] = [billingCopy.title, '/subscription', 'money'];
 
 /** One group of "Más": its short label over its rows, each opening its screen. */
 function LinkGroup({ label, links }: { label: string; links: [string, Href, IconName][] }) {
@@ -61,27 +58,25 @@ function LinkGroup({ label, links }: { label: string; links: [string, Href, Icon
 
 /**
  * "Más", in groups (V8): "Empresa" ("Mi empresa" for the Gerente, G4; the
- * company documents, or "Mis documentos" for a hombre-camión, I2; operators
- * and usual routes, B18) and "Dinero" ("Cobranza", I3, for the Gerente and the
- * Coordinador; "Suscripción", H3, information only, for the Gerente), then
- * "Ayuda" and the account.
+ * company documents, or "Mis documentos" for a hombre-camión, I2; the usual
+ * routes, B18) and "Dinero" with "Cobranza" (I3), which only the Gerente has
+ * (D53: Postgres refuses it to a Coordinador too), then "Ayuda" and the
+ * account. There is no subscription for anyone (D24-E2).
  */
 export default function MoreTab() {
   const carrier = useCarrier();
   const ownerOperator = useSession().profile?.isOwnerOperator === true;
   const documents = ownerOperator ? MY_DOCUMENTS : COMPANY_DOCUMENTS;
   const manager = carrier?.isManager === true;
+  const collections = canSeeCollections(useSession().profile?.role);
   const groups = carrierAppCopy.more.groups;
   return (
     <AccountScreen>
       <LinkGroup
         label={groups.company}
-        links={manager ? [MY_COMPANY, documents, ...FLEET] : [documents, ...FLEET]}
+        links={manager ? [MY_COMPANY, documents, ROUTES] : [documents, ROUTES]}
       />
-      <LinkGroup
-        label={groups.money}
-        links={manager ? [COLLECTIONS, SUBSCRIPTION] : [COLLECTIONS]}
-      />
+      {collections ? <LinkGroup label={groups.money} links={[COLLECTIONS]} /> : null}
     </AccountScreen>
   );
 }

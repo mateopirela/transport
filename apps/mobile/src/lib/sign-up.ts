@@ -33,6 +33,8 @@ export interface SignUpFormValues {
   fiscalPostalCode: string;
   fiscalMunicipality: string;
   fiscalState: MxState | '';
+  /** D19-E1: the company's own business units, optional; one name per row, as typed. */
+  businessUnits: string[];
   acceptTerms: boolean;
 }
 
@@ -59,6 +61,7 @@ export const EMPTY_SIGN_UP: SignUpFormValues = {
   fiscalPostalCode: '',
   fiscalMunicipality: '',
   fiscalState: '',
+  businessUnits: [],
   acceptTerms: false,
 };
 
@@ -90,6 +93,7 @@ export const SIGN_UP_FIELD_ORDER: readonly (keyof SignUpFormValues)[] = [
   'fiscalPostalCode',
   'fiscalMunicipality',
   'fiscalState',
+  'businessUnits',
   'acceptTerms',
 ];
 
@@ -149,6 +153,8 @@ export interface CompanyFormValues {
   contactName: string;
   contactEmail: string;
   contactPhone: string;
+  /** D19-E1: the company's own business units, optional; one name per row, as typed. */
+  businessUnits: string[];
 }
 
 export function companyFormValues(company: CompanyRegistrationValues): CompanyFormValues {
@@ -168,5 +174,6 @@ export function companyFormValues(company: CompanyRegistrationValues): CompanyFo
     contactName: company.contactName,
     contactEmail: company.contactEmail,
     contactPhone: company.contactPhone,
+    businessUnits: [...(company.businessUnits ?? [])],
   };
 }

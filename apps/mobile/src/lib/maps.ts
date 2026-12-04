@@ -4,7 +4,12 @@
  * the region that shows them all. No React Native here, so it is tested on
  * its own (maps.test.ts); components/route-map.tsx draws with it.
  */
-import { assignedRoutePoints, type AssignedRoute, type LatLng } from '@transport/shared';
+import {
+  assignedRoadPath,
+  assignedRoutePoints,
+  type AssignedRoute,
+  type LatLng,
+} from '@transport/shared';
 
 /** Which Google Maps SDK keys the native build was made with (app.config.ts, `extra.googleMaps`). */
 export interface MapKeys {
@@ -51,17 +56,21 @@ const same = (a: LatLng, b: LatLng) =>
   Math.abs(a.lat - b.lat) < 1e-6 && Math.abs(a.lng - b.lng) < 1e-6;
 
 /**
- * The line a map draws for a load or a trip: from the pickup, through the
- * points of the assigned route when there is one, to the delivery. The
- * catalog keeps only the ends of its segments, so the line joins them with
- * straight strokes and the screen says the trace is approximate. Without a
- * route it is the pickup and the delivery.
+ * The line a map draws for a load or a trip: the road trace stored with the
+ * trip when Google Routes drew it on the server (T5); else from the pickup,
+ * through the points of the assigned route when there is one, to the
+ * delivery. The catalog keeps only the ends of its segments, so that line
+ * joins them with straight strokes and the screen says the trace is
+ * approximate (routeIsByRoad). Without a route it is the pickup and the
+ * delivery.
  */
 export function routeLine(
   pickup: LatLng,
   delivery: LatLng,
-  route: Pick<AssignedRoute, 'segments'> | null | undefined,
+  route: (Pick<AssignedRoute, 'segments'> & Partial<Pick<AssignedRoute, 'path'>>) | null | undefined,
 ): LatLng[] {
+  const road = assignedRoadPath(route);
+  if (road) return road.filter(valid).map((p) => ({ lat: p.lat, lng: p.lng }));
   const inner = route ? assignedRoutePoints(route) : [];
   const line: LatLng[] = [];
   for (const point of [pickup, ...inner, delivery]) {
@@ -98,4 +107,11 @@ export function regionFor(points: readonly LatLng[]): MapRegion | null {
     latitudeDelta: Math.max((north - south) * (1 + REGION_PADDING), MIN_DELTA),
     longitudeDelta: Math.max((east - west) * (1 + REGION_PADDING), MIN_DELTA),
   };
+}
+
+/** Whether the map draws the road itself (T5) rather than straight strokes between the points. */
+export function routeIsByRoad(
+  route: Partial<Pick<AssignedRoute, 'path'>> | null | undefined,
+): boolean {
+  return assignedRoadPath(route) !== null;
 }

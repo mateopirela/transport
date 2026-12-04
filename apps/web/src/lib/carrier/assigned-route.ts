@@ -2,6 +2,7 @@
 // Pure: the route itself comes from packages/shared (the row of `trip_routes`
 // or the catalog's suggestion in the same shape).
 import {
+  assignedRoadPath,
   assignedRoutePoints,
   assignedRouteWaypoints,
   crossesBand,
@@ -30,6 +31,7 @@ export function mapRouteOf(route: AssignedRoute, pickup: LatLng, delivery: LatLn
     points: [point(pickup), ...inner, point(delivery)],
     distanceKm: route.distanceKm,
     directionsHref: directionsUrl(pickup, delivery, null, assignedRouteWaypoints(route)),
+    road: assignedRoadPath(route),
   };
 }
 

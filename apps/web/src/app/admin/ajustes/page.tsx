@@ -5,12 +5,14 @@ import {
   freightCopy,
   freightInvoicesCopy,
   quickPayCopy,
+  routeDeviationCopy,
 } from '@transport/shared';
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 
 import {
   FulmisSettingsForms,
+  RouteDeviationSettingsForms,
   SupportSettingsForms,
 } from '@/components/admin/support-settings-forms';
 import { QuickPaySettingsForm } from '@/components/admin/quick-pay-forms';
@@ -23,6 +25,7 @@ import { paths } from '@/lib/routing';
 import { requireAccess } from '@/lib/session';
 import { createClient } from '@/lib/supabase/server';
 import { loadSupportSettings } from '@/lib/support/queries';
+import { loadRouteDeviationThresholds } from '@/lib/trips/route-deviation';
 
 const c = adminSettingsCopy;
 const s = adminPanelCopy.settings;
@@ -35,6 +38,7 @@ const SECTIONS = [
   { id: 'datos-fiscales', title: s.fiscal },
   { id: 'comision', title: s.commission },
   { id: 'pago-rapido', title: s.quickPay },
+  { id: 'desvios', title: routeDeviationCopy.settings.section },
 ] as const;
 
 /** One section of the settings: its anchor, its title and line, and its forms in a cell. */
@@ -61,19 +65,20 @@ function SettingsSection({
  * (docs/plan-fulmis.md §2 V5). The pilot's support (I2, D41); Fulmis' fiscal
  * data (I5), with which the CFDI of the freight are validated; the general
  * commission (I3); and the quick pay fee and limit (I4). The subscription's
- * section is gone (T2, D24-E2). Every change that moves money asks first,
+ * section is gone (T2, D24-E2); T5 adds the thresholds of the route deviation. Every change that moves money asks first,
  * and every change is an RPC that checks the admin and is audited.
  */
 export default async function AdminSettingsPage() {
   await requireAccess(paths.adminSettings);
   const supabase = await createClient();
-  const [support, fulmis, commissionBps, quickPay] = await Promise.all([
+  const [support, fulmis, commissionBps, quickPay, deviationKm] = await Promise.all([
     loadSupportSettings(),
     supabase
       ? loadFulmisFiscalData(supabase)
       : { rfc: null, legalName: null, taxRegime: null, zip: null },
     supabase ? loadCommissionSetting(supabase) : null,
     supabase ? loadQuickPayAdmin(supabase) : null,
+    supabase ? loadRouteDeviationThresholds(supabase) : null,
   ]);
   return (
     <>
@@ -127,6 +132,16 @@ export default async function AdminSettingsPage() {
                   quickPay.limitCents === null ? '' : centsToPesosInput(quickPay.limitCents)
                 }
               />
+            </SettingsSection>
+          )}
+
+          {deviationKm && (
+            <SettingsSection
+              id="desvios"
+              title={routeDeviationCopy.settings.section}
+              description={routeDeviationCopy.settings.help}
+            >
+              <RouteDeviationSettingsForms thresholdKm={deviationKm} />
             </SettingsSection>
           )}
         </div>

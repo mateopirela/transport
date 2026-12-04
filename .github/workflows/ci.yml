@@ -131,6 +131,12 @@ jobs:
           deno check --config supabase/functions/shared-document-url/deno.json supabase/functions/shared-document-url/index.ts
           deno test --config supabase/functions/shared-document-url/deno.json supabase/functions/shared-document-url/
 
+      # T5: the road trace of a trip. Simulated Auth, PostgREST and Google Routes.
+      - name: Type-check and test the trip-route-path function
+        run: |
+          deno check --config supabase/functions/trip-route-path/deno.json supabase/functions/trip-route-path/index.ts
+          deno test --config supabase/functions/trip-route-path/deno.json supabase/functions/trip-route-path/
+
       # H3: subscription with Stripe. Simulated Auth, PostgREST and Stripe API;
       # the webhook signature is checked by the real SDK (HMAC, no network).
       - name: Type-check and test the billing functions

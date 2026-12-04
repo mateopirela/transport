@@ -1,0 +1,276 @@
+// Edge Function `trip-route-path` (T5, D31-E2): draws the assigned route of a
+// trip by road with Google Routes, from the server, and stores it.
+//
+//   POST { tripId } with the user's JWT → { source: 'road' | 'approximate' | 'unchanged' }
+//
+// 1. The user comes from the JWT (Auth `/user`), never from the body.
+// 2. Rate limit: 20 calls a minute per user (consume_rate_limit).
+// 3. request_trip_route_path, with the user's JWT, decides: only who reads
+//    the trip's route (its Gerente, a Coordinador of its unit, its operator,
+//    an admin) gets an answer (a 404 for anyone else, the same as an unknown
+//    trip); nothing to do when the trace is already by road or was asked for
+//    in the last 10 minutes; otherwise the points the road must go through.
+// 4. Google Routes (Compute Routes, essentials: no traffic) with those points
+//    as `via` intermediates, then store_trip_route_path_service (service
+//    role) keeps the polyline, only if the route was not assigned again
+//    meanwhile.
+//
+// Without GOOGLE_ROUTES_API_KEY, or when Routes fails, the trip keeps its
+// approximate trace (the ends of the segments joined) and the answer says so:
+// the screens and the detection work with it. The key never leaves the
+// server, and neither the points nor the polyline reach the logs.
+import { createLogger, type Logger } from '../../../packages/shared/src/observability/logger.ts';
+import { decodePolyline } from '../../../packages/shared/src/roads/route-path.ts';
+
+type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
+
+export interface Dependencies {
+  env: (name: string) => string | undefined;
+  fetch: FetchLike;
+  log?: Logger;
+}
+
+export const GOOGLE_ROUTES_URL = 'https://routes.googleapis.com/directions/v2:computeRoutes';
+/** Compute Routes takes at most 25 intermediates. */
+export const MAX_INTERMEDIATES = 25;
+const ROUTES_TIMEOUT_MS = 8000;
+
+export const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers':
+    'authorization, x-client-info, apikey, content-type, x-request-id',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Access-Control-Expose-Headers': 'x-request-id',
+};
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+
+interface Point {
+  lat: number;
+  lng: number;
+}
+
+function json(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      ...CORS_HEADERS,
+      ...headers,
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-store',
+    },
+  });
+}
+
+/** PostgREST headers for a key: new secret keys go only in `apikey`. */
+function serviceHeaders(key: string): Record<string, string> {
+  return key.startsWith('sb_')
+    ? { apikey: key, 'Content-Type': 'application/json' }
+    : { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' };
+}
+
+function parseTripId(body: unknown): string | null {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return null;
+  const { tripId } = body as Record<string, unknown>;
+  return typeof tripId === 'string' && UUID.test(tripId) ? tripId.toLowerCase() : null;
+}
+
+const isPoint = (value: unknown): value is Point => {
+  if (typeof value !== 'object' || value === null) return false;
+  const { lat, lng } = value as Record<string, unknown>;
+  return (
+    typeof lat === 'number' &&
+    typeof lng === 'number' &&
+    Math.abs(lat) <= 90 &&
+    Math.abs(lng) <= 180
+  );
+};
+
+/**
+ * The points between the ends, thinned evenly to what Routes takes (the
+ * first and the last of them are kept).
+ */
+export function intermediates(points: readonly Point[], max = MAX_INTERMEDIATES): Point[] {
+  const inner = points.slice(1, -1);
+  if (inner.length <= max) return inner;
+  return Array.from({ length: max }, (_, i) =>
+    Math.round((i * (inner.length - 1)) / (max - 1)),
+  ).flatMap((index) => inner.slice(index, index + 1));
+}
+
+/** The road through the points (an encoded polyline), or null when Routes has none or fails. */
+export async function fetchRoadPolyline(
+  points: readonly Point[],
+  options: { apiKey: string; fetch: FetchLike; log: Logger },
+): Promise<string | null> {
+  const origin = points[0];
+  const destination = points.at(-1);
+  if (!origin || !destination || points.length < 2) return null;
+  const waypoint = (p: Point, via = false) => ({
+    location: { latLng: { latitude: p.lat, longitude: p.lng } },
+    ...(via ? { via: true } : {}),
+  });
+  const response = await options.fetch(GOOGLE_ROUTES_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Goog-Api-Key': options.apiKey,
+      'X-Goog-FieldMask': 'routes.polyline.encodedPolyline',
+    },
+    body: JSON.stringify({
+      origin: waypoint(origin),
+      destination: waypoint(destination),
+      intermediates: intermediates(points).map((p) => waypoint(p, true)),
+      travelMode: 'DRIVE',
+      routingPreference: 'TRAFFIC_UNAWARE',
+      polylineQuality: 'OVERVIEW',
+      polylineEncoding: 'ENCODED_POLYLINE',
+      regionCode: 'MX',
+    }),
+    signal: AbortSignal.timeout(ROUTES_TIMEOUT_MS),
+  });
+  if (!response.ok) {
+    options.log.warn('routes request failed', { status: response.status });
+    return null;
+  }
+  const body = (await response.json().catch(() => null)) as {
+    routes?: { polyline?: { encodedPolyline?: unknown } }[];
+  } | null;
+  const encoded = body?.routes?.[0]?.polyline?.encodedPolyline;
+  if (typeof encoded !== 'string') return null;
+  const decoded = decodePolyline(encoded);
+  return decoded && decoded.length > 1 ? encoded : null;
+}
+
+/** The id of the JWT's user, or null when Auth does not accept the token. */
+async function userIdOf(
+  supabaseUrl: string,
+  anonKey: string,
+  authorization: string,
+  fetch: FetchLike,
+): Promise<string | null> {
+  const response = await fetch(`${supabaseUrl}/auth/v1/user`, {
+    method: 'GET',
+    headers: { apikey: anonKey, Authorization: authorization },
+  });
+  if (!response.ok) return null;
+  const user = (await response.json().catch(() => null)) as { id?: unknown } | null;
+  return typeof user?.id === 'string' && UUID.test(user.id) ? user.id : null;
+}
+
+/** A PostgREST RPC with the user's JWT. */
+function userRpc(
+  supabaseUrl: string,
+  anonKey: string,
+  authorization: string,
+  fetch: FetchLike,
+  name: string,
+  args: Record<string, unknown>,
+) {
+  return fetch(`${supabaseUrl}/rest/v1/rpc/${name}`, {
+    method: 'POST',
+    headers: { apikey: anonKey, Authorization: authorization, 'Content-Type': 'application/json' },
+    body: JSON.stringify(args),
+  });
+}
+
+export async function handleTripRoutePath(request: Request, deps: Dependencies): Promise<Response> {
+  const log = deps.log ?? createLogger({ service: 'trip-route-path' });
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS_HEADERS });
+  if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
+
+  const authorization = request.headers.get('Authorization');
+  if (!authorization?.startsWith('Bearer ')) return json({ error: 'unauthorized' }, 401);
+
+  const supabaseUrl = deps.env('SUPABASE_URL');
+  const anonKey = deps.env('SUPABASE_ANON_KEY');
+  const serviceKey = deps.env('SUPABASE_SERVICE_ROLE_KEY');
+  if (!supabaseUrl || !anonKey || !serviceKey) return json({ error: 'not_configured' }, 500);
+
+  let tripId: string | null = null;
+  try {
+    tripId = parseTripId(await request.json());
+  } catch {
+    // Invalid JSON: same answer as an invalid body.
+  }
+  if (!tripId) return json({ error: 'invalid_request' }, 400);
+
+  try {
+    const userId = await userIdOf(supabaseUrl, anonKey, authorization, deps.fetch);
+    if (!userId) return json({ error: 'unauthorized' }, 401);
+
+    const limited = await userRpc(supabaseUrl, anonKey, authorization, deps.fetch, 'consume_rate_limit', {
+      p_bucket: 'trip_route_path',
+    });
+    if (!limited.ok) {
+      const error = (await limited.json().catch(() => ({}))) as { code?: string };
+      if (limited.status === 401 || error.code === '42501') return json({ error: 'unauthorized' }, 401);
+      log.error('consume_rate_limit failed', { status: limited.status, code: error.code });
+      return json({ error: 'upstream_error' }, 502);
+    }
+    const retryAfter: unknown = await limited.json();
+    if (typeof retryAfter !== 'number' || !Number.isInteger(retryAfter) || retryAfter < 0) {
+      throw new Error('malformed rate limit answer');
+    }
+    if (retryAfter > 0) {
+      return json({ error: 'rate_limited' }, 429, { 'Retry-After': String(retryAfter) });
+    }
+
+    const requested = await userRpc(
+      supabaseUrl,
+      anonKey,
+      authorization,
+      deps.fetch,
+      'request_trip_route_path',
+      { p_trip_id: tripId },
+    );
+    if (!requested.ok) {
+      const error = (await requested.json().catch(() => ({}))) as { code?: string };
+      // Unknown trip or not the caller's: the same answer, nothing revealed.
+      if (error.code === '42501') return json({ error: 'not_found' }, 404);
+      log.error('request_trip_route_path failed', { status: requested.status, code: error.code });
+      return json({ error: 'upstream_error' }, 502);
+    }
+    const rows = (await requested.json()) as unknown;
+    const row = Array.isArray(rows) ? (rows[0] as Record<string, unknown> | undefined) : undefined;
+    // Nothing to do: no route, already by road, cancelled, or asked for just now.
+    if (!row) return json({ source: 'unchanged' });
+    const assignedAt = row.assigned_at;
+    const points = Array.isArray(row.points) ? row.points.filter(isPoint) : [];
+    if (typeof assignedAt !== 'string' || points.length < 2) {
+      log.error('request_trip_route_path returned an unexpected row');
+      return json({ error: 'upstream_error' }, 502);
+    }
+
+    const apiKey = deps.env('GOOGLE_ROUTES_API_KEY');
+    if (!apiKey) return json({ source: 'approximate' });
+    const polyline = await fetchRoadPolyline(points, { apiKey, fetch: deps.fetch, log }).catch(
+      (error: unknown) => {
+        log.warn('routes request failed', { error });
+        return null;
+      },
+    );
+    if (!polyline) return json({ source: 'approximate' });
+
+    const stored = await deps.fetch(`${supabaseUrl}/rest/v1/rpc/store_trip_route_path_service`, {
+      method: 'POST',
+      headers: serviceHeaders(serviceKey),
+      body: JSON.stringify({ p_trip_id: tripId, p_assigned_at: assignedAt, p_polyline: polyline }),
+    });
+    if (!stored.ok) {
+      const error = (await stored.json().catch(() => ({}))) as { code?: string };
+      // Routes answered a line that does not join the pickup and the delivery.
+      if (error.code === '22023') {
+        log.warn('routes answered a trace that does not fit the route');
+        return json({ source: 'approximate' });
+      }
+      log.error('store_trip_route_path_service failed', { status: stored.status, code: error.code });
+      return json({ error: 'upstream_error' }, 502);
+    }
+    // False: the trip was assigned again meanwhile; the next screen asks again.
+    return json({ source: (await stored.json()) === true ? 'road' : 'unchanged' });
+  } catch (error) {
+    log.error('trip-route-path failed', { error });
+    return json({ error: 'upstream_error' }, 502);
+  }
+}

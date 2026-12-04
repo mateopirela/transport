@@ -7,8 +7,10 @@ import { mapColors } from '@/lib/map-colors';
 import { routeTraceKey, traceRoute, type RouteTrace } from '@/lib/route-trace';
 
 /**
- * Draws the assigned route (D31-E1) on a Google map: the road through its
- * points when Directions answers, or the points joined by straight lines.
+ * Draws the assigned route (D31-E1) on a Google map: the road trace stored
+ * with the trip when Google Routes drew it on the server (`road`, T5); else
+ * the road through its points when Directions answers, or the points joined
+ * by straight lines.
  * Returns how it was drawn (`null` until it is), so the screen can say when
  * the trace is only approximate. The line is redrawn only when the points
  * change, not on every render of the map's owner.
@@ -16,17 +18,22 @@ import { routeTraceKey, traceRoute, type RouteTrace } from '@/lib/route-trace';
 export function useRouteTrace(
   map: google.maps.Map | null,
   points: readonly LatLng[] | null | undefined,
-  { fit = false }: { fit?: boolean } = {},
+  { fit = false, road = null }: { fit?: boolean; road?: readonly LatLng[] | null } = {},
 ): RouteTrace['kind'] | null {
-  const key = points && points.length > 1 ? routeTraceKey(points) : '';
+  const stored = road && road.length > 1 ? road : null;
+  const source = stored ?? points;
+  const key = source && source.length > 1 ? `${stored ? 'road:' : ''}${routeTraceKey(source)}` : '';
   // The parsed points, stable while the route is the same.
   const stable = useMemo(
     () =>
       key
-        ? key.split('|').map((pair) => {
-            const [lat, lng] = pair.split(',').map(Number);
-            return { lat: lat ?? 0, lng: lng ?? 0 };
-          })
+        ? key
+            .replace(/^road:/u, '')
+            .split('|')
+            .map((pair) => {
+              const [lat, lng] = pair.split(',').map(Number);
+              return { lat: lat ?? 0, lng: lng ?? 0 };
+            })
         : [],
     [key],
   );
@@ -36,7 +43,11 @@ export function useRouteTrace(
     if (!map || stable.length < 2) return;
     let cancelled = false;
     let line: google.maps.Polyline | null = null;
-    void traceRoute(stable).then((trace) => {
+    const byRoad = key.startsWith('road:');
+    const pending: Promise<RouteTrace> = byRoad
+      ? Promise.resolve({ path: stable, kind: 'road' })
+      : traceRoute(stable);
+    void pending.then((trace) => {
       if (cancelled) return;
       line = new google.maps.Polyline({
         map,

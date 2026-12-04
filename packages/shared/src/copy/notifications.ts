@@ -2,7 +2,7 @@
 // the data of each notification; the in-app inbox (B14, B19) and the push and
 // email dispatcher (B09) render them here, so the text lives in one place.
 import type { NotificationType, TripDocumentKind, TripEventType, TripStatus } from '../enums';
-import { formatMxn } from '../formatters';
+import { formatDistance, formatMxn } from '../formatters';
 import { backhaulCopy } from './backhaul';
 import { PLATFORM_NAME } from './brokered';
 import { tripDocumentKindLabels, tripEventTypeLabels, tripStatusLabels } from './catalogs';
@@ -67,6 +67,15 @@ function tripStep(data: unknown): string | undefined {
     return tripStatusLabels[status as TripStatus];
   }
   return undefined;
+}
+
+/** " (a 7.2 km de la ruta)", or nothing without a distance (T5). */
+function offRouteDistance(data: unknown): string {
+  if (typeof data !== 'object' || data === null) return '';
+  const value = (data as Record<string, unknown>).distanceKm;
+  return typeof value === 'number' && Number.isFinite(value) && value > 0
+    ? ` (a ${formatDistance(value)} de la ruta)`
+    : '';
 }
 
 function expiry(data: unknown): string {
@@ -327,6 +336,29 @@ export function notificationContent(type: NotificationType, data: unknown): Noti
         body: `No pudimos aprobar ${companyName(data)}.${reason ? ` Motivo: ${reason}` : ''} Corrige lo necesario y vuelve a enviarla a revisión.`,
       };
     }
+    // T5 (D31-E2): the truck left the assigned route, or came back to it.
+    // The operator (`audience` operator) is told in the second person; the
+    // carrier staff, about the trip. Never the client.
+    case 'trip_route_deviation':
+      return text(data, 'audience') === 'operator'
+        ? {
+            title: 'Estás fuera de la ruta asignada',
+            body: `Regresa a la ruta del viaje${route(data)}${offRouteDistance(data)}. Tu empresa ya recibió el aviso.`,
+          }
+        : {
+            title: 'Camión fuera de ruta',
+            body: `El viaje${route(data)} salió de la ruta asignada${offRouteDistance(data)}.`,
+          };
+    case 'trip_route_resumed':
+      return text(data, 'audience') === 'operator'
+        ? {
+            title: 'De vuelta en la ruta',
+            body: `Volviste a la ruta asignada del viaje${route(data)}.`,
+          }
+        : {
+            title: 'Camión de vuelta en la ruta',
+            body: `El viaje${route(data)} volvió a la ruta asignada.`,
+          };
     case 'trip_location_stale': {
       const hours = count(data, 'hoursWithoutLocation');
       const since =

@@ -30,6 +30,8 @@ export interface MapRoute {
   distanceKm: number;
   /** Google Maps with the points of the corridor as waypoints (directionsUrl). */
   directionsHref: string;
+  /** The road trace stored with the trip (T5, assignedRoadPath); drawn as is when given. */
+  road?: readonly LatLng[] | null;
 }
 
 /**
@@ -58,7 +60,10 @@ export function RouteMap({
   const [failed, setFailed] = useState(false);
   const ready = origin !== null && destination !== null;
   const hasRoute = route !== null && route.points.length > 1;
-  const traced = useRouteTrace(map, hasRoute ? route.points : null, { fit: true });
+  const traced = useRouteTrace(map, hasRoute ? route.points : null, {
+    fit: true,
+    road: hasRoute ? route.road : null,
+  });
 
   // One map per screen (each map load is billed), created once the route exists.
   useEffect(() => {

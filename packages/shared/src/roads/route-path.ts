@@ -138,15 +138,15 @@ const toRadians = (degrees: number) => (degrees * Math.PI) / 180;
  * Infinity for a line without points.
  */
 export function distanceToPathM(point: LatLng, path: readonly LatLng[]): number {
-  if (path.length === 0) return Infinity;
+  const [first] = path;
+  if (!first) return Infinity;
   const cos = Math.cos(toRadians(point.lat));
   const project = (p: LatLng) => ({
     x: toRadians(p.lng - point.lng) * cos * EARTH_RADIUS_M,
     y: toRadians(p.lat - point.lat) * EARTH_RADIUS_M,
   });
-  let best = Infinity;
-  let previous = project(path[0]!);
-  best = Math.hypot(previous.x, previous.y);
+  let previous = project(first);
+  let best = Math.hypot(previous.x, previous.y);
   for (const p of path.slice(1)) {
     const current = project(p);
     const dx = current.x - previous.x;

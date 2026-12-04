@@ -222,8 +222,7 @@ export function notificationHref(
     case 'quick_pay_requested':
     case 'quick_pay_approved':
     case 'quick_pay_rejected':
-    // T5: the route of the trip is the carrier's operation (D31-E2).
-    case 'trip_route_deviation':
+    case 'trip_route_deviation': // T5: the route is the carrier's operation (D31-E2).
     case 'trip_route_resumed':
       return null;
   }

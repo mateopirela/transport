@@ -13,7 +13,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(66);
+select plan(69);
 
 -- I1: the cargo insurance takes no part in this test.
 update public.trip_document_requirements set is_required = false, blocks_departure = false where kind = 'cargo_insurance';
@@ -46,7 +46,7 @@ for each row execute function r4_fixture.approve_documents('operator');
 -- Test helpers (rolled back with the transaction)
 -- ---------------------------------------------------------------------------
 create schema tests;
-grant usage on schema tests to authenticated, anon;
+grant usage on schema tests to authenticated, anon, service_role;
 
 create function tests.new_user(p_id uuid, p_role text)
 returns void
@@ -92,7 +92,7 @@ as $$
 $$;
 
 create table tests.vals (name text primary key, id uuid);
-grant select, insert on tests.vals to authenticated;
+grant select, insert on tests.vals to authenticated, service_role;
 
 create function tests.val(p_name text)
 returns uuid
@@ -210,7 +210,7 @@ as $$
     extensions.st_makepoint(-102.0, 23.0), extensions.st_makepoint(-103.3496, 20.6597)]), 4326), 5);
 $$;
 
-grant execute on all functions in schema tests to authenticated, anon;
+grant execute on all functions in schema tests to authenticated, anon, service_role;
 
 -- ---------------------------------------------------------------------------
 -- The catalog of the suite: A (Monterrey) – B – C (Guadalajara), 640 km.
@@ -523,15 +523,15 @@ reset role;
 select is(
   (select concat_ws(',', path_source, path_requested_at is null, extensions.st_npoints(path::extensions.geometry))
    from public.trip_routes where trip_id = tests.val('trip1')),
-  'road,true,4', 'the trace is now by road');
+  'road,t,4', 'the trace is now by road');
 select is(
   tests.as_user('a8000000-0000-4000-8000-000000000002',
     format('select count(*) from public.request_trip_route_path(%L)', tests.val('trip1'))),
   '0', 'and nothing is left to ask');
 
--- By road the threshold is 5 km: 8 km off the bend counts.
+-- By road the threshold is 5 km: about 7 km off the bend counts.
 select tests.send('trip1', 30, 24.2, -100.92, 31, 24.2, -100.92);
-select is(tests.episodes('trip1'), '4:10:resumed:71 30:-:-:8', 'with the road trace, 8 km off is off the route');
+select is(tests.episodes('trip1'), '4:10:resumed:71 30:-:-:7', 'with the road trace, 7 km off is off the route');
 select is(
   (select concat_ws(',', threshold_m, path_source) from public.trip_route_deviations
    where trip_id = tests.val('trip1') and ended_at is null),

@@ -66,23 +66,30 @@ function setup(options: {
         return (options.request ?? (() => ok([{ assigned_at: ASSIGNED_AT, points: POINTS }])))();
       }
       if (url === GOOGLE_ROUTES_URL) {
-        return (options.routes ?? (() => ok({ routes: [{ polyline: { encodedPolyline: ROAD } }] })))();
+        return (
+          options.routes ?? (() => ok({ routes: [{ polyline: { encodedPolyline: ROAD } }] }))
+        )();
       }
-      if (url.endsWith('/rpc/store_trip_route_path_service')) return (options.store ?? (() => ok(true)))();
+      if (url.endsWith('/rpc/store_trip_route_path_service'))
+        return (options.store ?? (() => ok(true)))();
       throw new Error(`unexpected ${url}`);
     },
   };
   return { deps, calls, lines };
 }
 
-const post = (body: unknown, headers: Record<string, string> = { Authorization: 'Bearer user-jwt' }) =>
+const post = (
+  body: unknown,
+  headers: Record<string, string> = { Authorization: 'Bearer user-jwt' },
+) =>
   new Request('http://fn.test/trip-route-path', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...headers },
     body: typeof body === 'string' ? body : JSON.stringify(body),
   });
 
-const bodyOf = (call: Call | undefined) => JSON.parse(String(call?.init.body)) as Record<string, unknown>;
+const bodyOf = (call: Call | undefined) =>
+  JSON.parse(String(call?.init.body)) as Record<string, unknown>;
 const headersOf = (call: Call | undefined) => call?.init.headers as Record<string, string>;
 
 Deno.test('draws the road with Routes and stores it with the service role', async () => {
@@ -93,7 +100,11 @@ Deno.test('draws the road with Routes and stores it with the service role', asyn
 
   const request = calls.find((c) => c.url.endsWith('/rpc/request_trip_route_path'));
   assert.deepEqual(bodyOf(request), { p_trip_id: TRIP });
-  assert.equal(headersOf(request).Authorization, 'Bearer user-jwt', 'the authorization runs as the user');
+  assert.equal(
+    headersOf(request).Authorization,
+    'Bearer user-jwt',
+    'the authorization runs as the user',
+  );
 
   const routes = calls.find((c) => c.url === GOOGLE_ROUTES_URL);
   assert.equal(headersOf(routes)['X-Goog-Api-Key'], 'routes-key');
@@ -103,44 +114,65 @@ Deno.test('draws the road with Routes and stores it with the service role', asyn
     destination: unknown;
     intermediates: { via?: boolean; location: { latLng: { latitude: number } } }[];
   };
-  assert.deepEqual(sent.origin, { location: { latLng: { latitude: 25.6866, longitude: -100.3161 } } });
+  assert.deepEqual(sent.origin, {
+    location: { latLng: { latitude: 25.6866, longitude: -100.3161 } },
+  });
   assert.equal(sent.intermediates.length, 1);
-  assert.equal(sent.intermediates[0]?.via, true, 'the corridor points are passed through, not stops');
+  assert.equal(
+    sent.intermediates[0]?.via,
+    true,
+    'the corridor points are passed through, not stops',
+  );
 
   const store = calls.find((c) => c.url.endsWith('/rpc/store_trip_route_path_service'));
-  assert.deepEqual(bodyOf(store), { p_trip_id: TRIP, p_assigned_at: ASSIGNED_AT, p_polyline: ROAD });
+  assert.deepEqual(bodyOf(store), {
+    p_trip_id: TRIP,
+    p_assigned_at: ASSIGNED_AT,
+    p_polyline: ROAD,
+  });
   assert.equal(headersOf(store).Authorization, 'Bearer service-key');
   assert.ok(!lines.join('\n').includes('routes-key'), 'the key never reaches the logs');
   assert.ok(!lines.join('\n').includes(ROAD), 'nor the trace');
 });
 
-Deno.test('without the key the trip keeps its approximate trace and Routes is never called', async () => {
-  const { deps, calls } = setup({ env: { GOOGLE_ROUTES_API_KEY: undefined } });
-  const response = await handleTripRoutePath(post({ tripId: TRIP }), deps);
-  assert.deepEqual(await response.json(), { source: 'approximate' });
-  assert.ok(!calls.some((c) => c.url === GOOGLE_ROUTES_URL));
-  assert.ok(!calls.some((c) => c.url.endsWith('/rpc/store_trip_route_path_service')));
-});
-
-Deno.test('when Routes fails, answers nothing usable or throws, the approximate trace stays', async () => {
-  for (const routes of [
-    () => ok({ error: { message: 'API not enabled' } }, 403),
-    () => ok({ routes: [] }),
-    () => ok({ routes: [{ polyline: { encodedPolyline: '~' } }] }),
-    () => Promise.reject(new Error('timeout')),
-  ]) {
-    const { deps, calls } = setup({ routes });
+Deno.test(
+  'without the key the trip keeps its approximate trace and Routes is never called',
+  async () => {
+    const { deps, calls } = setup({ env: { GOOGLE_ROUTES_API_KEY: undefined } });
     const response = await handleTripRoutePath(post({ tripId: TRIP }), deps);
     assert.deepEqual(await response.json(), { source: 'approximate' });
+    assert.ok(!calls.some((c) => c.url === GOOGLE_ROUTES_URL));
     assert.ok(!calls.some((c) => c.url.endsWith('/rpc/store_trip_route_path_service')));
-  }
-});
+  },
+);
 
-Deno.test('a trace Postgres refuses (it does not join the ends) leaves the approximate one', async () => {
-  const { deps } = setup({ store: () => ok({ code: '22023', message: 'invalid polyline' }, 400) });
-  const response = await handleTripRoutePath(post({ tripId: TRIP }), deps);
-  assert.deepEqual(await response.json(), { source: 'approximate' });
-});
+Deno.test(
+  'when Routes fails, answers nothing usable or throws, the approximate trace stays',
+  async () => {
+    for (const routes of [
+      () => ok({ error: { message: 'API not enabled' } }, 403),
+      () => ok({ routes: [] }),
+      () => ok({ routes: [{ polyline: { encodedPolyline: '~' } }] }),
+      () => Promise.reject(new Error('timeout')),
+    ]) {
+      const { deps, calls } = setup({ routes });
+      const response = await handleTripRoutePath(post({ tripId: TRIP }), deps);
+      assert.deepEqual(await response.json(), { source: 'approximate' });
+      assert.ok(!calls.some((c) => c.url.endsWith('/rpc/store_trip_route_path_service')));
+    }
+  },
+);
+
+Deno.test(
+  'a trace Postgres refuses (it does not join the ends) leaves the approximate one',
+  async () => {
+    const { deps } = setup({
+      store: () => ok({ code: '22023', message: 'invalid polyline' }, 400),
+    });
+    const response = await handleTripRoutePath(post({ tripId: TRIP }), deps);
+    assert.deepEqual(await response.json(), { source: 'approximate' });
+  },
+);
 
 Deno.test('a trip assigned again meanwhile is not overwritten', async () => {
   const { deps } = setup({ store: () => ok(false) });
@@ -194,7 +226,10 @@ Deno.test('the rate limit refuses with Retry-After', async () => {
 
 Deno.test('only POST (and the CORS preflight)', async () => {
   const { deps } = setup({});
-  const preflight = await handleTripRoutePath(new Request('http://fn.test', { method: 'OPTIONS' }), deps);
+  const preflight = await handleTripRoutePath(
+    new Request('http://fn.test', { method: 'OPTIONS' }),
+    deps,
+  );
   assert.equal(preflight.status, 204);
   const get = await handleTripRoutePath(new Request('http://fn.test', { method: 'GET' }), deps);
   assert.equal(get.status, 405);
@@ -207,11 +242,14 @@ Deno.test('without the Supabase environment it fails closed', async () => {
   assert.equal(calls.length, 0);
 });
 
-Deno.test('more points than Routes takes are thinned evenly, keeping the first and the last', () => {
-  const many = Array.from({ length: 60 }, (_, i) => ({ lat: 20 + i / 10, lng: -100 }));
-  const inner = intermediates(many);
-  assert.equal(inner.length, MAX_INTERMEDIATES);
-  assert.deepEqual(inner[0], many[1]);
-  assert.deepEqual(inner.at(-1), many.at(-2));
-  assert.deepEqual(intermediates(POINTS), [POINTS[1]]);
-});
+Deno.test(
+  'more points than Routes takes are thinned evenly, keeping the first and the last',
+  () => {
+    const many = Array.from({ length: 60 }, (_, i) => ({ lat: 20 + i / 10, lng: -100 }));
+    const inner = intermediates(many);
+    assert.equal(inner.length, MAX_INTERMEDIATES);
+    assert.deepEqual(inner[0], many[1]);
+    assert.deepEqual(inner.at(-1), many.at(-2));
+    assert.deepEqual(intermediates(POINTS), [POINTS[1]]);
+  },
+);

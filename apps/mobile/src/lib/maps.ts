@@ -67,7 +67,8 @@ const same = (a: LatLng, b: LatLng) =>
 export function routeLine(
   pickup: LatLng,
   delivery: LatLng,
-  route: (Pick<AssignedRoute, 'segments'> & Partial<Pick<AssignedRoute, 'path'>>) | null | undefined,
+  route:
+    (Pick<AssignedRoute, 'segments'> & Partial<Pick<AssignedRoute, 'path'>>) | null | undefined,
 ): LatLng[] {
   const road = assignedRoadPath(route);
   if (road) return road.filter(valid).map((p) => ({ lat: p.lat, lng: p.lng }));

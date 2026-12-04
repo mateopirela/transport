@@ -3466,6 +3466,140 @@ export interface Database {
           },
         ];
       };
+      trip_route_deviations: {
+        Row: {
+          created_at: string;
+          end_reason: string | null;
+          ended_at: string | null;
+          id: string;
+          last_distance_m: number;
+          last_lat: number;
+          last_lng: number;
+          last_recorded_at: string;
+          max_distance_m: number;
+          path_source: string;
+          started_at: string;
+          threshold_m: number;
+          trip_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          end_reason?: string | null;
+          ended_at?: string | null;
+          id?: string;
+          last_distance_m: number;
+          last_lat: number;
+          last_lng: number;
+          last_recorded_at: string;
+          max_distance_m: number;
+          path_source: string;
+          started_at: string;
+          threshold_m: number;
+          trip_id: string;
+        };
+        Update: {
+          created_at?: string;
+          end_reason?: string | null;
+          ended_at?: string | null;
+          id?: string;
+          last_distance_m?: number;
+          last_lat?: number;
+          last_lng?: number;
+          last_recorded_at?: string;
+          max_distance_m?: number;
+          path_source?: string;
+          started_at?: string;
+          threshold_m?: number;
+          trip_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'trip_route_deviations_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: false;
+            referencedRelation: 'kpi_trip_metrics';
+            referencedColumns: ['previous_trip_id'];
+          },
+          {
+            foreignKeyName: 'trip_route_deviations_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: false;
+            referencedRelation: 'kpi_trip_metrics';
+            referencedColumns: ['trip_id'];
+          },
+          {
+            foreignKeyName: 'trip_route_deviations_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: false;
+            referencedRelation: 'trips';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      trip_route_watch: {
+        Row: {
+          deviation_id: string | null;
+          in_since: string | null;
+          in_streak: number;
+          last_recorded_at: string | null;
+          out_max_m: number;
+          out_since: string | null;
+          out_streak: number;
+          trip_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          deviation_id?: string | null;
+          in_since?: string | null;
+          in_streak?: number;
+          last_recorded_at?: string | null;
+          out_max_m?: number;
+          out_since?: string | null;
+          out_streak?: number;
+          trip_id: string;
+        };
+        Update: {
+          deviation_id?: string | null;
+          in_since?: string | null;
+          in_streak?: number;
+          last_recorded_at?: string | null;
+          out_max_m?: number;
+          out_since?: string | null;
+          out_streak?: number;
+          trip_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'trip_route_watch_deviation_id_fkey';
+            columns: ['deviation_id'];
+            isOneToOne: false;
+            referencedRelation: 'trip_route_deviations';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'trip_route_watch_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: true;
+            referencedRelation: 'kpi_trip_metrics';
+            referencedColumns: ['previous_trip_id'];
+          },
+          {
+            foreignKeyName: 'trip_route_watch_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: true;
+            referencedRelation: 'kpi_trip_metrics';
+            referencedColumns: ['trip_id'];
+          },
+          {
+            foreignKeyName: 'trip_route_watch_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: true;
+            referencedRelation: 'trips';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       trip_routes: {
         Row: {
           acknowledged_at: string | null;
@@ -3475,6 +3609,10 @@ export interface Database {
           corridor_id: string;
           corridor_name: string;
           distance_km: number;
+          path: unknown;
+          path_polyline: string | null;
+          path_requested_at: string | null;
+          path_source: string | null;
           reversed: boolean;
           segments: NonNullable<Json>;
           toll_class: Database['public']['Enums']['toll_vehicle_class'];
@@ -3491,6 +3629,10 @@ export interface Database {
           corridor_id: string;
           corridor_name: string;
           distance_km: number;
+          path?: unknown;
+          path_polyline?: string | null;
+          path_requested_at?: string | null;
+          path_source?: string | null;
           reversed: boolean;
           segments: NonNullable<Json>;
           toll_class: Database['public']['Enums']['toll_vehicle_class'];
@@ -3506,6 +3648,10 @@ export interface Database {
           corridor_id?: string;
           corridor_name?: string;
           distance_km?: number;
+          path?: unknown;
+          path_polyline?: string | null;
+          path_requested_at?: string | null;
+          path_source?: string | null;
           reversed?: boolean;
           segments?: NonNullable<Json>;
           toll_class?: Database['public']['Enums']['toll_vehicle_class'];
@@ -5234,6 +5380,18 @@ export interface Database {
         Returns: undefined;
       };
       notify_matches_for_vehicle: { Args: { p_vehicle_id: string }; Returns: undefined };
+      notify_route_deviation: {
+        Args: {
+          p_deviation_id: string;
+          p_distance_m: number;
+          p_trip: Omit<
+            Database['public']['Tables']['trips']['Row'],
+            Database['public']['Tables']['trips']['ComputedFields']
+          >;
+          p_type: Database['public']['Enums']['notification_type'];
+        };
+        Returns: undefined;
+      };
       notify_shipper_cargo_insurance: {
         Args: { p_since?: string; p_trip_id: string };
         Returns: undefined;
@@ -5442,6 +5600,13 @@ export interface Database {
         Returns: Database['public']['Enums']['verification_status'];
       };
       request_quick_pay: { Args: { p_fee_bps: number; p_trip_id: string }; Returns: Json };
+      request_trip_route_path: {
+        Args: { p_trip_id: string };
+        Returns: {
+          assigned_at: string;
+          points: Json;
+        }[];
+      };
       require_manager_company_id: { Args: Record<PropertyKey, never>; Returns: string };
       resolve_incident: {
         Args: { p_incident_id: string; p_resolution: string };
@@ -5492,6 +5657,8 @@ export interface Database {
         };
         Returns: boolean;
       };
+      route_deviation_streak: { Args: Record<PropertyKey, never>; Returns: number };
+      route_deviation_threshold_m: { Args: { p_source: string }; Returns: number };
       send_message: {
         Args: {
           p_attachments?: Json;
@@ -5661,6 +5828,10 @@ export interface Database {
         Args: { p_type: Database['public']['Enums']['company_type'] };
         Returns: Database['public']['Enums']['user_role'];
       };
+      store_trip_route_path_service: {
+        Args: { p_assigned_at: string; p_polyline: string; p_trip_id: string };
+        Returns: boolean;
+      };
       submit_document: {
         Args: {
           p_expires_at?: string;
@@ -5783,6 +5954,10 @@ export interface Database {
           record_id: string;
           source: string;
         }[];
+      };
+      trip_route_approximate_line: {
+        Args: { p_load_id: string; p_segments: Json };
+        Returns: unknown;
       };
       trip_route_path: { Args: { p_segments: Json }; Returns: Json };
       trip_route_plan: {
@@ -6021,7 +6196,9 @@ export interface Database {
         | 'quick_pay_approved'
         | 'quick_pay_rejected'
         | 'company_approved'
-        | 'company_rejected';
+        | 'company_rejected'
+        | 'trip_route_deviation'
+        | 'trip_route_resumed';
       offer_side: 'shipper' | 'carrier';
       offer_status: 'pending' | 'accepted' | 'rejected' | 'countered' | 'withdrawn' | 'expired';
       pipeline_status:
@@ -6347,6 +6524,8 @@ export const Constants = {
         'quick_pay_rejected',
         'company_approved',
         'company_rejected',
+        'trip_route_deviation',
+        'trip_route_resumed',
       ],
       offer_side: ['shipper', 'carrier'],
       offer_status: ['pending', 'accepted', 'rejected', 'countered', 'withdrawn', 'expired'],

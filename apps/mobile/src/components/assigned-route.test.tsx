@@ -114,6 +114,7 @@ const route: AssignedRoute = {
   tollsMissing: false,
   assignedAt: '2026-12-03T15:00:00Z',
   acknowledgedAt: null,
+  path: null,
 };
 
 describe('the assigned route of a trip (T3, D31-E1)', () => {

@@ -13,7 +13,10 @@ import type { LatLng } from '../geo';
 /** How the trace was drawn: by Google Routes or joining the ends of the segments. */
 export type RoutePathSource = 'road' | 'approximate';
 
-export const ROUTE_PATH_SOURCES = ['road', 'approximate'] as const satisfies readonly RoutePathSource[];
+export const ROUTE_PATH_SOURCES = [
+  'road',
+  'approximate',
+] as const satisfies readonly RoutePathSource[];
 
 /** Positions in a row that open or close an episode. Mirror: route_deviation_streak(). */
 export const ROUTE_DEVIATION_STREAK = 2;
@@ -152,7 +155,8 @@ export function distanceToPathM(point: LatLng, path: readonly LatLng[]): number 
     const dx = current.x - previous.x;
     const dy = current.y - previous.y;
     const length = dx * dx + dy * dy;
-    const t = length === 0 ? 0 : Math.max(0, Math.min(1, -(previous.x * dx + previous.y * dy) / length));
+    const t =
+      length === 0 ? 0 : Math.max(0, Math.min(1, -(previous.x * dx + previous.y * dy) / length));
     best = Math.min(best, Math.hypot(previous.x + t * dx, previous.y + t * dy));
     previous = current;
   }

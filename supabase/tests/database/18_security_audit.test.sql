@@ -246,6 +246,8 @@ select set_eq(
     -- Assigned route (T1, D31-E1): only the operator assigned to the trip confirms it,
     -- through lock_trip_as_operator, before leaving (75_trip_routes).
     'acknowledge_trip_route',
+    -- T5: lazy road trace of a trip (D31-E2), callable by who can see the trip.
+    'request_trip_route_path',
     -- Rate limits (B24).
     'consume_rate_limit',
     -- Subscription (H3): the caller's company (any one for admins) and the
@@ -322,6 +324,8 @@ select set_eq(
     'redeem_operator_invitation_service', 'revoke_user_sessions_service',
     'issue_operator_provisioning_ticket_service', 'discard_unredeemed_operator_service',
     'discard_orphan_operator_service',
+    -- T5: the trip-route-path function stores the road trace.
+    'store_trip_route_path_service',
     -- G6's shared-document-url Edge Function.
     'authorize_shared_document_view_service',
     -- H3: a subscription row per carrier company (trigger) and the billing

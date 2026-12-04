@@ -176,7 +176,8 @@ function userRpc(
 
 export async function handleTripRoutePath(request: Request, deps: Dependencies): Promise<Response> {
   const log = deps.log ?? createLogger({ service: 'trip-route-path' });
-  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS_HEADERS });
+  if (request.method === 'OPTIONS')
+    return new Response(null, { status: 204, headers: CORS_HEADERS });
   if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
 
   const authorization = request.headers.get('Authorization');
@@ -199,12 +200,20 @@ export async function handleTripRoutePath(request: Request, deps: Dependencies):
     const userId = await userIdOf(supabaseUrl, anonKey, authorization, deps.fetch);
     if (!userId) return json({ error: 'unauthorized' }, 401);
 
-    const limited = await userRpc(supabaseUrl, anonKey, authorization, deps.fetch, 'consume_rate_limit', {
-      p_bucket: 'trip_route_path',
-    });
+    const limited = await userRpc(
+      supabaseUrl,
+      anonKey,
+      authorization,
+      deps.fetch,
+      'consume_rate_limit',
+      {
+        p_bucket: 'trip_route_path',
+      },
+    );
     if (!limited.ok) {
       const error = (await limited.json().catch(() => ({}))) as { code?: string };
-      if (limited.status === 401 || error.code === '42501') return json({ error: 'unauthorized' }, 401);
+      if (limited.status === 401 || error.code === '42501')
+        return json({ error: 'unauthorized' }, 401);
       log.error('consume_rate_limit failed', { status: limited.status, code: error.code });
       return json({ error: 'upstream_error' }, 502);
     }
@@ -264,7 +273,10 @@ export async function handleTripRoutePath(request: Request, deps: Dependencies):
         log.warn('routes answered a trace that does not fit the route');
         return json({ source: 'approximate' });
       }
-      log.error('store_trip_route_path_service failed', { status: stored.status, code: error.code });
+      log.error('store_trip_route_path_service failed', {
+        status: stored.status,
+        code: error.code,
+      });
       return json({ error: 'upstream_error' }, 502);
     }
     // False: the trip was assigned again meanwhile; the next screen asks again.

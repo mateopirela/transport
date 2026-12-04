@@ -128,6 +128,19 @@ describe('registrationSignUpSchema (G2)', () => {
     ).toEqual({ rfc: m.rfcFisica, passwordConfirmation: a.passwordMismatch });
   });
 
+  it('carries the business units of a carrier to its company registration, and refuses them for a client (D19-E1)', () => {
+    const carrier = { ...SIGN_UP, kind: 'carrier', businessUnits: [' Norte ', ''] };
+    const values = registrationSignUpSchema.parse(carrier);
+    expect(values.businessUnits).toEqual(['Norte']);
+    expect(companyFromSignUp(values).businessUnits).toEqual(['Norte']);
+    expect(issues(registrationSignUpSchema, { ...SIGN_UP, businessUnits: ['Norte'] })).toEqual({
+      businessUnits: m.businessUnitsCarrierOnly,
+    });
+    expect(issues(registrationSignUpSchema, { ...carrier, businessUnits: ['a', 'A'] })).toEqual({
+      'businessUnits.1': m.businessUnitDuplicate,
+    });
+  });
+
   it('asks a persona moral for its legal representative, and not a persona física', () => {
     expect(issues(registrationSignUpSchema, { ...SIGN_UP, legalRepresentativeName: '' })).toEqual({
       legalRepresentativeName: m.required,

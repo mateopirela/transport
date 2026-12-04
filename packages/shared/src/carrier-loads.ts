@@ -234,19 +234,30 @@ export function offerStatusReasonText(reason: string | null): string | null {
   return Object.hasOwn(fixed, reason) ? fixed[reason as keyof typeof fixed] : reason;
 }
 
+/** Google Maps URLs take at most this many waypoints. */
+const DIRECTIONS_URL_MAX_WAYPOINTS = 9;
+
 /**
  * Directions in the phone's maps app (Google Maps URLs work on iOS and
  * Android and need no API key): from where the unit is free, through the
- * pickup, to the delivery.
+ * pickup, to the delivery. `via` are the points between the pickup and the
+ * delivery the navigation must pass through, in order: the intermediate
+ * points of the assigned route (assignedRouteWaypoints, D31-E1), so it
+ * follows the corridor and not its own way. The pickup is always kept; the
+ * rest are cut to what the URL accepts.
  */
-export function directionsUrl(pickup: LatLng, delivery: LatLng, start?: LatLng | null): string {
+export function directionsUrl(
+  pickup: LatLng,
+  delivery: LatLng,
+  start?: LatLng | null,
+  via: readonly LatLng[] = [],
+): string {
   const point = (p: LatLng) => `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`;
   const params = new URLSearchParams({ api: '1', travelmode: 'driving' });
-  if (start) {
-    params.set('origin', point(start));
-    params.set('waypoints', point(pickup));
-  } else {
-    params.set('origin', point(pickup));
+  const waypoints = start ? [pickup, ...via] : [...via];
+  params.set('origin', point(start ?? pickup));
+  if (waypoints.length > 0) {
+    params.set('waypoints', waypoints.slice(0, DIRECTIONS_URL_MAX_WAYPOINTS).map(point).join('|'));
   }
   params.set('destination', point(delivery));
   return `https://www.google.com/maps/dir/?${params.toString()}`;

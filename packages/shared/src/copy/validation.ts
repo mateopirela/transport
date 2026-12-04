@@ -6,6 +6,11 @@ export const validationMessages = {
   placeRequired: 'Selecciona una ubicación de la lista.',
   invalidOption: 'Selecciona una opción válida.',
   tooLong: (max: number) => `Máximo ${max} caracteres.`,
+  /** Business units of the company registration (D19-E1). */
+  businessUnitDuplicate: 'Ya escribiste una unidad de negocio con ese nombre.',
+  businessUnitsTooMany: (max: number) =>
+    `Registra hasta ${max} unidades de negocio ahora. Puedes agregar más después en Mi Empresa.`,
+  businessUnitsCarrierOnly: 'Solo las empresas transportistas tienen unidades de negocio.',
   email: 'Escribe un correo electrónico válido.',
   phone: 'Escribe un teléfono de 10 dígitos.',
   loginIdentifier: 'Escribe tu correo o tu teléfono.',

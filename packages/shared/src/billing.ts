@@ -1,4 +1,7 @@
-// Subscription of the carrier (H3, D24-E1, D30). The rules live in Postgres
+// Subscription of the carrier (H3, D24-E1, D30), switched off by T1 (D24-E2:
+// no subscription for anyone; nothing is blocked and no screen offers a
+// plan). What is left here serves the screens that T2 and T3 remove and the
+// admin's audit log. The rules live in Postgres
 // (…_billing.sql: billing_settings, company_billing_state and
 // assert_billing_allows); billingState is their pure mirror, for the screens
 // and the tests, and the rest maps prices and errors to copy. The block's
@@ -56,22 +59,18 @@ export interface BillingStateResult {
   notice: BillingNotice;
 }
 
-/** Mirror of company_billing_state(): the effective status and the notice. */
+/**
+ * Mirror of company_billing_state(). Since T1 (D24-E2) there is no
+ * subscription for anyone: every carrier company is in the free pilot, with
+ * no notice, whatever the settings and the stored subscription say. The
+ * arguments stay so the callers of before T1 keep compiling.
+ */
 export function billingState(
-  settings: BillingSettings,
-  stored: StoredSubscriptionStatus | null | undefined,
-  now: Date,
+  _settings?: BillingSettings,
+  _stored?: StoredSubscriptionStatus | null,
+  _now?: Date,
 ): BillingStateResult {
-  const status = stored ?? 'none';
-  if (settings.pilotMode) {
-    const ends = settings.pilotEndsAt ? Date.parse(settings.pilotEndsAt) : null;
-    const ending =
-      ends !== null && ends <= now.getTime() + PILOT_ENDING_NOTICE_DAYS * 24 * 60 * 60 * 1000;
-    return { effectiveStatus: 'pilot_free', notice: ending ? 'pilot_ending' : 'pilot' };
-  }
-  const notice: BillingNotice =
-    status === 'active' || settings.enforcement === 'off' ? 'none' : 'inactive';
-  return { effectiveStatus: status, notice };
+  return { effectiveStatus: 'pilot_free', notice: 'none' };
 }
 
 /**

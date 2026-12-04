@@ -12,6 +12,8 @@ import {
   termsAcceptedField,
 } from './common';
 import {
+  businessUnitNamesField,
+  checkBusinessUnitsKind,
   checkLegalRepresentative,
   checkRfcMatchesPersonType,
   COMPANY_REGISTRATION_KINDS,
@@ -81,13 +83,20 @@ const accountFields = {
  */
 export const registrationSignUpSchema = z
   .object(
-    { kind: enumField(COMPANY_REGISTRATION_KINDS), ...accountFields, ...companyFiscalFields },
+    {
+      kind: enumField(COMPANY_REGISTRATION_KINDS),
+      ...accountFields,
+      ...companyFiscalFields,
+      /** D19-E1: the company's own business units, optional; carriers only. */
+      businessUnits: businessUnitNamesField,
+    },
     formError,
   )
   .superRefine((values, ctx) => {
     checkPasswordsMatch(values, ctx);
     checkRfcMatchesPersonType(values, ctx);
     checkLegalRepresentative(values, ctx);
+    checkBusinessUnitsKind(values, ctx);
   }, onlyWhenValid);
 export type RegistrationSignUpValues = z.output<typeof registrationSignUpSchema>;
 

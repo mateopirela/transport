@@ -3,10 +3,12 @@ import { adminBillingCopy, adminPanelCopy, billingCopy } from '@transport/shared
 
 import { signInOnWeb } from '../support/web';
 
-// Subscription (H3, D30), without Stripe keys: Jorge (Gerente) sees "Piloto
+// Subscription (H3, D30), switched off by T1 (D24-E2: no subscription for
+// anyone). Until T2 removes these screens: Jorge (Gerente) sees "Piloto
 // gratis" and the plans "Por definir", with nothing to buy; Andrea
-// (Coordinadora) only sees the state; the admin sets the end of the pilot a
-// week away and Jorge gets the pilot_ending banner on every carrier screen.
+// (Coordinadora) only sees the state; the admin may still set the end of the
+// pilot a week away, and nobody is warned about it any more: the state every
+// company reads no longer depends on the settings.
 
 const b = billingCopy;
 const a = adminBillingCopy;
@@ -17,7 +19,7 @@ function inAWeek(): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(date);
 }
 
-test('the pilot is free, the coordinator only sees it and the admin announces its end', async ({
+test('the pilot is free for everyone and its end is announced to nobody', async ({
   page,
   browser,
 }) => {
@@ -63,13 +65,11 @@ test('the pilot is free, the coordinator only sees it and the admin announces it
     await expect(admin.getByText(a.saved)).toBeVisible();
   });
 
-  await test.step('Jorge sees the pilot_ending banner', async () => {
+  await test.step('Jorge gets no banner: nobody is warned about a subscription (D24-E2)', async () => {
     await page.goto('/transportista');
-    const banner = page.getByTestId('billing-banner');
-    await expect(banner).toBeVisible();
-    await expect(banner).toContainText('La prueba piloto gratis termina el');
-    await banner.getByRole('link', { name: b.banner.link }).click();
-    await expect(page).toHaveURL(/\/transportista\/suscripcion/u);
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await expect(page.getByTestId('billing-banner')).toHaveCount(0);
+    await page.goto('/transportista/suscripcion');
     await expect(page.getByTestId('subscription-status')).toHaveText('Piloto gratis');
   });
 

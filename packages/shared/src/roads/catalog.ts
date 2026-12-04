@@ -229,7 +229,9 @@ function sameEnd(a: RouteEnd, b: RouteEnd): boolean {
  * those of the carrier's usual routes that the load follows, in either
  * direction (a segment is avoided both ways). A route's end matches the load's
  * within ROUTE_MATCH_RADIUS_KM when both points are known, or by city name.
- * When both kinds mark a segment, the route's own one wins.
+ * When both kinds mark a segment, the route's own one wins; when two matching
+ * routes disagree on a segment, "avoid" wins (the order of the rows never
+ * decides).
  */
 export function preferencesForLoad(
   preferences: readonly {
@@ -252,7 +254,13 @@ export function preferencesForLoad(
       continue;
     }
     const current = bySegment.get(p.segmentId);
-    if (!current || (specific && !current.specific)) {
+    const wins =
+      !current ||
+      (specific && !current.specific) ||
+      // Two usual routes that both match the load disagree: "avoid" wins,
+      // whatever their order (as trip_route_plan in SQL).
+      (specific === current.specific && p.preference === 'avoid' && current.preference !== 'avoid');
+    if (wins) {
       bySegment.set(p.segmentId, { segmentId: p.segmentId, preference: p.preference, specific });
     }
   }

@@ -227,6 +227,9 @@ insert into tests.vals select 'trip1', tests.contract(1, 'e3400000-0000-4000-800
 select tests.as_user('a3400000-0000-4000-8000-000000000002', format(
   'select public.assign_trip(%L, %L, %L)::text', tests.val('trip1'), 'e3400000-0000-4000-8000-000000000001',
   'd3400000-0000-4000-8000-000000000001'));
+-- D31-E1: the operator confirms the assigned route before leaving.
+select tests.as_user('a3400000-0000-4000-8000-000000000003', format(
+  'select public.acknowledge_trip_route(%L)::text', tests.val('trip1')));
 select tests.as_user('a3400000-0000-4000-8000-000000000003', format(
   'select public.record_trip_event(%L, %L, now(), 25.70, -100.30)::text', tests.val('trip1'), 'departed'));
 select tests.as_user('a3400000-0000-4000-8000-000000000001', format(
@@ -267,6 +270,9 @@ select is(
 -- ---------------------------------------------------------------------------
 -- 2. Cancellation after departure (s1) vs assignment (s2)
 -- ---------------------------------------------------------------------------
+-- D31-E1: the operator confirms the assigned route before leaving.
+select tests.as_user('a3400000-0000-4000-8000-000000000003', format(
+  'select public.acknowledge_trip_route(%L)::text', tests.val('trip2')));
 select tests.as_user('a3400000-0000-4000-8000-000000000003', format(
   'select public.record_trip_event(%L, %L, now(), 25.70, -100.30)::text', tests.val('trip2'), 'departed'));
 insert into tests.vals select 'trip3', tests.contract(3, null);

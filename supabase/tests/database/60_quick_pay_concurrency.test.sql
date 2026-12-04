@@ -1,7 +1,9 @@
 -- Quick pay under concurrency (two real sessions, dblink):
---   * the Gerente and the Coordinador ask for the quick pay of the same trip
---     at once: the second waits for the ledger and is refused, the trip is
---     requested once and the admins are told once;
+--   * the Gerente asks for the quick pay of the same trip from two tabs at
+--     once: the second waits for the ledger and is refused, the trip is
+--     requested once and the admins are told once; the Coordinador of the
+--     trip's business unit is refused at once (D53: Cobranza is the
+--     Gerente's), without waiting for the ledger;
 --   * the admin approves two requests at once (two tabs) with room for one
 --     under the exposure limit: the second waits for the first (the exposure
 --     is a sum over every ledger) and then asks for a confirmation;
@@ -17,7 +19,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 create extension if not exists dblink with schema extensions;
 
-select plan(20);
+select plan(21);
 
 create schema tests;
 
@@ -250,16 +252,21 @@ select extensions.dblink_exec('setup', format($sql$
 $sql$, tests.val('trip1'), tests.val('trip2'), tests.val('trip3'), tests.val('trip4')));
 
 -- ---------------------------------------------------------------------------
--- 1. The Gerente and the Coordinador ask for the same trip at once
+-- 1. The Gerente asks for the same trip from two tabs at once; the
+--    Coordinador of its business unit cannot ask at all (D53)
 -- ---------------------------------------------------------------------------
 select tests.begin_as('s1', 'a6000000-0000-4000-8000-000000000002');
 select lives_ok(
   format($$ select * from extensions.dblink('s1', %L) as t(r text) $$, tests.request_sql('trip1')),
   'the Gerente asks (not committed yet)'
 );
-select tests.begin_as('s2', 'a6000000-0000-4000-8000-000000000004');
+select throws_ok(
+  format($$ select tests.as_user('a6000000-0000-4000-8000-000000000004', %L) $$, tests.request_sql('trip1')),
+  '42501', null, 'the Coordinador is refused at once, without waiting for the ledger (D53)'
+);
+select tests.begin_as('s2', 'a6000000-0000-4000-8000-000000000002');
 select extensions.dblink_send_query('s2', tests.request_sql('trip1'));
-select ok(tests.wait_until_blocked('s2'), 'the Coordinador''s request waits for the ledger');
+select ok(tests.wait_until_blocked('s2'), 'the second request of the Gerente waits for the ledger');
 select extensions.dblink_exec('s1', 'commit');
 select throws_ok(
   $$ select * from extensions.dblink_get_result('s2') as t(r text) $$, '55000', null,

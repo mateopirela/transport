@@ -1,4 +1,13 @@
--- H3 · Subscription (D24-E1, D30):
+-- H3 · Subscription (D24-E1, D30), switched off by T1 (D24-E2: no
+-- subscription for anyone). The tables, the admin RPCs and the service RPCs
+-- of Stripe stay and are still tested here; what changed:
+--   * company_billing_state answers the same for every carrier company,
+--     whatever the settings, the plans and the stored subscription say: the
+--     free pilot, no notice, no plan and no Checkout;
+--   * assert_billing_allows never refuses: make_offer and
+--     set_vehicle_availability go through with enforcement `block`, the
+--     pilot over and no subscription.
+-- The original scope, for reference:
 --   * the matrix of platform_settings, subscription_plans,
 --     company_subscriptions and billing_events (reads; no client writes);
 --   * a subscription row for each new carrier company;
@@ -14,7 +23,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(82);
+select plan(83);
 
 -- ---------------------------------------------------------------------------
 -- Test helpers (rolled back with the transaction)
@@ -271,13 +280,13 @@ reset role;
 -- ---------------------------------------------------------------------------
 select is(tests.state('a4400000-0000-4000-8000-000000000002', 'effective_status'), 'pilot_free',
   'during the pilot the company is "Piloto gratis"');
-select is(tests.state('a4400000-0000-4000-8000-000000000002', 'notice'), 'pilot', 'with the pilot notice');
-select is(tests.state('a4400000-0000-4000-8000-000000000002', 'plan_code'), 'fleet_monthly',
-  'a company with staff gets the fleet plan');
-select is(tests.state('a4400000-0000-4000-8000-000000000004', 'plan_code'), 'owner_operator_monthly',
-  'a hombre camión gets the owner-operator plan');
+select is(tests.state('a4400000-0000-4000-8000-000000000002', 'notice'), 'none', 'with no notice (D24-E2)');
+select is(tests.state('a4400000-0000-4000-8000-000000000002', 'plan_code'), null,
+  'no plan is offered to a company with staff (D24-E2)');
+select is(tests.state('a4400000-0000-4000-8000-000000000004', 'plan_code'), null,
+  'nor to a hombre camión');
 select is(tests.state('a4400000-0000-4000-8000-000000000002', 'plan_amount_cents'), null,
-  'the plans have no price yet ("Por definir")');
+  'and no price');
 select is(tests.state('a4400000-0000-4000-8000-000000000002', 'checkout_available'), 'false',
   'no Checkout during the pilot');
 select is(tests.state('a4400000-0000-4000-8000-000000000003', 'effective_status'), 'pilot_free',
@@ -325,8 +334,8 @@ select throws_ok(
 reset role;
 
 select tests.setting('billing.pilot_ends_at', to_jsonb(now() + interval '7 days'));
-select is(tests.state('a4400000-0000-4000-8000-000000000002', 'notice'), 'pilot_ending',
-  'with the end 14 days away or less, the notice is pilot_ending');
+select is(tests.state('a4400000-0000-4000-8000-000000000002', 'notice'), 'none',
+  'with the end of the pilot 14 days away or less there is still no notice (D24-E2)');
 select is(tests.state('a4400000-0000-4000-8000-000000000002', 'effective_status'), 'pilot_free',
   'and the company is still "Piloto gratis"');
 select is(
@@ -340,7 +349,7 @@ select tests.setting('billing.pilot_ends_at', null);
 select is((select value from public.platform_settings where key = 'billing.pilot_ends_at'), 'null'::jsonb,
   'a SQL null (what the API sends for a JSON null) clears the date');
 select tests.setting('billing.pilot_ends_at', to_jsonb(now() + interval '30 days'));
-select is(tests.state('a4400000-0000-4000-8000-000000000002', 'notice'), 'pilot', 'further away it is pilot again');
+select is(tests.state('a4400000-0000-4000-8000-000000000002', 'notice'), 'none', 'nor further away');
 
 -- ---------------------------------------------------------------------------
 -- The block, off during the pilot and with off/notice
@@ -354,8 +363,8 @@ reset role;
 
 select tests.setting('billing.pilot_mode', 'false');
 select tests.setting('billing.enforcement', '"off"');
-select is(tests.state('a4400000-0000-4000-8000-000000000005', 'effective_status'), 'none',
-  'after the pilot the company has its own status');
+select is(tests.state('a4400000-0000-4000-8000-000000000005', 'effective_status'), 'pilot_free',
+  'with the pilot flag off the company is still "Piloto gratis": the flag decides nothing (D24-E2)');
 select is(tests.state('a4400000-0000-4000-8000-000000000005', 'notice'), 'none', 'with enforcement off, no notice');
 set local role authenticated;
 select tests.login('a4400000-0000-4000-8000-000000000005');
@@ -363,7 +372,7 @@ select lives_ok($$ select public.make_offer(tests.val('load2'), 3000000) $$, 'of
 reset role;
 
 select tests.setting('billing.enforcement', '"notice"');
-select is(tests.state('a4400000-0000-4000-8000-000000000005', 'notice'), 'inactive', 'notice shows the inactive notice');
+select is(tests.state('a4400000-0000-4000-8000-000000000005', 'notice'), 'none', 'enforcement `notice` shows no notice (D24-E2)');
 set local role authenticated;
 select tests.login('a4400000-0000-4000-8000-000000000005');
 select lives_ok($$ select public.make_offer(tests.val('load3'), 3000000) $$, 'and blocks nothing');
@@ -372,12 +381,12 @@ reset role;
 select tests.setting('billing.enforcement', '"block"');
 set local role authenticated;
 select tests.login('a4400000-0000-4000-8000-000000000005');
-select throws_ok($$ select public.make_offer(tests.val('load4'), 3000000) $$,
-  'P0001', 'subscription required', 'block refuses a new offer without an active subscription');
-select throws_ok(
+select lives_ok($$ select public.make_offer(tests.val('load4'), 3000000) $$,
+  'D24-E2: block, the pilot over and no subscription refuse no offer');
+select lives_ok(
   $$ select public.set_vehicle_availability('e4400000-0000-4000-8000-000000000005', now() + interval '1 hour',
        25.69, -100.32, 'Monterrey', 'Nuevo León') $$,
-  'P0001', 'subscription required', 'and new availability');
+  'nor new availability');
 reset role;
 
 select set_eq(
@@ -385,8 +394,7 @@ select set_eq(
      where n.nspname = 'public' and p.proname <> 'assert_billing_allows'
        and p.prosrc like '%assert_billing_allows%' $$,
   array['make_offer', 'set_vehicle_availability'],
-  'only make_offer and set_vehicle_availability call the block: never record_trip_event, send_message, cancel_trip, '
-  || 'locations, evidence or documents'
+  'only make_offer and set_vehicle_availability still call the (now empty) block'
 );
 
 -- ---------------------------------------------------------------------------
@@ -398,12 +406,12 @@ select public.admin_update_subscription_plan(
   (select id from public.subscription_plans where code = 'fleet_monthly'),
   'Empresa transportista', 'Para empresas', 99900, 'price_h3fleet', true);
 reset role;
-select is(tests.state('a4400000-0000-4000-8000-000000000002', 'checkout_available'), 'true',
-  'after the pilot, with a price and a Stripe price, the Gerente can subscribe');
+select is(tests.state('a4400000-0000-4000-8000-000000000002', 'checkout_available'), 'false',
+  'after the pilot, with a price and a Stripe price, the Gerente is still offered no Checkout (D24-E2)');
 select is(tests.state('a4400000-0000-4000-8000-000000000003', 'checkout_available'), 'false',
-  'the Coordinador cannot');
-select is(tests.state('a4400000-0000-4000-8000-000000000002', 'billing_configured'), 'true',
-  'billing is configured once a plan has a Stripe price');
+  'nor the Coordinador');
+select is(tests.state('a4400000-0000-4000-8000-000000000002', 'billing_configured'), 'false',
+  'and billing never reads as configured');
 
 set local role service_role;
 select throws_ok($$ select * from public.billing_session_context_service('a4400000-0000-4000-8000-000000000002', 'fleet_monthly') $$,
@@ -468,15 +476,20 @@ reset role;
 
 select is(tests.apply('evt_h3one', now() - interval '1 hour', 'cus_h3first', 'sub_h3one', 'active'), 'applied',
   'an event of the linked customer is applied');
-select is(tests.state('a4400000-0000-4000-8000-000000000002', 'effective_status'), 'active',
-  'the company is active');
+select is(
+  (select status::text from public.company_subscriptions where company_id = 'c4400000-0000-4000-8000-000000000002'),
+  'active', 'the stored subscription is active');
+select is(tests.state('a4400000-0000-4000-8000-000000000002', 'effective_status') || ',' || tests.state('a4400000-0000-4000-8000-000000000002', 'stored_status'), 'pilot_free,none',
+  'and the state the company reads does not change with it (D24-E2)');
 select is((select checkout_url from public.company_subscriptions where company_id = 'c4400000-0000-4000-8000-000000000002'),
   null, 'a subscription in force closes the outstanding Checkout session');
 select is(tests.apply('evt_h3one', now() - interval '1 hour', 'cus_h3first', 'sub_h3one', 'canceled'), 'duplicate',
   'the same event again changes nothing');
 select is(tests.apply('evt_h3old', now() - interval '2 hours', 'cus_h3first', 'sub_h3one', 'past_due'), 'stale',
   'a snapshot read earlier does not overwrite one read later');
-select is(tests.state('a4400000-0000-4000-8000-000000000002', 'stored_status'), 'active', 'the company stays active');
+select is(
+  (select status::text from public.company_subscriptions where company_id = 'c4400000-0000-4000-8000-000000000002'),
+  'active', 'the company stays active');
 select is(tests.apply('evt_h3nobody', now(), 'cus_h3nobody', 'sub_h3nobody', 'active'), 'unknown_customer',
   'a customer that is not linked changes nothing');
 select is(
@@ -496,8 +509,8 @@ reset role;
 
 select is(tests.apply('evt_h3late', now() + interval '1 minute', 'cus_h3first', 'sub_h3one', 'past_due'), 'applied',
   'a snapshot read later applies the past due state');
-select is(tests.state('a4400000-0000-4000-8000-000000000002', 'notice'), 'inactive',
-  'and the company sees the inactive notice');
+select is(tests.state('a4400000-0000-4000-8000-000000000002', 'notice'), 'none',
+  'and the company sees no notice for it (D24-E2)');
 
 -- Two webhooks that race: the snapshot read first never wins.
 select is(tests.apply('evt_h3same', now() + interval '1 minute', 'cus_h3first', 'sub_h3one', 'active'), 'stale',
@@ -506,8 +519,9 @@ select is(tests.apply('evt_h3cancel', now() + interval '2 minutes', 'cus_h3first
   'the cancellation is applied');
 select is(tests.apply('evt_h3revive', now() + interval '3 minutes', 'cus_h3first', 'sub_h3one', 'active'), 'stale',
   'a canceled subscription never comes back as active (Stripe cannot reactivate it)');
-select is(tests.state('a4400000-0000-4000-8000-000000000002', 'stored_status'), 'canceled',
-  'the company stays canceled');
+select is(
+  (select status::text from public.company_subscriptions where company_id = 'c4400000-0000-4000-8000-000000000002'),
+  'canceled', 'the company stays canceled');
 
 select * from finish();
 rollback;

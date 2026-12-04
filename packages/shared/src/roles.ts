@@ -23,6 +23,15 @@ export function isManager(role: UserRole | null | undefined): role is 'manager' 
 }
 
 /**
+ * Who sees Cobranza (the carrier's collection: ledger, CFDI to Fulmis, quick
+ * pay and their notices): only the Gerente (T1, D53). Postgres enforces it
+ * (…_collection_manager_only.sql); the screens use this to hide the section.
+ */
+export function canSeeCollections(role: UserRole | null | undefined): boolean {
+  return role === 'manager';
+}
+
+/**
  * The role of a company's staff: shipper for a shipper company, manager for a
  * carrier company. Mirror of public.staff_role_for_company_type.
  */

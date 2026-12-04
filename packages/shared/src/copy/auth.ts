@@ -63,6 +63,21 @@ export const authCopy = {
     legalRepresentativeHint:
       'Obligatorio para personas morales. Si eres persona física, eres tu propio representante.',
   },
+  /**
+   * The company's own business units in its fiscal data form (T1, D19-E1):
+   * optional, for the Gerente and the hombre-camión; never for a client.
+   */
+  businessUnits: {
+    label: 'Unidades de negocio (opcional)',
+    hint: 'Si tu empresa organiza sus camiones y operadores por unidades de negocio, agrégalas aquí. Puedes hacerlo después en Mi Empresa.',
+    /** Accessible name of each input: "Unidad de negocio 1". */
+    nameLabel: (position: number) => `Unidad de negocio ${position}`,
+    placeholder: 'Por ejemplo, Corredor Norte',
+    add: 'Agregar unidad de negocio',
+    remove: (position: number) => `Quitar la unidad de negocio ${position}`,
+    /** register_company refused the list (it was valid in the form: a race or an old build). */
+    rejected: 'Revisa las unidades de negocio: los nombres no pueden repetirse ni quedar vacíos.',
+  },
   /** What the person registers (G2, D13; texts of D42). */
   registrationKinds: {
     label: '¿Qué vas a registrar?',

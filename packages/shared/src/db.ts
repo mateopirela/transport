@@ -158,6 +158,7 @@ export interface Database {
           created_at: string;
           created_by: string | null;
           id: string;
+          is_default: boolean;
           name: string;
           updated_at: string;
         };
@@ -168,6 +169,7 @@ export interface Database {
           created_at?: string;
           created_by?: string | null;
           id?: string;
+          is_default?: boolean;
           name: string;
           updated_at?: string;
         };
@@ -177,6 +179,7 @@ export interface Database {
           created_at?: string;
           created_by?: string | null;
           id?: string;
+          is_default?: boolean;
           name?: string;
           updated_at?: string;
         };
@@ -3441,6 +3444,84 @@ export interface Database {
           },
         ];
       };
+      trip_routes: {
+        Row: {
+          acknowledged_at: string | null;
+          acknowledged_by: string | null;
+          assigned_at: string;
+          corridor_code: string;
+          corridor_id: string;
+          corridor_name: string;
+          distance_km: number;
+          reversed: boolean;
+          segments: NonNullable<Json>;
+          toll_class: Database['public']['Enums']['toll_vehicle_class'];
+          tolls_cents: number;
+          tolls_missing: boolean;
+          trip_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          acknowledged_at?: string | null;
+          acknowledged_by?: string | null;
+          assigned_at?: string;
+          corridor_code: string;
+          corridor_id: string;
+          corridor_name: string;
+          distance_km: number;
+          reversed: boolean;
+          segments: NonNullable<Json>;
+          toll_class: Database['public']['Enums']['toll_vehicle_class'];
+          tolls_cents: number;
+          tolls_missing: boolean;
+          trip_id: string;
+        };
+        Update: {
+          acknowledged_at?: string | null;
+          acknowledged_by?: string | null;
+          assigned_at?: string;
+          corridor_code?: string;
+          corridor_id?: string;
+          corridor_name?: string;
+          distance_km?: number;
+          reversed?: boolean;
+          segments?: NonNullable<Json>;
+          toll_class?: Database['public']['Enums']['toll_vehicle_class'];
+          tolls_cents?: number;
+          tolls_missing?: boolean;
+          trip_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'trip_routes_corridor_id_fkey';
+            columns: ['corridor_id'];
+            isOneToOne: false;
+            referencedRelation: 'road_corridors';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'trip_routes_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: true;
+            referencedRelation: 'kpi_trip_metrics';
+            referencedColumns: ['previous_trip_id'];
+          },
+          {
+            foreignKeyName: 'trip_routes_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: true;
+            referencedRelation: 'kpi_trip_metrics';
+            referencedColumns: ['trip_id'];
+          },
+          {
+            foreignKeyName: 'trip_routes_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: true;
+            referencedRelation: 'trips';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       trip_stop_dwells: {
         Row: {
           arrived_at: string | null;
@@ -4087,6 +4168,7 @@ export interface Database {
       accept_coordinator_invitation: { Args: { p_token: string }; Returns: string };
       accept_offer: { Args: { p_offer_id: string }; Returns: string };
       accept_terms: { Args: { p_ip?: unknown; p_terms_version: string }; Returns: string };
+      acknowledge_trip_route: { Args: { p_trip_id: string }; Returns: string };
       add_trip_document: {
         Args: {
           p_file_name: string;
@@ -4521,6 +4603,7 @@ export interface Database {
       };
       billing_settings: { Args: Record<PropertyKey, never>; Returns: Record<string, unknown> };
       business_unit_name: { Args: { p_name: string }; Returns: string };
+      business_units_mark_internal: { Args: Record<PropertyKey, never>; Returns: number };
       can_operate_unit: { Args: { p_unit_id: string }; Returns: boolean };
       can_see_trip: { Args: { p_trip_id: string }; Returns: boolean };
       cancel_load: { Args: { p_load_id: string; p_reason?: string }; Returns: undefined };
@@ -4938,6 +5021,10 @@ export interface Database {
       invitation_token_hash: { Args: { p_token: string }; Returns: string };
       invoke_notification_dispatcher: { Args: Record<PropertyKey, never>; Returns: number };
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean };
+      is_collection_notification: {
+        Args: { p_type: Database['public']['Enums']['notification_type'] };
+        Returns: boolean;
+      };
       is_company_approved: { Args: Record<PropertyKey, never>; Returns: boolean };
       is_conversation_participant: { Args: { p_conversation_id: string }; Returns: boolean };
       issue_operator_provisioning_ticket_service: {
@@ -5294,6 +5381,7 @@ export interface Database {
         Args: { p_platform: Database['public']['Enums']['push_platform']; p_token: string };
         Returns: undefined;
       };
+      registration_business_unit_names: { Args: { p_units: Json }; Returns: string[] };
       reject_offer: { Args: { p_offer_id: string; p_reason?: string }; Returns: undefined };
       release_vehicle: {
         Args: {
@@ -5360,6 +5448,28 @@ export interface Database {
       revoke_share_link: { Args: { p_id: string }; Returns: undefined };
       revoke_user_sessions_service: { Args: { p_user_id: string }; Returns: number };
       road_catalog: { Args: Record<PropertyKey, never>; Returns: Json };
+      road_crosses_band: {
+        Args: { p_enter: string; p_exit: string; p_from: number; p_to: number };
+        Returns: boolean;
+      };
+      road_haversine_km: {
+        Args: { p_lat1: number; p_lat2: number; p_lng1: number; p_lng2: number };
+        Returns: number;
+      };
+      road_in_hour_band: {
+        Args: { p_from: number; p_hour: number; p_to: number };
+        Returns: boolean;
+      };
+      road_route_end_matches: {
+        Args: {
+          p_city: string;
+          p_lat: number;
+          p_lng: number;
+          p_load_city: string;
+          p_location: unknown;
+        };
+        Returns: boolean;
+      };
       send_message: {
         Args: {
           p_attachments?: Json;
@@ -5652,6 +5762,32 @@ export interface Database {
           source: string;
         }[];
       };
+      trip_route_path: { Args: { p_segments: Json }; Returns: Json };
+      trip_route_plan: {
+        Args: { p_carrier_company_id: string; p_load_id: string; p_vehicle_id: string };
+        Returns: {
+          corridor_code: string;
+          corridor_id: string;
+          corridor_name: string;
+          distance_km: number;
+          reversed: boolean;
+          segments: Json;
+          toll_class: Database['public']['Enums']['toll_vehicle_class'];
+          tolls_cents: number;
+          tolls_missing: boolean;
+        }[];
+      };
+      trip_route_store: {
+        Args: {
+          p_operator_changed: boolean;
+          p_trip: Omit<
+            Database['public']['Tables']['trips']['Row'],
+            Database['public']['Tables']['trips']['ComputedFields']
+          >;
+          p_vehicle_id: string;
+        };
+        Returns: undefined;
+      };
       trip_shareable_documents: {
         Args: {
           p_trip: Omit<
@@ -5768,6 +5904,10 @@ export interface Database {
           trip_id: string;
           vehicle_id: string;
         }[];
+      };
+      vehicle_toll_class: {
+        Args: { p_vehicle_id: string };
+        Returns: Database['public']['Enums']['toll_vehicle_class'];
       };
       vehicle_trip_chain_end: {
         Args: { p_vehicle_id: string };

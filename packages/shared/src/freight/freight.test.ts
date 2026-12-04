@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   addCalendarDays,
+  COLLECTION_NOTIFICATION_TYPES,
   collectionsTotals,
   commissionCents,
   compareFreightOrder,
@@ -15,6 +16,7 @@ import {
   freightAdminErrorText,
   freightDueOn,
   freightSplit,
+  isCollectionNotification,
   isPaymentTermsDays,
   isValidCommissionBps,
   isValidSpeiReference,
@@ -22,7 +24,7 @@ import {
   parseFreightPayments,
   portfolioTotals,
 } from '.';
-import { FREIGHT_CARRIER_STATUSES, FREIGHT_CLIENT_STATUSES } from '../enums';
+import { FREIGHT_CARRIER_STATUSES, FREIGHT_CLIENT_STATUSES, NOTIFICATION_TYPES } from '../enums';
 import {
   freightCarrierStatusLabels,
   freightClientStatusLabels,
@@ -315,5 +317,17 @@ describe('fetchFreightPages', () => {
         'carrier_freight_ledger',
       ),
     ).rejects.toThrow('carrier_freight_ledger failed: boom');
+  });
+});
+
+describe('collection notifications (D53)', () => {
+  it('are the freight and quick pay ones, as public.is_collection_notification', () => {
+    expect(NOTIFICATION_TYPES.filter((type) => isCollectionNotification(type)).sort()).toEqual(
+      [...COLLECTION_NOTIFICATION_TYPES].sort(),
+    );
+    expect(
+      NOTIFICATION_TYPES.filter((type) => /^(freight_|quick_pay_)/u.test(type)).sort(),
+    ).toEqual([...COLLECTION_NOTIFICATION_TYPES].sort());
+    expect(isCollectionNotification('offer_accepted')).toBe(false);
   });
 });

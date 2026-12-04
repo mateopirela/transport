@@ -10,8 +10,26 @@
 // up to the total.
 import { freightCopy } from '../copy/freight';
 import { quickPayCopy } from '../copy/quick-pay';
-import type { FreightCarrierStatus, FreightClientStatus } from '../enums';
+import type { FreightCarrierStatus, FreightClientStatus, NotificationType } from '../enums';
 import { toMexicoCityDate } from '../verification';
+
+/**
+ * The notifications of the collection (payments, held payments, quick pay).
+ * On the carrier side they go to the Gerente only and a Coordinador never
+ * reads them (T1, D53). Mirror of public.is_collection_notification.
+ */
+export const COLLECTION_NOTIFICATION_TYPES = [
+  'freight_payment_received',
+  'freight_overdue',
+  'freight_on_hold',
+  'quick_pay_requested',
+  'quick_pay_approved',
+  'quick_pay_rejected',
+] as const satisfies readonly NotificationType[];
+
+export function isCollectionNotification(type: string): boolean {
+  return (COLLECTION_NOTIFICATION_TYPES as readonly string[]).includes(type);
+}
 
 /** The terms a client may have (D33-E1), in calendar days after the delivery. */
 export const PAYMENT_TERMS_DAYS = [15, 30, 60] as const;

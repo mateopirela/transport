@@ -3,9 +3,9 @@
 --     Realtime; the service RPCs only for the service role;
 --   * Fulmis' fiscal data: read by every signed-in user, written by admins,
 --     validated and normalized;
---   * who uploads: the carrier's CFDI, the Gerente or a Coordinador of the
---     trip's business unit (not another unit, the operator, another carrier,
---     the shipper nor the admin); Fulmis' CFDI, only the admin;
+--   * who uploads: the carrier's CFDI, only its Gerente (since T1, D53: no
+--     Coordinador, not even of the trip's business unit; nor the operator,
+--     another carrier, the shipper or the admin); Fulmis' CFDI, only the admin;
 --   * the rules: issuer, receiver (only with fulmis.rfc; else "Sin
 --     validar"), total ± 1 cent, MXN, unique UUID, one per side, no
 --     cancelled trip, client terms first; checked again when recording;
@@ -16,7 +16,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(75);
+select plan(78);
 
 -- ---------------------------------------------------------------------------
 -- Test helpers (rolled back with the transaction)
@@ -346,13 +346,13 @@ select is((select value #>> '{}' from public.platform_settings where key = 'fulm
 -- The carrier's CFDI to Fulmis, without Fulmis' RFC: "Sin validar"
 -- ---------------------------------------------------------------------------
 select is(
-  tests.check('a5500000-0000-4000-8000-000000000004', tests.val('trip1'), 'carrier_to_fulmis',
+  tests.check('a5500000-0000-4000-8000-000000000003', tests.val('trip1'), 'carrier_to_fulmis',
               'f5500000-0000-4000-8000-000000000001', 'FFA040404CD4', 'XAXX010101000', 970000),
   '[] unvalidated',
   'without fulmis.rfc the receiver is not checked and the invoice would be "Sin validar"'
 );
 select is(
-  tests.check('a5500000-0000-4000-8000-000000000004', tests.val('trip1'), 'carrier_to_fulmis',
+  tests.check('a5500000-0000-4000-8000-000000000003', tests.val('trip1'), 'carrier_to_fulmis',
               'f5500000-0000-4000-8000-000000000001', 'FAF040404CD5', 'XAXX010101000', 970002, 'USD'),
   '["issuer_mismatch", "total_mismatch", "currency"] unvalidated',
   'another issuer, a total 2 cents off and another currency are each refused'
@@ -365,6 +365,16 @@ select is(
 );
 
 -- Who may upload it.
+select throws_ok(
+  format($$ select tests.check('a5500000-0000-4000-8000-000000000004', %L, 'carrier_to_fulmis',
+         gen_random_uuid(), 'FFA040404CD4', 'X', 970000) $$, tests.val('trip1')),
+  '42501', null, 'D53: the coordinator of the trip''s business unit cannot upload it'
+);
+select throws_ok(
+  format($$ select tests.record('a5500000-0000-4000-8000-000000000004', %L, 'carrier_to_fulmis',
+         'f5500000-0000-4000-8000-000000000001', 'FFA040404CD4', 'XAXX010101000', 970000, false) $$, tests.val('trip1')),
+  '42501', null, 'nor register it'
+);
 select throws_ok(
   format($$ select tests.check('a5500000-0000-4000-8000-000000000005', %L, 'carrier_to_fulmis',
          gen_random_uuid(), 'FFA040404CD4', 'X', 970000) $$, tests.val('trip1')),
@@ -397,14 +407,14 @@ select throws_ok(
 );
 
 select is(
-  tests.record('a5500000-0000-4000-8000-000000000004', tests.val('trip1'), 'carrier_to_fulmis',
+  tests.record('a5500000-0000-4000-8000-000000000003', tests.val('trip1'), 'carrier_to_fulmis',
                'f5500000-0000-4000-8000-000000000001', 'FFA040404CD4', 'XAXX010101000', 970000, false),
-  'unvalidated', 'the coordinator of the unit registers the carrier''s CFDI, without its PDF, "Sin validar"'
+  'unvalidated', 'the Gerente registers the carrier''s CFDI, without its PDF, "Sin validar"'
 );
 select results_eq(
   format($$ select direction::text, issuer_rfc, total_cents, uploaded_by, pdf_path is null
             from public.freight_invoices where trip_id = %L $$, tests.val('trip1')),
-  $$ values ('carrier_to_fulmis', 'FFA040404CD4', 970000::bigint, 'a5500000-0000-4000-8000-000000000004'::uuid, true) $$,
+  $$ values ('carrier_to_fulmis', 'FFA040404CD4', 970000::bigint, 'a5500000-0000-4000-8000-000000000003'::uuid, true) $$,
   'the invoice keeps the issuer, the total and who uploaded it'
 );
 select is(tests.ledger(tests.val('trip1'), 'client_status'), 'pending',
@@ -580,8 +590,8 @@ select is(tests.sees('a5500000-0000-4000-8000-000000000003',
   $$ select 1 from public.freight_invoices where direction = 'fulmis_to_client' $$), 0::bigint,
   'the Gerente never reads Fulmis'' invoice to the client (the client amount)');
 select is(tests.sees('a5500000-0000-4000-8000-000000000004',
-  $$ select 1 from public.freight_invoices $$), 2::bigint,
-  'the coordinator of the unit reads the carrier''s invoices only');
+  $$ select 1 from public.freight_invoices $$), 0::bigint,
+  'D53: the coordinator of the unit reads no invoice, not even the carrier''s');
 select is(tests.sees('a5500000-0000-4000-8000-000000000005',
   $$ select 1 from public.freight_invoices $$), 0::bigint, 'a coordinator of another unit reads none');
 select is(tests.sees('a5500000-0000-4000-8000-000000000006',
@@ -614,6 +624,9 @@ select is(tests.sees('a5500000-0000-4000-8000-000000000003',
   'the Gerente reads the files of its invoices only, never an unregistered one');
 select is(tests.sees('a5500000-0000-4000-8000-000000000002',
   $$ select 1 from storage.objects where bucket_id = 'invoices' $$), 0::bigint, 'another shipper reads none');
+select is(tests.sees('a5500000-0000-4000-8000-000000000004',
+  $$ select 1 from storage.objects where bucket_id = 'invoices' $$), 0::bigint,
+  'D53: the coordinator of the unit reads no file of the bucket');
 select is(tests.sees('a5500000-0000-4000-8000-000000000005',
   $$ select 1 from storage.objects where bucket_id = 'invoices' $$), 0::bigint,
   'a coordinator of another unit reads none');

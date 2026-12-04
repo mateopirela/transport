@@ -33,7 +33,8 @@ export const carrierLoadsCopy = {
     clear: 'Quitar filtros',
     empty: 'No hay cargas con estos filtros.',
     results: (count: number) => (count === 1 ? '1 carga' : `${count} cargas`),
-    negotiations: 'Mis negociaciones',
+    /** D54: the section of the app's Cargas tab is called "Historial". */
+    negotiations: 'Historial',
     noNegotiations: 'Todavía no has ofertado en ninguna carga.',
     unavailableLoad: 'Carga ya no disponible',
     lastOffer: (price: string) => `Última oferta: ${price}`,
@@ -111,8 +112,8 @@ export const carrierLoadsCopy = {
     invalidUnit: 'La unidad ya no está disponible. Elige otra.',
     bothApproved: 'El cliente ya no está aprobado; no se puede contratar.',
     otherBusinessUnit: 'Otra unidad de negocio de tu empresa ya negocia esta carga.',
-    businessUnitRequired:
-      'Elige con qué camión ofertas: tu empresa tiene varias unidades de negocio.',
+    /** D19-E2: the offer takes its business unit from the truck; the screens never ask for one. */
+    businessUnitRequired: 'Elige con qué camión ofertas.',
     recommendations: 'No pudimos cargar las recomendaciones.',
   },
 } as const;

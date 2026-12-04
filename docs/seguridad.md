@@ -178,6 +178,53 @@ Lo que **sí** puede hacer, a propósito (D48: lo que no compromete a nadie): el
 
 Plantillas de confirmación y recuperación con el código, `otp_length = 6` y el límite de correos del SMTP: el texto exacto está en [release.md §3.6](release.md#36-plantillas-de-correo-con-código-s1-d15-e3). Hasta entonces producción manda solo el enlace y todo sigue funcionando.
 
+## Ajustes de perfiles, flota y ruta (T1, D24-E2, D19-E1, D19-E2, D53, D31-E1)
+
+T1 es la base de la ola T ([plan-ajustes.md](plan-ajustes.md)): backend y lógica compartida, sin pantallas. Migraciones `20261206000000_no_subscription.sql`, `…000100_own_business_units.sql`, `…000200_collection_manager_only.sql` y `…000300_trip_routes.sql`; suites pgTAP nuevas 75 (ruta asignada), 76 (unidades propias), 77 (Cobranza) y 78 (unidades propias con dos sesiones a la vez), más la 18, la 44, la 53, la 56, la 59, la 60 y la matriz actualizadas.
+
+### Cobranza solo del Gerente (D53)
+
+Hasta T1 el Coordinador de la unidad de negocio del viaje tenía en Cobranza lo mismo que el Gerente. Se cerró **cada** camino en Postgres, no solo el menú; la suite 77 tiene una prueba por camino, con el caso más fuerte (el Coordinador que negoció el viaje y coordina su unidad):
+
+| # | Camino | Qué cambió | Respuesta al Coordinador |
+| --- | --- | --- | --- |
+| 1 | `freight_invoices` (CFDI del transportista a Fulmis) | política `freight_invoices_select_carrier`: solo `auth_fleet_company_id()` | cero filas |
+| 2 | Archivos del bucket `invoices` | su política lee la tabla anterior con RLS | cero objetos |
+| 3 | Subir el CFDI (`validate-carrier-cfdi`) | `freight_invoice_uploader_allowed`: solo el Gerente | `42501 trip not available` |
+| 4 | `carrier_freight_ledger()` | solo el Gerente | cero filas |
+| 5 | Tablas `freight_ledgers`, `freight_payments` y ajustes `freight.*` | sin cambio: ya eran solo del admin | cero filas |
+| 6 | `request_quick_pay()` | solo el Gerente | `42501 trip not available` |
+| 7 | `carrier_quick_pay_fee_bps()` | solo el Gerente (y el admin) | `42501` |
+| 8 | Avisos de cobro (`freight_payment_received`, `freight_on_hold`, `quick_pay_approved`, `quick_pay_rejected`) | `notify_carrier_staff` los manda solo a los Gerentes; los demás avisos salen igual | no los recibe |
+| 9 | Avisos de cobro que ya tenía | política **restrictiva** `notifications_collection_not_for_coordinators` (también aplica a Realtime); las filas no se borran | cero filas |
+
+El Coordinador conserva lo de D19: los viajes, las negociaciones, los documentos del viaje y la flota de sus unidades. `canSeeCollections` (`packages/shared`) es el espejo para que T2 y T3 quiten la sección de su menú.
+
+### Unidad interna (D19-E1)
+
+`business_units.is_default` marca la unidad **interna** de una empresa que no ha registrado ninguna. No cambia ninguna política: `auth_business_unit_ids` y `can_operate_unit` siguen igual, así que el Coordinador solo opera las unidades que el Gerente le asignó.
+
+- **No le abre nada a un Coordinador.** Una unidad interna nunca tiene coordinadores: asignarle uno (por RPC, por invitación o por escritura directa) la convierte en una unidad normal, visible en "Mi empresa" con su coordinador (trigger `business_unit_coordinators_register_unit`). Un Coordinador sin unidades no ve nada de la interna, ni antes ni después de que el Gerente registre la primera (suite 76).
+- **La primera unidad propia absorbe la interna** renombrando la misma fila (`create_business_unit`, `register_company`): no se mueve ningún camión, operador, negociación ni viaje y ningún id cambia.
+- **Migración de datos.** Solo cambia `is_default` de los "Principal" que nadie renombró, que son la única unidad que ha tenido su empresa y que no tienen coordinadores (`business_units_mark_internal`, la misma sentencia que corre la suite 76). Un "Principal" con coordinadores se queda como unidad normal: nadie gana ni pierde acceso.
+- `register_company` acepta `businessUnits` (lista validada, máximo 10, sin vacíos ni repetidos; rechazada para una empresa cliente). Sigue exigiendo sesión y una cuenta sin empresa.
+
+### Ruta asignada (D31-E1)
+
+- **`trip_routes`** (una fila por viaje con corredor): RLS activada; la leen el Gerente, el Coordinador de la unidad del viaje, **su** operador y el admin. No la leen el Coordinador de otra unidad, otro operador (ni de la misma unidad), el cliente del viaje, otra empresa ni `anon`. Ningún cliente la escribe: no hay permisos de `insert`, `update` ni `delete`.
+- **`acknowledge_trip_route`** (`security definer`, `search_path` fijo, revocada de `public` y `anon`): la única RPC nueva para clientes. Solo el operador asignado al viaje, por `lock_trip_as_operator` (la misma respuesta `42501 trip not found` para todos los demás, exista o no el viaje); solo antes de salir; idempotente.
+- **Quién elige la ruta.** La plataforma, no el cliente: `assign_trip` la calcula con `trip_route_plan` (interna, nadie la ejecuta por la API) y guarda una copia de los tramos. La regla es la de `suggestRoute` de `packages/shared`.
+- **`record_trip_event('departed')`** exige la confirmación **solo** si el viaje tiene fila en `trip_routes`. Un viaje sin corredor, uno asignado antes de T1 (no se rellenó nada) y uno ya en curso no se bloquean (suite 75).
+
+### Suscripción (D24-E2)
+
+`assert_billing_allows` ya no rechaza nunca y `company_billing_state` responde lo mismo para todas las empresas. No se borró nada: tablas, planes, RPC de servicio y las tres Edge Functions de Stripe siguen ahí, sin uso. `company_billing_state` conserva su control de quién llama.
+
+### Pasos para Mateo
+
+- **App publicada.** Las builds anteriores a T3 no saben confirmar la ruta: en un viaje **nuevo** con corredor en el catálogo (hoy, Monterrey ↔ Guadalajara) su operador no podrá registrar la salida hasta instalar la build de T3. Conviene publicar esa build junto con la ola.
+- Decidir si se desmontan las Edge Functions de Stripe en producción (plan-ajustes.md §4).
+
 ## Dependencias
 
 `pnpm audit` corre en CI (job `audit`) y falla con cualquier aviso alto o crítico que no esté en la lista revisada (`auditConfig.ignoreGhsas` en `pnpm-workspace.yaml`).

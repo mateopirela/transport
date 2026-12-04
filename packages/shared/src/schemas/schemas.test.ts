@@ -3,7 +3,14 @@ import type { z } from 'zod';
 
 import { validationMessages as m } from '../copy/validation';
 import { emailField, phoneField, placeSchema, timeWindowSchema } from './common';
-import { companyFiscalSchema, companyRegistrationSchema, rfcField } from './company';
+import {
+  BUSINESS_UNIT_NAME_MAX,
+  BUSINESS_UNITS_AT_REGISTRATION_MAX,
+  companyFiscalSchema,
+  companyRegistrationSchema,
+  registerCompanyPayload,
+  rfcField,
+} from './company';
 import { loadFormSchema, type LoadFormInput } from './load';
 import { adminContractSchema, offerFormSchema } from './offer';
 import { operatorFormSchema, todayInMexicoCity } from './operator';
@@ -294,6 +301,79 @@ describe('companyRegistrationSchema (RFC and fiscal data)', () => {
     expect(issues(companyRegistrationSchema, { ...base, personType: 'fisica' })).toEqual({
       rfc: m.rfcFisica,
     });
+  });
+
+  it('takes the business units of a carrier company, trimmed and without the empty rows (D19-E1)', () => {
+    expect(companyRegistrationSchema.parse(base).businessUnits).toBeUndefined();
+    expect(
+      companyRegistrationSchema.parse({ ...base, businessUnits: [' Norte ', '', '  ', 'Bajío'] })
+        .businessUnits,
+    ).toEqual(['Norte', 'Bajío']);
+    expect(companyRegistrationSchema.parse({ ...base, businessUnits: [] }).businessUnits).toEqual(
+      [],
+    );
+    expect(
+      companyRegistrationSchema.parse({
+        ...base,
+        kind: 'owner_operator',
+        businessUnits: ['Mi camión'],
+      }).businessUnits,
+    ).toEqual(['Mi camión']);
+  });
+
+  it('points at the business unit that repeats or is too long', () => {
+    expect(
+      issues(companyRegistrationSchema, { ...base, businessUnits: ['Norte', '', ' norte '] }),
+    ).toEqual({ 'businessUnits.2': m.businessUnitDuplicate });
+    expect(issues(companyRegistrationSchema, { ...base, businessUnits: ['x'.repeat(81)] })).toEqual(
+      { 'businessUnits.0': m.tooLong(BUSINESS_UNIT_NAME_MAX) },
+    );
+    expect(
+      companyRegistrationSchema.safeParse({ ...base, businessUnits: ['x'.repeat(80)] }).success,
+    ).toBe(true);
+  });
+
+  it('takes at most ten business units at once, and only a list of names', () => {
+    const names = (count: number) => Array.from({ length: count }, (_, i) => `Unidad ${i + 1}`);
+    expect(
+      companyRegistrationSchema.safeParse({
+        ...base,
+        businessUnits: [...names(BUSINESS_UNITS_AT_REGISTRATION_MAX), ''],
+      }).success,
+    ).toBe(true);
+    expect(issues(companyRegistrationSchema, { ...base, businessUnits: names(11) })).toEqual({
+      businessUnits: m.businessUnitsTooMany(BUSINESS_UNITS_AT_REGISTRATION_MAX),
+    });
+    expect(issues(companyRegistrationSchema, { ...base, businessUnits: 'Norte' })).toEqual({
+      businessUnits: m.invalidText,
+    });
+    expect(issues(companyRegistrationSchema, { ...base, businessUnits: ['Norte', 7] })).toEqual({
+      'businessUnits.1': m.invalidText,
+    });
+  });
+
+  it('refuses business units for a client company, but not an empty list', () => {
+    const shipper = { ...base, kind: 'shipper' };
+    expect(issues(companyRegistrationSchema, { ...shipper, businessUnits: ['Norte'] })).toEqual({
+      businessUnits: m.businessUnitsCarrierOnly,
+    });
+    expect(companyRegistrationSchema.safeParse({ ...shipper, businessUnits: [''] }).success).toBe(
+      true,
+    );
+    expect(companyRegistrationSchema.safeParse(shipper).success).toBe(true);
+  });
+
+  it('sends the business units to register_company only when there are some', () => {
+    const payload = (extra: object) =>
+      registerCompanyPayload(companyRegistrationSchema.parse({ ...base, ...extra }));
+    expect(payload({ businessUnits: ['Norte', 'Bajío'] }).businessUnits).toEqual([
+      'Norte',
+      'Bajío',
+    ]);
+    expect('businessUnits' in payload({})).toBe(false);
+    expect('businessUnits' in payload({ businessUnits: ['', ' '] })).toBe(false);
+    expect('businessUnits' in payload({ kind: 'shipper', businessUnits: [] })).toBe(false);
+    expect(payload({}).rfc).toBe('TNO970701NN3');
   });
 
   it('reports only the RFC error when the RFC itself is malformed', () => {

@@ -173,6 +173,16 @@ export async function recordTripEvent(
     receivedBy?: string;
   },
 ): Promise<void> {
+  if (input.event === 'departed') {
+    // D31-E1: the operator confirms the assigned route before leaving, as the
+    // app does. A trip without a corridor in the catalog has none to confirm.
+    const { error: routeError } = await operator.rpc('acknowledge_trip_route', {
+      p_trip_id: input.tripId,
+    });
+    if (routeError && !routeError.message.includes('the trip has no assigned route')) {
+      throw new Error(routeError.message);
+    }
+  }
   const { error } = await operator.rpc('record_trip_event', {
     p_trip_id: input.tripId,
     p_event_type: input.event,

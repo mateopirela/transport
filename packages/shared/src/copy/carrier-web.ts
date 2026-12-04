@@ -9,7 +9,8 @@ export const carrierWebCopy = {
   nav: {
     home: 'Inicio',
     loads: 'Cargas',
-    negotiations: 'Negociaciones',
+    /** D54: the section is called "Historial"; its routes (`/negociaciones`) do not change. */
+    negotiations: 'Historial',
     trips: 'Viajes',
     fleet: 'Flota',
   },
@@ -140,7 +141,7 @@ export const carrierWebCopy = {
     window: (from: string, to: string) => `${from} – ${to}`,
   },
   negotiations: {
-    title: 'Negociaciones',
+    title: 'Historial',
     description: 'Las ofertas de tu empresa, de la más reciente a la más antigua.',
     columns: {
       route: 'Carga',
@@ -152,7 +153,7 @@ export const carrierWebCopy = {
     open: 'Ver',
     empty: 'Todavía no has ofertado en ninguna carga.',
     unavailableLoad: 'Carga ya no disponible',
-    back: 'Volver a las negociaciones',
+    back: 'Volver al historial',
     title2: (route: string) => `Negociación · ${route}`,
     seeLoad: 'Ver la carga',
     lastOffer: (price: string, side: string) => `${price} · ${side}`,

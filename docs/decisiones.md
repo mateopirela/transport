@@ -117,6 +117,20 @@ Salen de la auditoría del acceso del 2026-11-19, que Mateo pidió porque "ahora
 | D50 | **No se pide dos veces lo mismo.** (1) El contacto de la empresa se llena con el nombre, teléfono y correo de la cuenta. (2) La invitación del operador llega con el nombre y el teléfono que capturó quien lo invitó. (3) El coordinador que confirma su correo queda unido a la empresa sin tocar "Unirme". (4) El hombre-camión usa la misma INE como titular y como operador si se puede sin debilitar las validaciones de documentos; si no, se queda la nota actual. (5) El RFC repetido se avisa al capturarlo, en su campo | Confirmada (Mateo) |
 | D51 | **Aviso de la revisión de la empresa.** Cuando el admin aprueba o rechaza una empresa, sus usuarios reciben una notificación (y el correo o push que ya acompaña a las demás notificaciones), con el motivo si fue rechazo | Confirmada (Mateo) |
 
+## Enmiendas del 2026-12-03
+
+Salen de la reunión con JP del 2026-12-03 y de la lista de Mateo del mismo día. **No cambian** el modelo de unidades de negocio ni su RLS (D19), las invitaciones (D43), el candado de viajes (D45), el acceso (D42-E1, D48) ni el flujo del flete (D08-E2). Lo demás que se habló (SMS, INE por QR, RFC contra el SAT, foto de la carga, perfil intermediario de JP, mapa de transporte) queda para la siguiente ola. Las decisiones anteriores no se borran. Plan de construcción: [plan-ajustes.md](plan-ajustes.md) (bloques T1–T4).
+
+| # | Decisión o enmienda | Estado |
+|---|---|---|
+| D24-E2 | **Sin suscripción.** Se quita la suscripción para todos los perfiles, en la web, la app y el panel del admin (reemplaza a D24-E1 y deja sin efecto D30 y la parte de suscripción de D13-E1 y D19). Nada se bloquea por suscripción. Las tablas y las funciones de Stripe quedan inactivas, sin borrarse | Confirmada (JP y Mateo) |
+| D19-E1 | **Cada empresa registra sus unidades de negocio.** Desaparece la unidad predeterminada "Principal". En el formulario de datos de la empresa el Gerente puede agregar sus unidades de negocio (opcional) y las administra desde Mi Empresa. Si no registra ninguna, la plataforma usa una unidad interna que nunca se muestra | Confirmada (JP y Mateo); la unidad interna es propuesta de implementación |
+| D19-E2 | **"Unidad de negocio" solo en Flota y Mi Empresa.** Se quitan el selector de la barra superior y las columnas, filtros y campos de unidad de negocio de las demás pantallas (inicio, cargas, historial, viajes, oferta, asignación, cobranza). Cada quien ve junto todo lo que opera: el Gerente toda la empresa, el Coordinador solo sus unidades (D19 no cambia). La unidad de una oferta o de un viaje sale del camión | Confirmada (JP y Mateo) |
+| D52 | **Flota: unidades, operadores y coordinadores.** Flota muestra los camiones, los operadores y los coordinadores de la empresa, en la web y en la app. El Coordinador puede invitar operadores (D43) | Confirmada (JP y Mateo) |
+| D53 | **Cobranza solo para el Gerente.** El Coordinador deja de ver Cobranza, también en Postgres (enmienda D34-E1) | Confirmada (JP y Mateo) |
+| D31-E1 | **La ruta es obligatoria.** La ruta que asigna la plataforma deja de ser una sugerencia: queda guardada en el viaje, el operador la confirma antes de iniciar y la sigue con la navegación de Google Maps. El detalle de la carga muestra un mapa real con esa misma ruta, sus casetas (cuota o libre) y kilómetros. Detectar desvíos y el mapa especializado en transporte quedan pendientes de la investigación de Mateo | Confirmada (JP y Mateo); la confirmación del operador es propuesta |
+| D54 | **"Negociaciones" se llama "Historial"** en la web y en la app del transportista. Las rutas no cambian | Confirmada (JP y Mateo) |
+
 ## D16 · Documentos por perfil (lista de JP)
 
 | Perfil | Datos del registro | Documentos |

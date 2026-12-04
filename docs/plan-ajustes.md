@@ -1,0 +1,139 @@
+# Plan de ajustes de perfiles, flota y ruta (ola T)
+
+Sale de la reunión con JP del 2026-12-03 y de la lista que Mateo dejó después. Las decisiones están en [decisiones.md](decisiones.md), "Enmiendas del 2026-12-03": D24-E2, D19-E1, D19-E2, D52, D53, D31-E1 y D54.
+
+**Lo que pidió Mateo para esta ola:**
+
+1. Quitar el selector de unidad de negocio de todas partes, menos Flota y Mi Empresa.
+2. En Flota, agregar operadores (y coordinadores, según la reunión).
+3. Conexión con Google Maps: mapa real en el detalle de la carga.
+4. Ruta sugerida → **obligatoria**.
+5. Quitar la suscripción para **todos** los perfiles.
+6. Cada empresa registra sus unidades de negocio en el formulario de registro inicial.
+7. Coordinador: sin selector de unidad de negocio y sin Cobranza.
+
+**Qué se encontró** (auditoría de `main` en `1c1dfea`):
+
+| Tema | Hoy |
+|---|---|
+| Selector de unidad de negocio | Web: `BusinessUnitPicker` en la barra de `transportista/layout.tsx`, visible en todas las pantallas, y filtra lo que se lista (Cobranza incluida, que no tiene columna propia). Además: columna "Unidad de negocio" en Negociaciones, filtro en Viajes, la supervisión por unidad del inicio del Gerente, el campo de la oferta en el detalle de la carga (`negotiation-panel.tsx`) y el nombre de la unidad junto a cada camión y operador en la asignación (`trip-assign-form.tsx`, solo para el Gerente). La lista de Cargas no la muestra. La app no tiene selector global ni muestra la unidad en la carga, la oferta o los viajes: solo en Flota (unidades, operadores) y Mi Empresa |
+| Suscripción | Web: `/transportista/suscripcion`, entrada en el menú, `BillingBanner` en el layout, `/admin/suscripciones` y la sección "Suscripción" de `/admin/ajustes` (bandera de piloto, modo y planes). App: `(carrier)/subscription.tsx`, entrada en "Más" (solo el Gerente) y `billing-banner.tsx` en el inicio. Backend: `20261102000000_billing.sql`, tres Edge Functions de Stripe (`billing-checkout`, `billing-portal`, `stripe-webhook`) y `assert_billing_allows`, que solo llaman `make_offer` y `set_vehicle_availability` (la última definición de esta está en `20261112210100_trip_document_gate.sql`) y que hoy no rechaza nada porque la bandera de piloto está activa |
+| Unidad "Principal" | Un trigger de `companies` (`20261026020000_business_units.sql`) crea "Principal" para cada transportista; `register_company` y `access_base` cuentan con ella. Los camiones, negociaciones y viajes llevan `business_unit_id` |
+| Flota | Web: `/transportista/flota` con Unidades, Operadores y Rutas (`fleet-nav.tsx`); los coordinadores solo aparecen en Mi Empresa. App: pestaña "Unidades" (`mobileNavCopy.units`); Operadores se abre desde "Más" (`(carrier)/operators.tsx`) y los coordinadores solo están en Mi Empresa (`my-company.tsx`) |
+| Cobranza | La ven el Gerente y el Coordinador (menú e inicio de la web, "Más" e inicio de la app). En Postgres el Coordinador de la unidad del viaje entra por la política `freight_invoices_select_carrier`, por `freight_invoice_uploader_allowed` (subir el CFDI), por `carrier_freight_ledger()` (la tabla `freight_ledgers` no tiene política para transportistas: se lee por esa función), por la solicitud de pago rápido (`20261110100100_quick_pay.sql`) y por los avisos de cobro, que salen con `notify_carrier_staff` |
+| Mapa y ruta | Web: Google Maps JS ya cargado (`lib/google-maps.ts`); el detalle de la carga ya muestra `route-map.tsx` con origen y destino unidos por una línea recta (geodésica), no por la carretera, y el viaje usa `trip-map.tsx`; sin llave se degradan a un diagrama. "Ruta sugerida" (H4, D31; `suggested-route.tsx`) es una lista aparte de tramos y casetas del catálogo de carreteras, sin trazo en el mapa y solo informativa. El catálogo guarda de cada tramo solo sus dos extremos (`road_segments.from_lat/lng` y `to_lat/lng`), sin geometría, y los corredores no tienen versión. El viaje no guarda ninguna ruta. App: sin `react-native-maps`; `route-preview.tsx` y `trip-map.tsx` son esquemas, no mapas, y "Abrir en mapas" (`directionsUrl`) abre la app de mapas del teléfono solo con origen y destino. Las variables de las llaves ya están en `.env.example` |
+| "Negociaciones" | Web: menú y título (`carrierWebCopy.nav.negotiations`, `carrierWebCopy.negotiations`). App: no es una pantalla, es la sección "Mis negociaciones" de la pestaña Cargas (`carrierLoadsCopy` en `copy/carrier-loads.ts`) |
+
+**Qué no cambia:** el modelo de unidades de negocio (D19: el Coordinador opera solo sus unidades; RLS igual), invitaciones (D43), candado de viajes (D45), acceso (D42-E1, D48), flujo del flete (D08-E2), superficies por perfil (D06-E1) y el sistema visual Fulmis (D26-E2).
+
+**Fuera de esta ola** (se habló en la reunión; Mateo no lo incluyó en su lista, quedan para la siguiente):
+
+- Verificación por SMS en lugar de correo (necesita proveedor de SMS: D15-E2).
+- INE por QR y validación del RFC contra el SAT; solo empresas mexicanas.
+- Dirección de la empresa en el registro (el domicilio fiscal ya se pide en "datos fiscales").
+- Foto de la carga tomada por el operador al recibirla.
+- Perfil de administrador intermediario para JP (ya existe `/admin/intermediadas`; falta revisar contra lo que pidió).
+- Mapa especializado en transporte con desvíos en vivo (§3).
+- Términos y condiciones (borrador de JP), lista de secciones del Coordinador y del Operador (JP), nombre y dominio.
+
+---
+
+## 0. Cómo se ejecuta
+
+### 0.1 Reglas comunes
+
+Las de [plan-registro.md §0.1](plan-registro.md) con su definición de terminado (§0.4, además de plan-v1.md §0.3) y las de [plan-acceso.md §0.1](plan-acceso.md). Además:
+
+- **Lo que se quita de la pantalla también se cierra en Postgres** cuando era un permiso (Cobranza del Coordinador). Lo que solo era navegación (selector, suscripción) se quita de la UI y el backend queda inactivo, sin borrar tablas ni datos.
+- **Sin recursos en la nube.** Las llaves de Google Maps (web, Android, iOS) se leen del entorno; sin llave, cada mapa muestra su alternativa. Mateo las da de alta.
+- Cada bloque actualiza los flujos de Playwright y Maestro que toca **en el mismo PR**.
+
+### 0.2 Olas y dependencias
+
+| Ola | Bloques | Depende de |
+|---|---|---|
+| T-A | T1 🔒 (backend, lógica y copy compartidos) | — |
+| T-B | T2 (web) y T3 (app) en paralelo | T1 |
+| T-C | T4 (cierre) | T2 y T3 |
+
+Para no chocar en T-B: T1 deja en `packages/shared` la lógica y el copy que usan los dos; T2 solo edita `apps/web` y `e2e/`; T3 solo `apps/mobile`.
+
+---
+
+## 1. Lo que se reutiliza
+
+- `carrierContext` y `lib/carrier/business-units.ts`: ya resuelven las unidades que opera quien entra. Sin selector, cada pantalla lista **todas** las que opera.
+- `register_company`, `/completar-registro` y `company.tsx`: el formulario de datos fiscales es el "registro inicial" de la empresa (D42-E1).
+- Mi Empresa (G4): alta, renombrado y coordinadores de las unidades de negocio.
+- Catálogo de carreteras y `RoadSuggestion` (H4): corredor, tramos, casetas por clase y avisos.
+- `lib/google-maps.ts`, `route-map.tsx` y `trip-map.tsx` en la web; `directionsUrl` (`packages/shared/src/carrier-loads.ts`) para abrir la navegación.
+- `make_offer` y `assign_trip`: ya sacan la unidad de negocio del camión.
+
+---
+
+## 2. Bloques
+
+#### T1 🔒 · Base: sin suscripción, unidades propias, Cobranza del Gerente y ruta asignada
+
+- **Objetivo:** dejar el backend y lo compartido listos para que la web y la app cambien sin tocarse.
+- **Alcance:**
+  - **Suscripción (D24-E2):** `assert_billing_allows` se redefine para no rechazar nunca, sin importar la bandera de piloto ni el modo, y `company_billing_state` responde lo mismo para todos, sin aviso y sin cobro disponible (el valor exacto lo fija T1; hoy equivale a `pilot_free` con aviso `none`); las tablas, los planes y las Edge Functions de Stripe quedan inactivos y **no se borran**. `billingCopy` conserva solo lo que use el admin en bitácora, si algo. Las llamadas a `assert_billing_allows` dentro de `make_offer` y `set_vehicle_availability` pueden quedarse: no hace falta redefinir esas dos funciones por esto.
+  - **Unidades propias (D19-E1):** `register_company` acepta una lista opcional de nombres de unidades de negocio (validada: sin vacíos ni repetidos, máximo razonable) y las crea en la misma transacción. Si la empresa no registra ninguna, el trigger crea una unidad **interna** (`business_units.is_default = true`), que la UI nunca muestra por nombre. Al crear la primera unidad propia, lo que estaba en la interna pasa a ella y la interna se elimina. Las "Principal" que nadie renombró y son la única de su empresa se marcan `is_default`. Esquema Zod y helper compartido para "¿hay unidades visibles?".
+  - **Unidad de la oferta y del viaje (D19-E2):** `make_offer` ya resuelve la unidad así cuando no llega `p_business_unit_id` (del camión; sin camión, de la única unidad que opera quien oferta), y `assign_trip` nunca la pidió (el viaje pasa a la unidad del camión). Falta: que la empresa que solo tiene la unidad interna caiga en ella, y que el error de quien opera varias y no eligió camión (`business_unit_id is required`, hoy con el copy `carrierLoadsCopy.errors.businessUnitRequired`) pida camión sin hablar de unidades de negocio. El parámetro `p_business_unit_id` se conserva por compatibilidad con la app ya publicada; la UI deja de mandarlo.
+  - **Cobranza solo del Gerente (D53):** `freight_invoices_select_carrier`, `freight_invoice_uploader_allowed` (`20261110080000_freight_invoices.sql`; la lectura del bucket `invoices` sigue esa política), `carrier_freight_ledger()` y la solicitud de pago rápido dejan de incluir al Coordinador; los avisos de cobro (factura, pago, retención de `process_freight_due`, pago rápido) van solo al Gerente, sin cambiar `notify_carrier_staff` para los demás avisos. pgTAP de que el Coordinador no lee nada de Cobranza.
+  - **Coordinadores en Flota (D52):** lectura de los coordinadores de la empresa con sus unidades para el Gerente (si la consulta de Mi Empresa ya sirve, se reutiliza y no se agrega nada).
+  - **Ruta asignada (D31-E1):** al asignar el viaje (`assign_trip`) se guarda en el viaje la ruta del catálogo: el corredor y una copia de sus tramos en ese momento (el catálogo lo edita el admin y no tiene versiones); RPC nueva `acknowledge_trip_route` del operador, y el inicio del viaje (`record_trip_event` con `departed`) la exige cuando hay ruta. Los puntos del trazo son los extremos de los tramos, que es lo que el catálogo tiene. Sin corredor para el par, no se exige nada. `roadsCopy` pasa a "Ruta asignada" y "obligatoria".
+  - **Copy:** "Negociaciones" → "Historial" (D54) en `carrier-web.ts` (menú, título y "Volver a…") y en `carrier-loads.ts` ("Mis negociaciones" de la app); "Flota" en `mobileNavCopy`; textos del mapa sin llave. `directionsUrl` acepta puntos intermedios.
+- **Fuera de alcance:** pantallas; detectar desvíos; borrar tablas de facturación; SMS.
+- **Tests:** pgTAP de cada punto (las suites 26 y 44 cambian con D19-E1 y D24-E2), suite 18 y `supabase/seed-tests/security_matrix.test.sql` actualizadas; Vitest de esquemas y helpers; `pnpm db:types`.
+
+#### T2 · Web
+
+- **Alcance:**
+  - Quitar `BusinessUnitPicker` del layout y lo que queda de "Unidad de negocio" fuera de Flota y Mi Empresa: la supervisión por unidad del inicio, la columna de Historial, el filtro de Viajes, el campo de la oferta en el detalle de la carga, el nombre de la unidad en la asignación y el filtrado de Cobranza. Se quedan en Flota (con un filtro propio: hoy depende del selector de la barra) y en Mi Empresa. La selección guardada deja de contar: `carrierContext` ya no lee la cookie `transport_business_unit` (`resolveBusinessUnitSelection`), para que quien había elegido una unidad vuelva a ver todas las que opera; el filtro de Flota va en la URL.
+  - Quitar Suscripción: página, entrada del menú, `BillingBanner`, `/admin/suscripciones` y la sección "Suscripción" de `/admin/ajustes`; las rutas viejas redirigen al inicio.
+  - Coordinador: sin Cobranza en el menú ni en el inicio; `/transportista/cobranza` lo manda al inicio.
+  - Flota: sección "Coordinadores" en `fleet-nav.tsx` (lista con sus unidades; el Gerente invita desde ahí); Unidades, Operadores y Rutas se quedan; el Coordinador puede invitar operadores (ya puede: se verifica).
+  - Datos fiscales del Gerente y del hombre-camión: campo opcional para agregar unidades de negocio, con la nota "Puedes hacerlo después en Mi Empresa".
+  - Menú y títulos "Historial"; las rutas `/negociaciones` no cambian.
+  - Detalle de la carga: el mapa de Google que ya existe (`route-map.tsx`) pasa de la línea recta al **trazo de la ruta asignada** por carretera (Directions o Routes de Google con los extremos de los tramos como puntos intermedios; si la llave no tiene esa API activa, la polilínea por esos puntos), junto a la lista de tramos, casetas (cuota o libre) y kilómetros; etiqueta "Ruta obligatoria". Lo mismo en el detalle del viaje (`trip-map.tsx`).
+- **Tests:** Playwright por rol (Gerente, Coordinador); capturas claro/oscuro en `assets/T2-screenshots`.
+
+#### T3 · App
+
+- **Alcance:**
+  - Quitar Suscripción (pantalla, "Más", banner del inicio) y, para el Coordinador, Cobranza ("Más" e inicio).
+  - "Unidad de negocio" ya no aparece en la carga, la oferta ni los viajes de la app: se comprueba y se queda solo en Flota y Mi Empresa; el mensaje de la oferta sin camión usa el copy nuevo de T1.
+  - Pestaña "Flota" con Unidades, Operadores y Coordinadores (hoy "Unidades", con Operadores en "Más" y los coordinadores solo en Mi Empresa).
+  - Datos fiscales: unidades de negocio opcionales, igual que la web.
+  - "Historial" en la sección de la pestaña Cargas.
+  - **Mapa real** (`react-native-maps`, proveedor Google en Android) en el detalle de la carga y en el viaje del operador, con el trazo de la ruta asignada; sin llave, la vista actual.
+  - Operador: la ruta se presenta como **obligatoria**, la confirma antes de iniciar ("Seguiré la ruta asignada") y "Abrir en Google Maps" abre la navegación con los puntos intermedios del corredor (`directionsUrl` de T1).
+- **Tests:** Maestro (09, 11, 17, 18, 21 y los que toque); capturas en `assets/T3-screenshots`.
+
+#### T4 · Cierre
+
+- E2E completos web y app, `docs/release.md` (ya lista las llaves de Maps por plataforma; faltan las APIs que hay que activar en cada una: Maps JavaScript, Directions o Routes, Maps SDK de Android y de iOS), `producto-v1.md` (todavía describe "Principal" y la suscripción) y `seguridad.md` al día, y "Seguimiento" consolidado.
+
+---
+
+## 3. Mapa especializado en transporte (pendiente de investigar)
+
+Esta ola usa Google Maps para mostrar y navegar la ruta. Lo que pidió JP (desvíos por accidentes tipo Waze, con restricciones de camión) no lo da Google Maps para camiones. Punto de partida para la investigación de Mateo, **sin verificar todavía**:
+
+| Opción | Qué daría | Duda |
+|---|---|---|
+| HERE Routing | Perfil de camión (peso, altura, materiales), costo de casetas, tráfico | Cobertura y precios de casetas en México; costo |
+| TomTom Routing | Perfil de camión y tráfico | Igual |
+| Google Routes | Tráfico y casetas para auto | Sin perfil de camión |
+| TruckMap / Trucker Path | Apps para el operador | No parecen ofrecer SDK para integrarlas; enfocadas en EE. UU. |
+| Waze | Desvíos en vivo | Solo enlace para abrir la app; sin perfil de camión |
+
+Hasta decidir, las casetas y los avisos salen del catálogo propio (H4).
+
+---
+
+## 4. Preguntas abiertas
+
+- **JP:** secciones exactas del Coordinador y del Operador; borrador de términos; qué significa "obligatoria" en la operación (¿basta con que el operador la confirme, o se quiere alerta al desviarse?).
+- **Mateo:** llaves de Google Maps para Android e iOS; ¿se desmontan después las Edge Functions de Stripe en producción?

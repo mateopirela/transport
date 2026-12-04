@@ -16,7 +16,7 @@ tags: [carrier]
     timeout: 30000
 - tapOn: 'Cargas, tab.*'
 - scrollUntilVisible:
-    element: 'Mis negociaciones'
+    element: 'Historial'
     centerElement: true
 - scrollUntilVisible:
     element: 'Zapopan → Monterrey.*'

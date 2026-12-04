@@ -48,40 +48,17 @@ describe('parseBillingSettings', () => {
 });
 
 describe('billingState', () => {
-  it('is "Piloto gratis" during the pilot, whatever is stored', () => {
-    for (const stored of ['active', 'past_due', 'canceled', 'none', null] as const) {
-      expect(billingState(pilot, stored, now)).toEqual({
-        effectiveStatus: 'pilot_free',
-        notice: 'pilot',
-      });
+  it('is "Piloto gratis" without a notice for everyone, whatever the settings and the subscription say (D24-E2)', () => {
+    const ending = { ...pilot, pilotEndsAt: new Date(now.getTime() + 86_400_000).toISOString() };
+    for (const settings of [pilot, ending, after('off'), after('notice'), after('block')]) {
+      for (const stored of ['active', 'past_due', 'canceled', 'none', null] as const) {
+        expect(billingState(settings, stored, now)).toEqual({
+          effectiveStatus: 'pilot_free',
+          notice: 'none',
+        });
+      }
     }
-  });
-
-  it('warns 14 days or less before the end of the pilot', () => {
-    const ending = (days: number) => ({
-      ...pilot,
-      pilotEndsAt: new Date(now.getTime() + days * 86_400_000).toISOString(),
-    });
-    expect(billingState(ending(14), 'none', now).notice).toBe('pilot_ending');
-    expect(billingState(ending(1), 'none', now).notice).toBe('pilot_ending');
-    expect(billingState(ending(-1), 'none', now).notice).toBe('pilot_ending');
-    expect(billingState(ending(15), 'none', now).notice).toBe('pilot');
-  });
-
-  it('after the pilot, uses the stored status', () => {
-    expect(billingState(after('off'), 'active', now)).toEqual({
-      effectiveStatus: 'active',
-      notice: 'none',
-    });
-    expect(billingState(after('off'), null, now).effectiveStatus).toBe('none');
-    expect(billingState(after('off'), 'past_due', now).effectiveStatus).toBe('past_due');
-  });
-
-  it('shows the inactive notice only with enforcement notice or block', () => {
-    expect(billingState(after('off'), 'canceled', now).notice).toBe('none');
-    expect(billingState(after('notice'), 'canceled', now).notice).toBe('inactive');
-    expect(billingState(after('block'), 'none', now).notice).toBe('inactive');
-    expect(billingState(after('block'), 'active', now).notice).toBe('none');
+    expect(showsBillingBanner(billingState().notice)).toBe(false);
   });
 });
 

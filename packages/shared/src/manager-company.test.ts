@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
-import { managerCompanyErrorCopy as e } from './copy/manager-company';
+import { managerCompanyCopy, managerCompanyErrorCopy as e } from './copy/manager-company';
 import {
+  BUSINESS_UNIT_SELECT,
+  businessUnitLabel,
   businessUnitNames,
   groupByBusinessUnit,
+  hasVisibleBusinessUnits,
+  internalBusinessUnitId,
   managerCompanyErrorText,
   pendingInvitations,
+  visibleBusinessUnits,
   type InvitationSummary,
 } from './manager-company';
 
@@ -89,6 +94,7 @@ describe('managerCompanyErrorText', () => {
       ['only the manager can manage the company', e.managerOnly],
       ['only the manager invites coordinators', e.managerOnly],
       ['business unit name must be 1 to 80 characters', e.nameLength],
+      ['business unit names must be different', e.nameTaken],
       [
         'duplicate key value violates unique constraint "business_units_company_name_key"',
         e.nameTaken,
@@ -117,5 +123,63 @@ describe('managerCompanyErrorText', () => {
       managerCompanyErrorText('permission denied for function archive_business_unit'),
     ).toBeNull();
     expect(managerCompanyErrorText('operator not found or without account')).toBeNull();
+  });
+});
+
+describe('the internal business unit (D19-E1)', () => {
+  const internal = { id: 'u0', name: 'Principal', is_default: true };
+  const north = { id: 'u1', name: 'Norte', is_default: false };
+  const legacy = { id: 'u2', name: 'Bajío' };
+
+  it('is never listed: the screens show only the units the company registered', () => {
+    expect(visibleBusinessUnits([internal])).toEqual([]);
+    expect(visibleBusinessUnits([north, legacy])).toEqual([north, legacy]);
+    expect(visibleBusinessUnits([internal, north])).toEqual([north]);
+    expect(BUSINESS_UNIT_SELECT).toContain('is_default');
+  });
+
+  it('tells whether the company registered a business unit of its own', () => {
+    expect(hasVisibleBusinessUnits([])).toBe(false);
+    expect(hasVisibleBusinessUnits([internal])).toBe(false);
+    expect(hasVisibleBusinessUnits([legacy])).toBe(true);
+    expect(hasVisibleBusinessUnits([{ id: 'u3', is_default: null }])).toBe(true);
+  });
+
+  it('gives its id while the company has none of its own', () => {
+    expect(internalBusinessUnitId([internal])).toBe('u0');
+    expect(internalBusinessUnitId([north, legacy])).toBeNull();
+    expect(internalBusinessUnitId([])).toBeNull();
+  });
+
+  it('has no name to show', () => {
+    expect(businessUnitLabel(internal)).toBeNull();
+    expect(businessUnitLabel(north)).toBe('Norte');
+    expect(businessUnitLabel(legacy)).toBe('Bajío');
+    expect(businessUnitLabel(null)).toBeNull();
+    expect(businessUnitLabel(undefined)).toBeNull();
+  });
+
+  it('groups only by the visible units: what is in the internal one goes without a unit', () => {
+    const vehicles = [
+      { plate: 'A', unit: 'u0' },
+      { plate: 'B', unit: 'u1' },
+    ];
+    expect(
+      groupByBusinessUnit(visibleBusinessUnits([internal, north]), vehicles, (v) => v.unit),
+    ).toEqual([
+      { unit: north, items: [vehicles[1]] },
+      { unit: null, items: [vehicles[0]] },
+    ]);
+  });
+
+  it('names the sections of Flota (D52)', () => {
+    const f = managerCompanyCopy.fleetSections;
+    expect([f.units, f.operators, f.coordinators]).toEqual([
+      'Unidades',
+      'Operadores',
+      'Coordinadores',
+    ]);
+    expect(f.coordinatorUnits(['Norte', 'Bajío'])).toBe('Norte, Bajío');
+    expect(f.coordinatorUnits([])).toBe(managerCompanyCopy.coordinators.noUnits);
   });
 });

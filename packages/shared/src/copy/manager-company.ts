@@ -44,6 +44,32 @@ export const managerCompanyCopy = {
       } · ${coordinators} ${coordinators === 1 ? 'coordinador' : 'coordinadores'}`,
     viewTrips: 'Ver viajes',
   },
+  /**
+   * Flota (T1, D52): the trucks, the operators and the coordinators of the
+   * company, in the web and the app. "Unidad de negocio" appears only here
+   * and in Mi Empresa (D19-E2).
+   */
+  fleetSections: {
+    units: 'Unidades',
+    operators: 'Operadores',
+    coordinators: 'Coordinadores',
+    coordinatorsDescription: 'Quién coordina cada unidad de negocio de tu empresa.',
+    /** A coordinator's units in the list: "Corredor Norte, Bajío". */
+    coordinatorUnits: (names: readonly string[]) =>
+      names.length === 0 ? 'Sin unidades de negocio asignadas' : names.join(', '),
+    coordinatorsManagerOnly: 'Solo el Gerente ve y administra a los coordinadores.',
+    /** The filter of Flota (it replaces the picker of the top bar). */
+    filterLabel: 'Unidad de negocio',
+    filterAll: 'Todas',
+    /** The company registered no business unit: nothing to filter or to assign. */
+    noBusinessUnits: 'Tu empresa todavía no registra unidades de negocio.',
+    noBusinessUnitsHint:
+      'Créalas en Mi Empresa para organizar tus camiones, operadores y coordinadores.',
+    /** Inviting a coordinator needs a business unit for them to run. */
+    coordinatorNeedsBusinessUnit:
+      'Para invitar a un coordinador, primero registra una unidad de negocio en Mi Empresa.',
+    goToCompany: 'Ir a Mi Empresa',
+  },
   coordinators: {
     description: 'Invítalos por enlace y elige qué unidades de negocio operan.',
     empty: 'Aún no tienes coordinadores.',

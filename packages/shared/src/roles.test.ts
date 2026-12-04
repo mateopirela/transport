@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import { USER_ROLES } from './enums';
-import { CARRIER_STAFF_ROLES, isCarrierStaff, isManager, staffRoleForCompanyType } from './roles';
+import {
+  canSeeCollections,
+  CARRIER_STAFF_ROLES,
+  isCarrierStaff,
+  isManager,
+  staffRoleForCompanyType,
+} from './roles';
 
 describe('roles', () => {
   it('has the manager and coordinator roles, and no carrier role', () => {
@@ -18,6 +24,12 @@ describe('roles', () => {
   it('isManager is true only for the manager', () => {
     expect(USER_ROLES.filter((role) => isManager(role))).toEqual(['manager']);
     expect(isManager(null)).toBe(false);
+  });
+
+  it('Cobranza is only for the manager (D53)', () => {
+    expect(USER_ROLES.filter((role) => canSeeCollections(role))).toEqual(['manager']);
+    expect(canSeeCollections(null)).toBe(false);
+    expect(canSeeCollections(undefined)).toBe(false);
   });
 
   it('maps a company type to the role of its staff', () => {

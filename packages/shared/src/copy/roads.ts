@@ -1,6 +1,7 @@
-// Spanish copy of road intelligence (H4, D31): the suggested route of a load,
-// the tolls and risk warnings, the carrier's preferred and avoided segments,
-// the axles of a unit and the admin catalog.
+// Spanish copy of road intelligence (H4, D31): the route of a load, assigned
+// to its trip and mandatory since T1 (D31-E1), the tolls and risk warnings,
+// the carrier's preferred and avoided segments, the axles of a unit and the
+// admin catalog.
 import { formatCalendarDate, formatMoney } from '../formatters';
 import type {
   RoadDataStatus,
@@ -84,7 +85,62 @@ export function cardRoad(road: RoadSuggestion | undefined): {
 }
 
 export const roadsCopy = {
-  section: 'Ruta sugerida',
+  /** D31-E1: the route is assigned by the platform, not a suggestion. */
+  section: 'Ruta asignada',
+  /** The label next to the title: the operator must follow it. */
+  mandatory: 'Ruta obligatoria',
+  mandatoryHint: 'El operador debe seguir esta ruta. La confirma antes de iniciar el viaje.',
+  /** Load detail, before the trip exists: the route its trip will be assigned. */
+  beforeAssignment: 'Es la ruta que se asigna al viaje cuando eliges camión y operador.',
+  /** "Monterrey → Guadalajara · MTY–GDL por Saltillo y San Luis Potosí". */
+  corridor: (name: string) => `Corredor: ${name}`,
+  /** A segment of the list: "Cuota" or "Libre", never only a color. */
+  segmentKind: (isToll: boolean) => (isToll ? 'Cuota' : 'Libre'),
+  /** "6 tramos: 5 de cuota y 1 libre". */
+  segmentsSummary: (toll: number, free: number) => {
+    const total = toll + free;
+    const count = `${total} ${total === 1 ? 'tramo' : 'tramos'}`;
+    if (free === 0) return `${count} de cuota`;
+    if (toll === 0) return `${count} ${total === 1 ? 'libre' : 'libres'}`;
+    return `${count}: ${toll} de cuota y ${free} ${free === 1 ? 'libre' : 'libres'}`;
+  },
+  segmentDistance: (km: string) => `${km} km`,
+  /** The operator's confirmation before leaving (D31-E1). */
+  acknowledge: {
+    title: 'Confirma la ruta asignada',
+    body: 'Este viaje tiene una ruta obligatoria. Revísala y confirma que la vas a seguir antes de salir.',
+    checkbox: 'Seguiré la ruta asignada',
+    submit: 'Confirmar ruta',
+    done: 'Ruta confirmada',
+    doneAt: (when: string) => `Confirmaste la ruta el ${when}.`,
+    /** For the Gerente and the Coordinador. */
+    pendingStaff: 'El operador todavía no confirma la ruta.',
+    doneStaff: (when: string) => `El operador confirmó la ruta el ${when}.`,
+    /** record_trip_event refused the departure: the route is not confirmed. */
+    required: 'Confirma la ruta asignada antes de salir a recolección.',
+    errors: {
+      none: 'Este viaje no tiene una ruta asignada.',
+      started: 'El viaje ya inició; la ruta ya no se confirma.',
+      notFound: 'No encontramos este viaje entre los tuyos.',
+      generic: 'No pudimos confirmar la ruta. Intenta de nuevo.',
+    },
+  },
+  /** The map of the route and its alternative without a Google Maps key. */
+  map: {
+    label: 'Mapa de la ruta asignada',
+    /** Opens the navigation with the points of the corridor (directionsUrl). */
+    openGoogleMaps: 'Abrir en Google Maps',
+    openGoogleMapsHint: 'La navegación pasa por los puntos de la ruta asignada.',
+    /** No key in this build: the list of segments stands in for the map. */
+    unavailable: 'El mapa no está disponible en este momento.',
+    unavailableHint:
+      'La ruta asignada está abajo, tramo por tramo. También puedes abrirla en Google Maps.',
+    /** The key works but the road could not be traced: the points are joined by straight lines. */
+    straightLines: 'Trazo aproximado: une los puntos de la ruta con líneas rectas.',
+    origin: 'Origen',
+    destination: 'Destino',
+    waypoint: (city: string) => `Paso por ${city}`,
+  },
   none: 'Sin ruta en el catálogo',
   noneHint: 'Todavía no tenemos tramos de carretera para este recorrido.',
   tolls: 'Casetas estimadas',
@@ -127,7 +183,7 @@ export const roadsCopy = {
     saved: 'Tramo guardado.',
     removed: 'Tramo quitado.',
     noCatalog: 'No hay tramos del catálogo cerca de esta ruta.',
-    hint: 'La ruta sugerida evita los tramos marcados y prefiere los preferidos.',
+    hint: 'La ruta asignada evita los tramos marcados y prefiere los preferidos.',
   },
   axles: {
     label: 'Ejes del camión',
@@ -139,7 +195,7 @@ export const roadsCopy = {
   admin: {
     title: 'Carreteras',
     description:
-      'Tramos, casetas, inseguridad y corredores que usa la ruta sugerida. Cada dato lleva su fuente y fecha; lo que no tiene fuente queda "Sin dato".',
+      'Tramos, casetas, inseguridad y corredores que usa la ruta asignada. Cada dato lleva su fuente y fecha; lo que no tiene fuente queda "Sin dato".',
     corridors: 'Corredores',
     segments: 'Tramos',
     tollsTitle: 'Casetas por clase',

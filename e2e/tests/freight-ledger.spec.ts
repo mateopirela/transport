@@ -75,11 +75,17 @@ test('each side sees its own amounts and the admin reconciles the SPEI payments'
     await expect(row).toContainText(carrierLabels.pending);
   });
 
-  await test.step('Andrea sees it too; Héctor, of another business unit, does not', async () => {
+  await test.step("no coordinator sees it: Cobranza is the Gerente's (D53)", async () => {
+    // Andrea coordinates the business unit of the trip. Postgres gives her no
+    // row; T2 takes the section out of her menu.
     const andrea = await browser.newPage();
     await signInOnWeb(andrea, 'andrea');
     await andrea.goto('/transportista/cobranza');
-    await expect(andrea.getByTestId(`collections-row-${trip}`)).toContainText('$9,700');
+    await expect(
+      andrea.getByRole('heading', { name: freightCopy.collections.title }),
+    ).toBeVisible();
+    await expect(andrea.getByTestId(`collections-row-${trip}`)).toHaveCount(0);
+    await expect(andrea.getByText('$9,700')).toHaveCount(0);
     await andrea.close();
     const hector = await browser.newPage();
     await signInOnWeb(hector, 'hector');

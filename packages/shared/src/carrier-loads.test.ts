@@ -244,6 +244,26 @@ describe('directionsUrl', () => {
     expect(url.searchParams.get('origin')).toBe('20.65600,-103.39100');
     expect(url.searchParams.has('waypoints')).toBe(false);
   });
+
+  it('passes through the points of the assigned route, in order (D31-E1)', () => {
+    const url = new URL(directionsUrl(MTY, GDL, null, [SALTILLO, APODACA]));
+    expect(url.searchParams.get('origin')).toBe('25.68660,-100.31610');
+    expect(url.searchParams.get('waypoints')).toBe('25.43830,-100.97370|25.78170,-100.18860');
+    expect(url.searchParams.get('destination')).toBe('20.65970,-103.34960');
+  });
+
+  it('keeps the pickup first when the unit starts somewhere else', () => {
+    const url = new URL(directionsUrl(MTY, GDL, APODACA, [SALTILLO]));
+    expect(url.searchParams.get('origin')).toBe('25.78170,-100.18860');
+    expect(url.searchParams.get('waypoints')).toBe('25.68660,-100.31610|25.43830,-100.97370');
+  });
+
+  it('cuts the points to the nine the URL accepts', () => {
+    const many = Array.from({ length: 12 }, (_, i) => ({ lat: 21 + i * 0.1, lng: -101 }));
+    const url = new URL(directionsUrl(MTY, GDL, null, many));
+    expect(url.searchParams.get('waypoints')?.split('|')).toHaveLength(9);
+    expect(url.searchParams.get('waypoints')?.startsWith('21.00000,-101.00000|')).toBe(true);
+  });
 });
 
 describe('committed trips (vehicle_trip_chain_end, F5)', () => {

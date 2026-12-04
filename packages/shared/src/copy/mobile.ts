@@ -128,6 +128,8 @@ export const mobileCompanyCopy = {
 export const mobileNavCopy = {
   home: 'Inicio',
   units: 'Unidades',
+  /** D52: the tab with the trucks, the operators and the coordinators of the company. */
+  fleet: 'Flota',
   loads: 'Cargas',
   trips: 'Viajes',
   more: 'Más',

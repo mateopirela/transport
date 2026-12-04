@@ -11,6 +11,50 @@ export interface BusinessUnitRef {
   name: string;
 }
 
+/**
+ * A business unit as the tables give it (T1, D19-E1). `is_default` marks the
+ * INTERNAL unit of a company that has registered none: it holds the fleet,
+ * the negotiations and the trips, and no screen shows it by name.
+ */
+export interface BusinessUnitRow extends BusinessUnitRef {
+  is_default?: boolean | null;
+}
+
+/** Columns of `business_units` the screens read. */
+export const BUSINESS_UNIT_SELECT = 'id, name, is_default';
+
+/** The business units a screen may list: every one but the internal unit. */
+export function visibleBusinessUnits<T extends { id: string; is_default?: boolean | null }>(
+  units: readonly T[],
+): T[] {
+  return units.filter((unit) => unit.is_default !== true);
+}
+
+/**
+ * Whether the company registered a business unit of its own. Without one,
+ * Flota and Mi Empresa show no "Unidad de negocio" filter, column or label,
+ * and offer to create the first.
+ */
+export function hasVisibleBusinessUnits(
+  units: readonly { id: string; is_default?: boolean | null }[],
+): boolean {
+  return units.some((unit) => unit.is_default !== true);
+}
+
+/** The id of the company's internal unit, or null once it registered its own. */
+export function internalBusinessUnitId(
+  units: readonly { id: string; is_default?: boolean | null }[],
+): string | null {
+  return units.find((unit) => unit.is_default === true)?.id ?? null;
+}
+
+/** The name to show for a business unit: null for the internal one (never named). */
+export function businessUnitLabel(
+  unit: { name: string; is_default?: boolean | null } | null | undefined,
+): string | null {
+  return unit && unit.is_default !== true ? unit.name : null;
+}
+
 export interface BusinessUnitGroup<T> {
   /** Null for the rows whose business unit is not in the list (e.g. archived). */
   unit: BusinessUnitRef | null;
@@ -83,6 +127,7 @@ export function businessUnitNames(
 const MANAGER_COMPANY_ERRORS: readonly (readonly [RegExp, string])[] = [
   [/only the manager can manage the company|only the manager invites coordinators/u, e.managerOnly],
   [/business unit name must be/u, e.nameLength],
+  [/business unit names must be different/u, e.nameTaken],
   [/business_units_company_name_key/u, e.nameTaken],
   [/cannot archive the only business unit/u, e.onlyBusinessUnit],
   [/business unit has active units or operators/u, e.businessUnitNotEmpty],

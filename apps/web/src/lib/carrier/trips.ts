@@ -5,6 +5,8 @@ import {
   hidesInternalChat,
   licensePairsFrom,
   operatorLicenseCurrent,
+  parseAssignedRoute,
+  TRIP_ROUTE_SELECT,
   unitLabel,
   uploadableTripDocumentKinds,
   uuidField,
@@ -43,14 +45,12 @@ const LOAD_SUMMARY =
 const TRIP_ROW_COLUMNS = `id, status, business_unit_id, created_at, updated_at,
   load:loads!trips_load_id_fkey(${LOAD_SUMMARY}),
   vehicle:vehicles!trips_vehicle_fkey(plate, fleet_number),
-  operator:operators!trips_operator_fkey(full_name),
-  business_unit:business_units!trips_business_unit_fkey(name)`;
+  operator:operators!trips_operator_fkey(full_name)`;
 
 export interface CarrierTripRow {
   id: string;
   status: TripStatus;
   businessUnitId: string;
-  businessUnitName: string | null;
   load: Pick<
     Tables<'loads'>,
     | 'origin_city'
@@ -95,7 +95,6 @@ export async function listCarrierTrips(
       id: trip.id,
       status: trip.status,
       businessUnitId: trip.business_unit_id,
-      businessUnitName: trip.business_unit?.name ?? null,
       load: trip.load,
       unitName: trip.vehicle ? unitLabel(trip.vehicle) : null,
       operatorName: trip.operator?.full_name ?? null,
@@ -148,8 +147,8 @@ const BUSY_STATUSES: readonly TripStatus[] = [
 ];
 
 export interface AssignmentOptions {
-  units: (AssignableUnit & { name: string; businessUnitName: string | null })[];
-  operators: (AssignableOperator & { name: string; businessUnitName: string | null })[];
+  units: (AssignableUnit & { name: string })[];
+  operators: (AssignableOperator & { name: string })[];
   /** Unit of the winning offer, the default choice. */
   offeredUnitId: string | null;
   /** Current license <-> unit kind pairs (license_unit_compatibility), as assign_trip checks them. */
@@ -194,7 +193,6 @@ async function assignmentOptions(
       .map((v) => ({
         id: v.id,
         name: unitLabel(v),
-        businessUnitName: v.businessUnitName,
         kind: v.kind,
         unitType: v.unit_type,
         expiredDocuments: v.unitDocumentsExpired,
@@ -206,7 +204,6 @@ async function assignmentOptions(
     operators: operators.map((o) => ({
       id: o.id,
       name: o.full_name,
-      businessUnitName: o.businessUnitName,
       hasAccount: o.profile_id !== null,
       licenseType: o.license_type,
       licenseCurrent: operatorLicenseCurrent(o, context.requirements, context.documents, now),
@@ -240,8 +237,7 @@ export async function getCarrierTrip(
       `id, load_id, offer_id, shipper_company_id, status, business_unit_id, vehicle_id, operator_id,
        estimated_unload_end_at, started_at, cancellation_reason, cancellation_reason_code, created_at,
        vehicle:vehicles!trips_vehicle_fkey(plate, fleet_number),
-       operator:operators!trips_operator_fkey(full_name, phone),
-       business_unit:business_units!trips_business_unit_fkey(name)`,
+       operator:operators!trips_operator_fkey(full_name, phone)`,
     )
     .eq('id', tripId)
     .eq('carrier_company_id', companyId)
@@ -264,6 +260,7 @@ export async function getCarrierTrip(
     checklist,
     requirements,
     insurance,
+    route,
     assignment,
   ] = await Promise.all([
     getCarrierLoad(supabase, trip.load_id),
@@ -318,6 +315,8 @@ export async function getCarrierTrip(
     supabase.from('trip_document_requirements').select('kind, uploader_sides, sort_order'),
     // I1: whether the shipper proved the cargo insurance (the state, never the policy).
     supabase.rpc('trip_cargo_insurance', { p_trip_id: trip.id }).maybeSingle(),
+    // D31-E1: the route stored with the trip when it was assigned, if any.
+    supabase.from('trip_routes').select(TRIP_ROUTE_SELECT).eq('trip_id', trip.id).maybeSingle(),
     assignmentOptions(
       supabase,
       companyId,
@@ -340,11 +339,12 @@ export async function getCarrierTrip(
     checklist,
     requirements,
     insurance,
+    route,
   })) {
     if (result.error) throw new Error(`Trip ${name} query failed: ${result.error.message}`);
   }
 
-  const { vehicle, operator, business_unit: businessUnit, ...row } = trip;
+  const { vehicle, operator, ...row } = trip;
   return {
     trip: row,
     load,
@@ -353,11 +353,12 @@ export async function getCarrierTrip(
     operatorName: operator?.full_name ?? null,
     /** For "Enviar por WhatsApp" and SMS (H2). */
     operatorPhone: operator?.phone ?? null,
-    businessUnitName: businessUnit?.name ?? null,
     events: events.data ?? [],
     incidents: incidents.data ?? [],
     evidence: evidence.data ?? [],
     documents: documents.data ?? [],
+    /** The assigned, mandatory route of the trip (D31-E1); null when it has none. */
+    route: parseAssignedRoute(route.data),
     /** What the trip still needs (trip_checklist, D22). */
     checklist: checklist.data ?? [],
     /** Kinds the carrier side may upload (trip_document_requirements), in order. */

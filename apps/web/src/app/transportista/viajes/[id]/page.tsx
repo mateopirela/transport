@@ -12,12 +12,12 @@ import {
   sharedDocumentsCopy,
   clientTripsCopy,
   evidenceStageLabels,
-  fleetCopy,
   formatDateTime,
   INTERNAL_CHAT_PARAM,
   incidentKindLabels,
   internalChatCopy,
   incidentStatusLabels,
+  roadsCopy,
   tripChatTab,
   tripDocumentKindLabels,
   tripEventTypeLabels,
@@ -33,7 +33,7 @@ import { SectionAnchors } from '@/components/carrier/section-anchors';
 import { TripAssignForm } from '@/components/carrier/trip-assign-form';
 import { TripLinkPanel } from '@/components/carrier/trip-link-panel';
 import { ChatPanel } from '@/components/chat/chat-panel';
-import { BackLink, PageSection } from '@/components/page-section';
+import { BackLink, PageSection, textLink } from '@/components/page-section';
 import { ProviderBadge } from '@/components/shared-documents/provider-status';
 import { SharedDocumentsList } from '@/components/shared-documents/shared-documents-list';
 import { AutoRefresh } from '@/components/trips/auto-refresh';
@@ -44,6 +44,8 @@ import { CargoInsuranceCard } from '@/components/trips/cargo-insurance-card';
 import { TripChecklist } from '@/components/trips/trip-checklist';
 import { TripDocumentUpload } from '@/components/trips/trip-document-upload';
 import { TripMap } from '@/components/trips/trip-map';
+import { AssignedRouteSection } from '@/components/carrier/assigned-route';
+import { mapRouteOf } from '@/lib/carrier/assigned-route';
 import { TripStatusBadge } from '@/components/trips/trip-status-badge';
 import { buttonVariants } from '@/components/ui/button';
 import { ValueRow } from '@/components/ui/cell';
@@ -81,6 +83,7 @@ export const metadata: Metadata = { title: d.title };
 /** The anchors of the trip's long sections; the return loads keep BACKHAUL_SECTION_ID. */
 const SECTION = {
   map: 'ubicacion',
+  route: 'ruta',
   timeline: 'avance',
   evidence: 'evidencia',
   documents: 'documentos',
@@ -165,8 +168,21 @@ export default async function CarrierTripPage({
   const incidentsById = new Map(incidents.map((incident) => [incident.id, incident]));
 
   const finished = trip.status === 'delivered' || trip.status === 'cancelled';
+  // D31-E1: the route stored with the trip when it was assigned, on the map
+  // and as a section. A trip not assigned yet (or cancelled before) has none.
+  const { route } = data;
+  const mapRoute = route
+    ? mapRouteOf(
+        route,
+        { lat: load.origin_lat, lng: load.origin_lng },
+        { lat: load.destination_lat, lng: load.destination_lng },
+      )
+    : null;
+  const showsRoute =
+    route !== null || (trip.status !== 'pending_assignment' && trip.status !== 'cancelled');
   const sections = [
     { id: SECTION.map, label: c.detail.map },
+    ...(showsRoute ? [{ id: SECTION.route, label: roadsCopy.section }] : []),
     ...(backhaul ? [{ id: BACKHAUL_SECTION_ID, label: backhaulCopy.section }] : []),
     { id: SECTION.timeline, label: d.timeline },
     { id: SECTION.evidence, label: c.detail.evidence },
@@ -183,11 +199,6 @@ export default async function CarrierTripPage({
       <DetailRail>
         <RailSection label={d.status}>
           <TripStatusBadge status={trip.status} />
-          {data.businessUnitName && (
-            <p className="text-footnote text-text-dim">
-              {fleetCopy.businessUnit(data.businessUnitName)}
-            </p>
-          )}
         </RailSection>
         {data.agreedPriceCents !== null && (
           <RailSection label={d.agreedPrice}>
@@ -274,6 +285,7 @@ export default async function CarrierTripPage({
               label: m.destination,
             }}
             trail={locations.map((p) => ({ lat: p.latitude, lng: p.longitude }))}
+            route={mapRoute?.points}
           />
           <div className="space-y-0.5">
             <p
@@ -287,7 +299,30 @@ export default async function CarrierTripPage({
             </p>
             {live && <p className="text-footnote text-text-dim">{m.live}</p>}
           </div>
+          {mapRoute && (
+            <p className="text-subhead">
+              <a
+                href={mapRoute.directionsHref}
+                target="_blank"
+                rel="noreferrer"
+                className={textLink}
+              >
+                {roadsCopy.map.openGoogleMaps}
+              </a>{' '}
+              <span className="text-footnote text-text-dim">
+                {roadsCopy.map.openGoogleMapsHint}
+              </span>
+            </p>
+          )}
         </PageSection>
+
+        {showsRoute && (
+          <AssignedRouteSection
+            id={SECTION.route}
+            route={route}
+            started={trip.status !== 'assigned'}
+          />
+        )}
 
         {backhaul && (
           <PageSection

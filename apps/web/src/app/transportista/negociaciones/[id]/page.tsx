@@ -3,7 +3,6 @@ import {
   carrierLoadsCopy,
   carrierWebCopy,
   chatCopy,
-  fleetCopy,
   unitLabel,
 } from '@transport/shared';
 import type { Metadata } from 'next';
@@ -50,7 +49,6 @@ export default async function CarrierNegotiationPage({
     // The company's trip of a won negotiation (G10b); RLS hides anyone else's.
     findCarrierTripId(supabase, companyId, negotiation.loadId),
   ]);
-  const unitName = units.operable.find((u) => u.id === negotiation.businessUnitId)?.name;
   const small = buttonVariants({ variant: 'secondary', size: 'sm' });
 
   return (
@@ -60,7 +58,6 @@ export default async function CarrierNegotiationPage({
       <PageHeader
         title={c.title2(load ? loadRoute(load) : c.unavailableLoad)}
         status={load && <CarrierLoadBadges load={load} />}
-        description={unitName ? fleetCopy.businessUnit(unitName) : undefined}
       />
 
       <DetailLayout
@@ -80,9 +77,8 @@ export default async function CarrierNegotiationPage({
               label: unitLabel(u),
               businessUnitId: u.business_unit_id,
             }))}
-            businessUnits={units.operable}
+            needsUnit={units.operable.length > 1}
             defaultVehicleId={null}
-            defaultBusinessUnitId={negotiation.businessUnitId}
             negotiationBusinessUnitId={negotiation.businessUnitId}
             tripHref={tripId ? carrierTripPath(tripId) : null}
           />

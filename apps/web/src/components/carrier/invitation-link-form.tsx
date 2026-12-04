@@ -26,6 +26,7 @@ export function InvitationLinkForm({
   kind,
   label,
   units = [],
+  impliedUnitId = null,
   operatorId,
   withName = false,
   companyName,
@@ -35,6 +36,11 @@ export function InvitationLinkForm({
   label: string;
   /** Business units to choose from (none when the link names an operator row). */
   units?: readonly BusinessUnitOption[];
+  /**
+   * The unit of a new operator when there is nothing to choose: the internal
+   * unit of a company that registered none (D19-E1), never shown by name.
+   */
+  impliedUnitId?: string | null;
   operatorId?: string;
   withName?: boolean;
   /** For the text shared with the link. */
@@ -94,7 +100,10 @@ export function InvitationLinkForm({
           </div>
         </fieldset>
       )}
-      {!operatorId && kind === 'operator' && (
+      {!operatorId && kind === 'operator' && units.length === 0 && impliedUnitId && (
+        <input type="hidden" name="unitIds" value={impliedUnitId} />
+      )}
+      {!operatorId && kind === 'operator' && units.length > 0 && (
         <Field label={managerCompanyCopy.operators.unitLabel} htmlFor={`${id}-unit`}>
           <Select
             id={`${id}-unit`}

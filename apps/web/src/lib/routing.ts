@@ -54,10 +54,13 @@ export const paths = {
   inviteCarrierOperator: '/transportista/flota/operadores/invitar',
   carrierRoutes: '/transportista/rutas',
   carrierCompany: '/transportista/empresa',
-  /** Subscription (H3): the Gerente pays; the Coordinador only sees the state. */
+  /** Gone (D24-E2): the old address redirects to the carrier's home. */
   carrierSubscription: '/transportista/suscripcion',
-  /** Cobranza (I3): what Fulmis pays the carrier for each trip. */
+  /** Cobranza (I3): what Fulmis pays the carrier for each trip. Only the Gerente (D53). */
   carrierCollections: '/transportista/cobranza',
+  /** Flota (D52): the coordinators of the company, for the Gerente. */
+  carrierCoordinators: '/transportista/flota/coordinadores',
+  inviteCarrierCoordinator: '/transportista/flota/coordinadores/invitar',
   admin: '/admin',
   adminQueue: '/admin/verificacion',
   adminUsers: '/admin/usuarios',
@@ -66,6 +69,7 @@ export const paths = {
   adminTrips: '/admin/viajes',
   adminIncidents: '/admin/incidencias',
   adminRoads: '/admin/carreteras',
+  /** Gone (D24-E2): the old address redirects to the admin's home. */
   adminSubscriptions: '/admin/suscripciones',
   /** Platform settings (I2): the pilot's support number and hours. */
   adminSettings: '/admin/ajustes',

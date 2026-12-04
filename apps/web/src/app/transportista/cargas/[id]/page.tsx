@@ -1,4 +1,5 @@
 import {
+  assignedRouteFromSuggestion,
   carrierLoadsCopy,
   carrierWebCopy,
   chatCopy,
@@ -23,6 +24,7 @@ import { RealtimeRefresh } from '@/components/realtime/realtime-refresh';
 import { DetailLayout } from '@/components/ui/detail-layout';
 import { Notice } from '@/components/ui/notice';
 import { PageHeader } from '@/components/ui/page-header';
+import { mapRouteOf } from '@/lib/carrier/assigned-route';
 import { carrierContext } from '@/lib/carrier/context';
 import {
   emptyLegs,
@@ -42,9 +44,12 @@ const c = carrierWebCopy.detail;
 export const metadata: Metadata = { title: carrierLoadsCopy.detail.title };
 
 /**
- * Load detail for the carrier staff (G10a; B19 on the app): route with the
- * empty km of the nearest compatible unit, the negotiation of the company
- * (offer, counter, accept, reject, withdraw) and its chat, and the load's data.
+ * Load detail for the carrier staff (G10a; B19 on the app): the map with the
+ * trace of the route its trip is assigned (T2, D31-E1: mandatory, by road)
+ * next to its segments, tolls and kilometres; the empty km of the nearest
+ * compatible unit; the negotiation of the company (offer, counter, accept,
+ * reject, withdraw) and its chat; and the load's data. The offer never asks
+ * for a business unit (D19-E2): it comes from the truck.
  */
 export default async function CarrierLoadPage({
   params,
@@ -58,7 +63,7 @@ export default async function CarrierLoadPage({
     getLoadNegotiation(supabase, companyId, id),
   ]);
   // With a negotiation under way, only its business unit's units may be
-  // proposed (make_offer, counter_offer), whatever the picker says.
+  // proposed (make_offer, counter_offer).
   const carrierUnits = await listCarrierUnits(
     supabase,
     companyId,
@@ -96,6 +101,11 @@ export default async function CarrierLoadPage({
   ]);
   const roadAxles = roadUnit ? vehicleAxles(roadUnit) : defaultAxleCount('tractor', null);
   const road = suggestLoadRoad(roadContext, load, roadAxles);
+  // D31-E1: the same route on the map, traced by road through its points.
+  const assigned =
+    road.source === 'catalog' ? assignedRouteFromSuggestion(road, roadContext.corridors) : null;
+  const pickup = { lat: load.origin_lat, lng: load.origin_lng };
+  const delivery = { lat: load.destination_lat, lng: load.destination_lng };
 
   return (
     <>
@@ -122,9 +132,8 @@ export default async function CarrierLoadPage({
               label: unitLabel(u),
               businessUnitId: u.business_unit_id,
             }))}
-            businessUnits={units.operable}
+            needsUnit={units.operable.length > 1}
             defaultVehicleId={defaultUnit}
-            defaultBusinessUnitId={units.selected?.id ?? null}
             negotiationBusinessUnitId={negotiation?.businessUnitId ?? null}
             tripHref={tripId ? carrierTripPath(tripId) : null}
           />
@@ -139,6 +148,7 @@ export default async function CarrierLoadPage({
               label: load.destination_city,
             }}
             roadFactor={serverRoadFactor()}
+            route={assigned ? mapRouteOf(assigned, pickup, delivery) : null}
           />
           <p className="text-subhead text-text-dim">
             {best
@@ -151,15 +161,16 @@ export default async function CarrierLoadPage({
           </p>
         </PageSection>
 
-        <PageSection title={c.details}>
-          <LoadDetails load={load} />
-        </PageSection>
-
         <SuggestedRoute
           road={road}
           estimateFor={roadsCopy.estimateFor(roadUnit ? unitLabel(roadUnit) : null, roadAxles)}
           pickupDwell={pickupDwell}
+          assigned={tripId !== null}
         />
+
+        <PageSection title={c.details}>
+          <LoadDetails load={load} />
+        </PageSection>
 
         <PageSection
           title={carrierLoadsCopy.chat.title}

@@ -27,7 +27,7 @@ export const metadata: Metadata = { title: fleetCopy.routes.title };
 
 /** Usual routes of the company, used for recommendations and return trips (G10b; B18 on the app). */
 export default async function CarrierRoutesPage() {
-  const { supabase, companyId } = await carrierContext(paths.carrierRoutes);
+  const { supabase, companyId, isManager } = await carrierContext(paths.carrierRoutes);
   const [routes, roadContext, preferences] = await Promise.all([
     listCarrierRoutes(supabase, companyId),
     loadRoadContext(supabase),
@@ -55,7 +55,7 @@ export default async function CarrierRoutesPage() {
     <>
       <PageHeader title={c.title} description={c.routes.description} />
       <div className="mb-6">
-        <FleetNav current="routes" />
+        <FleetNav current="routes" isManager={isManager} />
       </div>
       <div className="grid gap-8 lg:grid-cols-[1fr_22rem]">
         <PageSection title={fleetCopy.routes.title} className="min-w-0">

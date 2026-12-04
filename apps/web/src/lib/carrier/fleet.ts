@@ -84,7 +84,7 @@ export async function loadFleetContext(
 // ---------------------------------------------------------------------------
 
 const VEHICLE_COLUMNS =
-  'id, kind, plate, fleet_number, model_year, unit_type, capacity_kg, capacity_m3, features, axle_count, business_unit_id, current_operator_id, business_unit:business_units!vehicles_business_unit_fkey(name)';
+  'id, kind, plate, fleet_number, model_year, unit_type, capacity_kg, capacity_m3, features, axle_count, business_unit_id, current_operator_id, business_unit:business_units!vehicles_business_unit_fkey(name, is_default)';
 
 /**
  * Units waiting for their release (G5, D20), of one unit or of every unit
@@ -179,7 +179,7 @@ export async function getCarrierVehicle(
 // ---------------------------------------------------------------------------
 
 const OPERATOR_COLUMNS =
-  'id, full_name, email, phone, license_number, license_type, license_expires_on, profile_id, business_unit_id, business_unit:business_units!operators_business_unit_fkey(name)';
+  'id, full_name, email, phone, license_number, license_type, license_expires_on, profile_id, business_unit_id, business_unit:business_units!operators_business_unit_fkey(name, is_default)';
 
 /**
  * Active operators of the given business units, oldest first, with their

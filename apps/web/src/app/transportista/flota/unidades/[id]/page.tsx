@@ -106,13 +106,13 @@ export default async function CarrierUnitPage({
                   />
                 )}
               </RailSection>
-              {isManager && units.operable.some((u) => u.id !== vehicle.business_unit_id) && (
+              {isManager && units.visible.some((u) => u.id !== vehicle.business_unit_id) && (
                 <RailSection label={c.businessUnitField}>
                   <MoveForm
                     kind="vehicle"
                     id={vehicle.id}
                     currentUnitId={vehicle.business_unit_id}
-                    units={units.operable}
+                    units={units.visible}
                   />
                 </RailSection>
               )}

@@ -1,9 +1,10 @@
 'use client';
 
-import { clientTripsCopy, type LatLng } from '@transport/shared';
+import { clientTripsCopy, roadsCopy, type LatLng } from '@transport/shared';
 import { useEffect, useRef, useState } from 'react';
 
 import { RouteDiagram, type RoutePoint } from '@/components/loads/route-map';
+import { useRouteTrace } from '@/components/loads/use-route-trace';
 import { googleMapId, googleMapsKey, loadGoogleMaps } from '@/lib/google-maps';
 import { mapColors } from '@/lib/map-colors';
 
@@ -13,22 +14,29 @@ const c = clientTripsCopy.map;
  * Trip map: origin, destination, the unit's trail and its last point. The
  * page re-renders with new points while the trip is active (polling), so this
  * only redraws the overlays and keeps the user's zoom after the first fit.
- * Without a Maps key, or if Maps fails, the diagram placeholder is shown.
+ * With the trip's assigned route (T2, D31-E1; the carrier's screen) its trace
+ * by road is drawn under the trail: where the truck must go, next to where it
+ * went. Without a Maps key, or if Maps fails, the diagram placeholder is
+ * shown.
  */
 export function TripMap({
   origin,
   destination,
   trail,
+  route,
 }: {
   origin: RoutePoint;
   destination: RoutePoint;
   trail: readonly LatLng[];
+  /** The points of the assigned route, in travel order (assignedRoutePoints). */
+  route?: readonly LatLng[];
 }) {
   const key = googleMapsKey();
   const container = useRef<HTMLDivElement>(null);
   const fitted = useRef(false);
   const [map, setMap] = useState<google.maps.Map | null>(null);
   const [failed, setFailed] = useState(false);
+  const traced = useRouteTrace(map, route);
 
   useEffect(() => {
     if (!key || map) return;
@@ -109,15 +117,26 @@ export function TripMap({
 
   const showMap = Boolean(key) && !failed;
   return (
-    <div className="relative h-72 overflow-hidden border bg-surface-high lg:h-96">
-      <div ref={container} className="absolute inset-0" hidden={!showMap} />
-      {!showMap && (
-        <RouteDiagram
-          origin={origin}
-          destination={destination}
-          trail={trail}
-          caption={c.unavailable}
+    <div className="space-y-2">
+      <div className="relative h-72 overflow-hidden border bg-surface-high lg:h-96">
+        <div
+          ref={container}
+          className="absolute inset-0"
+          hidden={!showMap}
+          data-trace={traced ?? undefined}
         />
+        {!showMap && (
+          <RouteDiagram
+            origin={origin}
+            destination={destination}
+            trail={trail}
+            route={route}
+            caption={c.unavailable}
+          />
+        )}
+      </div>
+      {showMap && traced === 'straight' && (
+        <p className="px-1 text-footnote text-text-dim">{roadsCopy.map.straightLines}</p>
       )}
     </div>
   );

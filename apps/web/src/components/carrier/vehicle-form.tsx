@@ -50,7 +50,7 @@ export function VehicleForm({
   /** Current values (text), to edit or refill. */
   initial: Record<string, string>;
   features: readonly SpecialRequirement[];
-  /** Business units the new unit may join (empty when editing). */
+  /** Business units the new unit may join (empty when editing, or when there is nothing to choose). */
   businessUnits: readonly BusinessUnitOption[];
   defaultBusinessUnitId: string | null;
   /** Whether "Guardar" is the screen's primary (not while a release waits on the same screen). */
@@ -105,7 +105,11 @@ export function VehicleForm({
             </Select>
           </FormField>
         )}
-        {!vehicleId && (
+        {/* D19-E1: a company without business units of its own is not asked for one. */}
+        {!vehicleId && businessUnits.length === 0 && defaultBusinessUnitId && (
+          <input type="hidden" name="businessUnitId" value={defaultBusinessUnitId} />
+        )}
+        {!vehicleId && businessUnits.length > 0 && (
           <FormField
             label={w.businessUnitField}
             htmlFor={`${id}-business-unit`}

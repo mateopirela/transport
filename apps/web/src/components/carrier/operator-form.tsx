@@ -72,7 +72,11 @@ export function OperatorForm({
           hint={emailLocked ? w.operators.emailLocked : undefined}
         />
         <Field name="phone" type="tel" label={c.phoneLabel} state={fieldState} />
-        {!operatorId && (
+        {/* D19-E1: a company without business units of its own is not asked for one. */}
+        {!operatorId && businessUnits.length === 0 && defaultBusinessUnitId && (
+          <input type="hidden" name="businessUnitId" value={defaultBusinessUnitId} />
+        )}
+        {!operatorId && businessUnits.length > 0 && (
           <FormField
             label={w.businessUnitField}
             htmlFor={`${id}-business-unit`}

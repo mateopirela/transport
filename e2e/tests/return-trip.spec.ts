@@ -113,7 +113,8 @@ test('the GDL → MTY return trip is contracted before the unloading in Guadalaj
     await expect(section.getByText(roadsCopy.mandatory)).toBeVisible();
     await expect(section.getByText(roadsCopy.acknowledge.pendingStaff)).toBeVisible();
     const segments = section.getByTestId('assigned-route-segments').getByRole('listitem');
-    expect(await segments.count()).toBeGreaterThan(1);
+    const segmentCount = await segments.count();
+    expect(segmentCount).toBeGreaterThan(1);
     // Each segment says "Cuota" or "Libre" and its kilometres.
     await expect(segments.first()).toContainText(/Cuota|Libre/u);
     await expect(segments.first()).toContainText(/\d km/u);
@@ -124,6 +125,19 @@ test('the GDL → MTY return trip is contracted before the unloading in Guadalaj
     const href = new URL((await maps.getAttribute('href')) ?? '');
     expect(href.origin + href.pathname).toBe('https://www.google.com/maps/dir/');
     expect(href.searchParams.get('waypoints')?.split('|').length).toBeGreaterThan(0);
+
+    // The load of the trip shows that same stored route (what the operator
+    // confirms), no longer what the catalog would assign today.
+    await andrea.goto(`/transportista/cargas/${ids.returnLoad}`);
+    const onLoad = andrea.locator('section', {
+      has: andrea.getByRole('heading', { name: roadsCopy.section }),
+    });
+    await expect(onLoad.getByText(roadsCopy.mandatory)).toBeVisible();
+    await expect(onLoad.getByText(roadsCopy.acknowledge.pendingStaff)).toBeVisible();
+    await expect(onLoad.getByText(roadsCopy.beforeAssignment, { exact: false })).toHaveCount(0);
+    await expect(onLoad.getByTestId('assigned-route-segments').getByRole('listitem')).toHaveCount(
+      segmentCount,
+    );
     await andrea.close();
   });
 });

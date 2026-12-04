@@ -58,8 +58,9 @@ export function traceRoute(points: readonly LatLng[]): Promise<RouteTrace> {
   const key = routeTraceKey(points);
   const cached = traces.get(key);
   if (cached) return cached;
-  const trace = google.maps
-    .importLibrary('routes')
+  // Inside the chain, so a missing library is a fallback too, never a throw.
+  const trace = Promise.resolve()
+    .then(() => google.maps.importLibrary('routes'))
     .then(({ DirectionsService }) =>
       new DirectionsService().route({
         origin,

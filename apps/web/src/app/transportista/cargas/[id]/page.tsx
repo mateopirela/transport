@@ -4,6 +4,7 @@ import {
   carrierWebCopy,
   chatCopy,
   defaultAxleCount,
+  dwellCopy,
   formatDistance,
   roadsCopy,
   suggestLoadRoad,
@@ -16,6 +17,7 @@ import { CarrierLoadBadges } from '@/components/carrier/brokered-badge';
 import { LoadDetails, loadRoute } from '@/components/carrier/load-details';
 import { CarrierNegotiationPanel } from '@/components/carrier/negotiation-panel';
 import { RECOMMENDED_UNIT_PARAM } from '@/components/carrier/recommendation-card';
+import { AssignedRouteSection } from '@/components/carrier/assigned-route';
 import { SuggestedRoute } from '@/components/carrier/suggested-route';
 import { ChatPanel } from '@/components/chat/chat-panel';
 import { RouteMap } from '@/components/loads/route-map';
@@ -24,7 +26,7 @@ import { RealtimeRefresh } from '@/components/realtime/realtime-refresh';
 import { DetailLayout } from '@/components/ui/detail-layout';
 import { Notice } from '@/components/ui/notice';
 import { PageHeader } from '@/components/ui/page-header';
-import { mapRouteOf } from '@/lib/carrier/assigned-route';
+import { loadRouteSource, mapRouteOf } from '@/lib/carrier/assigned-route';
 import { carrierContext } from '@/lib/carrier/context';
 import {
   emptyLegs,
@@ -33,7 +35,7 @@ import {
   listCarrierUnits,
 } from '@/lib/carrier/loads';
 import { loadRoadContext } from '@/lib/carrier/roads';
-import { findCarrierTripId } from '@/lib/carrier/trips';
+import { findCarrierTripRoute } from '@/lib/carrier/trips';
 import { getChat } from '@/lib/chat/queries';
 import { loadPickupDwell } from '@/lib/dwell';
 import { serverRoadFactor } from '@/lib/loads/queries';
@@ -89,21 +91,31 @@ export default async function CarrierLoadPage({
   const labels = new Map(carrierUnits.map((u) => [u.id, unitLabel(u)]));
   // H4: the suggested road for the unit that leads (its axles pick the toll class).
   const roadUnit = carrierUnits.find((u) => u.id === (best?.vehicleId ?? preferred));
-  const [chat, tripId, roadContext, pickupDwell] = await Promise.all([
+  const [chat, trip, roadContext, pickupDwell] = await Promise.all([
     negotiation?.conversationId
       ? getChat(supabase, negotiation.conversationId, companyId)
       : Promise.resolve(null),
-    // The company's trip of a won load (G10b); RLS hides anyone else's.
-    findCarrierTripId(supabase, companyId, load.id),
+    // The company's trip of a won load (G10b) with the route saved for it
+    // (D31-E1); RLS hides anyone else's.
+    findCarrierTripRoute(supabase, companyId, load.id),
     loadRoadContext(supabase),
     // H5: the typical waiting and loading time at its pickup, at that hour.
     loadPickupDwell(supabase, load),
   ]);
   const roadAxles = roadUnit ? vehicleAxles(roadUnit) : defaultAxleCount('tractor', null);
   const road = suggestLoadRoad(roadContext, load, roadAxles);
-  // D31-E1: the same route on the map, traced by road through its points.
+  const tripId = trip?.tripId ?? null;
+  // D31-E1: one route on the map and in the list. Before the trip is
+  // assigned, what the catalog would assign today; after, the route stored
+  // with the trip (what its operator confirms), whatever the catalog or the
+  // preferences say now; a trip assigned without a route shows none.
+  const routeSource = loadRouteSource(trip);
   const assigned =
-    road.source === 'catalog' ? assignedRouteFromSuggestion(road, roadContext.corridors) : null;
+    routeSource === 'trip'
+      ? (trip?.route ?? null)
+      : routeSource === 'catalog' && road.source === 'catalog'
+        ? assignedRouteFromSuggestion(road, roadContext.corridors)
+        : null;
   const pickup = { lat: load.origin_lat, lng: load.origin_lng };
   const delivery = { lat: load.destination_lat, lng: load.destination_lng };
 
@@ -161,12 +173,25 @@ export default async function CarrierLoadPage({
           </p>
         </PageSection>
 
-        <SuggestedRoute
-          road={road}
-          estimateFor={roadsCopy.estimateFor(roadUnit ? unitLabel(roadUnit) : null, roadAxles)}
-          pickupDwell={pickupDwell}
-          assigned={tripId !== null}
-        />
+        {routeSource === 'catalog' ? (
+          <SuggestedRoute
+            road={road}
+            estimateFor={roadsCopy.estimateFor(roadUnit ? unitLabel(roadUnit) : null, roadAxles)}
+            pickupDwell={pickupDwell}
+          />
+        ) : (
+          <>
+            <AssignedRouteSection
+              route={trip?.route ?? null}
+              started={trip?.status !== 'assigned'}
+            />
+            {pickupDwell && (
+              <p className="text-subhead text-text-dim tabular-nums">
+                {dwellCopy.pickup(pickupDwell)}
+              </p>
+            )}
+          </>
+        )}
 
         <PageSection title={c.details}>
           <LoadDetails load={load} />

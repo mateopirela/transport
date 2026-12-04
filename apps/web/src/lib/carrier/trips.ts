@@ -11,6 +11,7 @@ import {
   uploadableTripDocumentKinds,
   uuidField,
   type AssignableOperator,
+  type AssignedRoute,
   type AssignableUnit,
   type LicensePairs,
   type Tables,
@@ -133,6 +134,41 @@ export async function findCarrierTripId(
     .maybeSingle();
   if (error) throw new Error(`Load trip query failed: ${error.message}`);
   return data?.id ?? null;
+}
+
+export interface LoadTripRoute {
+  tripId: string;
+  status: TripStatus;
+  /** The route stored with the trip when it was assigned (D31-E1); null when it has none. */
+  route: AssignedRoute | null;
+}
+
+/**
+ * The company's trip of a load with the route saved for it, for the load
+ * detail: once the trip is assigned, the mandatory route is the stored one
+ * (what the operator confirms), never what the catalog would say today. Null
+ * when the company has no visible trip of the load (RLS).
+ */
+export async function findCarrierTripRoute(
+  supabase: Supabase,
+  companyId: string,
+  loadId: string,
+): Promise<LoadTripRoute | null> {
+  const { data: trip, error } = await supabase
+    .from('trips')
+    .select('id, status')
+    .eq('load_id', loadId)
+    .eq('carrier_company_id', companyId)
+    .maybeSingle();
+  if (error) throw new Error(`Load trip query failed: ${error.message}`);
+  if (!trip) return null;
+  const route = await supabase
+    .from('trip_routes')
+    .select(TRIP_ROUTE_SELECT)
+    .eq('trip_id', trip.id)
+    .maybeSingle();
+  if (route.error) throw new Error(`Trip route query failed: ${route.error.message}`);
+  return { tripId: trip.id, status: trip.status, route: parseAssignedRoute(route.data) };
 }
 
 /** Statuses in which a trip keeps a unit and an operator busy (warnings of the assignment). */

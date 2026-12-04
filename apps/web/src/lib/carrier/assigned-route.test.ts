@@ -1,7 +1,7 @@
 import type { AssignedRoute } from '@transport/shared';
 import { describe, expect, it } from 'vitest';
 
-import { mapRouteOf } from './assigned-route';
+import { loadRouteSource, mapRouteOf } from './assigned-route';
 
 const place = (city: string, lat: number, lng: number) => ({ city, state: '', lat, lng });
 const MTY = place('Monterrey', 25.6866, -100.3161);
@@ -69,5 +69,25 @@ describe('mapRouteOf', () => {
     const map = mapRouteOf(single, pickup, delivery);
     expect(map.points).toHaveLength(2);
     expect(new URL(map.directionsHref).searchParams.has('waypoints')).toBe(false);
+  });
+});
+
+describe('loadRouteSource', () => {
+  it('shows the catalog route before the trip is assigned', () => {
+    expect(loadRouteSource(null)).toBe('catalog');
+    expect(loadRouteSource({ status: 'pending_assignment', route: null })).toBe('catalog');
+    // Cancelled before it was assigned a route: nothing was ever mandatory.
+    expect(loadRouteSource({ status: 'cancelled', route: null })).toBe('catalog');
+  });
+
+  it('shows the route saved with the trip once it is assigned, in any later status', () => {
+    for (const status of ['assigned', 'in_transit', 'delivered', 'cancelled'] as const) {
+      expect(loadRouteSource({ status, route: ROUTE })).toBe('trip');
+    }
+  });
+
+  it('shows no mandatory route for a trip assigned without one', () => {
+    expect(loadRouteSource({ status: 'assigned', route: null })).toBe('none');
+    expect(loadRouteSource({ status: 'delivered', route: null })).toBe('none');
   });
 });

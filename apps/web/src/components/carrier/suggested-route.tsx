@@ -20,8 +20,10 @@ import { MandatoryRouteTag, SegmentKindPill } from './assigned-route';
 import { groupRow } from '@/components/ui/variants';
 
 /**
- * "Ruta asignada" of a load (H4, D31; mandatory since D31-E1): the corridor
- * of the road catalog its trip is assigned, the estimated tolls for the
+ * "Ruta asignada" of a load BEFORE its trip is assigned (H4, D31; mandatory
+ * since D31-E1): the corridor of the road catalog its trip will be assigned
+ * (once it is, the load shows the route stored with the trip instead:
+ * AssignedRouteSection), the estimated tolls for the
  * unit's class with their source and date, the warnings of unsafe segments
  * at the hour the truck passes, and the segments in order, each one "cuota"
  * or "libre" with its kilometres. The map of the same route is the section
@@ -32,14 +34,11 @@ export function SuggestedRoute({
   road,
   estimateFor,
   pickupDwell,
-  assigned = false,
 }: {
   road: RoadSuggestion;
   /** Which truck the tolls were estimated for (roadsCopy.estimateFor). */
   estimateFor: string;
   pickupDwell?: DwellEstimate | null;
-  /** The load already has a trip of the company: the route is no longer "to be assigned". */
-  assigned?: boolean;
 }) {
   const dwell = pickupDwell ? (
     <p className="text-subhead text-text-dim tabular-nums">{dwellCopy.pickup(pickupDwell)}</p>
@@ -63,8 +62,7 @@ export function SuggestedRoute({
       action={<MandatoryRouteTag />}
     >
       <p className="text-subhead text-text-dim">
-        {roadsCopy.mandatoryHint}
-        {!assigned && ` ${roadsCopy.beforeAssignment}`}
+        {roadsCopy.mandatoryHint} {roadsCopy.beforeAssignment}
       </p>
       {road.usesAvoided && <Notice tone="info">{roadsCopy.usesAvoided}</Notice>}
       <div className="space-y-1 border bg-cell px-4 py-3">

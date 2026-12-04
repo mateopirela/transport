@@ -75,8 +75,10 @@ export function TripMap({
           cleanup.push(() => (marker.map = null));
         }
         const bounds = new google.maps.LatLngBounds(origin).extend(destination);
-        // The whole recorded path is visible on the first fit.
+        // The whole recorded path is visible on the first fit, and so is the
+        // assigned route, which may bend outside the two ends.
         for (const point of trail) bounds.extend(point);
+        for (const point of route ?? []) bounds.extend(point);
         if (trail.length > 1) {
           const line = new google.maps.Polyline({
             map,
@@ -113,7 +115,7 @@ export function TripMap({
       cancelled = true;
       for (const fn of cleanup) fn();
     };
-  }, [map, origin, destination, trail]);
+  }, [map, origin, destination, trail, route]);
 
   const showMap = Boolean(key) && !failed;
   return (

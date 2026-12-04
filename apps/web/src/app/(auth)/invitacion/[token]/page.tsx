@@ -42,12 +42,15 @@ export default async function InvitationPage({ params }: PageProps<'/invitacion/
   const row = 'flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 px-4 py-3';
   const details = (
     <dl className="divide-y divide-separator border bg-cell text-subhead">
-      <div className={row}>
-        <dt className="text-text-dim">
-          {preview.kind === 'coordinator' ? c.coordinator.units : c.operator.unit}
-        </dt>
-        <dd className="text-text">{preview.business_unit_names.join(', ')}</dd>
-      </div>
+      {/* Empty for the internal unit, which no screen names (D19-E1). */}
+      {preview.business_unit_names.length > 0 && (
+        <div className={row}>
+          <dt className="text-text-dim">
+            {preview.kind === 'coordinator' ? c.coordinator.units : c.operator.unit}
+          </dt>
+          <dd className="text-text">{preview.business_unit_names.join(', ')}</dd>
+        </div>
+      )}
       {preview.inviter_name && (
         <div className={row}>
           <dt className="text-text-dim">{c.inviterLabel}</dt>

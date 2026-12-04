@@ -20,6 +20,8 @@ import { acceptTermsOnWeb, signInOnWeb } from '../support/web';
 //     joins the company from the same link.
 //   * An Operador creates their account with a phone (Edge Function
 //     redeem-invitation) and then signs in with that phone.
+//   * An operator invited by José, the hombre-camión whose company registered
+//     no business unit, never reads the name of its internal unit (T4, D19-E1).
 
 const f = authCopy.fields;
 const c = authCopy.invitation;
@@ -133,4 +135,35 @@ test('an operator creates their account by phone and signs in with it', async ({
     await signInOnWeb(page, { phone: `+52 ${operator.phone}`, password: operator.password });
     await expect(page).toHaveURL(/\/solo-app/u);
   });
+});
+
+test('an invitation to a company without business units names no unit', async ({ page }) => {
+  // José's company only has its internal unit (supabase/seed.sql), which no
+  // screen names: the preview has the other rows and none for the unit.
+  const jose = await signInAs('jose');
+  const units = await jose.from('business_units').select('id, is_default').is('archived_at', null);
+  if (units.error) throw new Error(`business_units failed: ${units.error.message}`);
+  expect(units.data.map((unit) => unit.is_default)).toEqual([true]);
+  const { data, error } = await jose.rpc('create_invitation', {
+    p_kind: 'operator',
+    p_business_unit_ids: units.data.map((unit) => unit.id),
+  });
+  const invitation = data?.[0];
+  if (error || !invitation) {
+    throw new Error(`create_invitation failed: ${error?.message ?? 'no row'}`);
+  }
+
+  await page.goto(new URL(invitationUrl(baseURL, invitation.token)).pathname);
+  await expect(page.getByText(/te invita como Operador/u)).toBeVisible();
+  await expect(page.getByText(c.expiresLabel)).toBeVisible();
+  await expect(page.getByText(c.operator.unit, { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Principal')).toHaveCount(0);
+
+  // Nobody redeems it: revoked, so the demo data stays as it was.
+  const revoked = await jose.rpc('revoke_invitation', {
+    p_invitation_id: invitation.invitation_id,
+  });
+  if (revoked.error) throw new Error(`revoke_invitation failed: ${revoked.error.message}`);
+  await page.reload();
+  await expect(page.getByText(c.errors.invalid)).toBeVisible();
 });

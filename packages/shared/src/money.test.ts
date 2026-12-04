@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { parsePesosToCents, toCents } from './money';
+import { centsToPesosInput, parsePesosToCents, toCents } from './money';
 
 describe('parsePesosToCents', () => {
   it.each([
@@ -45,5 +45,14 @@ describe('toCents', () => {
     expect(() => toCents(2n ** 60n)).toThrow(RangeError);
     expect(() => toCents(-(2n ** 60n))).toThrow(RangeError);
     expect(() => toCents('9007199254740993')).toThrow(TypeError);
+  });
+});
+
+describe('centsToPesosInput', () => {
+  it('writes cents as the text of a price field, without floats', () => {
+    expect(centsToPesosInput(99900)).toBe('999.00');
+    expect(centsToPesosInput(5)).toBe('0.05');
+    expect(centsToPesosInput('1234567')).toBe('12345.67');
+    expect(parsePesosToCents(centsToPesosInput(1999))).toBe(1999);
   });
 });

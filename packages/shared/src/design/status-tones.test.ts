@@ -23,13 +23,10 @@ import {
   STATE_TONE_KEYS,
   STATE_TONES,
   stateToneColors,
-  subscriptionTone,
   tripStatusTone,
   verificationStatusTone,
 } from './status-tones';
 import { contrastRatio, palette, THEMES } from './tokens';
-
-const SUBSCRIPTION_STATUSES = ['pilot_free', 'active', 'past_due', 'canceled', 'none'] as const;
 
 describe('the six tones (§1.1)', () => {
   it('are attention, progress, pending, done, problem and inactive', () => {
@@ -82,7 +79,6 @@ describe('the tone of each status of the domain', () => {
       [VERIFICATION_STATUSES, verificationStatusTone],
       [['missing', ...VERIFICATION_STATUSES], requirementStateTone],
       [['pending', ...PROVIDER_STATUSES], providerStateTone],
-      [SUBSCRIPTION_STATUSES, subscriptionTone],
       [FREIGHT_CLIENT_STATUSES, freightClientTone],
       [FREIGHT_CARRIER_STATUSES, freightCarrierTone],
       [INCIDENT_STATUSES, incidentStatusTone],
@@ -124,7 +120,6 @@ describe('the tone of each status of the domain', () => {
 
   it('marks what is overdue, rejected or an open incident as a problem', () => {
     expect(freightClientTone('overdue')).toBe('problem');
-    expect(subscriptionTone('past_due')).toBe('problem');
     expect(offerStatusTone('rejected')).toBe('problem');
     expect(providerStateTone('revoked')).toBe('problem');
     expect(incidentStatusTone('open')).toBe('problem');

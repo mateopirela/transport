@@ -42,13 +42,7 @@ Orden dentro de un despliegue: **migraciones → funciones → web**. Si una mig
    select vault.create_secret('https://<ref>.supabase.co/functions/v1/dispatch-notifications', 'notifications_dispatch_url');
    select vault.create_secret('<NOTIFICATIONS_DISPATCH_SECRET>', 'notifications_dispatch_secret');
    ```
-5. **Suscripción con Stripe (H3, D30; opcional mientras dure el piloto).** Sin claves, las tres funciones de cobro responden `503 billing_disabled` y todo sigue en "Piloto gratis". El código no crea cuentas ni productos; cuando Mateo y JP fijen precios:
-   - En Stripe (modo prueba primero): un **producto** por plan (`Hombre camión`, `Empresa transportista`) con un **precio recurrente en MXN**; copiar cada `price_…` en `/admin/suscripciones` junto con el precio, que debe coincidir.
-   - **Webhook:** endpoint `https://<ref>.supabase.co/functions/v1/stripe-webhook` con los eventos `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid` e `invoice.payment_failed`. Su *signing secret* es `STRIPE_WEBHOOK_SECRET`.
-   - **Customer Portal:** activarlo (cambiar tarjeta, ver facturas, cancelar) con la URL de regreso `https://<web>/transportista/suscripcion`.
-   - Secretos de Edge Functions: `STRIPE_SECRET_KEY` y `STRIPE_WEBHOOK_SECRET` (y `SITE_URL`). No hace falta clave publicable: Checkout redirige.
-   - Versiones fijas: `npm:stripe@22.6.2` y la API `2026-08-26.dahlia` (`supabase/functions/_shared/stripe.ts`); cambiarlas es un cambio revisado.
-   - Prueba manual: con claves de prueba y el piloto terminado en `/admin/suscripciones`, el Gerente pulsa "Suscribirme", paga con `4242 4242 4242 4242` y, al volver, la suscripción queda "Activa". El bloqueo (`block`) lo decide Mateo; mientras tanto queda en `off`.
+5. **Suscripción: apagada (D24-E2).** No se configura nada de Stripe: sin `STRIPE_SECRET_KEY` ni `STRIPE_WEBHOOK_SECRET` las tres funciones de cobro responden `503 billing_disabled` y no tocan nada. Qué hacer con ellas en producción: [3.8](#38-suscripción-apagada-edge-functions-de-stripe-t4-d24-e2).
 6. **Facturas del flete (I5, D37; opcional mientras no haya PAC).** Sin `CFDI_PROVIDER` ni `CFDI_API_KEY`, `issue-client-cfdi` usa el proveedor `manual`: la plataforma no emite y el admin sube en `/admin/flete` el XML y el PDF del CFDI que emitió por fuera; `validate-carrier-cfdi` recibe el CFDI de cada transportista. Las dos funciones validan el XML y lo guardan en el bucket privado `invoices` (lo crea la migración). Los datos fiscales de Fulmis se capturan en `/admin/ajustes` (`fulmis.rfc`, `fulmis.legal_name`, `fulmis.tax_regime`, `fulmis.zip`); sin el RFC, los CFDI quedan "Sin validar" del lado de Fulmis. Cuando Mateo elija el PAC, su adaptador se agrega en `supabase/functions/issue-client-cfdi/provider.ts` y se cargan los dos secretos.
 7. **Primer Admin:** registrarlo como usuario normal y promoverlo en el SQL Editor: `update public.profiles set role = 'admin' where id = '<uuid>';`.
 8. Respaldos: en producción activar PITR (plan Pro) antes de abrir el piloto.
@@ -73,13 +67,13 @@ En `production`: _Deployment branches and tags_ limitado a `main` y `v*`, **sin*
 
 1. Crear el proyecto desde el repo con **Root Directory** `apps/web` (framework Next.js, pnpm).
 2. Los despliegues los hace CI con el CLI. Para que producción no salga antes que las migraciones, desactivar los despliegues automáticos de Git (Settings → Git → _Ignored Build Step_: `exit 0`, o desconectar el repositorio).
-3. Variables de entorno: en **Preview** las de staging y en **Production** las de producción: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`, `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID`, `NEXT_PUBLIC_SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_ENVIRONMENT`, `NEXT_PUBLIC_SENTRY_RELEASE` (opcional) y, para subir source maps, `SENTRY_AUTH_TOKEN` (sensible), `SENTRY_ORG`, `SENTRY_PROJECT`.
+3. Variables de entorno: en **Preview** las de staging y en **Production** las de producción: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`, `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID` (las dos de Google Maps: [3.7](#37-google-maps-llaves-apis-y-restricciones-t4-d31-e1)), `NEXT_PUBLIC_SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_ENVIRONMENT`, `NEXT_PUBLIC_SENTRY_RELEASE` (opcional) y, para subir source maps, `SENTRY_AUTH_TOKEN` (sensible), `SENTRY_ORG`, `SENTRY_PROJECT`.
 4. Dominio propio para producción. El aviso de privacidad queda en `https://<dominio>/aviso-de-privacidad` y los términos en `/terminos` (los enlazan las tiendas y la app).
 
 ### 3.4 Expo / EAS y tiendas
 
 1. `cd apps/mobile && npx eas-cli init` (crea el proyecto) → guardar el id como `EXPO_PUBLIC_EAS_PROJECT_ID` (local) y como **variable del repositorio** `EAS_PROJECT_ID` en GitHub (Settings → Variables → Actions; es público). **Mobile release** la necesita en el runner: EAS identifica el proyecto con `app.config.ts` antes de poder leer sus variables remotas.
-2. Variables de EAS (expo.dev → Environment variables) en `preview` (staging) y `production`: `EXPO_PUBLIC_SUPABASE_URL` (https), `EXPO_PUBLIC_SUPABASE_ANON_KEY`, `EXPO_PUBLIC_EAS_PROJECT_ID`, `EXPO_PUBLIC_SITE_URL`, `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY_IOS`, `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY_ANDROID`, `EXPO_PUBLIC_SENTRY_DSN`, `APP_BUNDLE_ID` y, como secretos, `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`.
+2. Variables de EAS (expo.dev → Environment variables) en `preview` (staging) y `production`: `EXPO_PUBLIC_SUPABASE_URL` (https), `EXPO_PUBLIC_SUPABASE_ANON_KEY`, `EXPO_PUBLIC_EAS_PROJECT_ID`, `EXPO_PUBLIC_SITE_URL`, `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY_IOS`, `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY_ANDROID` ([3.7](#37-google-maps-llaves-apis-y-restricciones-t4-d31-e1)), `EXPO_PUBLIC_SENTRY_DSN`, `APP_BUNDLE_ID` y, como secretos, `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`.
 3. Apple Developer: crear el App ID con el bundle id, la app en App Store Connect (su id va a `ASC_APP_ID`) y una API key de App Store Connect; cargar certificados y la key con `npx eas-cli credentials` (una vez, en modo interactivo).
 4. Google Play Console: crear la app, subir **a mano** el primer AAB (Google lo exige) y una cuenta de servicio con acceso a la API; cargar su JSON con `npx eas-cli credentials`. El envío usa la pista `internal` con estado `draft`; cuando la app ya tenga una versión publicada en esa pista, cambiar `releaseStatus` a `completed` en `apps/mobile/eas.json`.
 5. Fichas y justificación de ubicación: [tiendas.md](tiendas.md).
@@ -112,6 +106,62 @@ El despliegue **no** publica las plantillas ni la configuración de Auth: en un 
 5. **Authentication → URL Configuration:** _Redirect URLs_ conserva `transport://auth/callback`. El correo ya no abre ese enlace, pero la app lo sigue mandando como `emailRedirectTo` y con él `/auth/confirm` sabe que la cuenta se creó en la app y termina en `/correo-confirmado` ("Abrir la app").
 
 Comprobación: crear una cuenta de prueba en staging, ver el correo con el código y el botón, confirmar con el código desde otro dispositivo y, con otra cuenta, con el enlace.
+
+### 3.7 Google Maps: llaves, APIs y restricciones (T4, D31-E1)
+
+El código **no crea** llaves ni proyectos: las lee del entorno y, si falta una, esa pantalla muestra su alternativa (última columna). Todo esto lo hace Mateo en Google Cloud Console, en **un** proyecto con facturación activa (Maps Platform la exige aunque el uso quede dentro del crédito gratuito). Son **cuatro llaves, una por plataforma**: así cada una lleva la restricción de su plataforma y se puede rotar sin tocar las demás.
+
+| Llave (variable) | Dónde se guarda | APIs que hay que activar | Restricción de aplicación | Sin la llave |
+| --- | --- | --- | --- | --- |
+| Web: `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | Vercel, _Production_ (y _Preview_ con la de staging) | **Maps JavaScript API**, **Places API (New)** y **Directions API** | _Sitios web_ (referentes HTTP): `https://<dominio>/*` y la URL de producción de Vercel | Diagrama en lugar del mapa; ciudades predefinidas en lugar del autocompletado |
+| Android: `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY_ANDROID` | EAS, entornos `production` y `preview` | **Maps SDK for Android** | _Apps para Android_: paquete `mx.transport.app` (o el de `APP_BUNDLE_ID`) con sus huellas SHA-1 | La vista esquemática de la ruta |
+| iOS: `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY_IOS` | EAS, entornos `production` y `preview` | **Maps SDK for iOS** | _Apps para iOS_: bundle id `mx.transport.app` (o el de `APP_BUNDLE_ID`) | Apple Maps, con el mismo trazo |
+| Servidor: `GOOGLE_ROUTES_API_KEY` | Supabase → Edge Functions → Secrets | **Routes API** | Ninguna de aplicación (las Edge Functions no tienen IP fija); solo la de API | Distancia en línea recta por `ROAD_DISTANCE_FACTOR` |
+
+Pasos:
+
+1. **APIs y servicios → Biblioteca:** activar las seis APIs de la tabla. Nada más: no se usan Geocoding, Distance Matrix ni Maps Static.
+2. **Credenciales → Crear credenciales → Clave de API**, cuatro veces. En cada una, además de la restricción de aplicación de la tabla, poner **Restricciones de API → Restringir clave** con solo las APIs de su fila. Una llave sin restricción de API sirve para cualquier servicio de pago del proyecto.
+3. **Web.**
+   - `Directions API` es la que traza la ruta asignada **por carretera** (detalle de la carga y del viaje). Google la lista como servicio _Legacy_; si el proyecto no deja activarla, no pasa nada grave: el mapa une los puntos del catálogo con líneas rectas y lo dice ("Trazo aproximado"). Migrar ese trazo a Routes queda en el seguimiento de la ola T ([plan-ajustes.md §5](plan-ajustes.md)).
+   - `Places API (New)` es el autocompletado de direcciones al publicar una carga.
+   - **Map ID** (`NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID`): Google Maps Platform → Administración de mapas → crear un ID de tipo _JavaScript_, _vectorial_. Vacío usa `DEMO_MAP_ID` de Google, que sirve para probar y no para producción.
+   - Los referentes van con `https://` y `/*`. No agregar `localhost` a la llave de producción: para desarrollo, otra llave restringida a `http://localhost:*/*` y `http://127.0.0.1:*/*`.
+   - Las variables `NEXT_PUBLIC_*` se incrustan al compilar: después de guardarlas en Vercel hay que **volver a desplegar** (Actions → _Deploy production_, o el siguiente merge).
+4. **Android.** La restricción pide el paquete y la huella **SHA-1** del certificado con el que se firma lo que el teléfono instala. Agregar las dos:
+   - la del certificado de **firma de apps de Play** (Play Console → la app → Configuración → Integridad de la app → _Certificado de la clave de firma de apps_): es la que llevan las instalaciones desde Play, porque Google vuelve a firmar el AAB;
+   - la del keystore de **EAS** (`npx eas-cli credentials` → Android → _Keystore_ → SHA-1): es la que llevan los APK del perfil `preview`, que se instalan sin pasar por Play.
+   
+   Sin la huella correcta el mapa de Android se ve en blanco (gris, con el logo de Google) y `adb logcat` dice `Authorization failure`.
+5. **iOS.** Solo el bundle id. Sin esta llave la app no pierde el mapa (usa Apple Maps), así que puede esperar.
+6. **Servidor.** `GOOGLE_ROUTES_API_KEY` es un secreto: va en Supabase (Edge Functions → Secrets), nunca en Vercel ni en EAS. La usa `recommendations` para la distancia por carretera, siempre a través de `route_distance_cache`.
+7. **EAS.** Las dos llaves de la app se compilan dentro del binario (`apps/mobile/app.config.ts`): cambiarlas pide una **build nueva** (Actions → _Mobile release_), no basta con publicar otra vez la web. Por eso van como variables de EAS visibles en la build, no como secretos de servidor: lo que las protege es su restricción de paquete o bundle id. "Abrir en Google Maps" no usa ninguna llave.
+8. **Cuotas y alertas.** En Facturación → Presupuestos y alertas, un presupuesto mensual con aviso por correo; en cada API (Cuotas), un tope diario razonable para el piloto. Con las restricciones del paso 2, una llave copiada de la web o del binario no sirve desde otro sitio ni para otra API.
+
+Comprobación, con las llaves ya en su lugar y lo desplegado o compilado de nuevo:
+
+- Web: el detalle de una carga Monterrey → Guadalajara muestra el mapa con el trazo sobre la carretera y la etiqueta "Ruta obligatoria"; al publicar una carga, el campo de dirección sugiere lugares. En la consola del navegador no debe aparecer `RefererNotAllowedMapError` (referente mal escrito) ni `ApiNotActivatedMapError` (falta activar una API).
+- Android e iOS: el detalle de una carga y el viaje del operador muestran el mapa con el trazo de la ruta asignada.
+
+### 3.8 Suscripción apagada: Edge Functions de Stripe (T4, D24-E2)
+
+Desde T1 nadie paga suscripción: `assert_billing_allows` no rechaza nunca, `company_billing_state` responde lo mismo para todas las empresas y ninguna pantalla de la web ni de la app llama a `billing-checkout`, `billing-portal` ni `stripe-webhook`. Las tablas, los planes y las tres funciones **siguen en el repo y se despliegan** con cada merge (`supabase functions deploy` publica todas las de `supabase/functions/`).
+
+**Qué hacer hoy en producción (recomendado): dejarlas desplegadas y sin secretos.**
+
+1. Supabase → Edge Functions → Secrets del proyecto de producción: comprobar que **no existen** `STRIPE_SECRET_KEY` ni `STRIPE_WEBHOOK_SECRET`; si alguien los cargó, borrarlos. Sin ellos las tres responden `503 billing_disabled` antes de leer nada (lo prueban sus tests de Deno) y ninguna puede crear un cobro.
+2. Si llegó a crearse un endpoint de webhook en Stripe para `…/functions/v1/stripe-webhook`, eliminarlo en Stripe (Developers → Webhooks) para que no reintente contra un 503. Si nunca se creó una cuenta de Stripe, no hay nada que hacer.
+3. No hace falta tocar la base: no se borra ninguna tabla ni fila (plan-ajustes.md §0.1).
+
+**Desmontarlas** (opcional, decisión de Mateo: plan-ajustes.md §4). Borrarlas a mano del panel no dura: el siguiente despliegue las vuelve a publicar. Para quitarlas de verdad hace falta un PR que borre `supabase/functions/billing-checkout`, `billing-portal` y `stripe-webhook` (y su bloque en `supabase/config.toml`) y, **después** de ese merge, una sola vez:
+
+```sh
+supabase functions delete billing-checkout --project-ref <ref>
+supabase functions delete billing-portal --project-ref <ref>
+supabase functions delete stripe-webhook --project-ref <ref>
+```
+
+Mientras no se decida, el costo de dejarlas es nulo: no reciben tráfico y no tienen secretos.
 
 ## 4. Liberar una versión
 

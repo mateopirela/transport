@@ -1,9 +1,4 @@
-import {
-  subscriptionTone,
-  type StateTone,
-  type SubscriptionStatus,
-  type VerificationStatus,
-} from '@transport/shared';
+import type { StateTone, VerificationStatus } from '@transport/shared';
 
 import type { NegotiationState } from '@/lib/offers/board';
 
@@ -46,9 +41,4 @@ export function negotiationTone(state: NegotiationState): StateTone {
     case 'closed':
       return 'inactive';
   }
-}
-
-/** A subscription (H3). */
-export function subscriptionStatusTone(status: SubscriptionStatus): StateTone {
-  return subscriptionTone(status);
 }

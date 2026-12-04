@@ -145,13 +145,6 @@ export const managerCompanyCopy = {
     revoke: 'Cancelar',
     revoked: 'Invitación cancelada.',
   },
-  supervision: {
-    title: 'Supervisión',
-    description: 'Viajes activos y por asignar de cada unidad de negocio.',
-    activeTrips: (count: number) => `${count} ${count === 1 ? 'viaje activo' : 'viajes activos'}`,
-    toAssign: (count: number) => `${count} por asignar`,
-    viewTrips: 'Ver viajes',
-  },
 } as const;
 
 /** Errors of the "Mi empresa" RPCs (supabase/migrations/…_manager_company.sql). */

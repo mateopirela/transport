@@ -258,8 +258,6 @@ export const adminPanelCopy = {
     commissionHelp: 'La comisión general de los viajes nuevos.',
     quickPay: 'Pago rápido',
     quickPayHelp: 'La tarifa y el límite de lo aprobado que el cliente todavía no paga.',
-    subscription: 'Suscripción',
-    subscriptionHelp: 'La prueba piloto, el modo sin suscripción y los planes.',
   },
   /** The rail of "Cuenta en revisión" (the company's own onboarding page). */
   review: {
@@ -267,11 +265,6 @@ export const adminPanelCopy = {
     documents: 'Documentos',
     documentsHint: 'Documentos obligatorios aprobados',
     steps: 'Pasos de la verificación',
-  },
-  subscriptions: {
-    description:
-      'El estado de la suscripción de cada empresa transportista. La prueba piloto y los planes están en Ajustes.',
-    settingsLink: 'Ajustes de suscripción',
   },
   freight: {
     settingsLink: 'Comisión y pago rápido',

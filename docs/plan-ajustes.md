@@ -90,7 +90,7 @@ Para no chocar en T-B: T1 deja en `packages/shared` la lógica y el copy que usa
 #### T2 · Web
 
 - **Alcance:**
-  - Quitar `BusinessUnitPicker` del layout y lo que queda de "Unidad de negocio" fuera de Flota y Mi Empresa: la supervisión por unidad del inicio, la columna de Historial, el filtro de Viajes, el campo de la oferta en el detalle de la carga, el nombre de la unidad en la asignación y el filtrado de Cobranza. Se quedan en Flota (con un filtro propio: hoy depende del selector de la barra) y en Mi Empresa.
+  - Quitar `BusinessUnitPicker` del layout y lo que queda de "Unidad de negocio" fuera de Flota y Mi Empresa: la supervisión por unidad del inicio, la columna de Historial, el filtro de Viajes, el campo de la oferta en el detalle de la carga, el nombre de la unidad en la asignación y el filtrado de Cobranza. Se quedan en Flota (con un filtro propio: hoy depende del selector de la barra) y en Mi Empresa. La selección guardada deja de contar: `carrierContext` ya no lee la cookie `transport_business_unit` (`resolveBusinessUnitSelection`), para que quien había elegido una unidad vuelva a ver todas las que opera; el filtro de Flota va en la URL.
   - Quitar Suscripción: página, entrada del menú, `BillingBanner`, `/admin/suscripciones` y la sección "Suscripción" de `/admin/ajustes`; las rutas viejas redirigen al inicio.
   - Coordinador: sin Cobranza en el menú ni en el inicio; `/transportista/cobranza` lo manda al inicio.
   - Flota: sección "Coordinadores" en `fleet-nav.tsx` (lista con sus unidades; el Gerente invita desde ahí); Unidades, Operadores y Rutas se quedan; el Coordinador puede invitar operadores (ya puede: se verifica).

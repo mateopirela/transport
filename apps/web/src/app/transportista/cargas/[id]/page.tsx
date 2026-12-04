@@ -26,7 +26,12 @@ import { RealtimeRefresh } from '@/components/realtime/realtime-refresh';
 import { DetailLayout } from '@/components/ui/detail-layout';
 import { Notice } from '@/components/ui/notice';
 import { PageHeader } from '@/components/ui/page-header';
-import { loadRouteSource, mapRouteOf } from '@/lib/carrier/assigned-route';
+import {
+  assignedRouteWarnings,
+  loadRouteSource,
+  mapRouteOf,
+  routeWarningsApply,
+} from '@/lib/carrier/assigned-route';
 import { carrierContext } from '@/lib/carrier/context';
 import {
   emptyLegs,
@@ -184,6 +189,17 @@ export default async function CarrierLoadPage({
             <AssignedRouteSection
               route={trip?.route ?? null}
               started={trip?.status !== 'assigned'}
+              // The unsafe stretches the suggestion warned of stay after the
+              // assignment, now over the stored segments, until the trip ends.
+              warnings={
+                trip?.route && routeWarningsApply(trip.status)
+                  ? assignedRouteWarnings(
+                      trip.route,
+                      roadContext.corridors,
+                      load.pickup_window_start,
+                    )
+                  : null
+              }
             />
             {pickupDwell && (
               <p className="text-subhead text-text-dim tabular-nums">

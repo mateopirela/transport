@@ -45,7 +45,11 @@ import { TripChecklist } from '@/components/trips/trip-checklist';
 import { TripDocumentUpload } from '@/components/trips/trip-document-upload';
 import { TripMap } from '@/components/trips/trip-map';
 import { AssignedRouteSection } from '@/components/carrier/assigned-route';
-import { mapRouteOf } from '@/lib/carrier/assigned-route';
+import {
+  assignedRouteWarnings,
+  mapRouteOf,
+  routeWarningsApply,
+} from '@/lib/carrier/assigned-route';
 import { TripStatusBadge } from '@/components/trips/trip-status-badge';
 import { buttonVariants } from '@/components/ui/button';
 import { ValueRow } from '@/components/ui/cell';
@@ -60,6 +64,7 @@ import { Steps } from '@/components/ui/steps';
 import { groupRow } from '@/components/ui/variants';
 import { tripBackhaul } from '@/lib/carrier/backhaul';
 import { carrierContext } from '@/lib/carrier/context';
+import { loadRoadContext } from '@/lib/carrier/roads';
 import {
   cancelCarrierTrip,
   registerCarrierTripDocument,
@@ -159,6 +164,16 @@ export default async function CarrierTripPage({
     // I7 (D40): the return loads, once the trip arrived or came near its destination.
     tripBackhaul(supabase, trip),
   ]);
+  // H4: the unsafe stretches of the stored route at the hour of passage,
+  // while the trip is ahead or on the road (the catalog's reports of today).
+  const routeWarnings =
+    data.route && routeWarningsApply(trip.status)
+      ? assignedRouteWarnings(
+          data.route,
+          (await loadRoadContext(supabase)).corridors,
+          load.pickup_window_start,
+        )
+      : null;
 
   const now = new Date();
   const last = locations.at(-1);
@@ -321,6 +336,7 @@ export default async function CarrierTripPage({
             id={SECTION.route}
             route={route}
             started={trip.status !== 'assigned'}
+            warnings={routeWarnings}
           />
         )}
 

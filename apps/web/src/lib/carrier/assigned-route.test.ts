@@ -1,7 +1,12 @@
-import type { AssignedRoute } from '@transport/shared';
+import type { AssignedRoute, RoadCorridor, RoadRisk, RoadSegment } from '@transport/shared';
 import { describe, expect, it } from 'vitest';
 
-import { loadRouteSource, mapRouteOf } from './assigned-route';
+import {
+  assignedRouteWarnings,
+  loadRouteSource,
+  mapRouteOf,
+  routeWarningsApply,
+} from './assigned-route';
 
 const place = (city: string, lat: number, lng: number) => ({ city, state: '', lat, lng });
 const MTY = place('Monterrey', 25.6866, -100.3161);
@@ -89,5 +94,65 @@ describe('loadRouteSource', () => {
   it('shows no mandatory route for a trip assigned without one', () => {
     expect(loadRouteSource({ status: 'assigned', route: null })).toBe('none');
     expect(loadRouteSource({ status: 'delivered', route: null })).toBe('none');
+  });
+});
+
+describe('assignedRouteWarnings', () => {
+  const risk = (fromHour: number, toHour: number, level: RoadRisk['level'] = 'high'): RoadRisk => ({
+    level,
+    fromHour,
+    toHour,
+    description: 'Asaltos reportados',
+    source: 'Reporte de prueba',
+    sourceUrl: null,
+    observedOn: '2026-11-01',
+    dataStatus: 'estimated',
+  });
+  /** The catalog of today: only what the warnings read of it (ids and risks). */
+  const catalog = (risks: Record<string, RoadRisk[]>): RoadCorridor[] => [
+    {
+      segments: Object.entries(risks).map(([id, list]) => ({ id, risks: list }) as RoadSegment),
+    } as RoadCorridor,
+  ];
+  // 06:00 in Mexico City; at 60 km/h each 100 km segment takes 1 h 40 min:
+  // s1 06:00–07:40, s2 07:40–09:20, s3 09:20–11:00.
+  const DEPART = '2026-12-05T12:00:00Z';
+
+  it('warns of the stored segments crossed inside their risk band, in travel order', () => {
+    const warnings = assignedRouteWarnings(
+      ROUTE,
+      catalog({ s3: [risk(9, 12, 'medium')], s1: [risk(5, 7)] }),
+      DEPART,
+    );
+
+    expect(warnings.map((w) => [w.segmentId, w.level])).toEqual([
+      ['s1', 'high'],
+      ['s3', 'medium'],
+    ]);
+    // The stored name of the segment and the hour the truck enters it.
+    expect(warnings[0]?.segmentName).toBe('Monterrey – Saltillo');
+    expect(warnings[0]?.passAt).toBe('2026-12-05T12:00:00.000Z');
+    expect(warnings[1]?.passAt).toBe('2026-12-05T15:20:00.000Z');
+  });
+
+  it('stays silent outside the band and for segments the route does not use', () => {
+    expect(
+      assignedRouteWarnings(ROUTE, catalog({ s2: [risk(22, 5)], other: [risk(0, 24)] }), DEPART),
+    ).toEqual([]);
+  });
+
+  it('gives no warning for a segment the catalog no longer has, or a broken date', () => {
+    expect(assignedRouteWarnings(ROUTE, [], DEPART)).toEqual([]);
+    expect(assignedRouteWarnings(ROUTE, catalog({ s1: [risk(0, 24)] }), 'no-date')).toEqual([]);
+  });
+});
+
+describe('routeWarningsApply', () => {
+  it('keeps the warnings until the trip ends', () => {
+    for (const status of ['pending_assignment', 'assigned', 'in_transit', 'unloading'] as const) {
+      expect(routeWarningsApply(status)).toBe(true);
+    }
+    expect(routeWarningsApply('delivered')).toBe(false);
+    expect(routeWarningsApply('cancelled')).toBe(false);
   });
 });

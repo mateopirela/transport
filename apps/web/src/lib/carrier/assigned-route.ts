@@ -4,9 +4,13 @@
 import {
   assignedRoutePoints,
   assignedRouteWaypoints,
+  crossesBand,
   directionsUrl,
+  ESTIMATED_TRUCK_SPEED_KMH,
   type AssignedRoute,
   type LatLng,
+  type RiskWarning,
+  type RoadCorridor,
   type TripStatus,
 } from '@transport/shared';
 
@@ -48,4 +52,51 @@ export function loadRouteSource(
   if (!trip) return 'catalog';
   if (trip.route) return 'trip';
   return trip.status === 'pending_assignment' || trip.status === 'cancelled' ? 'catalog' : 'none';
+}
+
+const HOUR_MS = 3_600_000;
+
+/**
+ * The unsafe stretches of a stored route at the hour the truck passes (H4):
+ * the segments are the ones kept with the trip, in their order; the risk
+ * reports are the catalog's of today (a report is news about the road, not
+ * part of what was assigned), and the hours are estimated like the
+ * suggestion's, leaving when the pickup window opens. A segment the catalog
+ * no longer has gives no warning.
+ */
+export function assignedRouteWarnings(
+  route: Pick<AssignedRoute, 'segments'>,
+  corridors: readonly RoadCorridor[],
+  departAt: string | Date,
+): RiskWarning[] {
+  const start = new Date(departAt).getTime();
+  if (Number.isNaN(start)) return [];
+  const risks = new Map(corridors.flatMap((c) => c.segments).map((s) => [s.id, s.risks]));
+  const warnings: RiskWarning[] = [];
+  let km = 0;
+  for (const s of route.segments) {
+    const enter = new Date(start + (km / ESTIMATED_TRUCK_SPEED_KMH) * HOUR_MS);
+    km += s.distanceKm;
+    const exit = new Date(start + (km / ESTIMATED_TRUCK_SPEED_KMH) * HOUR_MS);
+    for (const r of risks.get(s.id) ?? []) {
+      if (!crossesBand(enter, exit, r.fromHour, r.toHour)) continue;
+      warnings.push({
+        segmentId: s.id,
+        segmentName: s.name,
+        level: r.level,
+        fromHour: r.fromHour,
+        toHour: r.toHour,
+        description: r.description,
+        source: r.source,
+        observedOn: r.observedOn,
+        passAt: enter.toISOString(),
+      });
+    }
+  }
+  return warnings;
+}
+
+/** A trip still ahead or on the road: the warnings of its route still matter. */
+export function routeWarningsApply(status: TripStatus): boolean {
+  return status !== 'delivered' && status !== 'cancelled';
 }

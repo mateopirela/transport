@@ -3,20 +3,18 @@ import {
   formatDistance,
   formatMoney,
   formatTime,
-  riskWarningText,
   roadsCopy,
   tollClassLabels,
   tollsText,
   type DwellEstimate,
   type RoadSuggestion,
 } from '@transport/shared';
-import { TriangleAlert } from 'lucide-react';
 
 import { PageSection } from '@/components/page-section';
 import { Notice } from '@/components/ui/notice';
 import { Pill } from '@/components/ui/pill';
 
-import { MandatoryRouteTag, SegmentKindPill } from './assigned-route';
+import { MandatoryRouteTag, RouteWarnings, SegmentKindPill } from './assigned-route';
 import { groupRow } from '@/components/ui/variants';
 
 /**
@@ -89,23 +87,7 @@ export function SuggestedRoute({
       </div>
       {dwell}
 
-      {road.warnings.length > 0 ? (
-        <ul className="space-y-2">
-          {road.warnings.map((w) => (
-            <li
-              key={`${w.segmentId}-${w.fromHour}-${w.level}`}
-              className="flex gap-2 bg-amber px-4 py-3 text-subhead text-amber-ink"
-            >
-              <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
-              <span>
-                {riskWarningText(w)} · {roadsCopy.segmentPass(formatTime(w.passAt))}
-              </span>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="text-subhead text-text-dim">{roadsCopy.noRisks}</p>
-      )}
+      <RouteWarnings warnings={road.warnings} />
 
       <ol className="overflow-hidden border bg-cell" data-testid="assigned-route-segments">
         {road.segments.map((s) => (

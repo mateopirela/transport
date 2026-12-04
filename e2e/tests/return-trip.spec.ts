@@ -135,6 +135,11 @@ test('the GDL → MTY return trip is contracted before the unloading in Guadalaj
     await expect(onLoad.getByText(roadsCopy.mandatory)).toBeVisible();
     await expect(onLoad.getByText(roadsCopy.acknowledge.pendingStaff)).toBeVisible();
     await expect(onLoad.getByText(roadsCopy.beforeAssignment, { exact: false })).toHaveCount(0);
+    // The warnings of unsafe stretches stay after the assignment: the list,
+    // or the line that says the route has none at the hour of passage.
+    await expect(
+      onLoad.getByTestId('route-warnings').or(onLoad.getByText(roadsCopy.noRisks)),
+    ).toBeVisible();
     await expect(onLoad.getByTestId('assigned-route-segments').getByRole('listitem')).toHaveCount(
       segmentCount,
     );

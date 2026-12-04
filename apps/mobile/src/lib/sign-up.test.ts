@@ -1,6 +1,7 @@
 import {
   companyRegistrationSchema,
   REGISTRATION_ACCOUNT_FIELDS,
+  registerCompanyPayload,
   registrationSignUpSchema,
   signUpStepOfField,
 } from '@transport/shared';
@@ -137,6 +138,45 @@ describe('the sign-up of the app (D42, R2)', () => {
     });
     const form = companyFormValues(company);
     expect(form.fiscalInteriorNumber).toBe('');
-    expect(companyRegistrationSchema.parse(form)).toEqual(company);
+    // A company saved without business units comes back with none (D19-E1).
+    expect(form.businessUnits).toEqual([]);
+    expect(companyRegistrationSchema.parse(form)).toEqual({
+      ...company,
+      fiscalInteriorNumber: undefined,
+      businessUnits: [],
+    });
+  });
+
+  it('keeps the business units the company named at sign-up (D19-E1)', () => {
+    const company = companyRegistrationSchema.parse({
+      kind: 'carrier',
+      personType: 'moral',
+      legalName: 'Transportes Regios del Norte',
+      rfc: 'TRN010101AB1',
+      fiscalStreet: 'Av. Constitución',
+      fiscalExteriorNumber: '100',
+      fiscalNeighborhood: 'Centro',
+      fiscalPostalCode: '64000',
+      fiscalMunicipality: 'Monterrey',
+      fiscalState: 'Nuevo León',
+      legalRepresentativeName: 'Jorge Villarreal',
+      contactName: 'Jorge Villarreal',
+      contactEmail: 'jorge@regios.mx',
+      contactPhone: '81 1234 5678',
+      businessUnits: [' Corredor Norte ', '', 'Bajío'],
+    });
+    expect(company.businessUnits).toEqual(['Corredor Norte', 'Bajío']);
+    const form = companyFormValues(company);
+    expect(form.businessUnits).toEqual(['Corredor Norte', 'Bajío']);
+    expect(registerCompanyPayload(companyRegistrationSchema.parse(form)).businessUnits).toEqual([
+      'Corredor Norte',
+      'Bajío',
+    ]);
+  });
+
+  it('sends no business units when the form names none: the company keeps its internal unit', () => {
+    expect(EMPTY_SIGN_UP.businessUnits).toEqual([]);
+    expect(SIGN_UP_FIELD_ORDER).toContain('businessUnits');
+    expect(signUpStepOfField('businessUnits')).toBe('fiscal');
   });
 });

@@ -1,5 +1,6 @@
 import {
   applicableRequirements,
+  businessUnitLabel,
   cityPreset,
   documentGate,
   documentGateText,
@@ -152,12 +153,13 @@ export interface VehicleSummary extends VehicleRow, Pick<Tables<'vehicles'>, 'bu
   /** R4: whether one of its own documents expired (the assignment's flag, apart from the owner's). */
   unitDocumentsExpired: boolean;
   /** Name of the business unit that runs it (G1a.2). */
+  /** Null for the company's internal unit, which no screen names (D19-E1). */
   businessUnitName: string | null;
   businessUnitId: string;
 }
 
 const VEHICLE_COLUMNS =
-  'id, kind, plate, fleet_number, model_year, unit_type, capacity_kg, capacity_m3, features, axle_count, business_unit_id, business_units(name)';
+  'id, kind, plate, fleet_number, model_year, unit_type, capacity_kg, capacity_m3, features, axle_count, business_unit_id, business_units(name, is_default)';
 
 export async function listVehicles(
   client: Supabase,
@@ -201,7 +203,7 @@ export async function listVehicles(
     });
     return {
       ...vehicle,
-      businessUnitName: unit?.name ?? null,
+      businessUnitName: businessUnitLabel(unit),
       businessUnitId: vehicle.business_unit_id,
       availability: current,
       documentIssue: gate.text,
@@ -292,6 +294,7 @@ export interface OperatorSummary
   /** Pending (not accepted, revoked or expired) invitation, if any. */
   invitation: InvitationRow | null;
   /** Name of the business unit the operator drives for (G1a.2). */
+  /** Null for the company's internal unit, which no screen names (D19-E1). */
   businessUnitName: string | null;
   businessUnitId: string;
 }
@@ -304,7 +307,7 @@ export async function listOperators(
     client
       .from('operators')
       .select(
-        'id, full_name, email, phone, license_number, license_type, license_expires_on, profile_id, business_unit_id, business_units(name)',
+        'id, full_name, email, phone, license_number, license_type, license_expires_on, profile_id, business_unit_id, business_units(name, is_default)',
       )
       .eq('company_id', companyId)
       .is('archived_at', null)
@@ -322,7 +325,7 @@ export async function listOperators(
   const pending = new Map(check(invitations).map((i) => [i.operator_id ?? '', i]));
   return check(operators).map(({ business_units: unit, ...o }) => ({
     ...o,
-    businessUnitName: unit?.name ?? null,
+    businessUnitName: businessUnitLabel(unit),
     businessUnitId: o.business_unit_id,
     invitation: pending.get(o.id) ?? null,
   }));

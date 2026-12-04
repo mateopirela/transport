@@ -1,4 +1,5 @@
 import {
+  appAdjustmentsCopy,
   collectionsTotals,
   formatBasisPoints,
   formatCalendarDate,
@@ -31,6 +32,7 @@ import {
   Group,
   LoadError,
   Money,
+  Notice,
   Screen,
   SectionHeader,
   Skeleton,
@@ -49,7 +51,7 @@ import {
   type CollectionRow,
 } from '../../lib/freight-api';
 import type { Supabase } from '../../lib/supabase';
-import { useCarrierData, type CarrierContext } from '../../lib/use-carrier';
+import { useCarrier, useCarrierData, type CarrierContext } from '../../lib/use-carrier';
 import { spacing } from '../../theme';
 
 const c = freightCopy.collections;
@@ -337,14 +339,30 @@ function FulmisGroup({ fulmis }: { fulmis: FulmisFiscalData }) {
 
 /**
  * "Más → Cobranza" (I3, D34-E1): what Fulmis pays the carrier for each trip,
- * for the Gerente (the whole company) and the Coordinador (their business
- * units). "Por cobrar" first as the screen's figure, then what is held and
+ * for the Gerente alone (D53: a Coordinador has no Cobranza, in the app or in
+ * Postgres). "Por cobrar" first as the screen's figure, then what is held and
  * what was paid this month,
  * then each trip with its CFDI to Fulmis (I5: "Subir CFDI" when it is
  * missing) and its quick pay (I4: "Pedir pago rápido"). Payments are recorded
  * by the admin.
  */
 export default function Collections() {
+  const carrier = useCarrier();
+  // D53: Cobranza is the Gerente's. Anyone else who gets here (an old
+  // notification, a link) reads why, and nothing is asked of the server,
+  // which would give a Coordinador nothing either.
+  if (carrier && !carrier.isManager) {
+    return (
+      <Screen belowHeader>
+        <Stack.Screen options={{ title: c.title }} />
+        <Notice tone="info">{appAdjustmentsCopy.collections.managerOnly}</Notice>
+      </Screen>
+    );
+  }
+  return <ManagerCollections />;
+}
+
+function ManagerCollections() {
   const { carrier, state, reload } = useCarrierData(load);
   const confirmSheet = useRef<ConfirmSheetHandle>(null);
 

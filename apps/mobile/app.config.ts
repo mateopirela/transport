@@ -44,6 +44,17 @@ const siteHost = (() => {
   }
 })();
 
+// The real map of the assigned route (T3, D31-E1; react-native-maps). The
+// keys of the Google Maps SDKs are read from the environment and compiled
+// into the native app by the plugin; nothing is created here. Without the
+// iOS key the map uses the phone's own provider (Apple Maps); without the
+// Android key the app keeps its schematic view (src/lib/maps.ts). Changing
+// them needs a new native build.
+const googleMapsKeys = {
+  ios: process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY_IOS?.trim() || undefined,
+  android: process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY_ANDROID?.trim() || undefined,
+};
+
 // withIosSceneLifecycle wraps the whole config (ExpoConfig's `plugins` only
 // types module names, not plugin functions).
 export default ({ config }: ConfigContext): ExpoConfig =>
@@ -126,7 +137,18 @@ export default ({ config }: ConfigContext): ExpoConfig =>
           dark: { backgroundColor: palette.dark.brandBg, image: './assets/splash-icon.png' },
         },
       ],
+      [
+        'react-native-maps',
+        {
+          iosGoogleMapsApiKey: googleMapsKeys.ios,
+          androidGoogleMapsApiKey: googleMapsKeys.android,
+        },
+      ],
       ...sentryUpload,
     ],
-    extra: easProjectId ? { eas: { projectId: easProjectId } } : {},
+    extra: {
+      ...(easProjectId ? { eas: { projectId: easProjectId } } : {}),
+      // Which Google Maps SDK keys this build was made with (never the keys).
+      googleMaps: { ios: Boolean(googleMapsKeys.ios), android: Boolean(googleMapsKeys.android) },
+    },
   });

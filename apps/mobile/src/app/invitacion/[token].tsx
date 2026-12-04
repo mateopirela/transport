@@ -227,7 +227,7 @@ function JoinCompany({ token, preview }: { token: string; preview: Preview }) {
         // Invitation routes are open to any session (lib/routing.ts), so the
         // guard does not move the new Coordinador: go to their step 4 (R3,
         // D43), the units of their business units with their documents.
-        router.replace('/units');
+        router.replace('/fleet');
       } else setError(mobileErrorCopy[result.error]);
     } finally {
       setSubmitting(false);

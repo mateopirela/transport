@@ -165,6 +165,19 @@ tags: [carrier, sign-up]
     element: 'Nuevo León'
     centerElement: true
 - tapOn: 'Nuevo León'
+# D19-E1 (T3): the business units of the company, optional. Rosa names one.
+- scrollUntilVisible:
+    element: 'Agregar unidad de negocio'
+    centerElement: true
+- assertVisible: '.*Puedes hacerlo después en Mi Empresa.*'
+- tapOn: 'Agregar unidad de negocio'
+- runFlow:
+    file: subflows/fill-field.yaml
+    env:
+      LABEL: 'Unidad de negocio 1'
+      TEXT: 'Regional Norte'
+- pressKey: Enter
+- takeScreenshot: 24-7-business-units
 - scrollUntilVisible:
     element: 'Acepto los términos y condiciones y el aviso de privacidad'
     centerElement: true

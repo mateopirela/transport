@@ -5,6 +5,7 @@ import {
   managerCompanyCopy,
   type BusinessUnitRef,
 } from '@transport/shared';
+import { useRouter } from 'expo-router';
 import { Fragment, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -115,6 +116,12 @@ export function BusinessUnitsSection({ carrier, company, onChanged }: SectionPro
     <>
       <SectionHeader title={copy.sections.businessUnits} />
       {notice}
+      {/* D19-E1: a company that registered none has only its internal unit, never listed. */}
+      {company.units.length === 0 ? (
+        <Group>
+          <TextCell tone="dim">{copy.fleetSections.noBusinessUnits}</TextCell>
+        </Group>
+      ) : null}
       <Group>
         {company.units.map((unit) =>
           renaming?.id === unit.id ? (
@@ -309,13 +316,30 @@ function CoordinatorCard({
   );
 }
 
-export function CoordinatorsSection({ carrier, company, onChanged }: SectionProps) {
+/**
+ * The coordinators with their business units and their invitation. In Mi
+ * Empresa it is one of its sections; `inFleet` is the same list as the
+ * "Coordinadores" section of the Flota tab (D52), which names itself. A
+ * coordinator runs business units, so a company that registered none creates
+ * its first in Mi Empresa before inviting one.
+ */
+export function CoordinatorsSection({
+  carrier,
+  company,
+  onChanged,
+  inFleet = false,
+}: SectionProps & { inFleet?: boolean }) {
+  const router = useRouter();
   const [unitIds, setUnitIds] = useState<string[]>([]);
   const [name, setName] = useState('');
   const c = copy.coordinators;
-  return (
+  const list = (
     <>
-      <SectionHeader title={copy.sections.coordinators} />
+      {inFleet ? (
+        <Footnote>{copy.fleetSections.coordinatorsDescription}</Footnote>
+      ) : (
+        <SectionHeader title={copy.sections.coordinators} />
+      )}
       {company.coordinators.length === 0 ? (
         <Group>
           <TextCell tone="dim">{c.empty}</TextCell>
@@ -330,6 +354,26 @@ export function CoordinatorsSection({ carrier, company, onChanged }: SectionProp
           onChanged={onChanged}
         />
       ))}
+    </>
+  );
+  if (company.units.length === 0) {
+    return (
+      <>
+        {list}
+        <Notice tone="info">{copy.fleetSections.coordinatorNeedsBusinessUnit}</Notice>
+        {inFleet ? (
+          <Button
+            label={copy.fleetSections.goToCompany}
+            variant="secondary"
+            onPress={() => router.push('/my-company')}
+          />
+        ) : null}
+      </>
+    );
+  }
+  return (
+    <>
+      {list}
       <Footnote>{c.description}</Footnote>
       <GroupLabel>{c.invite}</GroupLabel>
       <Group>
@@ -385,12 +429,23 @@ export function FleetByUnitSection({
           unitId: o.business_unit_id,
         }));
   const groups = groupByBusinessUnit(company.units, rows, (row) => row.unitId);
+  // D19-E1: without business units of its own, the company's fleet is one plain list.
+  const unnamed = company.units.length === 0;
   return (
     <>
       <SectionHeader title={kind === 'vehicles' ? copy.sections.units : copy.sections.operators} />
+      {unnamed && groups.length === 0 ? (
+        <Group>
+          <TextCell tone="dim">
+            {kind === 'vehicles' ? copy.fleet.unitsEmpty : copy.fleet.operatorsEmpty}
+          </TextCell>
+        </Group>
+      ) : null}
       {groups.map((group) => (
         <Fragment key={group.unit?.id ?? 'none'}>
-          <GroupLabel>{group.unit?.name ?? copy.fleet.noBusinessUnit}</GroupLabel>
+          {unnamed ? null : (
+            <GroupLabel>{group.unit?.name ?? copy.fleet.noBusinessUnit}</GroupLabel>
+          )}
           <Group>
             {group.items.length === 0 ? (
               <TextCell tone="dim">

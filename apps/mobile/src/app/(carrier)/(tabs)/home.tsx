@@ -1,5 +1,7 @@
 import {
+  appAdjustmentsCopy,
   buildCarrierFeed,
+  canSeeCollections,
   carrierAppCopy,
   carrierLoadsCopy,
   carrierWebCopy,
@@ -21,7 +23,6 @@ import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { useCallback, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { BillingBanner } from '../../../components/billing-banner';
 import { CarrierTripRow } from '../../../components/carrier-trip-row';
 import { CompanyStatus } from '../../../components/company-status';
 import type { IconName } from '../../../components/icons';
@@ -68,6 +69,7 @@ import { loadInternalInbox, UNREAD_REFRESH_MS } from '../../../lib/internal-chat
 import { listPendingReleases } from '../../../lib/release-api';
 import { track } from '../../../lib/track';
 import { useCarrierData, type CarrierContext } from '../../../lib/use-carrier';
+import { FLEET_SECTION_PARAMS } from '../../../lib/fleet-view';
 import { useSession } from '../../../providers/session';
 import { spacing } from '../../../theme';
 
@@ -81,11 +83,12 @@ const ACTIVE_ON_HOME = 3;
 /**
  * Everything the dashboard reads, at once: the onboarding counts (B18), the
  * documents about to expire, the client's counteroffers, the trips, the units
- * to release (G5) and Cobranza's totals (I3). Only what RLS already shows the
- * carrier staff, through the same reads as their screens; Cobranza never takes
- * the home down.
+ * to release (G5) and, for the Gerente alone (D53), Cobranza's totals (I3).
+ * Only what RLS already shows the carrier staff, through the same reads as
+ * their screens; Cobranza never takes the home down, and a Coordinador does
+ * not ask for it.
  */
-async function loadDashboard({ client, companyId }: CarrierContext) {
+async function loadDashboard({ client, companyId, isManager }: CarrierContext) {
   const [context, operators, routes, negotiations, trips, releases, ledger] = await Promise.all([
     loadCompanyContext(client, companyId),
     listOperators(client, companyId),
@@ -93,7 +96,7 @@ async function loadDashboard({ client, companyId }: CarrierContext) {
     listNegotiations(client, companyId),
     listCarrierTrips(client, companyId),
     listPendingReleases(client, companyId),
-    loadCollections(client).catch(() => null),
+    isManager ? loadCollections(client).catch(() => null) : Promise.resolve(null),
   ]);
   const vehicles = await listVehicles(client, context);
   const groups = groupCarrierTrips(trips.trips);
@@ -175,8 +178,9 @@ function hrefOf(target: AttentionTarget): Href {
 
 /**
  * Carrier home as a dashboard (docs/plan-fulmis.md §1.5, V8): four
- * indicators (counteroffers to answer, trips on the road, what Fulmis owes
- * and documents about to expire), "Requiere tu atención" with one row per
+ * indicators (counteroffers to answer, trips on the road, what Fulmis owes,
+ * or the trips to assign for a Coordinador, who has no Cobranza (D53), and
+ * documents about to expire), "Requiere tu atención" with one row per
  * thing to do (units to release, G5; counteroffers; trips to assign;
  * documents), the operators' unread messages (H1), the trips on the road, the
  * recommended loads and return trips (B19) and, last, the onboarding steps
@@ -194,7 +198,6 @@ export default function HomeTab() {
     >
       {profile ? <CompanyStatus profile={profile} /> : null}
       {profile && !approved ? <ContinueOnboarding /> : null}
-      <BillingBanner />
       {state.status === 'loading' ? (
         <Skeleton rows={4} />
       ) : state.status === 'error' ? (
@@ -202,6 +205,7 @@ export default function HomeTab() {
       ) : approved ? (
         <DashboardSections
           data={state.data}
+          collections={canSeeCollections(profile?.role)}
           // Only unread messages of others: never for a hombre-camión working alone (D13-E1).
           messages={<OperatorMessages />}
         />
@@ -227,7 +231,16 @@ export default function HomeTab() {
  * The indicators, "Requiere tu atención", the operators' unread messages
  * (`messages`, also something to answer) and the trips on the road.
  */
-function DashboardSections({ data, messages }: { data: Dashboard; messages: ReactNode }) {
+function DashboardSections({
+  data,
+  collections,
+  messages,
+}: {
+  data: Dashboard;
+  /** Cobranza is the Gerente's (D53): without it, the trips to assign take its indicator. */
+  collections: boolean;
+  messages: ReactNode;
+}) {
   const router = useRouter();
   const [allExpiring, setAllExpiring] = useState(false);
   const attention = attentionItems(data, { allExpiring });
@@ -247,14 +260,23 @@ function DashboardSections({ data, messages }: { data: Dashboard; messages: Reac
           hint={d.kpis.activeHint(data.toAssign.length)}
           onPress={() => router.push('/trips')}
         />
-        <KpiTile
-          label={d.kpis.receivable}
-          value={totals ? formatMoney(totals.receivableCents) : carrierAppCopy.home.noFigure}
-          hint={d.kpis.receivableHint(
-            totals && totals.onHoldCents > 0 ? formatMoney(totals.onHoldCents) : null,
-          )}
-          onPress={() => router.push('/collections')}
-        />
+        {collections ? (
+          <KpiTile
+            label={d.kpis.receivable}
+            value={totals ? formatMoney(totals.receivableCents) : carrierAppCopy.home.noFigure}
+            hint={d.kpis.receivableHint(
+              totals && totals.onHoldCents > 0 ? formatMoney(totals.onHoldCents) : null,
+            )}
+            onPress={() => router.push('/collections')}
+          />
+        ) : (
+          <KpiTile
+            label={appAdjustmentsCopy.home.toAssign}
+            value={String(data.toAssign.length)}
+            hint={appAdjustmentsCopy.home.toAssignHint(data.toAssign.length)}
+            onPress={() => router.push('/trips')}
+          />
+        )}
         <KpiTile
           label={d.kpis.expiring}
           value={String(data.expiring.length)}
@@ -475,12 +497,13 @@ function Onboarding({ title, data }: { title: string; data: Dashboard['onboardin
       copy.documentsProgress(data.documents.approved, data.documents.required),
       '/company-documents',
     ],
-    ['units', copy.units, data.vehicles ? copy.count(data.vehicles) : copy.pending, '/units'],
+    ['units', copy.units, data.vehicles ? copy.count(data.vehicles) : copy.pending, '/fleet'],
     [
       'people',
       copy.operators,
       data.operators ? copy.operatorsCount(data.operators) : copy.pending,
-      '/operators',
+      // The operators are a section of the Flota tab (D52).
+      { pathname: '/fleet', params: { seccion: FLEET_SECTION_PARAMS.operators } },
     ],
     ['route', copy.routes, data.routes ? copy.count(data.routes) : copy.pending, '/routes'],
   ];

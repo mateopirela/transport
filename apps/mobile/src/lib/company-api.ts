@@ -1,6 +1,9 @@
 import {
+  BUSINESS_UNIT_SELECT,
   pendingInvitations,
+  visibleBusinessUnits,
   type BusinessUnitRef,
+  type BusinessUnitRow,
   type InvitationSummary,
   type Tables,
 } from '@transport/shared';
@@ -27,17 +30,20 @@ function ok({ error }: { error: unknown }): void {
 /**
  * Active business units the signed-in staff operates: every one of the
  * company for the Gerente, the assigned ones for a Coordinador
- * (auth_business_unit_ids), by name.
+ * (auth_business_unit_ids), by name. A company that registered none has only
+ * its internal unit (`is_default`, D19-E1): it is returned, because a new
+ * operator or an invitation still goes to it, and never shown by name (a
+ * single unit leaves nothing to choose, so no form lists it).
  */
 export async function listOperableBusinessUnits(
   client: Supabase,
   companyId: string,
-): Promise<BusinessUnitRef[]> {
+): Promise<BusinessUnitRow[]> {
   const [ids, units] = await Promise.all([
     client.rpc('auth_business_unit_ids'),
     client
       .from('business_units')
-      .select('id, name')
+      .select(BUSINESS_UNIT_SELECT)
       .eq('company_id', companyId)
       .is('archived_at', null),
   ]);
@@ -64,6 +70,10 @@ export type CompanyOperator = Pick<
 >;
 
 export interface ManagerCompany {
+  /**
+   * The business units the company registered. The internal unit of a company
+   * without any (`is_default`, D19-E1) is left out: no screen names it.
+   */
   units: BusinessUnitRef[];
   coordinators: CompanyCoordinator[];
   vehicles: CompanyUnit[];
@@ -86,7 +96,7 @@ export async function loadManagerCompany(
     selectAll((from, to) =>
       client
         .from('business_units')
-        .select('id, name')
+        .select(BUSINESS_UNIT_SELECT)
         .eq('company_id', companyId)
         .is('archived_at', null)
         .order('name')
@@ -151,7 +161,7 @@ export async function loadManagerCompany(
     unitsOf.set(a.profile_id, [...(unitsOf.get(a.profile_id) ?? []), a.business_unit_id]);
   }
   return {
-    units,
+    units: visibleBusinessUnits(units).map(({ id, name }) => ({ id, name })),
     coordinators: coordinators.map((p) => ({
       id: p.id,
       fullName: p.full_name,

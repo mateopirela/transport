@@ -1,4 +1,5 @@
 import {
+  appAdjustmentsCopy,
   captureStageForStatus,
   evidenceStageForEvent,
   missingPhotos,
@@ -12,7 +13,10 @@ import {
   dwellCopy,
   formatDateTime,
   internalChatCopy,
+  isRouteAcknowledgementRequiredError,
   missingTripDocumentsFromError,
+  roadsCopy,
+  routeAcknowledgementPending,
   supportCopy,
   tripDocumentKindLabels,
   tripEventTypeLabels,
@@ -32,6 +36,11 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Linking, StyleSheet, Text, View, type ScrollView } from 'react-native';
 
+import {
+  AssignedRouteSection,
+  RouteAckSheet,
+  type RouteAckSheetHandle,
+} from '../../components/assigned-route';
 import {
   EvidenceSection,
   ReceiverFields,
@@ -90,8 +99,9 @@ import {
 } from '../../lib/evidence-sync';
 import { internalUnread, UNREAD_REFRESH_MS } from '../../lib/internal-chat-api';
 import { currentPosition } from '../../lib/location';
+import { locallyConfirmedAt } from '../../lib/route-ack';
 import { supabase } from '../../lib/supabase';
-import { loadOperatorTrip, type OperatorTrip } from '../../lib/trip-api';
+import { acknowledgeTripRoute, loadOperatorTrip, type OperatorTrip } from '../../lib/trip-api';
 import { loadLinkedTrip } from '../../lib/trip-link-api';
 import {
   actionEventType,
@@ -312,8 +322,16 @@ export default function AssignedTripTab() {
   const missingDocuments = queue.rejected.flatMap(
     (a) => missingTripDocumentsFromError(queue.rejectedReasons[a.id] ?? '') ?? [],
   );
+  // D31-E1: a departure refused because the assigned route is not confirmed
+  // (the coordinator changed the operator or the unit after it was): the
+  // block asks for the confirmation again, and this says why it came back.
+  const routeRefused = queue.rejected.some((a) =>
+    isRouteAcknowledgementRequiredError(queue.rejectedReasons[a.id]),
+  );
   const otherRefused = queue.rejected.filter(
-    (a) => missingTripDocumentsFromError(queue.rejectedReasons[a.id] ?? '') === null,
+    (a) =>
+      missingTripDocumentsFromError(queue.rejectedReasons[a.id] ?? '') === null &&
+      !isRouteAcknowledgementRequiredError(queue.rejectedReasons[a.id]),
   );
   const rejectedNotice =
     queue.rejected.length > 0 ? (
@@ -325,6 +343,7 @@ export default function AssignedTripTab() {
             )}
           </NoticeText>
         ) : null}
+        {routeRefused ? <NoticeText>{roadsCopy.acknowledge.required}</NoticeText> : null}
         {otherRefused.length > 0 ? (
           <NoticeText>
             {copy.rejectedBody(
@@ -418,6 +437,10 @@ function TripView({
   const { type } = useTheme();
   const confirmSheet = useRef<ConfirmSheetHandle>(null);
   const incidentSheet = useRef<IncidentSheetHandle>(null);
+  const routeSheet = useRef<RouteAckSheetHandle>(null);
+  // The confirmation just made on this phone, until a server read made after
+  // it says how the route stands (lib/route-ack.ts).
+  const [confirmedRouteAt, setConfirmedRouteAt] = useState<string | null>(null);
   // The fields the step's button asks for (the estimate or who receives).
   const stepFields = useRef<FormHandle<string>>(null);
   // Where those fields and the incidents start in the page, to scroll to them.
@@ -436,8 +459,29 @@ function TripView({
   const pendingCount = stored.pending.filter((a) => a.tripId === trip.id).length;
   const status = effectiveStatus(trip.status, queue, trip.id);
   const estimate = effectiveUnloadEstimate(trip.estimatedUnloadEndAt, queue, trip.id);
-  const step = nextStep(status);
-  const next = step.event;
+  // D31-E1: the assigned route, mandatory, is confirmed before the departure.
+  const route = trip.route
+    ? {
+        ...trip.route,
+        acknowledgedAt: locallyConfirmedAt(
+          trip.route.acknowledgedAt,
+          confirmedRouteAt,
+          trip.readAt,
+        ),
+      }
+    : null;
+  const routePending = routeAcknowledgementPending(route, status);
+  const tripStep = nextStep(status);
+  // While it is not confirmed, the block's one primary is the confirmation.
+  const step = routePending
+    ? {
+        ...tripStep,
+        title: roadsCopy.acknowledge.title,
+        action: appAdjustmentsCopy.route.review,
+        place: null,
+      }
+    : tripStep;
+  const next = tripStep.event;
   const unloadMinutes = suggestedHandlingMinutes(trip.unloadDwell);
 
   // Photos (B23): the server's plus the ones still on the phone, per stage.
@@ -705,6 +749,18 @@ function TripView({
     }
   }
 
+  /** "Ruta asignada": the map, the segments and "Abrir en Google Maps" (D31-E1). */
+  function routeSection(assigned: NonNullable<typeof route>) {
+    return (
+      <AssignedRouteSection
+        route={assigned}
+        pickup={{ lat: trip.load.origin_lat, lng: trip.load.origin_lng }}
+        delivery={{ lat: trip.load.destination_lat, lng: trip.load.destination_lng }}
+        viewer="operator"
+      />
+    );
+  }
+
   const folio = tripFolio(trip.id);
   const pendingNotice =
     pendingCount > 0 || pendingPhotoCount > 0 ? (
@@ -752,12 +808,21 @@ function TripView({
           load={trip.load}
           step={step}
           busy={busy === 'step'}
-          disabled={busy !== null || missing > 0}
-          note={gate && missing > 0 ? evidenceCopy.missing(gate, missing) : undefined}
-          body={status === 'delivered' ? copy.delivered : undefined}
+          disabled={busy !== null || (!routePending && missing > 0)}
+          note={
+            !routePending && gate && missing > 0 ? evidenceCopy.missing(gate, missing) : undefined
+          }
+          body={
+            routePending
+              ? roadsCopy.acknowledge.body
+              : status === 'delivered'
+                ? copy.delivered
+                : undefined
+          }
           lines={receivedBy ? [evidenceCopy.receivedBy(receivedBy)] : []}
           onStep={() => {
-            if (next) onStep(next);
+            if (routePending) routeSheet.current?.open();
+            else if (next) onStep(next);
           }}
           fallback={{ label: copy.refresh, onPress: onReload }}
           onReport={() => incidentSheet.current?.open()}
@@ -777,6 +842,9 @@ function TripView({
         {operatorArea ? <ReportToCoordinator tripId={trip.id} /> : null}
 
         <TripSteps progress={step.progress} details={stepDetails(step.progress, timeline)} />
+
+        {/* Before leaving, the route is what the operator reads first; later it waits by the load. */}
+        {route && status === 'assigned' ? routeSection(route) : null}
 
         {/* What the step asks for before its button: the photos, the estimate, who receives. */}
         {captureStage ? (
@@ -849,6 +917,8 @@ function TripView({
           />
         </View>
 
+        {route && status !== 'assigned' ? routeSection(route) : null}
+
         <LoadSection trip={trip} />
 
         <OperatorDocumentsSection documents={trip.documents} />
@@ -869,6 +939,21 @@ function TripView({
         }
       />
       <ConfirmSheet ref={confirmSheet} />
+      {route ? (
+        <RouteAckSheet
+          ref={routeSheet}
+          route={route}
+          confirm={() =>
+            supabase
+              ? acknowledgeTripRoute(supabase, trip.id)
+              : Promise.reject(new Error('offline'))
+          }
+          onConfirmed={() => {
+            setConfirmedRouteAt(new Date().toISOString());
+            onReload();
+          }}
+        />
+      ) : null}
     </>
   );
 }

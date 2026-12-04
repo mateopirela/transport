@@ -16,7 +16,9 @@ const loadCompany = ({ client, companyId }: CarrierContext) =>
 
 /**
  * "Más → Mi empresa" (G4, D19): the Gerente organizes business units,
- * coordinators, units and operators, and sees the pending invitations. Every
+ * coordinators, units and operators, and sees the pending invitations. With
+ * Flota, the only place that names a business unit (D19-E2); a company that
+ * registered none creates its first here (D19-E1). Every
  * change is a manager RPC that checks it again; a Coordinador who opens it
  * only gets the notice.
  */

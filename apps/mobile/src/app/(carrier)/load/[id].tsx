@@ -1,4 +1,5 @@
 import {
+  assignedRouteFromSuggestion,
   brokeredCopy,
   cargoTypeLabels,
   carrierLoadsCopy,
@@ -168,6 +169,9 @@ function LoadBody({
   const roadUnit = units.find((u) => u.id === best?.vehicleId);
   const roadAxles = roadUnit ? vehicleAxles(roadUnit) : defaultAxleCount('tractor', null);
   const road = suggestLoadRoad(roads, l, roadAxles);
+  // D31-E1: the route its trip will be assigned, for the map and the navigation.
+  const assigned =
+    road.source === 'none' ? null : assignedRouteFromSuggestion(road, roads.corridors);
 
   return (
     <>
@@ -206,6 +210,7 @@ function LoadBody({
             lng: l.destination_lng,
           }}
           emptyLeg={best ? { km: best.emptyKm, start: best.start } : null}
+          route={assigned}
         />
         <Group>
           <DetailRow

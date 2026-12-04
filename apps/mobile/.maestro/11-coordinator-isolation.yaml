@@ -1,7 +1,10 @@
-# Coordinadora (G1a, G9): Andrea runs only the "Corredor MTY–GDL". Her units
-# are TRN-01 and CS53-01 (never RF53-01 or TT-01 of "Regional Monterrey"), her
-# trips are the corridor's and "Más" has no "Mi empresa" (that is the
-# Gerente's, G4).
+# Coordinadora (G1a, G9): Andrea runs only the "Corredor MTY–GDL". In Flota
+# (T3, D52) her units are TRN-01 and CS53-01 (never RF53-01 or TT-01 of
+# "Regional Monterrey") and her operator is Pedro López (never Raúl Méndez);
+# "Coordinadores" is the Gerente's. Her trips are the corridor's. She has no
+# Cobranza (D53): the home shows "Por asignar" in its place and "Más" has
+# neither "Cobranza" nor "Mi empresa" (the Gerente's, G4), and nobody has a
+# subscription (D24-E2).
 appId: ${APP_ID}
 name: Coordinadora · solo su unidad de negocio
 tags: [carrier, coordinator]
@@ -12,17 +15,34 @@ tags: [carrier, coordinator]
       EMAIL: andrea.cavazos@demo.test
 # Tab buttons read "<label>, tab, n of 5".
 - extendedWaitUntil:
-    visible: 'Unidades, tab.*'
+    visible: 'Flota, tab.*'
     timeout: 30000
+# The home's indicators: the trips to assign where the Gerente has "Por cobrar"
+# (a tile reads as one element: its label, its figure and its hint).
+- extendedWaitUntil:
+    visible: 'Por asignar.*'
+    timeout: 30000
+- assertNotVisible: 'Por cobrar.*'
 - takeScreenshot: 11-1-coordinator-home
-- tapOn: 'Unidades, tab.*'
+- tapOn: 'Flota, tab.*'
 - extendedWaitUntil:
     visible: '.*CS53-01.*'
     timeout: 15000
 - assertVisible: '.*TRN-01.*'
 - assertNotVisible: '.*RF53-01.*'
 - assertNotVisible: '.*TT-01.*'
+# One business unit: nothing to filter. The coordinators are the Gerente's.
+- assertNotVisible: 'Todas'
+- assertNotVisible: 'Coordinadores'
 - takeScreenshot: 11-2-coordinator-units
+# Her operators, and the invitation she can issue (D43).
+- tapOn: 'Operadores'
+- extendedWaitUntil:
+    visible: 'Pedro López.*'
+    timeout: 15000
+- assertNotVisible: 'Raúl Méndez.*'
+- assertVisible: 'Invitar operador'
+- takeScreenshot: 11-5-coordinator-operators
 - tapOn: 'Viajes, tab.*'
 - extendedWaitUntil:
     visible: 'Guadalajara → Monterrey.*'
@@ -30,9 +50,10 @@ tags: [carrier, coordinator]
 - takeScreenshot: 11-3-coordinator-trips
 - tapOn: 'Más, tab.*'
 - extendedWaitUntil:
-    visible: 'Operadores.*'
+    visible: 'Rutas habituales'
     timeout: 15000
 - assertNotVisible: 'Mi empresa.*'
-# The subscription is the Gerente's too (H3).
+# Cobranza is the Gerente's (D53) and there is no subscription (D24-E2).
+- assertNotVisible: 'Cobranza'
 - assertNotVisible: 'Suscripción'
 - takeScreenshot: 11-4-coordinator-more

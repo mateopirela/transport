@@ -17,6 +17,7 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { BusinessUnitNamesField } from '../../components/business-unit-names';
 import { CarrierKindChoice } from '../../components/carrier-kind-choice';
 import { CheckEmail } from '../../components/check-email';
 import { useFieldScroll } from '../../components/field-scroll';
@@ -61,7 +62,8 @@ type TextField = {
 
 /**
  * Carrier sign-up in the two first steps of D42 (R2): (1) what is
- * registered and the account, (2) the company's fiscal data, its address and
+ * registered and the account, (2) the company's fiscal data, its address,
+ * its business units if it wants to name them now (D19-E1, optional) and
  * the terms. Documents, the profile's own data and the verification come
  * once the account exists (R3). Everything lives in this component's state,
  * passwords included, and nothing is stored: step 1 stays mounted while
@@ -339,6 +341,15 @@ export default function SignUp() {
                 />
               </View>
             </Group>
+            <View ref={register('businessUnits')}>
+              <BusinessUnitNamesField
+                names={values.businessUnits}
+                onChange={(businessUnits) =>
+                  setValues((current) => ({ ...current, businessUnits }))
+                }
+                error={errors.businessUnits}
+              />
+            </View>
             <View ref={register('acceptTerms')}>
               <TermsCheckbox
                 checked={values.acceptTerms}

@@ -7,10 +7,10 @@ import { TabScreens } from '../../../components/ui';
 import { useSession } from '../../../providers/session';
 import { useTabsScreenOptions } from '../../../theme';
 
-// Carrier tabs as in the deck's mockup: Inicio, Unidades, Cargas, Viajes, Más.
+// Carrier tabs: Inicio, Flota (units, operators and coordinators, D52), Cargas, Viajes, Más.
 const TABS: { name: string; title: string }[] = [
   { name: 'home', title: nav.home },
-  { name: 'units', title: nav.units },
+  { name: 'fleet', title: nav.fleet },
   { name: 'loads', title: nav.loads },
   { name: 'trips', title: nav.trips },
   { name: 'more', title: nav.more },
@@ -18,7 +18,7 @@ const TABS: { name: string; title: string }[] = [
 
 const ICONS: Record<string, IconName> = {
   home: 'home',
-  units: 'units',
+  fleet: 'units',
   loads: 'loads',
   trips: 'trips',
   more: 'more',

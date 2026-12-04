@@ -117,6 +117,22 @@ Para no chocar en T-B: T1 deja en `packages/shared` la lógica y el copy que usa
 
 ---
 
+#### T5 🔒 · Alerta al desviarse de la ruta (D31-E2)
+
+Se agregó el 2026-12-04, cuando Mateo contestó la pregunta abierta de §4: "una alerta al desviarse".
+
+- **Objetivo:** que el Gerente, los coordinadores de la unidad y el operador se enteren cuando el camión sale de la ruta asignada, y cuando vuelve a ella.
+- **Alcance:**
+  - **Trazo guardado:** al asignar el viaje, `trip_routes` guarda el trazo por carretera (polilínea) que devuelve Google Routes desde el servidor con `GOOGLE_ROUTES_API_KEY` (Edge Function; la llave nunca llega al cliente). Sin llave o si Routes falla, el trazo es la línea por los extremos de los tramos y queda marcado como aproximado. Los viajes ya asignados se rellenan igual, de forma perezosa. La web y la app dibujan este trazo guardado cuando existe (resuelve "Trazo por carretera en la app" de §5).
+  - **Detección en Postgres:** al registrar posiciones (`record_trip_locations`), con el viaje entre la salida y la entrega, se calcula la distancia del punto al trazo. Fuera de ruta = más de **5 km** con trazo por carretera (**15 km** con trazo aproximado) en **2 posiciones seguidas**. Los umbrales viven en la configuración de la plataforma y los cambia el admin, con bitácora. Cada salida abre un episodio (`trip_route_deviations`: inicio, fin, distancia máxima y última posición), sin duplicar avisos mientras dura; al volver a menos del umbral en 2 posiciones seguidas, el episodio se cierra.
+  - **Avisos:** tipos `trip_route_deviation` y `trip_route_resumed` (enum en su propia migración). Van al Gerente y a los coordinadores de la unidad del viaje (`notify_carrier_staff`, con correo o push como las demás) y, por push, al operador ("Estás fuera de la ruta asignada"). El cliente **no** recibe nada. El admin ve los episodios en el detalle del viaje.
+  - **Pantallas:** en el detalle del viaje (web del transportista y del admin, app del Gerente o Coordinador y del operador) un aviso "Fuera de ruta" con la distancia y desde cuándo, mientras dura el episodio, y la lista de desvíos del viaje.
+  - **RLS:** solo leen los episodios quienes ya pueden ver el viaje del lado del transportista y el admin; solo escribe el backend.
+- **Fuera de alcance:** desvíos con tráfico en vivo o el mapa especializado (§3); bloquear el viaje o penalizar; avisar al cliente.
+- **Tests:** pgTAP de la detección (dentro, fuera una vez, fuera dos veces, regreso, viaje sin ruta, viaje entregado), de los avisos y de la RLS; Vitest de la geometría compartida; Deno de la Edge Function con Routes simulado; Playwright y Maestro del aviso.
+
+---
+
 ## 3. Mapa especializado en transporte (pendiente de investigar)
 
 Esta ola usa Google Maps para mostrar y navegar la ruta. Lo que pidió JP (desvíos por accidentes tipo Waze, con restricciones de camión) no lo da Google Maps para camiones. Punto de partida para la investigación de Mateo, **sin verificar todavía**:
@@ -156,7 +172,7 @@ Lo que T1–T4 dejaron anotado en sus PR (#130, #131, #132 y el de T4), ya sin r
 
 ### Decisiones pendientes
 
-- **JP:** qué significa "obligatoria" en la operación: ¿basta con que el operador confirme la ruta, o se quiere una alerta al desviarse? Hoy no se detectan desvíos (§3).
+- ~~**JP:** qué significa "obligatoria"~~: respondido el 2026-12-04, alerta al desviarse (D31-E2, bloque T5).
 - **JP:** secciones exactas del Coordinador y del Operador; borrador de términos.
 - **Mateo:** el mapa especializado en transporte (§3) y si se desmontan las funciones de Stripe.
 

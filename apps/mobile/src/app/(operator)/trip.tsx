@@ -99,6 +99,7 @@ import {
 } from '../../lib/evidence-sync';
 import { internalUnread, UNREAD_REFRESH_MS } from '../../lib/internal-chat-api';
 import { currentPosition } from '../../lib/location';
+import { locallyConfirmedAt, type LocalRouteConfirmation } from '../../lib/route-ack';
 import { supabase } from '../../lib/supabase';
 import { acknowledgeTripRoute, loadOperatorTrip, type OperatorTrip } from '../../lib/trip-api';
 import { loadLinkedTrip } from '../../lib/trip-link-api';
@@ -437,8 +438,13 @@ function TripView({
   const confirmSheet = useRef<ConfirmSheetHandle>(null);
   const incidentSheet = useRef<IncidentSheetHandle>(null);
   const routeSheet = useRef<RouteAckSheetHandle>(null);
-  // The confirmation just made, until the reloaded trip brings it from the server.
-  const [confirmedRouteAt, setConfirmedRouteAt] = useState<string | null>(null);
+  // The confirmation just made, for the copy of the trip it was made on only:
+  // the reloaded trip brings the server's word, which wins (the coordinator may
+  // change the operator or the unit afterwards, and the route is then to be
+  // confirmed again).
+  const [confirmedRoute, setConfirmedRoute] = useState<LocalRouteConfirmation<OperatorTrip> | null>(
+    null,
+  );
   // The fields the step's button asks for (the estimate or who receives).
   const stepFields = useRef<FormHandle<string>>(null);
   // Where those fields and the incidents start in the page, to scroll to them.
@@ -459,7 +465,10 @@ function TripView({
   const estimate = effectiveUnloadEstimate(trip.estimatedUnloadEndAt, queue, trip.id);
   // D31-E1: the assigned route, mandatory, is confirmed before the departure.
   const route = trip.route
-    ? { ...trip.route, acknowledgedAt: trip.route.acknowledgedAt ?? confirmedRouteAt }
+    ? {
+        ...trip.route,
+        acknowledgedAt: locallyConfirmedAt(trip.route.acknowledgedAt, confirmedRoute, trip),
+      }
     : null;
   const routePending = routeAcknowledgementPending(route, status);
   const tripStep = nextStep(status);
@@ -940,7 +949,7 @@ function TripView({
               : Promise.reject(new Error('offline'))
           }
           onConfirmed={() => {
-            setConfirmedRouteAt(new Date().toISOString());
+            setConfirmedRoute({ trip, at: new Date().toISOString() });
             onReload();
           }}
         />

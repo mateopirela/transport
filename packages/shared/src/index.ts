@@ -33,6 +33,7 @@ export * from './observability';
 export * from './phone';
 export * from './rfc';
 export * from './roads';
+export * from './roads/assigned';
 export * from './roles';
 export * from './registration-errors';
 export * from './resend-cooldown';

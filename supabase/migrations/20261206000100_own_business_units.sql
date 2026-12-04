@@ -140,7 +140,9 @@ for each row execute function public.business_units_keep_internal_alone();
 -- A coordinator runs only registered units: assigning one to the internal
 -- unit turns it into a regular unit, listed in "Mi empresa" with its
 -- coordinator. So the internal unit never gives a Coordinador anything the
--- Gerente does not see assigned.
+-- Gerente does not see assigned. set_coordinator_units (below) does it itself
+-- before it locks the units; this trigger covers every other path (accepting
+-- an invitation, which holds no shared lock on the unit; the service role).
 create function public.business_unit_coordinators_register_unit()
 returns trigger
 language plpgsql
@@ -160,6 +162,68 @@ revoke all on function public.business_unit_coordinators_register_unit() from pu
 create trigger business_unit_coordinators_register_unit
 after insert on public.business_unit_coordinators
 for each row execute function public.business_unit_coordinators_register_unit();
+
+-- ---------------------------------------------------------------------------
+-- RPC: the business units a coordinator runs
+-- ---------------------------------------------------------------------------
+
+-- Same as G4 (20261031000000_manager_company.sql), except an internal unit
+-- among the chosen ones becomes a regular unit HERE, before the shared locks:
+-- the trigger above would otherwise upgrade a shared lock on that row, and
+-- two calls giving two coordinators the same internal unit would deadlock.
+-- This way the second call waits for the first on the unit's row and then
+-- finds it already regular. Lock order: the profile, then the business units
+-- (unchanged); a company has at most one internal unit, so this takes one row.
+create or replace function public.set_coordinator_units(p_profile_id uuid, p_unit_ids uuid[])
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_company_id uuid := public.require_manager_company_id();
+  v_units uuid[];
+  v_locked integer;
+begin
+  select coalesce(array_agg(distinct u order by u), '{}') into v_units
+  from unnest(p_unit_ids) u where u is not null;
+  if cardinality(v_units) = 0 then
+    raise exception 'at least one business unit is required' using errcode = '22023';
+  end if;
+
+  -- The profile, then the business units (as accept_coordinator_invitation).
+  perform 1 from public.profiles p
+  where p.id = p_profile_id and p.company_id = v_company_id and p.role = 'coordinator'
+  for update;
+  if not found then
+    raise exception 'coordinator not found' using errcode = '42501';
+  end if;
+  -- D19-E1: a coordinator runs only registered units.
+  update public.business_units b
+  set is_default = false
+  where b.id = any (v_units) and b.company_id = v_company_id and b.is_default and b.archived_at is null;
+  with locked as (
+    select b.id from public.business_units b
+    where b.id = any (v_units) and b.company_id = v_company_id and b.archived_at is null
+    order by b.id
+    for share
+  )
+  select count(*) into v_locked from locked;
+  if v_locked <> cardinality(v_units) then
+    raise exception 'business unit not found' using errcode = '42501';
+  end if;
+
+  delete from public.business_unit_coordinators bc
+  where bc.profile_id = p_profile_id and not (bc.business_unit_id = any (v_units));
+  insert into public.business_unit_coordinators (business_unit_id, company_id, profile_id, created_by)
+  select u, v_company_id, p_profile_id, (select auth.uid())
+  from unnest(v_units) u
+  on conflict (business_unit_id, profile_id) do nothing;
+end;
+$$;
+
+revoke all on function public.set_coordinator_units(uuid, uuid[]) from public, anon;
+grant execute on function public.set_coordinator_units(uuid, uuid[]) to authenticated;
 
 -- ---------------------------------------------------------------------------
 -- New carrier companies start with the internal unit

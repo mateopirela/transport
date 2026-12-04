@@ -437,6 +437,25 @@ describe('preferencesForLoad', () => {
     ).toEqual([{ segmentId: 's1', preference: 'avoid' }]);
   });
 
+  it('lets "avoid" win when two routes of the load disagree, whatever their order', () => {
+    const load = { origin: end('Monterrey'), destination: end('Guadalajara') };
+    const there = { origin: end('Monterrey'), destination: end('Guadalajara') };
+    const back = { origin: end('Guadalajara'), destination: end('Monterrey') };
+    const prefer = { segmentId: 's9', preference: 'prefer' as const, route: there };
+    const avoid = { segmentId: 's9', preference: 'avoid' as const, route: back };
+    const expected = [{ segmentId: 's9', preference: 'avoid' }];
+    expect(preferencesForLoad([prefer, avoid], load)).toEqual(expected);
+    expect(preferencesForLoad([avoid, prefer], load)).toEqual(expected);
+    // The route's own preference still wins over the general one, even an "avoid".
+    const general = { segmentId: 's9', preference: 'avoid' as const, route: null };
+    expect(preferencesForLoad([general, prefer], load)).toEqual([
+      { segmentId: 's9', preference: 'prefer' },
+    ]);
+    expect(preferencesForLoad([prefer, general], load)).toEqual([
+      { segmentId: 's9', preference: 'prefer' },
+    ]);
+  });
+
   it('matches route ends by distance when both points are known', () => {
     // Apodaca → Tlaquepaque is the MTY → GDL route by its points, not by name.
     expect(

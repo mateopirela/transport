@@ -16,13 +16,11 @@ import {
   ROUTE_ACKNOWLEDGEMENT_REQUIRED_MESSAGE,
   routeAcknowledgementError,
   routeAcknowledgementPending,
-  suggestRoute,
   TRIP_ROUTE_SELECT,
   type AssignedRoute,
-  type RoadCorridor,
-  type RoadSegment,
-  type SuggestedRoute,
-} from './index';
+} from './assigned';
+import type { RoadCorridor, RoadSegment } from './catalog';
+import { suggestRoute, type SuggestedRoute } from './suggest';
 
 const MTY = { city: 'Monterrey', state: 'Nuevo León', lat: 25.6866, lng: -100.3161 };
 const SAL = { city: 'Saltillo', state: 'Coahuila', lat: 25.4383, lng: -100.9737 };

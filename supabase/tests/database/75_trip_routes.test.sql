@@ -19,7 +19,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(74);
+select plan(79);
 
 -- I1: the cargo insurance (51_cargo_insurance) takes no part in this test.
 update public.trip_document_requirements set is_required = false, blocks_departure = false where kind = 'cargo_insurance';
@@ -356,7 +356,26 @@ insert into public.carrier_road_preferences (id, company_id, carrier_route_id, s
    '75000000-0000-4000-8000-0000000000e1', '75000000-0000-4000-8000-0000000000ad', 'prefer', null);
 select is(tests.plan('load_mg', 'e7500000-0000-4000-8000-00000000000a'), 'T75-TWO,f,350.0,c3,5000,f,T75-AD>T75-DC',
   'the preference of the usual route the load follows (in either direction) wins over the general one');
-update public.carrier_routes set archived_at = now() where id = '75000000-0000-4000-8000-0000000000e1';
+-- A second usual route that also matches the load says the opposite of the
+-- same segment: "avoid" wins, whatever the order of the two (as
+-- preferencesForLoad does in @transport/shared).
+insert into public.carrier_routes (id, company_id, origin_city, origin_state, destination_city, destination_state)
+values ('75000000-0000-4000-8000-0000000000e2', 'c7500000-0000-4000-8000-000000000002', 'Monterrey', 'Nuevo León',
+        'Guadalajara', 'Jalisco');
+insert into public.carrier_road_preferences (id, company_id, carrier_route_id, segment_id, preference, created_by, created_at)
+values ('75000000-0000-4000-8000-0000000000f6', 'c7500000-0000-4000-8000-000000000002',
+        '75000000-0000-4000-8000-0000000000e2', '75000000-0000-4000-8000-0000000000ad', 'avoid', null,
+        now() - interval '1 day');
+select is(tests.plan('load_mg', 'e7500000-0000-4000-8000-00000000000a'), 'T75-ONE,f,300.0,c3,10000,f,T75-AB>T75-BC',
+  'two usual routes of the load disagree on a segment: the older "avoid" wins over the newer "prefer"');
+update public.carrier_road_preferences set preference = 'prefer' where id = '75000000-0000-4000-8000-0000000000f6';
+update public.carrier_road_preferences set preference = 'avoid' where id = '75000000-0000-4000-8000-0000000000f3';
+select is(tests.plan('load_mg', 'e7500000-0000-4000-8000-00000000000a'), 'T75-ONE,f,300.0,c3,10000,f,T75-AB>T75-BC',
+  'and the newer "avoid" wins over the older "prefer": the order never decides');
+update public.carrier_road_preferences set preference = 'prefer' where id = '75000000-0000-4000-8000-0000000000f3';
+update public.carrier_road_preferences set archived_at = now() where id = '75000000-0000-4000-8000-0000000000f6';
+update public.carrier_routes set archived_at = now()
+where id in ('75000000-0000-4000-8000-0000000000e1', '75000000-0000-4000-8000-0000000000e2');
 select is(tests.plan('load_mg', 'e7500000-0000-4000-8000-00000000000a'), 'T75-ONE,f,300.0,c3,10000,f,T75-AB>T75-BC',
   'the preferences of an archived route no longer apply');
 insert into public.carrier_road_preferences (id, company_id, segment_id, preference, created_by) values
@@ -603,6 +622,34 @@ select is(tests.route('trip3'), 'T75-ONE,f,300.0,c5,f',
   'another unit changes the corridor (C5 has no tariff by D): the same operator confirms the new route');
 select tests.as_user('a7500000-0000-4000-8000-000000000006', format(
   'select public.acknowledge_trip_route(%L)', tests.val('trip3'))) is null as quiet;
+
+-- The admin edits a segment of the corridor, keeping its id: another highway,
+-- then another end. The road changed, so the same operator confirms again.
+update public.road_segments set highway = '85D' where id = '75000000-0000-4000-8000-0000000000ab';
+select tests.as_user('a7500000-0000-4000-8000-000000000002', format(
+  'select public.assign_trip(%L, %L, %L)', tests.val('trip3'), 'e7500000-0000-4000-8000-00000000000b',
+  'd7500000-0000-4000-8000-000000000006')) is null as quiet;
+select is(tests.route('trip3'), 'T75-ONE,f,300.0,c5,f',
+  'a segment with the same id and another highway is a new route to confirm');
+select tests.as_user('a7500000-0000-4000-8000-000000000006', format(
+  'select public.acknowledge_trip_route(%L)', tests.val('trip3'))) is null as quiet;
+update public.road_segments set to_lat = 23.5, to_lng = -102.4 where id = '75000000-0000-4000-8000-0000000000ab';
+update public.road_segments set from_lat = 23.5, from_lng = -102.4 where id = '75000000-0000-4000-8000-0000000000bc';
+select tests.as_user('a7500000-0000-4000-8000-000000000002', format(
+  'select public.assign_trip(%L, %L, %L)', tests.val('trip3'), 'e7500000-0000-4000-8000-00000000000b',
+  'd7500000-0000-4000-8000-000000000006')) is null as quiet;
+select is(tests.route('trip3'), 'T75-ONE,f,300.0,c5,f', 'and so is one whose points moved');
+select tests.as_user('a7500000-0000-4000-8000-000000000006', format(
+  'select public.acknowledge_trip_route(%L)', tests.val('trip3'))) is null as quiet;
+-- A new tariff changes the cost, not the road: the confirmation stays.
+insert into public.road_segment_tolls (segment_id, vehicle_class, amount_cents, source, valid_from)
+values ('75000000-0000-4000-8000-0000000000ab', 'c5', 25000, 'Prueba', '2026-06-01');
+select tests.as_user('a7500000-0000-4000-8000-000000000002', format(
+  'select public.assign_trip(%L, %L, %L)', tests.val('trip3'), 'e7500000-0000-4000-8000-00000000000b',
+  'd7500000-0000-4000-8000-000000000006')) is null as quiet;
+select is(
+  (select concat_ws(',', tolls_cents, acknowledged_at is not null) from public.trip_routes where trip_id = tests.val('trip3')),
+  '25000,t', 'a new tariff updates the tolls of the copy and keeps the confirmation: the road is the same');
 
 -- The admin adds a segment to the corridor: same corridor, another list.
 insert into public.road_segments (

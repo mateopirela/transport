@@ -180,7 +180,7 @@ Plantillas de confirmación y recuperación con el código, `otp_length = 6` y e
 
 ## Ajustes de perfiles, flota y ruta (T1, D24-E2, D19-E1, D19-E2, D53, D31-E1)
 
-T1 es la base de la ola T ([plan-ajustes.md](plan-ajustes.md)): backend y lógica compartida, sin pantallas. Migraciones `20261206000000_no_subscription.sql`, `…000100_own_business_units.sql`, `…000200_collection_manager_only.sql` y `…000300_trip_routes.sql`; suites pgTAP nuevas 75 (ruta asignada), 76 (unidades propias) y 77 (Cobranza), más la 18, la 44, la 53, la 56, la 59, la 60 y la matriz actualizadas.
+T1 es la base de la ola T ([plan-ajustes.md](plan-ajustes.md)): backend y lógica compartida, sin pantallas. Migraciones `20261206000000_no_subscription.sql`, `…000100_own_business_units.sql`, `…000200_collection_manager_only.sql` y `…000300_trip_routes.sql`; suites pgTAP nuevas 75 (ruta asignada), 76 (unidades propias), 77 (Cobranza) y 78 (unidades propias con dos sesiones a la vez), más la 18, la 44, la 53, la 56, la 59, la 60 y la matriz actualizadas.
 
 ### Cobranza solo del Gerente (D53)
 

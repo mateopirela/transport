@@ -5762,6 +5762,7 @@ export interface Database {
           source: string;
         }[];
       };
+      trip_route_path: { Args: { p_segments: Json }; Returns: Json };
       trip_route_plan: {
         Args: { p_carrier_company_id: string; p_load_id: string; p_vehicle_id: string };
         Returns: {

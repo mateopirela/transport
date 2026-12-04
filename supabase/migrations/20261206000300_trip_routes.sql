@@ -18,7 +18,8 @@
 --     complete) plus the risk penalty minus the preferred bonus, then the
 --     shorter distance, then the code.
 --   * assign_trip stores the route (or removes it when no corridor covers
---     the pair). A new operator, corridor, direction or list of segments
+--     the pair). A new operator, corridor or direction, or any change in the
+--     road (a segment added, removed or edited: name, highway, ends, length)
 --     clears the confirmation.
 --   * acknowledge_trip_route(trip): the trip's operator confirms the route
 --     ("Seguiré la ruta asignada"). Idempotent.
@@ -249,7 +250,8 @@ as $$
   ),
   -- The carrier's preferences that apply to the load: those for every route
   -- and those of its usual routes the load follows, in either direction. A
-  -- route's own preference wins over the general one.
+  -- route's own preference wins over the general one; between two routes'
+  -- own, "avoid" wins.
   preference as (
     select distinct on (p.segment_id) p.segment_id, p.preference
     from public.carrier_road_preferences p
@@ -272,7 +274,9 @@ as $$
           )
         )
       )
-    order by p.segment_id, (p.carrier_route_id is not null) desc, p.created_at desc, p.id
+    -- Two usual routes that both match the load may disagree on a segment:
+    -- "avoid" wins, whatever their order (as preferencesForLoad).
+    order by p.segment_id, (p.carrier_route_id is not null) desc, (p.preference = 'avoid') desc, p.id
   ),
   -- Each candidate's segments in travel order, with the km at which the
   -- truck leaves each one.
@@ -379,9 +383,28 @@ revoke all on function public.road_route_end_matches(extensions.geography, text,
   from public, anon, authenticated, service_role;
 revoke all on function public.trip_route_plan(uuid, uuid, uuid) from public, anon, authenticated, service_role;
 
+-- What the operator confirms of a stored route: where it goes. Each segment
+-- with its name, its highway, its two ends (city, state and point) and its
+-- length, in order. The tolls and the status of the data are left out: a new
+-- tariff, or another unit's class, changes the cost and not the road.
+create function public.trip_route_path(p_segments jsonb)
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(s - 'tollCents' - 'dataStatus' order by n), '[]'::jsonb)
+  from jsonb_array_elements(p_segments) with ordinality x (s, n);
+$$;
+
+revoke all on function public.trip_route_path(jsonb) from public, anon, authenticated, service_role;
+
 -- Stores the route of a trip that is being assigned, or removes it when no
 -- corridor covers its pair. The confirmation survives only when the operator,
--- the corridor, the direction and the list of segments are all the same.
+-- the corridor, the direction and the road itself (trip_route_path: every
+-- segment with its name, highway, ends and length) are all the same: if an
+-- admin edited a segment of the corridor since, even keeping its id, the
+-- operator confirms the route again.
 -- Internal: assign_trip calls it under the trip's lock, after authorizing.
 create function public.trip_route_store(p_trip public.trips, p_vehicle_id uuid, p_operator_changed boolean)
 returns void
@@ -418,14 +441,12 @@ begin
       acknowledged_at = case when p_operator_changed
                                   or r.corridor_id <> excluded.corridor_id
                                   or r.reversed <> excluded.reversed
-                                  or jsonb_path_query_array(r.segments, '$[*].id')
-                                     <> jsonb_path_query_array(excluded.segments, '$[*].id')
+                                  or public.trip_route_path(r.segments) <> public.trip_route_path(excluded.segments)
                              then null else r.acknowledged_at end,
       acknowledged_by = case when p_operator_changed
                                   or r.corridor_id <> excluded.corridor_id
                                   or r.reversed <> excluded.reversed
-                                  or jsonb_path_query_array(r.segments, '$[*].id')
-                                     <> jsonb_path_query_array(excluded.segments, '$[*].id')
+                                  or public.trip_route_path(r.segments) <> public.trip_route_path(excluded.segments)
                              then null else r.acknowledged_by end;
 end;
 $$;

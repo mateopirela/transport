@@ -36,6 +36,11 @@ import { TripCancelSection } from '../../../components/trip-cancel-section';
 import { TripDocumentsSection } from '../../../components/trip-documents-section';
 import { TripLinkSection } from '../../../components/trip-link-section';
 import { TripHeading, TripSteps } from '../../../components/operator-trip';
+import {
+  RouteDeviationNotice,
+  RouteDeviationsSection,
+  useRoadPathRequest,
+} from '../../../components/route-deviation';
 import { TripMap } from '../../../components/trip-map';
 import { PositionLine } from '../../../components/trip-position';
 import { IncidentList, TimelineSection } from '../../../components/trip-sections';
@@ -57,6 +62,10 @@ import { loadCarrierTrip, type CarrierTripDetail } from '../../../lib/carrier-tr
 import { tripEndEstimate } from '../../../lib/dwell-api';
 import { nextStep, stepDetails } from '../../../lib/next-step';
 import { loadTripRoute } from '../../../lib/roads-api';
+import {
+  loadTripRouteDeviations,
+  type TripRouteDeviations,
+} from '../../../lib/route-deviation-api';
 import { useCarrierData, type CarrierContext } from '../../../lib/use-carrier';
 import { usePolling } from '../../../lib/use-polling';
 import { useSession } from '../../../providers/session';
@@ -78,16 +87,18 @@ export default function CarrierTripScreen() {
   const load = useCallback(
     async ({ client, companyId, isManager }: CarrierContext) => {
       // H5: the estimated end of unloading, with the times measured at the site.
-      const [detail, endEstimate, route] = await Promise.all([
+      const [detail, endEstimate, route, deviations] = await Promise.all([
         loadCarrierTrip(client, companyId, id, isManager),
         tripEndEstimate(client, id),
         // D31-E1: the route stored with the trip when it was assigned.
         loadTripRoute(client, id),
+        // T5 (D31-E2): its episodes off that route.
+        loadTripRouteDeviations(client, id),
       ]);
       if (!detail) return null;
       // I7 (D40): the return loads, once the trip arrived or came near its destination.
       const backhaul = await tripBackhaul(client, detail.trip);
-      return { ...detail, endEstimate, backhaul, route };
+      return { ...detail, endEstimate, backhaul, route, deviations };
     },
     [id],
   );
@@ -134,6 +145,7 @@ function TripBody({
     endEstimate: TripEndEstimate | null;
     backhaul: TripBackhaul | null;
     route: AssignedRoute | null;
+    deviations: TripRouteDeviations | null;
   };
   reload: () => Promise<void>;
   initialChat: TripChatTab;
@@ -166,6 +178,10 @@ function TripBody({
     onAssigned: reload,
   });
   const action = cancelled ? null : assignment.action;
+  // T5: a route still drawn approximately is asked by road once; then redrawn.
+  const redraw = useCallback(() => void reload(), [reload]);
+  useRoadPathRequest(carrier.client, trip.id, cancelled ? null : detail.route, redraw);
+  const openDeviation = detail.deviations?.deviations.find((d) => d.endedAt === null) ?? null;
   const position = trip.lastPosition;
   const folio = tripFolio(trip.id);
   const progress = nextStep(trip.status).progress;
@@ -197,6 +213,9 @@ function TripBody({
           />
         )}
         {trip.status === 'delivered' ? <Notice tone="done">{copy.delivered}</Notice> : null}
+        {openDeviation && onRoad ? (
+          <RouteDeviationNotice deviation={openDeviation} viewer="staff" />
+        ) : null}
 
         {onRoad ? (
           <Group>
@@ -266,6 +285,13 @@ function TripBody({
             pickup={{ lat: l.origin_lat, lng: l.origin_lng }}
             delivery={{ lat: l.destination_lat, lng: l.destination_lng }}
             viewer="staff"
+          />
+        ) : null}
+        {detail.route?.path && detail.deviations && !cancelled ? (
+          <RouteDeviationsSection
+            deviations={detail.deviations.deviations}
+            thresholdKm={detail.deviations.thresholdKm[detail.route.path.source]}
+            pathSource={detail.route.path.source}
           />
         ) : null}
 

@@ -225,6 +225,7 @@ insert into public.trip_route_watch (trip_id, last_recorded_at, out_streak, out_
                                      deviation_id)
 select tests.val('trip'), now(), 2, now() - interval '10 minutes', 8000, d.id
 from public.trip_route_deviations d where d.trip_id = tests.val('trip');
+insert into public.route_path_cache (cache_key, polyline) values (repeat('c', 64), '_p~iF~ps|U');
 -- A Stripe event applied to the seed's carrier (H3): admins only.
 insert into public.billing_events (stripe_event_id, type, company_id, processed_at)
 values ('evt_b24fixture', 'customer.subscription.updated', tests.val('carrier_company'), now());
@@ -269,6 +270,7 @@ insert into tests.ownership values
   ('public.product_events', 'false'),
   -- T5: the detection's per-trip state, written by its trigger only.
   ('public.trip_route_watch', 'false'),
+  ('public.route_path_cache', 'false'),
   -- Novedades entered by the team (T6): read only through pipeline_changelog.
   ('public.changelog_entries', 'false'),
   -- Stripe events applied by the webhook (H3): admins only.

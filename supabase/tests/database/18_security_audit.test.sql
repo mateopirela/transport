@@ -326,6 +326,7 @@ select set_eq(
     'discard_orphan_operator_service',
     -- T5: the trip-route-path function stores the road trace.
     'store_trip_route_path_service',
+    'get_route_path_service', 'put_route_path_service',
     -- G6's shared-document-url Edge Function.
     'authorize_shared_document_view_service',
     -- H3: a subscription row per carrier company (trigger) and the billing

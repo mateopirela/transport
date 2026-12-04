@@ -15,6 +15,10 @@
 //    role) keeps the polyline, only if the route was not assigned again
 //    meanwhile.
 //
+// Routes answers are cached for 30 days by the points they went through
+// (route_path_cache, keyed by routePathKey), so trips over the same road do
+// not pay for the same trace twice.
+//
 // Without GOOGLE_ROUTES_API_KEY, or when Routes fails, the trip keeps its
 // approximate trace (the ends of the segments joined) and the answer says so:
 // the screens and the detection work with it. The key never leaves the
@@ -142,6 +146,16 @@ export async function fetchRoadPolyline(
   return decoded && decoded.length > 1 ? encoded : null;
 }
 
+/**
+ * Cache key of a road trace: SHA-256 (hex) of its points rounded to 3
+ * decimals (about 100 m), so the same corridor between the same places hits.
+ */
+export async function routePathKey(points: readonly Point[]): Promise<string> {
+  const text = points.map((p) => `${p.lat.toFixed(3)},${p.lng.toFixed(3)}`).join(';');
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 /** The id of the JWT's user, or null when Auth does not accept the token. */
 async function userIdOf(
   supabaseUrl: string,
@@ -251,20 +265,40 @@ export async function handleTripRoutePath(request: Request, deps: Dependencies):
       return json({ error: 'upstream_error' }, 502);
     }
 
-    const apiKey = deps.env('GOOGLE_ROUTES_API_KEY');
-    if (!apiKey) return json({ source: 'approximate' });
-    const polyline = await fetchRoadPolyline(points, { apiKey, fetch: deps.fetch, log }).catch(
-      (error: unknown) => {
-        log.warn('routes request failed', { error });
-        return null;
-      },
-    );
-    if (!polyline) return json({ source: 'approximate' });
+    const service = (name: string, args: Record<string, unknown>) =>
+      deps.fetch(`${supabaseUrl}/rest/v1/rpc/${name}`, {
+        method: 'POST',
+        headers: serviceHeaders(serviceKey),
+        body: JSON.stringify(args),
+      });
+    const key = await routePathKey(points);
+    let polyline: string | null = null;
+    const cached = await service('get_route_path_service', { p_key: key });
+    if (cached.ok) {
+      const value: unknown = await cached.json().catch(() => null);
+      polyline = typeof value === 'string' ? value : null;
+    } else {
+      // A cache that fails costs a Routes call, nothing else.
+      log.warn('route path cache read failed', { status: cached.status });
+    }
+    if (!polyline) {
+      const apiKey = deps.env('GOOGLE_ROUTES_API_KEY');
+      if (!apiKey) return json({ source: 'approximate' });
+      polyline = await fetchRoadPolyline(points, { apiKey, fetch: deps.fetch, log }).catch(
+        (error: unknown) => {
+          log.warn('routes request failed', { error });
+          return null;
+        },
+      );
+      if (!polyline) return json({ source: 'approximate' });
+      const put = await service('put_route_path_service', { p_key: key, p_polyline: polyline });
+      if (!put.ok) log.warn('route path cache write failed', { status: put.status });
+    }
 
-    const stored = await deps.fetch(`${supabaseUrl}/rest/v1/rpc/store_trip_route_path_service`, {
-      method: 'POST',
-      headers: serviceHeaders(serviceKey),
-      body: JSON.stringify({ p_trip_id: tripId, p_assigned_at: assignedAt, p_polyline: polyline }),
+    const stored = await service('store_trip_route_path_service', {
+      p_trip_id: tripId,
+      p_assigned_at: assignedAt,
+      p_polyline: polyline,
     });
     if (!stored.ok) {
       const error = (await stored.json().catch(() => ({}))) as { code?: string };

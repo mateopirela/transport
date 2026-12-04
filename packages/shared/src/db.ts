@@ -2864,6 +2864,25 @@ export interface Database {
         };
         Relationships: [];
       };
+      route_path_cache: {
+        Row: {
+          cache_key: string;
+          fetched_at: string;
+          polyline: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          cache_key: string;
+          fetched_at?: string;
+          polyline: string;
+        };
+        Update: {
+          cache_key?: string;
+          fetched_at?: string;
+          polyline?: string;
+        };
+        Relationships: [];
+      };
       share_links: {
         Row: {
           company_id: string;
@@ -5155,6 +5174,7 @@ export interface Database {
           origin_lng: number;
         }[];
       };
+      get_route_path_service: { Args: { p_key: string }; Returns: string };
       has_location_consent: { Args: Record<PropertyKey, never>; Returns: boolean };
       hook_mfa_verification_attempt: { Args: { event: Json }; Returns: Json };
       hook_password_verification_attempt: { Args: { event: Json }; Returns: Json };
@@ -5493,6 +5513,7 @@ export interface Database {
       public_shared_trip: { Args: { p_token: string }; Returns: Json };
       publish_load: { Args: { p_load_id: string }; Returns: undefined };
       put_route_distances: { Args: { p_legs: Json }; Returns: undefined };
+      put_route_path_service: { Args: { p_key: string; p_polyline: string }; Returns: undefined };
       rate_limit_hit: {
         Args: {
           p_bucket: string;
@@ -5985,6 +6006,7 @@ export interface Database {
         };
         Returns: undefined;
       };
+      trip_route_watch_reset: { Args: { p_trip_id: string }; Returns: undefined };
       trip_shareable_documents: {
         Args: {
           p_trip: Omit<

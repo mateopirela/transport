@@ -124,6 +124,9 @@ begin
     new.path_polyline := extensions.st_asencodedpolyline(v_line, 5);
     new.path := v_line::extensions.geography;
     new.path_requested_at := null;
+    if tg_op = 'UPDATE' then
+      perform public.trip_route_watch_reset(new.trip_id);
+    end if;
   end if;
   return new;
 end;
@@ -254,7 +257,13 @@ begin
   where r.trip_id = p_trip_id
     and r.assigned_at = p_assigned_at
     and r.path_source is distinct from 'road';
-  return found;
+  if not found then
+    return false;
+  end if;
+  -- The streaks were measured against the old trace (and its threshold):
+  -- the next positions start them again against this one.
+  perform public.trip_route_watch_reset(p_trip_id);
+  return true;
 end;
 $$;
 
@@ -378,6 +387,23 @@ alter table public.trip_route_watch enable row level security;
 -- ---------------------------------------------------------------------------
 -- Positions in a row that open or close an episode. Mirror:
 -- ROUTE_DEVIATION_STREAK (packages/shared/src/roads/route-path.ts).
+-- A new trace for the trip (by road, or another list of segments): the
+-- pending streaks were measured against the old one, so they start again.
+-- An open episode stays open; the next positions close it or keep it.
+-- Locks the watch row, as the detection does, so a position being recorded
+-- at the same time is measured entirely before or after the change.
+create function public.trip_route_watch_reset(p_trip_id uuid)
+returns void
+language sql
+set search_path = ''
+as $fn$
+  update public.trip_route_watch
+  set out_streak = 0, out_since = null, out_max_m = 0, in_streak = 0, in_since = null
+  where trip_id = p_trip_id;
+$fn$;
+
+revoke all on function public.trip_route_watch_reset(uuid) from public, anon, authenticated, service_role;
+
 create function public.route_deviation_streak()
 returns integer
 language sql
@@ -724,3 +750,60 @@ as $$
   where v.bucket = p_bucket;
 $$;
 revoke all on function public.rate_limit_policy(text) from public, anon, authenticated, service_role;
+
+-- ---------------------------------------------------------------------------
+-- Cache of road traces from Google Routes (like route_distance_cache): trips
+-- through the same points (rounded to ~100 m) reuse the paid answer for 30
+-- days. The key is the SHA-256 (hex) of those points, computed by the
+-- trip-route-path function. Service role only, through these two RPCs.
+-- ---------------------------------------------------------------------------
+create table public.route_path_cache (
+  cache_key text primary key constraint route_path_cache_key_format check (cache_key ~ '^[0-9a-f]{64}$'),
+  polyline text not null constraint route_path_cache_polyline_length check (char_length(polyline) between 2 and 200000),
+  fetched_at timestamptz not null default now()
+);
+
+comment on table public.route_path_cache is
+  'Road traces from Google Routes (T5). Service role only, through get_route_path_service / put_route_path_service.';
+
+alter table public.route_path_cache enable row level security;
+revoke all on table public.route_path_cache from public, anon, authenticated;
+
+create function public.get_route_path_service(p_key text)
+returns text
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if (select auth.role()) is distinct from 'service_role' then
+    raise exception 'service role required' using errcode = '42501';
+  end if;
+  return (
+    select c.polyline from public.route_path_cache c
+    where c.cache_key = p_key and c.fetched_at > now() - interval '30 days'
+  );
+end;
+$$;
+
+revoke all on function public.get_route_path_service(text) from public, anon, authenticated;
+grant execute on function public.get_route_path_service(text) to service_role;
+
+create function public.put_route_path_service(p_key text, p_polyline text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if (select auth.role()) is distinct from 'service_role' then
+    raise exception 'service role required' using errcode = '42501';
+  end if;
+  insert into public.route_path_cache (cache_key, polyline) values (p_key, p_polyline)
+  on conflict (cache_key) do update set polyline = excluded.polyline, fetched_at = now();
+end;
+$$;
+
+revoke all on function public.put_route_path_service(text, text) from public, anon, authenticated;
+grant execute on function public.put_route_path_service(text, text) to service_role;

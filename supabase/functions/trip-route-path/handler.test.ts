@@ -9,6 +9,7 @@ import {
   GOOGLE_ROUTES_URL,
   handleTripRoutePath,
   intermediates,
+  routePathKey,
   MAX_INTERMEDIATES,
   type Dependencies,
 } from './handler.ts';
@@ -45,6 +46,8 @@ function setup(options: {
   request?: Answer;
   routes?: Answer;
   store?: Answer;
+  cacheGet?: Answer;
+  cachePut?: Answer;
 }) {
   const calls: Call[] = [];
   const lines: string[] = [];
@@ -70,6 +73,10 @@ function setup(options: {
           options.routes ?? (() => ok({ routes: [{ polyline: { encodedPolyline: ROAD } }] }))
         )();
       }
+      if (url.endsWith('/rpc/get_route_path_service'))
+        return (options.cacheGet ?? (() => ok(null)))();
+      if (url.endsWith('/rpc/put_route_path_service'))
+        return (options.cachePut ?? (() => ok(null)))();
       if (url.endsWith('/rpc/store_trip_route_path_service'))
         return (options.store ?? (() => ok(true)))();
       throw new Error(`unexpected ${url}`);
@@ -253,3 +260,42 @@ Deno.test(
     assert.deepEqual(intermediates(POINTS), [POINTS[1]]);
   },
 );
+
+Deno.test('a cached trace is reused: no Routes call, and it works without the key', async () => {
+  const { deps, calls } = setup({
+    cacheGet: () => ok(ROAD),
+    env: { GOOGLE_ROUTES_API_KEY: undefined },
+  });
+  const response = await handleTripRoutePath(post({ tripId: TRIP }), deps);
+  assert.deepEqual(await response.json(), { source: 'road' });
+  assert.ok(!calls.some((c) => c.url === GOOGLE_ROUTES_URL), 'Routes is not paid again');
+  assert.ok(!calls.some((c) => c.url.endsWith('/rpc/put_route_path_service')));
+  const get = calls.find((c) => c.url.endsWith('/rpc/get_route_path_service'));
+  assert.equal(bodyOf(get).p_key, await routePathKey(POINTS));
+  assert.equal(
+    headersOf(get).Authorization,
+    'Bearer service-key',
+    "the cache is the service role's",
+  );
+});
+
+Deno.test('a fresh Routes answer is cached by its points', async () => {
+  const { deps, calls } = setup({});
+  await handleTripRoutePath(post({ tripId: TRIP }), deps);
+  const put = calls.find((c) => c.url.endsWith('/rpc/put_route_path_service'));
+  assert.deepEqual(bodyOf(put), { p_key: await routePathKey(POINTS), p_polyline: ROAD });
+});
+
+Deno.test('a failing cache only costs a Routes call', async () => {
+  const { deps, calls } = setup({ cacheGet: () => ok({}, 500), cachePut: () => ok({}, 500) });
+  const response = await handleTripRoutePath(post({ tripId: TRIP }), deps);
+  assert.deepEqual(await response.json(), { source: 'road' });
+  assert.ok(calls.some((c) => c.url === GOOGLE_ROUTES_URL));
+});
+
+Deno.test('the cache key rounds to about 100 m and is a SHA-256', async () => {
+  const key = await routePathKey(POINTS);
+  assert.match(key, /^[0-9a-f]{64}$/u);
+  assert.equal(await routePathKey(POINTS.map((p) => ({ lat: p.lat + 0.0001, lng: p.lng }))), key);
+  assert.notEqual(await routePathKey(POINTS.map((p) => ({ lat: p.lat + 0.01, lng: p.lng }))), key);
+});

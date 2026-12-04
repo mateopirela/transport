@@ -4,10 +4,10 @@ import {
   type RouteDeviation,
   type RoutePathSource,
 } from '@transport/shared';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Text } from 'react-native';
 
-import { requestRoadPath } from '../lib/route-deviation-api';
+import { loadTripRouteDeviations, requestRoadPath } from '../lib/route-deviation-api';
 import type { Supabase } from '../lib/supabase';
 import { useTheme } from '../theme';
 import { StatusRow } from './status-row';
@@ -88,7 +88,7 @@ export function RouteDeviationsSection({
  * stores it; `onRoad` reloads the screen to draw it. Silent when it cannot.
  */
 export function useRoadPathRequest(
-  client: Supabase,
+  client: Supabase | null,
   tripId: string,
   route: Pick<AssignedRoute, 'path'> | null | undefined,
   onRoad: () => void,
@@ -96,7 +96,7 @@ export function useRoadPathRequest(
   const asked = useRef<string | null>(null);
   const needed = route !== null && route !== undefined && route.path?.source !== 'road';
   useEffect(() => {
-    if (!needed || asked.current === tripId) return;
+    if (!client || !needed || asked.current === tripId) return;
     asked.current = tripId;
     let cancelled = false;
     void requestRoadPath(client, tripId).then((road) => {
@@ -106,4 +106,27 @@ export function useRoadPathRequest(
       cancelled = true;
     };
   }, [client, tripId, needed, onRoad]);
+}
+
+/**
+ * The open episode of a trip, for the operator's screen (T5): read when the
+ * trip is (re)loaded; null while there is none or it cannot be read.
+ */
+export function useOpenRouteDeviation(
+  client: Supabase | null,
+  tripId: string,
+  refreshKey: unknown,
+): RouteDeviation | null {
+  const [open, setOpen] = useState<RouteDeviation | null>(null);
+  useEffect(() => {
+    if (!client) return;
+    let cancelled = false;
+    void loadTripRouteDeviations(client, tripId).then((result) => {
+      if (!cancelled) setOpen(result?.deviations.find((d) => d.endedAt === null) ?? null);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [client, tripId, refreshKey]);
+  return open;
 }

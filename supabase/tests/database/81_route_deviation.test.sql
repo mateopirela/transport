@@ -13,7 +13,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(69);
+select plan(83);
 
 -- I1: the cargo insurance takes no part in this test.
 update public.trip_document_requirements set is_required = false, blocks_departure = false where kind = 'cargo_insurance';
@@ -558,6 +558,70 @@ select is(
   (select count(*)::integer from public.trip_routes
    where trip_id = tests.val('trip1') and path_source = 'approximate' and path is not null and path_requested_at is null),
   1, 'with its geography for the detection, ready to be asked by road');
+
+-- ---------------------------------------------------------------------------
+-- A new trace starts the streaks again (they were measured against the old one)
+-- ---------------------------------------------------------------------------
+insert into public.trip_route_watch (trip_id, out_streak, out_since, out_max_m, in_streak, in_since)
+values (tests.val('trip1'), 1, now(), 9000, 1, now())
+on conflict (trip_id) do update
+  set out_streak = 1, out_since = now(), out_max_m = 9000, in_streak = 1, in_since = now();
+set local role service_role;
+select set_config('request.jwt.claims', '{"role": "service_role"}', true);
+select is(
+  public.store_trip_route_path_service(
+    tests.val('trip1'), (select assigned_at from public.trip_routes where trip_id = tests.val('trip1')), tests.road()),
+  true, 'the road trace replaces the approximate one');
+reset role;
+select is(
+  (select concat_ws(',', out_streak, in_streak, out_since is null, in_since is null, out_max_m)
+   from public.trip_route_watch where trip_id = tests.val('trip1')),
+  '0,0,t,t,0', 'storing the road trace resets the pending streaks');
+update public.trip_route_watch set out_streak = 1, out_since = now() where trip_id = tests.val('trip1');
+update public.trip_routes set segments = segments || '[]'::jsonb, path_source = path_source
+where trip_id = tests.val('trip1');
+update public.trip_routes set segments = (select jsonb_agg(e) from jsonb_array_elements(segments) e)
+where trip_id = tests.val('trip1');
+select is(
+  (select out_streak from public.trip_route_watch where trip_id = tests.val('trip1')),
+  1, 'the same segments keep the streaks');
+update public.trip_routes set segments = segments || jsonb_build_array(segments -> 0)
+where trip_id = tests.val('trip1');
+select is(
+  (select out_streak from public.trip_route_watch where trip_id = tests.val('trip1')),
+  0, 'other segments redraw the trace and reset the streaks');
+
+-- ---------------------------------------------------------------------------
+-- Cache of Routes traces: the service role only
+-- ---------------------------------------------------------------------------
+set local role service_role;
+select set_config('request.jwt.claims', '{"role": "service_role"}', true);
+select is(public.get_route_path_service(repeat('a', 64)), null, 'an unknown key has no trace');
+select lives_ok($$ select public.put_route_path_service(repeat('a', 64), '_p~iF~ps|U_ulLnnqC_mqNvxq`@') $$,
+  'the function caches a trace');
+select is(public.get_route_path_service(repeat('a', 64)), '_p~iF~ps|U_ulLnnqC_mqNvxq`@', 'and reads it back');
+select throws_ok($$ select public.put_route_path_service('not-a-hash', 'ab') $$, '23514', null,
+  'the key must be a SHA-256');
+reset role;
+update public.route_path_cache set fetched_at = now() - interval '31 days';
+set local role service_role;
+select set_config('request.jwt.claims', '{"role": "service_role"}', true);
+select is(public.get_route_path_service(repeat('a', 64)), null, 'a trace older than 30 days is not used');
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claims',
+  jsonb_build_object('sub', 'a8000000-0000-4000-8000-000000000002', 'role', 'authenticated')::text, true);
+select throws_ok($$ select public.get_route_path_service(repeat('a', 64)) $$, '42501', null,
+  'a user cannot read the cache');
+select throws_ok($$ select public.put_route_path_service(repeat('b', 64), 'ab') $$, '42501', null,
+  'nor write it');
+select throws_ok($$ select * from public.route_path_cache $$, '42501', null, 'nor read the table');
+reset role;
+set local role anon;
+select throws_ok($$ select public.get_route_path_service(repeat('a', 64)) $$, '42501', null,
+  'anon cannot read the cache');
+select throws_ok($$ select * from public.route_path_cache $$, '42501', null, 'nor the table');
+reset role;
 
 -- ---------------------------------------------------------------------------
 -- Inventory

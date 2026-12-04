@@ -487,6 +487,8 @@ Formato de cada bloque: **objetivo · depende de · alcance · fuera de alcance 
 > **Ola R (acceso y registro, lista de JP del 2026-11-12):** [plan-registro.md](plan-registro.md): registro por pasos en la web (R1) y en la app (R2), pasos 3–5 del alta con documentos comunes, por perfil y verificación (R3), candado de viajes por documentos (R4), seguridad del acceso con segundo factor para admins (R5) y revisión en dispositivos (R6). Decisiones D42–D47, D10-E1, D15-E2 y D16-E3.
 >
 > **Ola S (acceso sin fricción, auditoría del 2026-11-19):** [plan-acceso.md](plan-acceso.md): base compartida con código de confirmación y avisos (S1), web con alta de un paso y panel en revisión (S2), app con lo mismo y recuperar contraseña (S3) y cierre (S4). Decisiones D42-E1, D48, D15-E3, D49, D50 y D51.
+>
+> **Ola T (ajustes de perfiles, flota y ruta, reunión con JP del 2026-12-03):** [plan-ajustes.md](plan-ajustes.md): base sin suscripción, unidades de negocio propias, Cobranza solo del Gerente y ruta asignada (T1), web (T2) y app (T3) sin selector de unidad de negocio, con Flota de unidades, operadores y coordinadores, "Historial" y mapa real de Google Maps con la ruta obligatoria, y cierre (T4). Decisiones D24-E2, D19-E1, D19-E2, D52, D53, D31-E1 y D54.
 
 Predicción de fin de descarga con los datos de `trip_events`; comparación de fotos con IA; emisión de Carta Porte por la plataforma; integración con GPS de flotas (D17); calificaciones y reputación; app de cliente en móvil; inglés; hardware propio. La web del transportista **entró** a la V1 el 2026-10-16 (§G). La suscripción también entró, pero quedó pospuesta ese mismo día (D24, G8); se retoma en H3 (D24-E1). La predicción de fin de descarga empieza en H5 con estadística simple de los eventos (sin IA).
 

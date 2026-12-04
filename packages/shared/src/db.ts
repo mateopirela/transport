@@ -371,6 +371,28 @@ export interface Database {
           },
         ];
       };
+      changelog_entries: {
+        Row: {
+          created_at: string;
+          id: string;
+          merged_at: string;
+          summary: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          id?: string;
+          merged_at: string;
+          summary: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          merged_at?: string;
+          summary?: string;
+        };
+        Relationships: [];
+      };
       companies: {
         Row: {
           archived_at: string | null;

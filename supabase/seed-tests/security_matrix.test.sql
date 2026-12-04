@@ -258,6 +258,8 @@ insert into tests.ownership values
   ('public.auth_attempt_lockouts', 'false'),
   ('public.operator_provisioning_tickets', 'false'),
   ('public.product_events', 'false'),
+  -- Novedades entered by the team (T6): read only through pipeline_changelog.
+  ('public.changelog_entries', 'false'),
   -- Stripe events applied by the webhook (H3): admins only.
   ('public.billing_events', 'false'),
   -- I1: the 24-hour cargo insurance reminders, written only by pg_cron.

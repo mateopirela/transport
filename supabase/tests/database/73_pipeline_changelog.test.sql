@@ -5,6 +5,9 @@ create extension if not exists pgtap with schema extensions;
 
 select plan(10);
 
+-- Only the requests' summaries here: the manual entries (80) are set aside.
+delete from public.changelog_entries;
+
 create schema tests;
 grant usage on schema tests to anon, authenticated;
 

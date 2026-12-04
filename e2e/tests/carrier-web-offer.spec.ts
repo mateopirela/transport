@@ -9,8 +9,10 @@ import { signInOnWeb } from '../support/web';
 // CS53-01 (the unit unloading in Guadalajara, B08) and offers the proposed
 // price of a published dry-van load from the web; the Coordinador of
 // "Regional Monterrey" sees neither the recommendation nor the negotiation
-// (D19); the Gerente offers on another published load in the name of a
-// business unit and only that unit's coordinator sees it. Demo data:
+// (D19); the Gerente offers on another published load with a truck of
+// "Regional Monterrey" and only that unit's coordinator sees it. Nobody is
+// asked for a business unit (T2, D19-E2): the offer takes it from its truck,
+// and the Gerente, who operates several, is asked for the truck. Demo data:
 // supabase/seed.sql (docs/demo-local.md). The return load itself is left
 // untouched: return-trip.spec.ts contracts it afterwards.
 
@@ -22,9 +24,11 @@ const states = carrierLoadsCopy.negotiation.states;
 /** Rows of the negotiations list that mention a route. */
 async function negotiationRows(page: Page, route: string) {
   await page.goto('/transportista/negociaciones');
+  // D54: the section is "Historial"; D19-E2: without a business unit column.
+  await expect(page.getByRole('heading', { name: 'Historial', level: 1 })).toBeVisible();
   await expect(
-    page.getByRole('heading', { name: carrierWebCopy.negotiations.title }),
-  ).toBeVisible();
+    page.getByRole('columnheader', { name: carrierWebCopy.negotiations.columns.businessUnit }),
+  ).toHaveCount(0);
   return page.getByRole('row').filter({ hasText: route });
 }
 
@@ -93,16 +97,24 @@ test('the carrier staff negotiate on the web within their business units', async
     await signInOnWeb(jorge, 'jorge');
     await jorge.goto(`/transportista/cargas/${ids.flatbedLoad}`);
     await expect(jorge.getByRole('heading', { name: FLATBED_ROUTE })).toBeVisible();
+    // No business unit picker in the top bar nor anywhere on the load (D19-E2).
+    await expect(jorge.getByLabel(carrierWebCopy.businessUnit.label)).toHaveCount(0);
     await jorge.getByText(carrierLoadsCopy.actions.negotiate, { exact: true }).click();
-    // The offer form (the business unit picker of the nav has the same label).
     const form = jorge
       .locator('form')
       .filter({ has: jorge.getByRole('button', { name: carrierWebCopy.offer.submit }) });
+    await expect(form.getByLabel(carrierWebCopy.offer.businessUnitField)).toHaveCount(0);
     await form.getByLabel(carrierWebCopy.offer.amount).fill('46,000');
+    // Without a truck, whoever operates several business units is asked for
+    // the truck, never for a business unit.
     await form.getByLabel(carrierWebCopy.offer.unitField).selectOption({ index: 0 });
-    await form
-      .getByLabel(carrierWebCopy.offer.businessUnitField)
-      .selectOption({ label: 'Regional Monterrey' });
+    await form.getByRole('button', { name: carrierWebCopy.offer.submit }).click();
+    await expect(form.getByText(carrierLoadsCopy.errors.businessUnitRequired)).toBeVisible();
+    // RF53-01 belongs to "Regional Monterrey": the offer is that unit's.
+    const unit = form.getByLabel(carrierWebCopy.offer.unitField);
+    const reefer = await unit.locator('option', { hasText: 'RF53-01' }).getAttribute('value');
+    await unit.selectOption(reefer ?? '');
+    await form.getByLabel(carrierWebCopy.offer.amount).fill('46,000');
     await form.getByRole('button', { name: carrierWebCopy.offer.submit }).click();
     await expect(jorge.getByText(states.awaiting_shipper)).toBeVisible();
     // Amounts drop a whole `.00` (docs/plan-fulmis.md §1.5).

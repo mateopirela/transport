@@ -36,6 +36,27 @@ test('the suggested road shows the catalog tolls, follows the admin and the avoi
     await expect(page.getByText(/estimado · CAPUFE/u).first()).toBeVisible();
   });
 
+  await test.step('the route is mandatory, with its map, tolls ("cuota" or "libre") and kilometres', async () => {
+    // T2 (D31-E1). Without NEXT_PUBLIC_GOOGLE_MAPS_API_KEY the map shows its
+    // alternative: the diagram through the points of the route and the list.
+    const section = page.locator('section', {
+      has: page.getByRole('heading', { name: roadsCopy.section }),
+    });
+    await expect(section.getByText(roadsCopy.mandatory)).toBeVisible();
+    await expect(section.getByText(roadsCopy.mandatoryHint, { exact: false })).toBeVisible();
+    const segments = section.getByTestId('assigned-route-segments').getByRole('listitem');
+    expect(await segments.count()).toBeGreaterThan(1);
+    await expect(segments.filter({ hasText: 'Cuota' }).first()).toBeVisible();
+    await expect(segments.first()).toContainText(/\d km/u);
+    await expect(page.getByRole('img', { name: roadsCopy.map.unavailable })).toBeVisible();
+    await expect(page.getByText(roadsCopy.map.unavailableHint)).toBeVisible();
+    const maps = page.getByRole('link', { name: roadsCopy.map.openGoogleMaps });
+    const href = new URL((await maps.getAttribute('href')) ?? '');
+    expect(href.origin + href.pathname).toBe('https://www.google.com/maps/dir/');
+    // The corridor by Saltillo and San Luis Potosí pins the navigation.
+    expect(href.searchParams.get('waypoints')?.split('|').length).toBeGreaterThan(1);
+  });
+
   await test.step('the admin records the 5-axle tariff of Lagos de Moreno – Zapotlanejo', async () => {
     const admin = await browser.newPage();
     await signInOnWeb(admin, 'admin');

@@ -59,7 +59,7 @@ export function SuggestedRoute({
   return (
     <PageSection
       title={roadsCopy.section}
-      description={roadsCopy.corridor(road.corridor.name)}
+      description={road.corridor.name}
       action={<MandatoryRouteTag />}
     >
       <p className="text-subhead text-text-dim">

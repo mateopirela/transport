@@ -3,7 +3,9 @@ import {
   formatDateTime,
   fleetCopy,
   groupByBusinessUnit,
+  internalBusinessUnitId,
   managerCompanyCopy,
+  visibleBusinessUnits,
 } from '@transport/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -20,7 +22,7 @@ import {
 } from '@/components/carrier/company-forms';
 import { InvitationLinkForm } from '@/components/carrier/invitation-link-form';
 import { SectionAnchors } from '@/components/carrier/section-anchors';
-import { PageSection, textLink } from '@/components/page-section';
+import { PageSection } from '@/components/page-section';
 import { Empty } from '@/components/ui/empty';
 import { Notice } from '@/components/ui/notice';
 import { PageHeader } from '@/components/ui/page-header';
@@ -29,8 +31,6 @@ import { groupRow } from '@/components/ui/variants';
 import { companyFlashMessage, loadManagerCompany } from '@/lib/carrier/company';
 import { carrierContext } from '@/lib/carrier/context';
 import { FLEET_FLASH_PARAM } from '@/lib/carrier/fleet-forms';
-import { TRIP_FILTER_PARAMS } from '@/lib/carrier/trip-filters';
-import { withParams } from '@/lib/pagination';
 import { carrierOperatorPath, carrierUnitPath, paths } from '@/lib/routing';
 
 const c = managerCompanyCopy;
@@ -78,7 +78,9 @@ function UnitLabel({ children }: { children: React.ReactNode }) {
  * units, remove), units and operators by business unit (move, archive) and
  * the pending invitation links (revoke). Every change is an RPC that checks
  * the Gerente again; a Coordinador only gets the notice. A page of many
- * small actions: all of them secondary, none primary.
+ * small actions: all of them secondary, none primary. The company's internal
+ * unit (D19-E1) is never named: a company that registered no business unit
+ * sees an empty list and its fleet without a label.
  */
 export default async function CarrierCompanyPage({
   searchParams,
@@ -95,7 +97,9 @@ export default async function CarrierCompanyPage({
   }
   const company = await loadManagerCompany(supabase, companyId);
   const companyName = viewer.company?.legalName ?? '';
-  const { units } = company;
+  // D19-E1: only the units the company registered are named or offered.
+  const units = visibleBusinessUnits(company.units);
+  const internalUnitId = internalBusinessUnitId(company.units);
   const vehicleGroups = groupByBusinessUnit(units, company.vehicles, (v) => v.business_unit_id);
   const operatorGroups = groupByBusinessUnit(units, company.operators, (o) => o.business_unit_id);
   const count = (unitId: string) =>
@@ -129,32 +133,26 @@ export default async function CarrierCompanyPage({
           title={c.sections.businessUnits}
           description={c.businessUnits.description}
         >
-          <Table cards headers={[c.columns.name, c.columns.content, c.columns.actions]}>
-            {units.map((unit) => (
-              <TableRow key={unit.id} data-testid="business-unit-row">
-                <TableCell primary>{unit.name}</TableCell>
-                <TableCell label={c.columns.content} className="text-text-dim">
-                  {count(unit.id)}
-                </TableCell>
-                <TableCell action>
-                  <span className="inline-flex flex-wrap items-center justify-end gap-2">
-                    <Link
-                      href={withParams(
-                        paths.carrierTrips,
-                        {},
-                        { [TRIP_FILTER_PARAMS.businessUnit]: unit.id },
-                      )}
-                      className={`text-subhead ${textLink}`}
-                    >
-                      {c.businessUnits.viewTrips}
-                    </Link>
-                    <RenameBusinessUnitForm unit={unit} />
-                    {units.length > 1 && <ArchiveBusinessUnitForm unitId={unit.id} />}
-                  </span>
-                </TableCell>
-              </TableRow>
-            ))}
-          </Table>
+          {units.length === 0 ? (
+            <Empty title={c.fleetSections.noBusinessUnits} />
+          ) : (
+            <Table cards headers={[c.columns.name, c.columns.content, c.columns.actions]}>
+              {units.map((unit) => (
+                <TableRow key={unit.id} data-testid="business-unit-row">
+                  <TableCell primary>{unit.name}</TableCell>
+                  <TableCell label={c.columns.content} className="text-text-dim">
+                    {count(unit.id)}
+                  </TableCell>
+                  <TableCell action>
+                    <span className="inline-flex flex-wrap items-center justify-end gap-2">
+                      <RenameBusinessUnitForm unit={unit} />
+                      {units.length > 1 && <ArchiveBusinessUnitForm unitId={unit.id} />}
+                    </span>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </Table>
+          )}
           <div className="pt-2">
             <CreateBusinessUnitForm />
           </div>
@@ -201,22 +199,28 @@ export default async function CarrierCompanyPage({
               })}
             </Table>
           )}
-          <InviteCard title={c.coordinators.invite}>
-            <InvitationLinkForm
-              kind="coordinator"
-              label={c.coordinators.invite}
-              units={units}
-              withName
-              companyName={companyName}
-            />
-          </InviteCard>
+          {units.length === 0 ? (
+            <Notice tone="info">{c.fleetSections.coordinatorNeedsBusinessUnit}</Notice>
+          ) : (
+            <InviteCard title={c.coordinators.invite}>
+              <InvitationLinkForm
+                kind="coordinator"
+                label={c.coordinators.invite}
+                units={units}
+                withName
+                companyName={companyName}
+              />
+            </InviteCard>
+          )}
         </PageSection>
 
         <PageSection id={SECTION.units} title={c.sections.units}>
           <div className="space-y-6">
             {vehicleGroups.map((group) => (
               <div key={group.unit?.id ?? 'none'}>
-                <UnitLabel>{group.unit?.name ?? c.fleet.noBusinessUnit}</UnitLabel>
+                {units.length > 0 && (
+                  <UnitLabel>{group.unit?.name ?? c.fleet.noBusinessUnit}</UnitLabel>
+                )}
                 {group.items.length === 0 ? (
                   <p className="text-subhead text-text-dim">{c.fleet.unitsEmpty}</p>
                 ) : (
@@ -258,6 +262,7 @@ export default async function CarrierCompanyPage({
               kind="operator"
               label={c.operators.invite}
               units={units}
+              impliedUnitId={units.length === 0 ? internalUnitId : null}
               withName
               companyName={companyName}
             />
@@ -265,7 +270,9 @@ export default async function CarrierCompanyPage({
           <div className="space-y-6 pt-3">
             {operatorGroups.map((group) => (
               <div key={group.unit?.id ?? 'none'}>
-                <UnitLabel>{group.unit?.name ?? c.fleet.noBusinessUnit}</UnitLabel>
+                {units.length > 0 && (
+                  <UnitLabel>{group.unit?.name ?? c.fleet.noBusinessUnit}</UnitLabel>
+                )}
                 {group.items.length === 0 ? (
                   <p className="text-subhead text-text-dim">{c.fleet.operatorsEmpty}</p>
                 ) : (

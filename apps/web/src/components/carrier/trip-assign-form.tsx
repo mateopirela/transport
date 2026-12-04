@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  adjustmentsWebCopy,
   canAssignTrip,
   carrierTripsCopy,
   carrierWebCopy,
@@ -22,6 +23,7 @@ import type { AssignmentOptions } from '@/lib/carrier/trips';
 
 const c = carrierWebCopy.trips.assign;
 const app = carrierTripsCopy.assign;
+const hints = adjustmentsWebCopy.assign;
 
 /**
  * "Asignar operador" (G10b; B20 on the app): the unit and the operator of a
@@ -81,8 +83,8 @@ export function TripAssignForm({
     return <p className="text-subhead text-text-dim">{app.locked}</p>;
   }
 
-  const tagged = (name: string, tag: string | null, businessUnit: string | null) =>
-    [name, tag, isManager ? businessUnit : null].filter(Boolean).join(' · ');
+  // D19-E2: the business unit is never named here; the trip takes the truck's.
+  const tagged = (name: string, tag: string | null) => [name, tag].filter(Boolean).join(' · ');
 
   return (
     <form
@@ -100,7 +102,7 @@ export function TripAssignForm({
       <div className="space-y-1">
         <p className="text-subhead text-text-dim">{assigned ? app.reassignHelp : app.help}</p>
         <p className="text-footnote text-text-dim">
-          {isManager ? c.managerHint : c.coordinatorHint}
+          {isManager ? hints.managerHint : hints.coordinatorHint}
         </p>
       </div>
       {state.error && <Notice tone="error">{state.error}</Notice>}
@@ -128,7 +130,6 @@ export function TripAssignForm({
                   : u.documentIssue
                     ? documentGateCopy.assign.notReadyTag
                     : null,
-                u.businessUnitName,
               )}
             </option>
           ))}
@@ -156,7 +157,6 @@ export function TripAssignForm({
                     : o.licenseType
                       ? app.licenseTag(o.licenseType, o.licenseCurrent)
                       : app.noLicenseTag,
-                o.businessUnitName,
               )}
             </option>
           ))}

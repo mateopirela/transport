@@ -4,15 +4,13 @@ import { describe, expect, it } from 'vitest';
 import { parseCarrierOfferForm } from './offer-form';
 
 const UNIT = '00000000-0000-4000-8000-000000000001';
-const BUSINESS_UNIT = '00000000-0000-4000-8000-000000000002';
 
 describe('parseCarrierOfferForm', () => {
-  it('parses pesos as typed, with the optional unit and business unit', () => {
+  it('parses pesos as typed, with the optional unit', () => {
     const parsed = parseCarrierOfferForm({
       amount: '38,500.50',
       conditions: '  Caja a 4 °C  ',
       vehicleId: UNIT,
-      businessUnitId: BUSINESS_UNIT,
     });
     expect(parsed).toEqual({
       success: true,
@@ -20,13 +18,12 @@ describe('parseCarrierOfferForm', () => {
         amountCents: 3_850_050,
         conditions: 'Caja a 4 °C',
         vehicleId: UNIT,
-        businessUnitId: BUSINESS_UNIT,
       },
     });
   });
 
   it('treats empty selects as missing', () => {
-    const parsed = parseCarrierOfferForm({ amount: '40000', vehicleId: '', businessUnitId: '' });
+    const parsed = parseCarrierOfferForm({ amount: '40000', vehicleId: '' });
     expect(parsed.success && parsed.data).toEqual({ amountCents: 4_000_000 });
   });
 
@@ -42,12 +39,10 @@ describe('parseCarrierOfferForm', () => {
     expect(!invalid.success && invalid.state.fieldErrors?.amount).toBe(validationMessages.amount);
   });
 
-  it('rejects a malformed unit or business unit id', () => {
+  it('rejects a malformed unit id and ignores a business unit sent by an old form', () => {
     const unit = parseCarrierOfferForm({ amount: '40000', vehicleId: '../x' });
     expect(!unit.success && unit.state.fieldErrors?.vehicleId).toBeDefined();
-    const businessUnit = parseCarrierOfferForm({ amount: '40000', businessUnitId: 'all' });
-    expect(!businessUnit.success && businessUnit.state.fieldErrors?.businessUnitId).toBe(
-      validationMessages.invalidOption,
-    );
+    const stale = parseCarrierOfferForm({ amount: '40000', businessUnitId: UNIT });
+    expect(stale.success && stale.data).toEqual({ amountCents: 4_000_000 });
   });
 });

@@ -48,11 +48,6 @@ export interface PanelUnit {
   businessUnitId: string;
 }
 
-export interface PanelBusinessUnit {
-  id: string;
-  name: string;
-}
-
 /** Pesos for the amount field, e.g. 3_850_000 cents → "38500". */
 function centsToPesosInput(cents: number): string {
   return cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2);
@@ -73,9 +68,8 @@ export function CarrierNegotiationPanel({
   load,
   offers,
   units,
-  businessUnits,
+  needsUnit,
   defaultVehicleId,
-  defaultBusinessUnitId,
   negotiationBusinessUnitId,
   tripHref,
 }: {
@@ -83,12 +77,14 @@ export function CarrierNegotiationPanel({
   load: { id: string; status: LoadStatus; proposedPriceCents: number; brokered?: boolean } | null;
   offers: readonly NegotiationOffer[];
   units: readonly PanelUnit[];
-  /** Business units the viewer operates; a first offer without a unit needs one when there are several. */
-  businessUnits: readonly PanelBusinessUnit[];
+  /**
+   * The viewer operates several business units: a first offer must name its
+   * truck, which decides the offer's business unit (D19-E2; make_offer). The
+   * screen never asks for a business unit.
+   */
+  needsUnit: boolean;
   /** Unit preselected in the forms (the one the load was recommended for, or the nearest). */
   defaultVehicleId: string | null;
-  /** Business unit chosen in the picker, if one. */
-  defaultBusinessUnitId: string | null;
   /** Business unit of the existing negotiation: a new unit must belong to it. */
   negotiationBusinessUnitId: string | null;
   /** The company's trip of a won load: the next step, and the rail's primary. */
@@ -103,7 +99,7 @@ export function CarrierNegotiationPanel({
     ? units.filter((u) => u.businessUnitId === negotiationBusinessUnitId)
     : units;
   const defaultUnit = options.some((u) => u.id === defaultVehicleId) ? defaultVehicleId : null;
-  const chooseBusinessUnit = !negotiationBusinessUnitId && businessUnits.length > 1;
+  const askUnit = needsUnit && !negotiationBusinessUnitId && defaultUnit === null;
   const sideLabel = (offer: NegotiationOffer) =>
     offer.side === 'shipper' && load?.brokered ? brokeredCopy.counterpart : c.side[offer.side];
 
@@ -131,8 +127,7 @@ export function CarrierNegotiationPanel({
               loadId={load.id}
               proposed={formatMoney(load.proposedPriceCents)}
               vehicleId={defaultUnit}
-              businessUnits={chooseBusinessUnit ? businessUnits : []}
-              defaultBusinessUnitId={chooseBusinessUnit ? defaultBusinessUnitId : null}
+              options={askUnit ? options : []}
             />
             <OfferDialog
               action={makeCarrierOffer}
@@ -143,8 +138,6 @@ export function CarrierNegotiationPanel({
               defaultAmount={centsToPesosInput(latest?.amount_cents ?? load.proposedPriceCents)}
               options={options}
               defaultUnit={defaultUnit}
-              businessUnits={chooseBusinessUnit ? businessUnits : []}
-              defaultBusinessUnitId={defaultBusinessUnitId}
             />
           </RailActions>
         </RailSection>
@@ -171,8 +164,6 @@ export function CarrierNegotiationPanel({
               defaultAmount={centsToPesosInput(latest.amount_cents)}
               options={options}
               defaultUnit={defaultUnit}
-              businessUnits={[]}
-              defaultBusinessUnitId={null}
             />
             <RejectDialog offerId={latest.id} />
           </RailActions>
@@ -258,25 +249,23 @@ function Hidden({ values }: { values: Record<string, string | null> }) {
 
 /**
  * Offers the proposed price in one step, after the dialog confirms it. The
- * unit decides the business unit; without one, and with several business
- * units to choose from, the dialog asks for it (make_offer needs one).
+ * truck decides the offer's business unit (D19-E2); when the screen has no
+ * truck to propose and the viewer operates several business units, the
+ * dialog asks for the truck (make_offer needs it), never for a business unit.
  */
 function AcceptProposedDialog({
   loadId,
   proposed,
   vehicleId,
-  businessUnits,
-  defaultBusinessUnitId,
+  options,
 }: {
   loadId: string;
   proposed: string;
   vehicleId: string | null;
-  /** Business units to choose from; empty when the unit or the only one decides. */
-  businessUnits: readonly PanelBusinessUnit[];
-  defaultBusinessUnitId: string | null;
+  /** Trucks to choose from; empty when the screen already has one or none is needed. */
+  options: readonly PanelUnit[];
 }) {
   const [state, action, pending] = useActionState(acceptProposedPrice, {});
-  const askBusinessUnit = vehicleId === null && businessUnits.length > 0;
   return (
     <ConfirmDialog
       trigger={<Button variant="primary">{a.acceptProposed}</Button>}
@@ -287,36 +276,26 @@ function AcceptProposedDialog({
       pending={pending}
       error={state.error}
     >
-      <Hidden values={{ loadId, vehicleId }} />
-      {askBusinessUnit ? (
-        <Field
-          label={c.businessUnitField}
-          htmlFor="accept-business-unit"
-          hint={c.acceptProposedBusinessUnitHint}
-        >
-          <Select
-            id="accept-business-unit"
-            name="businessUnitId"
-            required
-            defaultValue={defaultBusinessUnitId ?? ''}
-            aria-describedby={fieldHelpId('accept-business-unit')}
-          >
-            <option value="">—</option>
-            {businessUnits.map((unit) => (
+      <Hidden values={{ loadId }} />
+      {options.length > 0 ? (
+        <Field label={c.unitField} htmlFor="accept-unit">
+          <Select id="accept-unit" name="vehicleId" required defaultValue="">
+            <option value="" disabled />
+            {options.map((unit) => (
               <option key={unit.id} value={unit.id}>
-                {unit.name}
+                {unit.label}
               </option>
             ))}
           </Select>
         </Field>
       ) : (
-        <Hidden values={{ businessUnitId: defaultBusinessUnitId }} />
+        <Hidden values={{ vehicleId }} />
       )}
     </ConfirmDialog>
   );
 }
 
-/** Amount, conditions, unit and (for a first offer of a multi-unit staff) business unit, in a dialog. */
+/** Amount, conditions and unit, in a dialog. */
 function OfferDialog({
   action: serverAction,
   trigger,
@@ -326,8 +305,6 @@ function OfferDialog({
   defaultAmount,
   options,
   defaultUnit,
-  businessUnits,
-  defaultBusinessUnitId,
 }: {
   action: Action;
   trigger: string;
@@ -337,8 +314,6 @@ function OfferDialog({
   defaultAmount: string;
   options: readonly PanelUnit[];
   defaultUnit: string | null;
-  businessUnits: readonly PanelBusinessUnit[];
-  defaultBusinessUnitId: string | null;
 }) {
   const [state, action, pending] = useActionState(serverAction, {});
   const errors = state.fieldErrors ?? {};
@@ -392,29 +367,6 @@ function OfferDialog({
           ))}
         </Select>
       </Field>
-      {businessUnits.length > 0 && (
-        <Field
-          label={c.businessUnitField}
-          htmlFor={id('business-unit')}
-          error={errors.businessUnitId}
-          hint={c.businessUnitHint}
-        >
-          <Select
-            id={id('business-unit')}
-            name="businessUnitId"
-            defaultValue={state.values?.businessUnitId ?? defaultBusinessUnitId ?? ''}
-            aria-invalid={errors.businessUnitId ? true : undefined}
-            aria-describedby={fieldHelpId(id('business-unit'))}
-          >
-            <option value="">—</option>
-            {businessUnits.map((unit) => (
-              <option key={unit.id} value={unit.id}>
-                {unit.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
-      )}
     </ConfirmDialog>
   );
 }

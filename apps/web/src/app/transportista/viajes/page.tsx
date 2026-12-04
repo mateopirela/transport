@@ -12,7 +12,6 @@ import Link from 'next/link';
 import { textLink } from '@/components/page-section';
 import { Pager } from '@/components/pager';
 import { TripStatusBadge } from '@/components/trips/trip-status-badge';
-import { buttonVariants } from '@/components/ui/button';
 import { Empty } from '@/components/ui/empty';
 import { PageHeader } from '@/components/ui/page-header';
 import { Pill } from '@/components/ui/pill';
@@ -23,7 +22,6 @@ import { carrierContext } from '@/lib/carrier/context';
 import {
   CARRIER_TRIPS_VIEWS,
   parseCarrierTripsView,
-  parseTripsBusinessUnit,
   TRIP_FILTER_PARAMS,
   TRIP_VIEW_PARAMS,
 } from '@/lib/carrier/trip-filters';
@@ -58,10 +56,9 @@ function UnreadBadge({ tripId, count }: { tripId: string; count: number }) {
 export const metadata: Metadata = { title: c.title };
 
 /**
- * Won trips of the selected business units (G10b; B20 on the app): every
+ * Won trips of everything the viewer operates (G10b; B20 on the app): every
  * open one, or one section (to assign, upcoming, on the road) or the
- * history. `unidad` narrows the list to one business unit (the Gerente's
- * home links it so in G4).
+ * history. No business unit filter or column (D19-E2).
  */
 export default async function CarrierTripsPage({
   searchParams,
@@ -70,17 +67,12 @@ export default async function CarrierTripsPage({
   const params = await searchParams;
   const view = parseCarrierTripsView(params);
   const page = parsePage(params.p);
-  const businessUnitId = parseTripsBusinessUnit(
-    params,
-    units.operable.map((u) => u.id),
-  );
   const current = {
     [TRIP_FILTER_PARAMS.view]: TRIP_VIEW_PARAMS[view],
-    [TRIP_FILTER_PARAMS.businessUnit]: businessUnitId ?? undefined,
     p: String(page),
   };
   const { rows, total } = await listCarrierTrips(supabase, companyId, {
-    businessUnitIds: businessUnitId ? [businessUnitId] : units.ids,
+    businessUnitIds: units.ids,
     view,
     page,
   });
@@ -88,7 +80,6 @@ export default async function CarrierTripsPage({
     supabase,
     rows.map((trip) => trip.id),
   );
-  const narrowed = units.operable.find((u) => u.id === businessUnitId);
 
   return (
     <>
@@ -107,20 +98,6 @@ export default async function CarrierTripsPage({
             }),
           }))}
         />
-        {narrowed && (
-          <div className="flex flex-wrap items-center gap-1">
-            <Pill>{c.forBusinessUnit(narrowed.name)}</Pill>
-            <Link
-              href={withParams(paths.carrierTrips, current, {
-                [TRIP_FILTER_PARAMS.businessUnit]: undefined,
-                p: undefined,
-              })}
-              className={buttonVariants({ variant: 'plain', size: 'sm' })}
-            >
-              {c.allBusinessUnits}
-            </Link>
-          </div>
-        )}
       </div>
 
       {rows.length === 0 ? (
@@ -135,7 +112,6 @@ export default async function CarrierTripsPage({
           cards
           headers={[
             c.columns.route,
-            c.columns.businessUnit,
             c.columns.pickup,
             c.columns.assignment,
             c.columns.status,
@@ -156,9 +132,6 @@ export default async function CarrierTripsPage({
                   </span>
                   <UnreadBadge tripId={trip.id} count={unread.get(trip.id) ?? 0} />
                 </span>
-              </TableCell>
-              <TableCell label={c.columns.businessUnit} className="text-text-dim">
-                {trip.businessUnitName ?? ''}
               </TableCell>
               <TableCell label={c.columns.pickup} className="text-meta whitespace-nowrap">
                 {trip.load ? formatDate(trip.load.pickup_window_start) : ''}

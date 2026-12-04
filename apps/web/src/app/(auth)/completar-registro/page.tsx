@@ -5,6 +5,7 @@ import { SignOutButton } from '@/components/app-shell';
 import { AuthCard } from '@/components/auth-card';
 import { CompleteCompanyForm } from '@/components/auth-forms';
 import { authErrorKeyField, isAuthErrorKey } from '@/lib/auth-errors';
+import { businessUnitRefill } from '@/lib/auth/business-units-form';
 import { pendingCompany } from '@/lib/auth/company';
 import { paths } from '@/lib/routing';
 import { requireAccess } from '@/lib/session';
@@ -34,6 +35,8 @@ export default async function CompleteCompanyPage({
     for (const [key, value] of Object.entries(pending.company)) {
       if (typeof value === 'string') values[key] = value;
     }
+    // D19-E1: the business units typed at sign-up, one row each.
+    Object.assign(values, businessUnitRefill(pending.company.businessUnits));
   } else {
     values.contactName = viewer.fullName ?? '';
   }

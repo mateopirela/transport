@@ -1,4 +1,5 @@
 import {
+  adjustmentsWebCopy,
   carrierWebCopy,
   documentsBlockUnit,
   formatDateTime,
@@ -14,6 +15,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 
 import { FleetNav } from '@/components/carrier/fleet-nav';
+import { FleetUnitFilter } from '@/components/carrier/fleet-unit-filter';
 import { ReadinessPill } from '@/components/carrier/readiness-pill';
 import { CoordinatorOnboarding, type StatusGroup } from '@/components/onboarding-steps';
 import { textLink } from '@/components/page-section';
@@ -22,6 +24,7 @@ import { Empty } from '@/components/ui/empty';
 import { Notice } from '@/components/ui/notice';
 import { PageHeader } from '@/components/ui/page-header';
 import { Table, TableCell, TableRow } from '@/components/ui/table';
+import { FLEET_UNIT_PARAM, resolveFleetUnitFilter } from '@/lib/carrier/business-units';
 import { carrierContext } from '@/lib/carrier/context';
 import { listCarrierOperators, listCarrierVehicles, loadFleetContext } from '@/lib/carrier/fleet';
 import { ownerProgress } from '@/lib/carrier/fleet-summary';
@@ -29,14 +32,16 @@ import { parseFleetFlash } from '@/lib/carrier/fleet-forms';
 import { carrierOperatorPath, carrierUnitPath, paths } from '@/lib/routing';
 
 const c = carrierWebCopy.fleet;
+const t = adjustmentsWebCopy.fleet;
 
 export const metadata: Metadata = { title: c.units.title };
 
 /**
- * The units of the selected business units with their readiness, what
- * their documents block (R4) and availability (G10b; B18 on the app), as a
- * table. Adding one is the
- * Gerente's primary.
+ * The units the viewer operates with their readiness, what their documents
+ * block (R4) and availability (G10b; B18 on the app), as a table. Flota's own
+ * filter (`?unidad=`) narrows it to one business unit (T2, D19-E2); the
+ * business unit column appears only when the company registered some
+ * (D19-E1). Adding one is the Gerente's primary.
  */
 export default async function CarrierUnitsPage({
   searchParams,
@@ -44,11 +49,13 @@ export default async function CarrierUnitsPage({
   const { supabase, companyId, isManager, units } = await carrierContext(paths.carrierUnits);
   const params = await searchParams;
   const flash = parseFleetFlash(params.aviso);
+  const filter = resolveFleetUnitFilter(units, params[FLEET_UNIT_PARAM]);
+  const named = units.visible.length > 0;
   // R3 (D43): a Coordinador who just joined lands here, on their step 4
   // (`?paso=4`); step 5 (`?paso=5`) is the state of their team's documents.
   const onboarding = isManager ? null : parseOnboardingStep(params.paso, 'coordinator');
   const context = await loadFleetContext(supabase, companyId);
-  const vehicles = await listCarrierVehicles(supabase, context, units.ids);
+  const vehicles = await listCarrierVehicles(supabase, context, filter.ids);
   const onboardingGroups: StatusGroup[] = [];
   if (onboarding === 'verification') {
     const s = onboardingStepsCopy.coordinator;
@@ -89,23 +96,30 @@ export default async function CarrierUnitsPage({
         />
       )}
       <div className="mb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <FleetNav current="units" />
-        {!isManager && <p className="text-footnote text-text-dim">{c.managerOnly}</p>}
+        <FleetNav current="units" isManager={isManager} unitId={filter.selected?.id} />
+        <FleetUnitFilter
+          action={paths.carrierUnits}
+          units={units.visible}
+          selectedId={filter.selected?.id ?? null}
+        />
       </div>
+      {!isManager && <p className="mb-6 text-footnote text-text-dim">{c.managerOnly}</p>}
       {flash === 'baja' && (
         <Notice tone="success" className="mb-6">
           {c.units.archived}
         </Notice>
       )}
-      {vehicles.length === 0 ? (
-        <Empty icon={Truck} title={c.units.empty} />
+      {units.operable.length === 0 ? (
+        <Notice tone="info">{t.nothingAssigned}</Notice>
+      ) : vehicles.length === 0 ? (
+        <Empty icon={Truck} title={filter.selected ? t.unitsEmptyFiltered : t.unitsEmpty} />
       ) : (
         <Table
           cards
           headers={[
             c.units.columns.unit,
             c.units.columns.kind,
-            c.units.columns.businessUnit,
+            ...(named ? [c.units.columns.businessUnit] : []),
             c.units.columns.readiness,
             c.units.columns.availability,
             { label: c.units.open, srOnly: true },
@@ -127,9 +141,11 @@ export default async function CarrierUnitsPage({
                   </span>
                 )}
               </TableCell>
-              <TableCell label={c.units.columns.businessUnit} className="text-text-dim">
-                {vehicle.businessUnitName ?? ''}
-              </TableCell>
+              {named && (
+                <TableCell label={c.units.columns.businessUnit} className="text-text-dim">
+                  {vehicle.businessUnitName ?? ''}
+                </TableCell>
+              )}
               <TableCell label={c.units.columns.readiness}>
                 <ReadinessPill readiness={vehicle.readiness} />
                 {/* R4 (D45): what keeps it from travelling, by name. */}

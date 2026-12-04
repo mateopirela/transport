@@ -1,5 +1,6 @@
 import {
   applicableRequirements,
+  businessUnitLabel,
   documentGate,
   documentGateText,
   requirementProgress,
@@ -93,11 +94,13 @@ export interface VehicleSummary extends VehicleRow {
   unitDocumentIssue: string | null;
   /** R4: whether one of its own documents expired (the assignment's flag, apart from the owner's). */
   unitDocumentsExpired: boolean;
-  /** Name of the business unit that runs it (G1a). */
+  /** Name of the business unit that runs it (G1a); null for the company's internal unit (D19-E1). */
   businessUnitName: string | null;
 }
 
-export type VehicleRead = VehicleRow & { business_unit: { name: string } | null };
+export type VehicleRead = VehicleRow & {
+  business_unit: { name: string; is_default?: boolean | null } | null;
+};
 
 /** Availability, readiness and business unit name of the given unit rows. */
 export function summarizeVehicles(
@@ -126,7 +129,7 @@ export function summarizeVehicles(
     );
     return {
       ...vehicle,
-      businessUnitName: unit?.name ?? null,
+      businessUnitName: businessUnitLabel(unit),
       availability: current,
       documentIssue: gate.text,
       unitDocumentIssue: gate.unitText,
@@ -164,13 +167,15 @@ export type OperatorRow = Pick<
 export interface OperatorSummary extends OperatorRow {
   /** Pending (not accepted, revoked or expired) invitation, if any (D15). */
   invitation: Pick<Tables<'operator_invitations'>, 'id' | 'expires_at'> | null;
-  /** Name of the business unit the operator drives for (G1a). */
+  /** Name of the business unit the operator drives for (G1a); null for the internal unit. */
   businessUnitName: string | null;
   /** R4: why its documents keep the operator from travelling, or null (ownerDocumentIssue). */
   documentIssue: string | null;
 }
 
-export type OperatorRead = OperatorRow & { business_unit: { name: string } | null };
+export type OperatorRead = OperatorRow & {
+  business_unit: { name: string; is_default?: boolean | null } | null;
+};
 export type PendingInvitation = Pick<
   Tables<'operator_invitations'>,
   'id' | 'operator_id' | 'expires_at'
@@ -188,7 +193,7 @@ export function summarizeOperators(
     const invitation = pending.get(operator.id);
     return {
       ...operator,
-      businessUnitName: unit?.name ?? null,
+      businessUnitName: businessUnitLabel(unit),
       documentIssue: ownerDocumentIssue(
         context,
         { type: 'operator', id: operator.id },

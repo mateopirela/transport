@@ -24,6 +24,8 @@ test('the manager organizes business units, units and coordinators', async ({ pa
     await create.getByRole('button', { name: m.businessUnits.create }).click();
     await expect(page.getByText(m.businessUnits.created)).toBeVisible();
     await expect(page.getByRole('row', { name: new RegExp(bajio, 'u') })).toBeVisible();
+    // D19-E2: the trips are no longer filtered by business unit.
+    await expect(page.getByRole('link', { name: m.businessUnits.viewTrips })).toHaveCount(0);
   });
 
   await test.step('move TT-01 to it', async () => {

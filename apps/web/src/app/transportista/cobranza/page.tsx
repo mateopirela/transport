@@ -1,4 +1,5 @@
 import {
+  canSeeCollections,
   collectionsTotals,
   formatBasisPoints,
   formatCalendarDate,
@@ -14,6 +15,7 @@ import {
 import { Wallet } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 
 import { DashboardSection } from '@/components/carrier/dashboard';
 import { CarrierStatusPill, dueLabel, InvoiceSummary } from '@/components/freight/freight-ui';
@@ -39,24 +41,23 @@ export const metadata: Metadata = { title: c.title };
  * Cobranza (I3, D34-E1): what Fulmis pays the carrier for each trip. The
  * totals as indicators, "Por cobrar" first (docs/plan-fulmis.md §1.5), and,
  * per trip, the freight, the commission, the net, the date and the status.
- * The Gerente sees the whole company and a Coordinador their business units
- * (carrier_freight_ledger); the business unit picker narrows it. Under each
+ * Only the Gerente (D53): a Coordinador is sent to the home, and Postgres
+ * gives them nothing either (carrier_freight_ledger, freight_invoices; T1).
+ * The whole company, with no business unit filter (D19-E2). Under each
  * trip (I5), the carrier's CFDI to Fulmis or "Subir CFDI" (Edge Function
  * validate-carrier-cfdi), with Fulmis' fiscal data under the table; and its
  * quick pay (I4): "Pedir pago rápido" with the fee and the quick net, or
  * where the request stands.
  */
 export default async function CollectionsPage() {
-  const { supabase, units } = await carrierContext(paths.carrierCollections);
-  const [all, invoices, fulmis, quickPayFeeBps] = await Promise.all([
+  const { supabase, viewer } = await carrierContext(paths.carrierCollections);
+  if (!canSeeCollections(viewer.role)) redirect(paths.carrier);
+  const [rows, invoices, fulmis, quickPayFeeBps] = await Promise.all([
     loadCarrierFreight(supabase),
     loadFreightInvoices(supabase, 'carrier_to_fulmis'),
     loadFulmisFiscalData(supabase),
     loadQuickPayFee(supabase),
   ]);
-  const rows = units.selected
-    ? all.filter((row) => row.business_unit_id === units.selected?.id)
-    : all;
   const today = toMexicoCityDate(new Date().toISOString());
   const totals = collectionsTotals(
     rows.map((row) => ({

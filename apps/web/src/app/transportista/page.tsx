@@ -1,4 +1,6 @@
 import {
+  adjustmentsWebCopy,
+  canSeeCollections,
   carrierLoadsCopy,
   carrierTripsCopy,
   carrierWebCopy,
@@ -7,7 +9,6 @@ import {
   firstOf,
   formatDate,
   formatMoney,
-  managerCompanyCopy,
   toMexicoCityDate,
   unitLabel,
   vehicleReleaseCopy,
@@ -19,7 +20,6 @@ import Link from 'next/link';
 import { DashboardSection, sectionLink } from '@/components/carrier/dashboard';
 import { RECOMMENDATION_LIST, RecommendationCard } from '@/components/carrier/recommendation-card';
 import { AttentionList, type AttentionRow } from '@/components/ui/attention-list';
-import { Cell } from '@/components/ui/cell';
 import { buttonVariants } from '@/components/ui/button';
 import { Empty } from '@/components/ui/empty';
 import { KpiGrid, KpiTile } from '@/components/ui/kpi-tile';
@@ -29,7 +29,6 @@ import { Table, TableCell, TableRow } from '@/components/ui/table';
 import { Tag } from '@/components/ui/tag';
 import { TripStatusBadge } from '@/components/trips/trip-status-badge';
 import { textLink } from '@/components/page-section';
-import { loadSupervision, type UnitSupervision } from '@/lib/carrier/company';
 import { carrierContext } from '@/lib/carrier/context';
 import { fleetExpiringDocuments, negotiationsToAnswer } from '@/lib/carrier/dashboard';
 import { carrierFeed, listCarrierUnits } from '@/lib/carrier/loads';
@@ -49,7 +48,6 @@ import {
 const c = carrierWebCopy.home;
 const d = carrierWebCopy.dashboard;
 const feedCopy = carrierLoadsCopy.home;
-const s = managerCompanyCopy.supervision;
 
 /** Rows of each kind the attention list shows before linking to the rest. */
 const ATTENTION_PER_KIND = 4;
@@ -66,30 +64,6 @@ function tripsView(view: 'active' | 'to_assign'): string {
 
 function tripRoute(trip: CarrierTripRow): string {
   return trip.load ? `${trip.load.origin_city} → ${trip.load.destination_city}` : '';
-}
-
-/** The Gerente's supervision (G4): active and unassigned trips per business unit, one row each. */
-function Supervision({ rows }: { rows: UnitSupervision[] }) {
-  return (
-    <DashboardSection title={s.title} description={s.description}>
-      <ul className="divide-y divide-separator border bg-cell">
-        {rows.map(({ unit, active, toAssign }) => (
-          <li key={unit.id}>
-            <Cell
-              href={withParams(
-                paths.carrierTrips,
-                {},
-                { [TRIP_FILTER_PARAMS.businessUnit]: unit.id },
-              )}
-              title={unit.name}
-              subtitle={`${s.activeTrips(active)} · ${s.toAssign(toAssign)}`}
-              value={s.viewTrips}
-            />
-          </li>
-        ))}
-      </ul>
-    </DashboardSection>
-  );
 }
 
 /** Every document about to expire, with the unit or operator whose screen uploads its renewal. */
@@ -199,44 +173,34 @@ function ActiveTrips({ rows, total }: { rows: CarrierTripRow[]; total: number })
  * indicators (counteroffers to answer, trips on the road, what Fulmis owes
  * and documents about to expire), "Requiere tu atención" with one action per
  * row (units to release, G5; counteroffers; trips to assign; documents), the
- * trips on the road, the Gerente's supervision per business unit (G4) and the
- * recommendations of every unit of the selected business units (B08), return
- * trips first (B19). Everything narrows to the business unit picker (D19).
+ * trips on the road and the recommendations of every unit the viewer operates
+ * (B08), return trips first (B19). Nothing here names or filters by business
+ * unit (T2, D19-E2): the Gerente sees the whole company and a Coordinador
+ * their units, together. What Fulmis owes is the Gerente's (D53): a
+ * Coordinador has three indicators and never reads the ledger.
  */
 export default async function CarrierHomePage() {
-  const { supabase, viewer, companyId, units, isManager } = await carrierContext(paths.carrier);
-  const supervised = units.operable.filter((unit) => units.ids.includes(unit.id));
+  const { supabase, viewer, companyId, units } = await carrierContext(paths.carrier);
+  const collections = canSeeCollections(viewer.role);
   const page = { businessUnitIds: units.ids, page: 1 };
-  const [
-    carrierUnits,
-    pendingReleases,
-    supervision,
-    toAnswer,
-    activeTrips,
-    toAssign,
-    freight,
-    expiring,
-  ] = await Promise.all([
-    listCarrierUnits(supabase, companyId, units.ids),
-    listPendingReleases(supabase, companyId, units.ids),
-    isManager ? loadSupervision(supabase, supervised) : Promise.resolve([]),
-    negotiationsToAnswer(supabase, companyId, units.ids),
-    listCarrierTrips(supabase, companyId, { ...page, view: 'active' }),
-    listCarrierTrips(supabase, companyId, { ...page, view: 'to_assign' }),
-    // The indicator never takes the home down.
-    loadCarrierFreight(supabase).catch(() => null),
-    fleetExpiringDocuments(supabase, companyId, units.ids),
-  ]);
+  const [carrierUnits, pendingReleases, toAnswer, activeTrips, toAssign, freight, expiring] =
+    await Promise.all([
+      listCarrierUnits(supabase, companyId, units.ids),
+      listPendingReleases(supabase, companyId, units.ids),
+      negotiationsToAnswer(supabase, companyId, units.ids),
+      listCarrierTrips(supabase, companyId, { ...page, view: 'active' }),
+      listCarrierTrips(supabase, companyId, { ...page, view: 'to_assign' }),
+      // The indicator never takes the home down. Only the Gerente's (D53).
+      collections ? loadCarrierFreight(supabase).catch(() => null) : Promise.resolve(null),
+      fleetExpiringDocuments(supabase, companyId, units.ids),
+    ]);
   const feed = carrierUnits.length > 0 ? await carrierFeed(supabase, carrierUnits) : null;
   const labels = new Map(carrierUnits.map((u) => [u.id, unitLabel(u)]));
 
-  // Cobranza's totals, narrowed like its screen to the selected business unit.
-  const ledger = freight?.filter(
-    (row) => !units.selected || row.business_unit_id === units.selected.id,
-  );
-  const totals = ledger
+  // Cobranza's totals, of the whole company like its screen.
+  const totals = freight
     ? collectionsTotals(
-        ledger.map((row) => ({
+        freight.map((row) => ({
           status: row.status,
           pendingCents: row.pending_cents,
           payments: row.payments,
@@ -333,15 +297,17 @@ export default async function CarrierHomePage() {
             hint={d.kpis.activeHint(toAssign.total)}
             href={tripsView('active')}
           />
-          <KpiTile
-            label={d.kpis.receivable}
-            cents={totals?.receivableCents ?? null}
-            value="—"
-            hint={d.kpis.receivableHint(
-              totals && totals.onHoldCents > 0 ? formatMoney(totals.onHoldCents) : null,
-            )}
-            href={paths.carrierCollections}
-          />
+          {collections && (
+            <KpiTile
+              label={d.kpis.receivable}
+              cents={totals?.receivableCents ?? null}
+              value="—"
+              hint={d.kpis.receivableHint(
+                totals && totals.onHoldCents > 0 ? formatMoney(totals.onHoldCents) : null,
+              )}
+              href={paths.carrierCollections}
+            />
+          )}
           <KpiTile
             label={d.kpis.expiring}
             value={expiring.length}
@@ -381,9 +347,9 @@ export default async function CarrierHomePage() {
         <ActiveTrips rows={activeTrips.rows.slice(0, 5)} total={activeTrips.total} />
 
         {units.operable.length === 0 ? (
-          <Notice tone="info">{carrierWebCopy.businessUnit.none}</Notice>
+          <Notice tone="info">{adjustmentsWebCopy.home.nothingAssigned}</Notice>
         ) : !feed ? (
-          <Notice tone="info">{units.selected ? c.noUnitsSelected : feedCopy.noUnits}</Notice>
+          <Notice tone="info">{feedCopy.noUnits}</Notice>
         ) : (
           <>
             {feed.returnTrips.length > 0 && (
@@ -422,8 +388,6 @@ export default async function CarrierHomePage() {
             </DashboardSection>
           </>
         )}
-
-        {supervision.length > 0 && <Supervision rows={supervision} />}
       </div>
     </>
   );

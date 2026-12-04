@@ -23,6 +23,7 @@ import { isIP } from 'node:net';
 import { authErrorKeyField, authErrorMessage, authFailureState } from '../auth-errors';
 import { siteUrl } from '../env';
 import { formEntries, invalidForm, refillValues, type FormState } from '../forms';
+import { businessUnitRefill, businessUnitRows, withBusinessUnits } from './business-units-form';
 import {
   coordinatorWelcomePath,
   homeFor,
@@ -90,8 +91,12 @@ export async function signIn(_prev: FormState, formData: FormData): Promise<Form
  * email is confirmed (registerPendingCompany).
  */
 export async function signUp(_prev: FormState, formData: FormData): Promise<FormState> {
-  const entries = formEntries(formData);
-  const parsed = registrationSignUpSchema.safeParse(entries);
+  // D19-E1: the optional business units come one input per row.
+  const entries = {
+    ...formEntries(formData),
+    ...businessUnitRefill(businessUnitRows(formData)),
+  };
+  const parsed = registrationSignUpSchema.safeParse(withBusinessUnits(entries, formData));
   if (!parsed.success) return invalidForm(parsed.error, entries);
   const supabase = await createClient();
   if (!supabase) return notConfigured;
@@ -165,8 +170,12 @@ export async function updatePassword(_prev: FormState, formData: FormData): Prom
  * it against the role.
  */
 export async function completeCompany(_prev: FormState, formData: FormData): Promise<FormState> {
-  const entries = formEntries(formData);
-  const parsed = companyRegistrationSchema.safeParse(entries);
+  // D19-E1: the optional business units come one input per row.
+  const entries = {
+    ...formEntries(formData),
+    ...businessUnitRefill(businessUnitRows(formData)),
+  };
+  const parsed = companyRegistrationSchema.safeParse(withBusinessUnits(entries, formData));
   if (!parsed.success) return invalidForm(parsed.error, entries);
   const supabase = await createClient();
   if (!supabase) return notConfigured;

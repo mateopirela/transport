@@ -1,17 +1,15 @@
 import 'server-only';
 
 import { isManager } from '@transport/shared';
-import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
 
 import { requireAccess } from '../session';
 import { createClient } from '../supabase/server';
 import type { Supabase, ViewerDetails } from '../viewer';
 import {
-  BUSINESS_UNIT_COOKIE,
-  resolveBusinessUnitSelection,
-  type BusinessUnitOption,
-  type BusinessUnitSelection,
+  operableBusinessUnits,
+  type OperableBusinessUnits,
+  type OperableUnit,
 } from './business-units';
 
 /** The signed-in carrier staff and what they operate, for a carrier web screen. */
@@ -21,7 +19,12 @@ export interface CarrierContext {
   companyId: string;
   /** The Gerente controls the whole company; a Coordinador only their business units (D19). */
   isManager: boolean;
-  units: BusinessUnitSelection;
+  /**
+   * Everything the viewer operates. No stored selection narrows it (T2,
+   * D19-E2): the picker of the top bar and its cookie are gone, and only
+   * Flota filters, from its own URL.
+   */
+  units: OperableBusinessUnits;
 }
 
 /**
@@ -33,23 +36,25 @@ export interface CarrierContext {
 async function loadOperableBusinessUnits(
   supabase: Supabase,
   companyId: string,
-): Promise<BusinessUnitOption[]> {
+): Promise<OperableUnit[]> {
   const [ids, units] = await Promise.all([
     supabase.rpc('auth_business_unit_ids'),
     supabase
       .from('business_units')
-      .select('id, name')
+      .select('id, name, is_default')
       .eq('company_id', companyId)
       .is('archived_at', null),
   ]);
   if (ids.error) throw new Error(`Business unit ids query failed: ${ids.error.message}`);
   if (units.error) throw new Error(`Business units query failed: ${units.error.message}`);
   const operable = new Set(ids.data);
-  return units.data.filter((unit) => operable.has(unit.id));
+  return units.data
+    .filter((unit) => operable.has(unit.id))
+    .map((unit) => ({ id: unit.id, name: unit.name, isDefault: unit.is_default }));
 }
 
 /**
- * Access check plus the client, company and business unit selection of the
+ * Access check plus the client, company and operable business units of the
  * carrier staff (access checked by requireAccess: Gerente or Coordinador of
  * an approved carrier). Data access itself is enforced by RLS.
  */
@@ -58,15 +63,12 @@ export async function carrierContext(pathname: string): Promise<CarrierContext> 
   const supabase = await createClient();
   if (!supabase || !viewer.company) notFound();
   const companyId = viewer.company.id;
-  const [operable, cookieStore] = await Promise.all([
-    loadOperableBusinessUnits(supabase, companyId),
-    cookies(),
-  ]);
+  const operable = await loadOperableBusinessUnits(supabase, companyId);
   return {
     supabase,
     viewer,
     companyId,
     isManager: isManager(viewer.role),
-    units: resolveBusinessUnitSelection(operable, cookieStore.get(BUSINESS_UNIT_COOKIE)?.value),
+    units: operableBusinessUnits(operable),
   };
 }

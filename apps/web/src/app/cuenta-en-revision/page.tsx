@@ -1,8 +1,10 @@
 import {
   adminPanelCopy,
+  BUSINESS_UNIT_SELECT,
   carrierWebCopy,
   companyFiscalFieldLabels,
   currentOnboardingStep,
+  internalBusinessUnitId,
   isCarrierStaff,
   managerCompanyCopy,
   onboardingCopy,
@@ -16,6 +18,7 @@ import {
   splitCompanyProgress,
   verificationStatusLabels,
   verificationSummary,
+  visibleBusinessUnits,
   type CompanyFiscalColumn,
   type OnboardingStep,
   type StepWork,
@@ -120,13 +123,17 @@ export default async function AccountInReviewPage({
     supabase && company && company.type === 'carrier'
       ? supabase
           .from('business_units')
-          .select('id, name')
+          .select(BUSINESS_UNIT_SELECT)
           .eq('company_id', company.id)
           .is('archived_at', null)
           .order('created_at')
           .then(({ data }) => data ?? [])
       : [],
   ]);
+  // D19-E1: the internal unit of a company that registered none is never
+  // named; a new truck or operator joins it without being asked.
+  const namedUnits = visibleBusinessUnits(businessUnits);
+  const internalUnitId = internalBusinessUnitId(businessUnits);
   const missingLabels = missingFields
     .map((column) => companyFiscalFieldLabels[column as CompanyFiscalColumn] ?? column)
     .join(', ');
@@ -209,7 +216,9 @@ export default async function AccountInReviewPage({
         <section key="units" className="space-y-3">
           <h3 className="text-headline text-text">{s.groups.businessUnits}</h3>
           <p className="text-subhead text-text-dim">
-            {businessUnits.map((unit) => unit.name).join(' · ')}
+            {namedUnits.length > 0
+              ? namedUnits.map((unit) => unit.name).join(' · ')
+              : managerCompanyCopy.fleetSections.noBusinessUnits}
           </p>
           {!readOnly && <CreateBusinessUnitForm />}
         </section>,
@@ -221,13 +230,19 @@ export default async function AccountInReviewPage({
             <p className="text-subhead text-text-dim">
               {managerCompanyCopy.coordinators.description}
             </p>
-            <InvitationLinkForm
-              kind="coordinator"
-              label={managerCompanyCopy.coordinators.invite}
-              units={businessUnits}
-              withName
-              companyName={company.legal_name}
-            />
+            {namedUnits.length === 0 ? (
+              <Notice tone="info">
+                {managerCompanyCopy.fleetSections.coordinatorNeedsBusinessUnit}
+              </Notice>
+            ) : (
+              <InvitationLinkForm
+                kind="coordinator"
+                label={managerCompanyCopy.coordinators.invite}
+                units={namedUnits}
+                withName
+                companyName={company.legal_name}
+              />
+            )}
           </section>,
         );
       }
@@ -245,8 +260,8 @@ export default async function AccountInReviewPage({
                     vehicleId={null}
                     initial={{}}
                     features={[]}
-                    businessUnits={businessUnits}
-                    defaultBusinessUnitId={businessUnits[0]?.id ?? null}
+                    businessUnits={namedUnits}
+                    defaultBusinessUnitId={internalUnitId ?? namedUnits[0]?.id ?? null}
                     returnTo="review"
                   />
                 </div>

@@ -9,6 +9,7 @@ import {
   emailCodeSchema,
   emailConfirmedCopy,
   TERMS_VERSION,
+  validationMessages,
   type Database,
 } from '@transport/shared';
 
@@ -29,6 +30,7 @@ import { waitForEmailCode } from '../support/mailpit';
 // the company in the metadata (D42-E1).
 
 const f = authCopy.fields;
+const units = authCopy.businessUnits;
 const run = Date.now();
 const password = 'Prueba1234';
 const SUBJECT_CONFIRM = 'Confirma tu correo';
@@ -176,6 +178,22 @@ test('an account created in the app confirms on the web, on any device, and a re
     await page.getByLabel(f.fiscalState).selectOption('Nuevo León');
     await page.getByLabel(f.phone).fill('8155550142');
     await page.getByLabel(f.email).fill(email);
+    // T2 (D19-E1): optional business units, one input each.
+    await expect(page.getByText(units.hint)).toBeVisible();
+    await page.getByLabel(units.nameLabel(1), { exact: true }).fill('Corredor Norte');
+    await page.getByRole('button', { name: units.add }).click();
+    await page.getByLabel(units.nameLabel(2), { exact: true }).fill('corredor norte');
+    await page.getByRole('button', { name: authCopy.completeCompany.submit }).click();
+    // A repeated name is said on its own row and nothing typed is lost.
+    await expect(page.getByLabel(units.nameLabel(2), { exact: true })).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
+    await expect(page.getByText(validationMessages.businessUnitDuplicate)).toBeVisible();
+    await expect(page.getByLabel(units.nameLabel(1), { exact: true })).toHaveValue(
+      'Corredor Norte',
+    );
+    await page.getByLabel(units.nameLabel(2), { exact: true }).fill('Bajío');
     await page.getByRole('button', { name: authCopy.completeCompany.submit }).click();
 
     const rfc = page.getByLabel(f.rfc);
@@ -184,6 +202,10 @@ test('an account created in the app confirms on the web, on any device, and a re
     await expect(rfc).toHaveValue(TAKEN_RFC);
     await expect(page.getByLabel(f.fiscalStreet)).toHaveValue('Av. Constitución');
     await expect(page.getByLabel(f.fiscalState)).toHaveValue('Nuevo León');
+    await expect(page.getByLabel(units.nameLabel(1), { exact: true })).toHaveValue(
+      'Corredor Norte',
+    );
+    await expect(page.getByLabel(units.nameLabel(2), { exact: true })).toHaveValue('Bajío');
     await expect(page).toHaveURL(/\/completar-registro/u);
   });
 
@@ -191,6 +213,18 @@ test('an account created in the app confirms on the web, on any device, and a re
     await page.getByLabel(f.rfc).fill(testMoralRfc(run + 31));
     await page.getByRole('button', { name: authCopy.completeCompany.submit }).click();
     await expect(page).toHaveURL(/\/cuenta-en-revision/u);
+    // The company has the two business units it registered, and no "Principal".
+    const registered = anonClient();
+    expect((await registered.auth.signInWithPassword({ email, password })).error).toBeNull();
+    const { data: own, error } = await registered
+      .from('business_units')
+      .select('name, is_default')
+      .order('name');
+    if (error) throw error;
+    expect(own).toEqual([
+      { name: 'Bajío', is_default: false },
+      { name: 'Corredor Norte', is_default: false },
+    ]);
   });
 
   await test.step('the link works once: opened again, it says so', async () => {

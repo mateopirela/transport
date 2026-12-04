@@ -1,18 +1,19 @@
 import 'server-only';
 
 import {
-  ACTIVE_TRIP_STATUSES,
   pendingInvitations,
-  type BusinessUnitRef,
+  BUSINESS_UNIT_SELECT,
+  type BusinessUnitRow,
   type InvitationSummary,
   managerCompanyCopy,
   type Tables,
+  visibleBusinessUnits,
 } from '@transport/shared';
 
 import { selectAll } from '../verification/paging';
 import type { Supabase } from '../viewer';
 
-// Reads of "Mi empresa" (G4, D19) and of the Gerente's supervision. RLS gives
+// Reads of "Mi empresa" (G4, D19) and of Flota's coordinators (D52). RLS gives
 // the Gerente the whole company (business units, coordinators, fleet and
 // invitations); every write is a manager RPC in company-actions.ts.
 
@@ -49,7 +50,8 @@ export type CompanyOperator = Pick<
 >;
 
 export interface ManagerCompany {
-  units: BusinessUnitRef[];
+  /** Every active unit; the internal one (`is_default`) is never named (D19-E1). */
+  units: BusinessUnitRow[];
   coordinators: CompanyCoordinator[];
   vehicles: CompanyVehicle[];
   operators: CompanyOperator[];
@@ -71,7 +73,7 @@ export async function loadManagerCompany(
     selectAll((from, to) =>
       supabase
         .from('business_units')
-        .select('id, name')
+        .select(BUSINESS_UNIT_SELECT)
         .eq('company_id', companyId)
         .is('archived_at', null)
         .order('name')
@@ -148,40 +150,65 @@ export async function loadManagerCompany(
   };
 }
 
-export interface UnitSupervision {
-  unit: BusinessUnitRef;
-  active: number;
-  toAssign: number;
+export interface CompanyCoordinators {
+  /** The business units a screen may name (never the internal one). */
+  units: BusinessUnitRow[];
+  coordinators: CompanyCoordinator[];
 }
 
 /**
- * The Gerente's supervision (G4): per business unit, the trips on the road
- * (ACTIVE_TRIP_STATUSES) and those waiting for a unit and an operator.
+ * Flota → Coordinadores (D52): the coordinators of the company with the
+ * business units each one runs. The same rows "Mi empresa" reads (profiles
+ * and business_unit_coordinators), which RLS gives only to the Gerente: a
+ * Coordinador gets their own profile at most and no assignment of anyone
+ * else, so the page never asks for them.
  */
-export async function loadSupervision(
+export async function loadCompanyCoordinators(
   supabase: Supabase,
-  units: readonly BusinessUnitRef[],
-): Promise<UnitSupervision[]> {
-  if (units.length === 0) return [];
-  const trips = await selectAll((from, to) =>
-    supabase
-      .from('trips')
-      .select('id, status, business_unit_id')
-      .in(
-        'business_unit_id',
-        units.map((u) => u.id),
-      )
-      .in('status', [...ACTIVE_TRIP_STATUSES, 'pending_assignment'])
-      .order('id')
-      .range(from, to),
-  );
-  const active = new Set<string>(ACTIVE_TRIP_STATUSES);
-  return units.map((unit) => {
-    const mine = trips.filter((t) => t.business_unit_id === unit.id);
-    return {
-      unit,
-      active: mine.filter((t) => active.has(t.status)).length,
-      toAssign: mine.filter((t) => t.status === 'pending_assignment').length,
-    };
-  });
+  companyId: string,
+): Promise<CompanyCoordinators> {
+  const [units, coordinators, assignments] = await Promise.all([
+    selectAll((from, to) =>
+      supabase
+        .from('business_units')
+        .select(BUSINESS_UNIT_SELECT)
+        .eq('company_id', companyId)
+        .is('archived_at', null)
+        .order('name')
+        .order('id')
+        .range(from, to),
+    ),
+    selectAll((from, to) =>
+      supabase
+        .from('profiles')
+        .select('id, full_name, phone')
+        .eq('company_id', companyId)
+        .eq('role', 'coordinator')
+        .order('full_name')
+        .order('id')
+        .range(from, to),
+    ),
+    selectAll((from, to) =>
+      supabase
+        .from('business_unit_coordinators')
+        .select('profile_id, business_unit_id')
+        .eq('company_id', companyId)
+        .order('profile_id')
+        .order('business_unit_id')
+        .range(from, to),
+    ),
+  ]);
+  const unitsOf = new Map<string, string[]>();
+  for (const a of assignments) {
+    unitsOf.set(a.profile_id, [...(unitsOf.get(a.profile_id) ?? []), a.business_unit_id]);
+  }
+  return {
+    units: visibleBusinessUnits(units),
+    coordinators: coordinators.map((p) => ({
+      id: p.id,
+      fullName: p.full_name,
+      phone: p.phone,
+      unitIds: unitsOf.get(p.id) ?? [],
+    })),
+  };
 }

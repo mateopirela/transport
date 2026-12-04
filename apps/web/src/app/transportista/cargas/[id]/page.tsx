@@ -1,8 +1,10 @@
 import {
+  assignedRouteFromSuggestion,
   carrierLoadsCopy,
   carrierWebCopy,
   chatCopy,
   defaultAxleCount,
+  dwellCopy,
   formatDistance,
   roadsCopy,
   suggestLoadRoad,
@@ -15,6 +17,7 @@ import { CarrierLoadBadges } from '@/components/carrier/brokered-badge';
 import { LoadDetails, loadRoute } from '@/components/carrier/load-details';
 import { CarrierNegotiationPanel } from '@/components/carrier/negotiation-panel';
 import { RECOMMENDED_UNIT_PARAM } from '@/components/carrier/recommendation-card';
+import { AssignedRouteSection } from '@/components/carrier/assigned-route';
 import { SuggestedRoute } from '@/components/carrier/suggested-route';
 import { ChatPanel } from '@/components/chat/chat-panel';
 import { RouteMap } from '@/components/loads/route-map';
@@ -23,6 +26,12 @@ import { RealtimeRefresh } from '@/components/realtime/realtime-refresh';
 import { DetailLayout } from '@/components/ui/detail-layout';
 import { Notice } from '@/components/ui/notice';
 import { PageHeader } from '@/components/ui/page-header';
+import {
+  assignedRouteWarnings,
+  loadRouteSource,
+  mapRouteOf,
+  routeWarningsApply,
+} from '@/lib/carrier/assigned-route';
 import { carrierContext } from '@/lib/carrier/context';
 import {
   emptyLegs,
@@ -31,7 +40,7 @@ import {
   listCarrierUnits,
 } from '@/lib/carrier/loads';
 import { loadRoadContext } from '@/lib/carrier/roads';
-import { findCarrierTripId } from '@/lib/carrier/trips';
+import { findCarrierTripRoute } from '@/lib/carrier/trips';
 import { getChat } from '@/lib/chat/queries';
 import { loadPickupDwell } from '@/lib/dwell';
 import { serverRoadFactor } from '@/lib/loads/queries';
@@ -42,9 +51,12 @@ const c = carrierWebCopy.detail;
 export const metadata: Metadata = { title: carrierLoadsCopy.detail.title };
 
 /**
- * Load detail for the carrier staff (G10a; B19 on the app): route with the
- * empty km of the nearest compatible unit, the negotiation of the company
- * (offer, counter, accept, reject, withdraw) and its chat, and the load's data.
+ * Load detail for the carrier staff (G10a; B19 on the app): the map with the
+ * trace of the route its trip is assigned (T2, D31-E1: mandatory, by road)
+ * next to its segments, tolls and kilometres; the empty km of the nearest
+ * compatible unit; the negotiation of the company (offer, counter, accept,
+ * reject, withdraw) and its chat; and the load's data. The offer never asks
+ * for a business unit (D19-E2): it comes from the truck.
  */
 export default async function CarrierLoadPage({
   params,
@@ -58,7 +70,7 @@ export default async function CarrierLoadPage({
     getLoadNegotiation(supabase, companyId, id),
   ]);
   // With a negotiation under way, only its business unit's units may be
-  // proposed (make_offer, counter_offer), whatever the picker says.
+  // proposed (make_offer, counter_offer).
   const carrierUnits = await listCarrierUnits(
     supabase,
     companyId,
@@ -84,18 +96,33 @@ export default async function CarrierLoadPage({
   const labels = new Map(carrierUnits.map((u) => [u.id, unitLabel(u)]));
   // H4: the suggested road for the unit that leads (its axles pick the toll class).
   const roadUnit = carrierUnits.find((u) => u.id === (best?.vehicleId ?? preferred));
-  const [chat, tripId, roadContext, pickupDwell] = await Promise.all([
+  const [chat, trip, roadContext, pickupDwell] = await Promise.all([
     negotiation?.conversationId
       ? getChat(supabase, negotiation.conversationId, companyId)
       : Promise.resolve(null),
-    // The company's trip of a won load (G10b); RLS hides anyone else's.
-    findCarrierTripId(supabase, companyId, load.id),
+    // The company's trip of a won load (G10b) with the route saved for it
+    // (D31-E1); RLS hides anyone else's.
+    findCarrierTripRoute(supabase, companyId, load.id),
     loadRoadContext(supabase),
     // H5: the typical waiting and loading time at its pickup, at that hour.
     loadPickupDwell(supabase, load),
   ]);
   const roadAxles = roadUnit ? vehicleAxles(roadUnit) : defaultAxleCount('tractor', null);
   const road = suggestLoadRoad(roadContext, load, roadAxles);
+  const tripId = trip?.tripId ?? null;
+  // D31-E1: one route on the map and in the list. Before the trip is
+  // assigned, what the catalog would assign today; after, the route stored
+  // with the trip (what its operator confirms), whatever the catalog or the
+  // preferences say now; a trip assigned without a route shows none.
+  const routeSource = loadRouteSource(trip);
+  const assigned =
+    routeSource === 'trip'
+      ? (trip?.route ?? null)
+      : routeSource === 'catalog' && road.source === 'catalog'
+        ? assignedRouteFromSuggestion(road, roadContext.corridors)
+        : null;
+  const pickup = { lat: load.origin_lat, lng: load.origin_lng };
+  const delivery = { lat: load.destination_lat, lng: load.destination_lng };
 
   return (
     <>
@@ -122,9 +149,8 @@ export default async function CarrierLoadPage({
               label: unitLabel(u),
               businessUnitId: u.business_unit_id,
             }))}
-            businessUnits={units.operable}
+            needsUnit={units.operable.length > 1}
             defaultVehicleId={defaultUnit}
-            defaultBusinessUnitId={units.selected?.id ?? null}
             negotiationBusinessUnitId={negotiation?.businessUnitId ?? null}
             tripHref={tripId ? carrierTripPath(tripId) : null}
           />
@@ -139,6 +165,7 @@ export default async function CarrierLoadPage({
               label: load.destination_city,
             }}
             roadFactor={serverRoadFactor()}
+            route={assigned ? mapRouteOf(assigned, pickup, delivery) : null}
           />
           <p className="text-subhead text-text-dim">
             {best
@@ -151,15 +178,40 @@ export default async function CarrierLoadPage({
           </p>
         </PageSection>
 
+        {routeSource === 'catalog' ? (
+          <SuggestedRoute
+            road={road}
+            estimateFor={roadsCopy.estimateFor(roadUnit ? unitLabel(roadUnit) : null, roadAxles)}
+            pickupDwell={pickupDwell}
+          />
+        ) : (
+          <>
+            <AssignedRouteSection
+              route={trip?.route ?? null}
+              started={trip?.status !== 'assigned'}
+              // The unsafe stretches the suggestion warned of stay after the
+              // assignment, now over the stored segments, until the trip ends.
+              warnings={
+                trip?.route && routeWarningsApply(trip.status)
+                  ? assignedRouteWarnings(
+                      trip.route,
+                      roadContext.corridors,
+                      load.pickup_window_start,
+                    )
+                  : null
+              }
+            />
+            {pickupDwell && (
+              <p className="text-subhead text-text-dim tabular-nums">
+                {dwellCopy.pickup(pickupDwell)}
+              </p>
+            )}
+          </>
+        )}
+
         <PageSection title={c.details}>
           <LoadDetails load={load} />
         </PageSection>
-
-        <SuggestedRoute
-          road={road}
-          estimateFor={roadsCopy.estimateFor(roadUnit ? unitLabel(roadUnit) : null, roadAxles)}
-          pickupDwell={pickupDwell}
-        />
 
         <PageSection
           title={carrierLoadsCopy.chat.title}

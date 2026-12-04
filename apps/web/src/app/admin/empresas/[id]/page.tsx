@@ -1,5 +1,4 @@
 import {
-  adminBillingCopy,
   adminCopy,
   adminPanelCopy,
   companyDecisions,
@@ -7,14 +6,11 @@ import {
   companyTypeLabels,
   documentOwnerTypeLabels,
   fiscalAddressLine,
-  formatDate,
   formatDateTime,
   freightCopy,
   OPERATOR_ID_REQUIREMENT,
-  planPriceLabel,
   progressSummary,
   SELFIE_REQUIREMENT,
-  subscriptionStatusLabels,
   toMexicoCityDate,
   userRoleLabels,
   uuidField,
@@ -34,14 +30,11 @@ import { DetailLayout, DetailRail, RailSection } from '@/components/ui/detail-la
 import { Group } from '@/components/ui/group';
 import { Notice } from '@/components/ui/notice';
 import { PageHeader } from '@/components/ui/page-header';
-import { Pill } from '@/components/ui/pill';
 import { groupRow } from '@/components/ui/variants';
 import { RequirementList, StatusBadge } from '@/components/verification';
 import { CompanyReviewForm, DocumentReviewForm } from '@/components/verification-forms';
-import { loadBillingState } from '@/lib/billing/queries';
 import { adminDocumentFilePath, paths } from '@/lib/routing';
 import { requireAccess } from '@/lib/session';
-import { subscriptionStatusTone } from '@/lib/status-tones';
 import { createClient } from '@/lib/supabase/server';
 import { loadCompanyVerification } from '@/lib/verification/queries';
 
@@ -100,13 +93,12 @@ export default async function AdminCompanyPage({ params }: PageProps<'/admin/emp
     supabase.rpc('company_missing_fields', { p_company_id: id }),
   ]);
   if (!verification) notFound();
-  // Subscription (H3) and commission override (I3): only carriers have them.
-  // The override is not a column clients read: admins get it by RPC.
+  // Commission override (I3): only carriers have it. It is not a column
+  // clients read: admins get it by RPC.
   const isCarrier = verification.company.type === 'carrier';
-  const [billing, commission] = await Promise.all([
-    isCarrier ? loadBillingState(supabase, id).catch(() => null) : null,
-    isCarrier ? supabase.rpc('admin_company_commission_bps', { p_company_id: id }) : null,
-  ]);
+  const commission = isCarrier
+    ? await supabase.rpc('admin_company_commission_bps', { p_company_id: id })
+    : null;
   if (commission?.error) throw new Error(`Could not load commission: ${commission.error.message}`);
   if (members.error) throw new Error(`Could not load members: ${members.error.message}`);
   const missingFiscal = (missingFields.data ?? [])
@@ -276,37 +268,6 @@ export default async function AdminCompanyPage({ params }: PageProps<'/admin/emp
             </ul>
           </ValueRow>
         </Group>
-
-        {billing && (
-          <Group
-            label={adminBillingCopy.companySection}
-            footer={
-              <Link href={paths.adminSubscriptions} className={textLink}>
-                {adminBillingCopy.title}
-              </Link>
-            }
-          >
-            <ValueRow label={adminBillingCopy.columns.status}>
-              <Pill tone={subscriptionStatusTone(billing.effective_status)}>
-                {subscriptionStatusLabels[billing.effective_status]}
-              </Pill>
-            </ValueRow>
-            {billing.stored_status !== billing.effective_status && (
-              <ValueRow label={adminBillingCopy.columns.stored}>
-                {subscriptionStatusLabels[billing.stored_status]}
-              </ValueRow>
-            )}
-            <ValueRow label={adminBillingCopy.columns.plan}>
-              {billing.plan_name ?? '—'} ·{' '}
-              {planPriceLabel(billing.plan_amount_cents, billing.plan_interval)}
-            </ValueRow>
-            {billing.current_period_end && (
-              <ValueRow label={adminBillingCopy.columns.periodEnd}>
-                {formatDate(billing.current_period_end)}
-              </ValueRow>
-            )}
-          </Group>
-        )}
 
         {/* The freight ledger (I3): the shipper's terms, the carrier's commission. */}
         <Group

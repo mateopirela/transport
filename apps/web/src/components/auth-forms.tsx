@@ -24,6 +24,7 @@ import {
   useTransition,
 } from 'react';
 
+import { BusinessUnitsField } from '@/components/business-units-field';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { ErrorText, Field as FieldFrame, fieldHelpId } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -626,6 +627,8 @@ export function SignUpForm() {
           description={c.companyHint}
         >
           <CompanyFiscalFields state={state} />
+          {/* D19-E1: a carrier may register its business units now, or later in Mi Empresa. */}
+          {kind !== 'shipper' && <BusinessUnitsField state={state} />}
         </FormSection>
         <TermsCheckbox state={state} />
       </div>
@@ -728,6 +731,7 @@ export function CompleteCompanyForm({
   const c = authCopy.completeCompany;
   const options = KIND_OPTIONS.filter((option) => allowed.includes(option.value));
   const defaultKind = initial.values?.kind ?? allowed[0] ?? COMPANY_REGISTRATION_KINDS[0];
+  const [kind, setKind] = useState<string>(defaultKind);
   return (
     <ActionForm action={completeCompany} initial={initial} submit={c.submit} pending={c.pending}>
       {(state) => (
@@ -739,11 +743,14 @@ export function CompleteCompanyForm({
               options={options}
               state={state}
               defaultValue={defaultKind}
+              onValueChange={setKind}
             />
           ) : (
             <input type="hidden" name="kind" value={defaultKind} />
           )}
           <CompanyFiscalFields state={state} />
+          {/* D19-E1: optional, for the Gerente and the hombre-camión; never for a client. */}
+          {kind !== 'shipper' && <BusinessUnitsField state={state} />}
           <div className="grid gap-4 sm:grid-cols-2">
             <Field name="contactName" label={f.fullName} state={state} />
             <Field name="contactPhone" type="tel" label={f.phone} state={state} />

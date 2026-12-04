@@ -173,6 +173,21 @@ describe('summarizeVehicles', () => {
     expect(second).toMatchObject({ id: 'v2', businessUnitName: null, availability: null });
   });
 
+  it('never names the internal unit of a company without business units (D19-E1)', () => {
+    const internal = {
+      ...vehicle('v3'),
+      business_unit: { name: 'Principal', is_default: true },
+    };
+    const [summary] = summarizeVehicles(context([]), [internal], [], new Set(), NOW);
+    expect(summary?.businessUnitName).toBeNull();
+    const [driver] = summarizeOperators(
+      context([]),
+      [{ ...operator('o9'), business_unit: { name: 'Principal', is_default: true } }],
+      [],
+    );
+    expect(driver?.businessUnitName).toBeNull();
+  });
+
   it('says a unit without availability is unset and a future one is scheduled', () => {
     const [unset, scheduled] = summarizeVehicles(
       context([]),

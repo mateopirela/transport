@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
   adminPanelCopy,
+  carrierWebCopy,
   freightCarrierStatusLabels as carrierLabels,
   freightClientStatusLabels as clientLabels,
   freightCopy,
@@ -77,24 +78,27 @@ test('each side sees its own amounts and the admin reconciles the SPEI payments'
 
   await test.step("no coordinator sees it: Cobranza is the Gerente's (D53)", async () => {
     // Andrea coordinates the business unit of the trip. Postgres gives her no
-    // row; T2 takes the section out of her menu.
-    const andrea = await browser.newPage();
-    await signInOnWeb(andrea, 'andrea');
-    await andrea.goto('/transportista/cobranza');
-    await expect(
-      andrea.getByRole('heading', { name: freightCopy.collections.title }),
-    ).toBeVisible();
-    await expect(andrea.getByTestId(`collections-row-${trip}`)).toHaveCount(0);
-    await expect(andrea.getByText('$9,700')).toHaveCount(0);
-    await andrea.close();
-    const hector = await browser.newPage();
-    await signInOnWeb(hector, 'hector');
-    await hector.goto('/transportista/cobranza');
-    await expect(
-      hector.getByRole('heading', { name: freightCopy.collections.title }),
-    ).toBeVisible();
-    await expect(hector.getByTestId(`collections-row-${trip}`)).toHaveCount(0);
-    await hector.close();
+    // row (T1) and the web has no Cobranza for her (T2): no menu entry, no
+    // indicator on her home, and the address sends her home.
+    for (const who of ['andrea', 'hector'] as const) {
+      const coordinator = await browser.newPage();
+      await signInOnWeb(coordinator, who);
+      await expect(coordinator).toHaveURL(/\/transportista$/u);
+      await expect(
+        coordinator.getByRole('link', { name: freightCopy.collections.title, exact: true }),
+      ).toHaveCount(0);
+      await expect(
+        coordinator.getByText(carrierWebCopy.dashboard.kpis.receivable, { exact: true }),
+      ).toHaveCount(0);
+      await coordinator.goto('/transportista/cobranza');
+      await expect(coordinator).toHaveURL(/\/transportista$/u);
+      await expect(
+        coordinator.getByRole('heading', { name: freightCopy.collections.title }),
+      ).toHaveCount(0);
+      await expect(coordinator.getByTestId(`collections-row-${trip}`)).toHaveCount(0);
+      await expect(coordinator.getByText('$9,700')).toHaveCount(0);
+      await coordinator.close();
+    }
   });
 
   const admin = await browser.newPage();

@@ -1,5 +1,4 @@
 import {
-  adminBillingCopy,
   adminCopy,
   adminOpsCopy,
   adminSettingsCopy,
@@ -12,7 +11,6 @@ import {
 import {
   Banknote,
   ClipboardCheck,
-  CreditCard,
   Handshake,
   House,
   Milestone,
@@ -56,11 +54,6 @@ const GROUPS: readonly ShellNavGroup[] = [
     label: navCopy.groups.money,
     items: [
       { href: paths.adminFreight, label: freightCopy.admin.nav, icon: <Banknote aria-hidden /> },
-      {
-        href: paths.adminSubscriptions,
-        label: adminBillingCopy.nav,
-        icon: <CreditCard aria-hidden />,
-      },
     ],
   },
   {

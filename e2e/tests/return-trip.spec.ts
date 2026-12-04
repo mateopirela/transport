@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { clientTripsCopy, offersCopy, tripStatusLabels } from '@transport/shared';
+import { clientTripsCopy, offersCopy, roadsCopy, tripStatusLabels } from '@transport/shared';
 
 import {
   addEvidencePhoto,
@@ -21,6 +21,7 @@ import { acceptPendingOffer, signInOnWeb } from '../support/web';
 
 test('the GDL → MTY return trip is contracted before the unloading in Guadalajara ends', async ({
   page,
+  browser,
 }) => {
   const jorge = await signInAs('jorge');
 
@@ -97,5 +98,51 @@ test('the GDL → MTY return trip is contracted before the unloading in Guadalaj
       operatorId: ids.pedroOperator,
     });
     expect((await findTrip(pedro, { tripId: returnTrip.id })).status).toBe('assigned');
+  });
+
+  await test.step('the trip carries its assigned route: mandatory, on the map and segment by segment', async () => {
+    // D31-E1: assign_trip stored the corridor GDL → MTY with the trip. Andrea
+    // (its Coordinadora) reads it; confirming it is the operator's, in the app.
+    const returnTrip = await findTrip(jorge, { loadId: ids.returnLoad });
+    const andrea = await browser.newPage();
+    await signInOnWeb(andrea, 'andrea');
+    await andrea.goto(`/transportista/viajes/${returnTrip.id}`);
+    const section = andrea.locator('section', {
+      has: andrea.getByRole('heading', { name: roadsCopy.section }),
+    });
+    await expect(section.getByText(roadsCopy.mandatory)).toBeVisible();
+    await expect(section.getByText(roadsCopy.acknowledge.pendingStaff)).toBeVisible();
+    const segments = section.getByTestId('assigned-route-segments').getByRole('listitem');
+    const segmentCount = await segments.count();
+    expect(segmentCount).toBeGreaterThan(1);
+    // Each segment says "Cuota" or "Libre" and its kilometres.
+    await expect(segments.first()).toContainText(/Cuota|Libre/u);
+    await expect(segments.first()).toContainText(/\d km/u);
+    await expect(section.getByTestId('assigned-route-summary')).toContainText(/km en total/u);
+    // Without a Maps key the map gives way to its diagram; the navigation
+    // opens Google Maps through the points of the corridor.
+    const maps = andrea.getByRole('link', { name: roadsCopy.map.openGoogleMaps });
+    const href = new URL((await maps.getAttribute('href')) ?? '');
+    expect(href.origin + href.pathname).toBe('https://www.google.com/maps/dir/');
+    expect(href.searchParams.get('waypoints')?.split('|').length).toBeGreaterThan(0);
+
+    // The load of the trip shows that same stored route (what the operator
+    // confirms), no longer what the catalog would assign today.
+    await andrea.goto(`/transportista/cargas/${ids.returnLoad}`);
+    const onLoad = andrea.locator('section', {
+      has: andrea.getByRole('heading', { name: roadsCopy.section }),
+    });
+    await expect(onLoad.getByText(roadsCopy.mandatory)).toBeVisible();
+    await expect(onLoad.getByText(roadsCopy.acknowledge.pendingStaff)).toBeVisible();
+    await expect(onLoad.getByText(roadsCopy.beforeAssignment, { exact: false })).toHaveCount(0);
+    // The warnings of unsafe stretches stay after the assignment: the list,
+    // or the line that says the route has none at the hour of passage.
+    await expect(
+      onLoad.getByTestId('route-warnings').or(onLoad.getByText(roadsCopy.noRisks)),
+    ).toBeVisible();
+    await expect(onLoad.getByTestId('assigned-route-segments').getByRole('listitem')).toHaveCount(
+      segmentCount,
+    );
+    await andrea.close();
   });
 });

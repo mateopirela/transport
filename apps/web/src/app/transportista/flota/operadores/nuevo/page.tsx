@@ -5,6 +5,7 @@ import { OperatorForm } from '@/components/carrier/operator-form';
 import { BackLink } from '@/components/page-section';
 import { Notice } from '@/components/ui/notice';
 import { PageHeader } from '@/components/ui/page-header';
+import { impliedBusinessUnitId } from '@/lib/carrier/business-units';
 import { carrierContext } from '@/lib/carrier/context';
 import { paths } from '@/lib/routing';
 
@@ -25,8 +26,8 @@ export default async function NewCarrierOperatorPage() {
             operatorId={null}
             initial={{}}
             emailLocked={false}
-            businessUnits={units.operable}
-            defaultBusinessUnitId={units.selected?.id ?? null}
+            businessUnits={units.visible}
+            defaultBusinessUnitId={impliedBusinessUnitId(units)}
           />
         </div>
       ) : (

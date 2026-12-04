@@ -27,7 +27,7 @@ const c = carrierWebCopy.negotiations;
 
 export const metadata: Metadata = { title: c.title };
 
-/** The company's negotiations of the selected business units, most recent first (G10a). */
+/** "Historial" (D54): the negotiations of everything the viewer operates, most recent first (G10a). */
 export default async function CarrierNegotiationsPage({
   searchParams,
 }: PageProps<'/transportista/negociaciones'>) {
@@ -37,7 +37,6 @@ export default async function CarrierNegotiationsPage({
     businessUnitIds: units.ids,
     page,
   });
-  const unitName = new Map(units.operable.map((u) => [u.id, u.name]));
 
   return (
     <>
@@ -59,7 +58,6 @@ export default async function CarrierNegotiationsPage({
           cards
           headers={[
             c.columns.route,
-            c.columns.businessUnit,
             { label: c.columns.latest, align: 'right' },
             c.columns.state,
             { label: carrierWebCopy.loads.open, srOnly: true },
@@ -75,9 +73,6 @@ export default async function CarrierNegotiationsPage({
                   ) : (
                     <span className="font-normal text-text-dim">{c.unavailableLoad}</span>
                   )}
-                </TableCell>
-                <TableCell label={c.columns.businessUnit} className="text-text-dim">
-                  {unitName.get(row.businessUnitId) ?? ''}
                 </TableCell>
                 <TableCell label={c.columns.latest} numeric>
                   {latest && (

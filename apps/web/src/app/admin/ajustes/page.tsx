@@ -1,5 +1,4 @@
 import {
-  adminBillingCopy,
   adminPanelCopy,
   adminSettingsCopy,
   centsToPesosInput,
@@ -15,18 +14,9 @@ import {
   SupportSettingsForms,
 } from '@/components/admin/support-settings-forms';
 import { QuickPaySettingsForm } from '@/components/admin/quick-pay-forms';
-import {
-  EnforcementForm,
-  PilotEndForm,
-  PilotModeForm,
-  PlanForm,
-} from '@/components/billing/admin-billing-forms';
 import { CommissionSettingForm } from '@/components/freight/admin-freight-forms';
 import { PageSection } from '@/components/page-section';
-import { Group } from '@/components/ui/group';
 import { PageHeader } from '@/components/ui/page-header';
-import { Pill } from '@/components/ui/pill';
-import { loadBillingSettings, loadPlans } from '@/lib/billing/queries';
 import { loadFulmisFiscalData } from '@/lib/freight/invoices';
 import { loadCommissionSetting, loadQuickPayAdmin } from '@/lib/freight/queries';
 import { paths } from '@/lib/routing';
@@ -36,7 +26,6 @@ import { loadSupportSettings } from '@/lib/support/queries';
 
 const c = adminSettingsCopy;
 const s = adminPanelCopy.settings;
-const b = adminBillingCopy;
 
 export const metadata: Metadata = { title: c.title };
 
@@ -46,7 +35,6 @@ const SECTIONS = [
   { id: 'datos-fiscales', title: s.fiscal },
   { id: 'comision', title: s.commission },
   { id: 'pago-rapido', title: s.quickPay },
-  { id: 'suscripcion', title: s.subscription },
 ] as const;
 
 /** One section of the settings: its anchor, its title and line, and its forms in a cell. */
@@ -72,22 +60,20 @@ function SettingsSection({
  * Admin: every setting of the platform in one page with sections
  * (docs/plan-fulmis.md §2 V5). The pilot's support (I2, D41); Fulmis' fiscal
  * data (I5), with which the CFDI of the freight are validated; the general
- * commission (I3); the quick pay fee and limit (I4); and the subscription's
- * pilot, mode and plans (H3). Every change that moves money asks first, and
- * every change is an RPC that checks the admin and is audited.
+ * commission (I3); and the quick pay fee and limit (I4). The subscription's
+ * section is gone (T2, D24-E2). Every change that moves money asks first,
+ * and every change is an RPC that checks the admin and is audited.
  */
 export default async function AdminSettingsPage() {
   await requireAccess(paths.adminSettings);
   const supabase = await createClient();
-  const [support, fulmis, commissionBps, quickPay, billing, plans] = await Promise.all([
+  const [support, fulmis, commissionBps, quickPay] = await Promise.all([
     loadSupportSettings(),
     supabase
       ? loadFulmisFiscalData(supabase)
       : { rfc: null, legalName: null, taxRegime: null, zip: null },
     supabase ? loadCommissionSetting(supabase) : null,
     supabase ? loadQuickPayAdmin(supabase) : null,
-    supabase ? loadBillingSettings(supabase) : null,
-    supabase ? loadPlans(supabase) : [],
   ]);
   return (
     <>
@@ -142,33 +128,6 @@ export default async function AdminSettingsPage() {
                 }
               />
             </SettingsSection>
-          )}
-
-          {billing && (
-            <PageSection id="suscripcion" title={s.subscription} description={s.subscriptionHelp}>
-              <div className="space-y-6 border bg-cell p-5">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="space-y-1">
-                    <h3 className="text-headline text-text">{b.sections.pilot}</h3>
-                    <p className="text-footnote text-text-dim">{b.pilotModeHelp}</p>
-                  </div>
-                  <Pill tone={billing.pilotMode ? 'progress' : 'inactive'}>
-                    {billing.pilotMode ? b.pilotOn : b.pilotOff}
-                  </Pill>
-                </div>
-                <PilotModeForm pilotMode={billing.pilotMode} />
-                <PilotEndForm pilotEndsAt={billing.pilotEndsAt} />
-              </div>
-              <div className="space-y-4 border bg-cell p-5">
-                <h3 className="text-headline text-text">{b.sections.enforcement}</h3>
-                <EnforcementForm enforcement={billing.enforcement} />
-              </div>
-              <Group label={b.sections.plans}>
-                {plans.map((plan) => (
-                  <PlanForm key={plan.id} plan={plan} />
-                ))}
-              </Group>
-            </PageSection>
           )}
         </div>
       </div>

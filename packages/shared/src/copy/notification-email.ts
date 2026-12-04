@@ -6,6 +6,7 @@ import { INTERNAL_CHAT_PARAM, SHIPPER_CHAT_PARAM } from '../internal-chat';
 import { authCopy } from './auth';
 import { BACKHAUL_SECTION_ID } from './backhaul';
 import { notificationContent } from './notifications';
+import { ROUTE_DEVIATIONS_SECTION_ID } from './route-deviation';
 
 export interface NotificationEmail {
   subject: string;
@@ -91,6 +92,10 @@ export function notificationWebPath(
     // The return loads of a trip (I7, D40), in its "Para el regreso".
     if (type === 'backhaul_suggestions') {
       return tripId ? `/transportista/viajes/${tripId}#${BACKHAUL_SECTION_ID}` : null;
+    }
+    // The truck left the assigned route or came back (T5): the trip's deviations.
+    if (type === 'trip_route_deviation' || type === 'trip_route_resumed') {
+      return tripId ? `/transportista/viajes/${tripId}#${ROUTE_DEVIATIONS_SECTION_ID}` : null;
     }
     const negotiationId = uuid(data, 'negotiationId');
     if (negotiationId) return `/transportista/negociaciones/${negotiationId}`;

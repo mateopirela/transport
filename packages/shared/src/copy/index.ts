@@ -38,6 +38,7 @@ export * from './quick-pay';
 export * from './permissions';
 export * from './pipeline';
 export * from './roads';
+export * from './route-deviation';
 export * from './share-links';
 export * from './trip-link';
 export * from './shared-documents';

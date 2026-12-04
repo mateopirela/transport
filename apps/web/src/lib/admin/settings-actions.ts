@@ -9,7 +9,11 @@ import {
   type FulmisSettingField,
   isValidSupportHours,
   normalizeSupportWhatsapp,
+  parseDeviationKm,
+  ROUTE_DEVIATION_SETTING_KEYS,
+  routeDeviationCopy,
   SUPPORT_SETTING_KEYS,
+  type RoutePathSource,
 } from '@transport/shared';
 import { revalidatePath } from 'next/cache';
 
@@ -19,11 +23,15 @@ import { createClient } from '../supabase/server';
 // Server actions of /admin/ajustes (I2): the support number and hours; and
 // (I5) Fulmis' fiscal data. admin_set_platform_setting checks the admin and
 // validates each value again (…_pilot_support.sql, …_freight_invoices.sql);
-// every change is audited.
+// every change is audited. T5: the thresholds of the route deviation.
 
 const c = adminSettingsCopy;
 
-async function setSetting(key: string, value: string | null, invalid: string): Promise<FormState> {
+async function setSetting(
+  key: string,
+  value: string | number | null,
+  invalid: string,
+): Promise<FormState> {
   const supabase = await createClient();
   if (!supabase) return { error: authErrors.notConfigured };
   const { error } = await supabase.rpc('admin_set_platform_setting', {
@@ -111,4 +119,30 @@ export async function setFulmisTaxRegimeAction(
 
 export async function setFulmisZipAction(_prev: FormState, formData: FormData): Promise<FormState> {
   return setFulmisSetting('zip', formData);
+}
+
+/** A threshold of the route deviation (T5): km from 1 to 100, one decimal at most. */
+async function setDeviationKm(source: RoutePathSource, formData: FormData): Promise<FormState> {
+  const invalid = routeDeviationCopy.settings.invalid;
+  const typed = String(formData.get(source) ?? '');
+  const km = parseDeviationKm(typed);
+  const state =
+    km === null
+      ? { error: invalid }
+      : await setSetting(ROUTE_DEVIATION_SETTING_KEYS[source], km, invalid);
+  return keepTyped(state, source, typed);
+}
+
+export async function setRoadDeviationKmAction(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  return setDeviationKm('road', formData);
+}
+
+export async function setApproximateDeviationKmAction(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  return setDeviationKm('approximate', formData);
 }

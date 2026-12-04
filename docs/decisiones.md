@@ -130,6 +130,7 @@ Salen de la reunión con JP del 2026-12-03 y de la lista de Mateo del mismo día
 | D53 | **Cobranza solo para el Gerente.** El Coordinador deja de ver Cobranza, también en Postgres (enmienda D34-E1) | Confirmada (JP y Mateo) |
 | D31-E1 | **La ruta es obligatoria.** La ruta que asigna la plataforma deja de ser una sugerencia: queda guardada en el viaje, el operador la confirma antes de iniciar y la sigue con la navegación de Google Maps. El detalle de la carga muestra un mapa real con esa misma ruta, sus casetas (cuota o libre) y kilómetros. Detectar desvíos y el mapa especializado en transporte quedan pendientes de la investigación de Mateo | Confirmada (JP y Mateo); la confirmación del operador es propuesta |
 | D54 | **"Negociaciones" se llama "Historial"** en la web y en la app del transportista. Las rutas no cambian | Confirmada (JP y Mateo) |
+| D31-E2 | **Alerta al desviarse.** "Obligatoria" significa que, además de la confirmación del operador (D31-E1), la plataforma avisa cuando el camión sale de la ruta asignada y cuando vuelve: al Gerente y a los coordinadores de la unidad, y al operador por push; el cliente no. Fuera de ruta = más de 5 km del trazo por carretera (15 km si el trazo es aproximado) en dos posiciones seguidas; el admin puede cambiar los umbrales. No bloquea ni penaliza el viaje. Bloque T5 (2026-12-04) | Confirmada (Mateo); umbrales y destinatarios, propuesta |
 
 ## D16 · Documentos por perfil (lista de JP)
 

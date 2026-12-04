@@ -13,6 +13,7 @@ import {
   type RoadDataStatus,
   type TollVehicleClass,
 } from './catalog';
+import { decodePolyline, type RoutePathSource } from './route-path';
 import type { SuggestedRoute } from './suggest';
 
 export interface AssignedRoutePlace extends LatLng {
@@ -58,11 +59,17 @@ export interface AssignedRoute {
   assignedAt: string | null;
   /** When the operator confirmed it; null while they have not. */
   acknowledgedAt: string | null;
+  /**
+   * The stored trace (T5), pickup first: by road when Google Routes drew it
+   * on the server, else the ends of the segments joined (`approximate`).
+   * Null for a catalog route or a row without one.
+   */
+  path: { source: RoutePathSource; points: LatLng[] } | null;
 }
 
 /** Columns of `trip_routes` the screens read (everything but who confirmed). */
 export const TRIP_ROUTE_SELECT =
-  'trip_id, corridor_id, corridor_code, corridor_name, reversed, distance_km, toll_class, tolls_cents, tolls_missing, segments, assigned_at, acknowledged_at';
+  'trip_id, corridor_id, corridor_code, corridor_name, reversed, distance_km, toll_class, tolls_cents, tolls_missing, segments, assigned_at, acknowledged_at, path_source, path_polyline';
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -115,6 +122,15 @@ function segment(value: unknown): AssignedRouteSegment | null {
   };
 }
 
+/** The stored trace of a row (T5), or null when it has none or it does not decode. */
+function storedPath(row: Record<string, unknown>): AssignedRoute['path'] {
+  const source = str(row.path_source);
+  const polyline = str(row.path_polyline);
+  if ((source !== 'road' && source !== 'approximate') || !polyline) return null;
+  const points = decodePolyline(polyline);
+  return points && points.length > 1 ? { source, points } : null;
+}
+
 /**
  * The assigned route of a `trip_routes` row (TRIP_ROUTE_SELECT), or null when
  * there is none or it is malformed: a route with a segment that cannot be
@@ -143,6 +159,7 @@ export function parseAssignedRoute(row: unknown): AssignedRoute | null {
     tollsMissing: row.tolls_missing === true,
     assignedAt: str(row.assigned_at),
     acknowledgedAt: str(row.acknowledged_at),
+    path: storedPath(row),
   };
 }
 
@@ -189,6 +206,7 @@ export function assignedRouteFromSuggestion(
     tollsMissing: route.tollsMissing,
     assignedAt: null,
     acknowledgedAt: null,
+    path: null,
   };
 }
 
@@ -211,6 +229,17 @@ export function assignedRoutePoints(route: Pick<AssignedRoute, 'segments'>): Lat
     push(s.to);
   }
   return points;
+}
+
+/**
+ * The road trace a map draws instead of joining the route's points: the
+ * stored one when Google Routes drew it (T5). Null otherwise, and the screen
+ * joins the points as before (and says the trace is approximate).
+ */
+export function assignedRoadPath(
+  route: Partial<Pick<AssignedRoute, 'path'>> | null | undefined,
+): LatLng[] | null {
+  return route?.path?.source === 'road' ? route.path.points : null;
 }
 
 /** Google Maps URLs take at most 9 waypoints (and the Directions API, 25). */

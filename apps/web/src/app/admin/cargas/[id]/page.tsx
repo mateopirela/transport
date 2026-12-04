@@ -5,6 +5,7 @@ import {
   formatDateTime,
   offerSideLabels,
   offerStatusLabels,
+  openRouteDeviation,
   uiCopy,
 } from '@transport/shared';
 import type { Metadata } from 'next';
@@ -13,6 +14,7 @@ import { notFound } from 'next/navigation';
 import { AcceptOfferForm, ContractForm } from '@/components/admin/ops-forms';
 import { LoadStatusBadge } from '@/components/loads/load-status-badge';
 import { BackLink, PageSection } from '@/components/page-section';
+import { RouteDeviationNotice, RouteDeviationsSection } from '@/components/trips/route-deviation';
 import { TripStatusBadge } from '@/components/trips/trip-status-badge';
 import { ValueRow } from '@/components/ui/cell';
 import { DetailLayout, DetailRail, RailSection } from '@/components/ui/detail-layout';
@@ -26,6 +28,7 @@ import { formatRoute } from '@/lib/admin/filters';
 import { adminContext, getAdminLoad, listApprovedCarriers } from '@/lib/admin/queries';
 import { offerStatusTone } from '@/lib/status-tones';
 import { adminLoadPath, paths } from '@/lib/routing';
+import { tripRouteDeviations } from '@/lib/trips/route-deviation';
 
 const c = adminOpsCopy.load;
 const col = adminOpsCopy.columns;
@@ -47,7 +50,13 @@ export default async function AdminLoadPage({ params }: PageProps<'/admin/cargas
   if (!detail) notFound();
   const { load, offers, trip } = detail;
   const open = OPEN.has(load.status);
-  const carriers = open ? await listApprovedCarriers(supabase) : [];
+  const [carriers, routeDeviations] = await Promise.all([
+    open ? listApprovedCarriers(supabase) : [],
+    trip ? tripRouteDeviations(supabase, trip.id) : null,
+  ]);
+  // T5 (D31-E2): the trip's episodes off its assigned route, when it has one.
+  const offRoute =
+    trip && routeDeviations ? openRouteDeviation(routeDeviations.deviations, trip.status) : null;
   const agreed = load.agreed_price_cents;
 
   const rail = (
@@ -87,7 +96,15 @@ export default async function AdminLoadPage({ params }: PageProps<'/admin/cargas
         description={`${load.shipper?.legal_name ?? ''} · ${formatDate(load.pickup_window_start)}`}
       />
 
+      {offRoute && <RouteDeviationNotice deviation={offRoute} className="mb-8" />}
       <DetailLayout rail={rail}>
+        {routeDeviations && (
+          <RouteDeviationsSection
+            deviations={routeDeviations.deviations}
+            thresholdKm={routeDeviations.thresholdKm[routeDeviations.pathSource]}
+            pathSource={routeDeviations.pathSource}
+          />
+        )}
         <PageSection title={c.offers}>
           {offers.length === 0 ? (
             <Empty title={c.noOffers} />

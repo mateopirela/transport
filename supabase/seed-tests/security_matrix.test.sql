@@ -216,6 +216,16 @@ insert into public.trip_routes (trip_id, corridor_id, corridor_code, corridor_na
 select tests.val('trip'), c.id, c.code, c.name, false, 971, 'c5', 74800, true,
        '[{"id": "e2400000-0000-4000-8000-000000000005", "code": "B24", "name": "Prueba"}]'::jsonb
 from public.road_corridors c where c.id = tests.val('road_corridor');
+-- T5 (D31-E2): an episode off the route of the seed's trip, and the
+-- detection's state (internal), as the trigger writes them.
+insert into public.trip_route_deviations (trip_id, started_at, max_distance_m, last_distance_m, last_lat, last_lng,
+                                          last_recorded_at, threshold_m, path_source)
+values (tests.val('trip'), now() - interval '10 minutes', 8000, 7000, 24.2, -100.92, now(), 5000, 'road');
+insert into public.trip_route_watch (trip_id, last_recorded_at, out_streak, out_since, out_max_m,
+                                     deviation_id)
+select tests.val('trip'), now(), 2, now() - interval '10 minutes', 8000, d.id
+from public.trip_route_deviations d where d.trip_id = tests.val('trip');
+insert into public.route_path_cache (cache_key, polyline) values (repeat('c', 64), '_p~iF~ps|U');
 -- A Stripe event applied to the seed's carrier (H3): admins only.
 insert into public.billing_events (stripe_event_id, type, company_id, processed_at)
 values ('evt_b24fixture', 'customer.subscription.updated', tests.val('carrier_company'), now());
@@ -258,6 +268,9 @@ insert into tests.ownership values
   ('public.auth_attempt_lockouts', 'false'),
   ('public.operator_provisioning_tickets', 'false'),
   ('public.product_events', 'false'),
+  -- T5: the detection's per-trip state, written by its trigger only.
+  ('public.trip_route_watch', 'false'),
+  ('public.route_path_cache', 'false'),
   -- Novedades entered by the team (T6): read only through pipeline_changelog.
   ('public.changelog_entries', 'false'),
   -- Stripe events applied by the webhook (H3): admins only.
@@ -279,6 +292,7 @@ insert into tests.ownership values
   -- Assigned routes (T1, D31-E1): the carrier side of the trip only, never
   -- its client.
   ('public.trip_routes', 'exists (select 1 from public.trips x where x.id = t.trip_id and x.carrier_company_id = $1)'),
+  ('public.trip_route_deviations', 'exists (select 1 from public.trips x where x.id = t.trip_id and x.carrier_company_id = $1)'),
   -- Brokered loads (I6): the client's price, its shipper only (and admins).
   ('public.load_client_prices', 't.shipper_company_id = $1'),
   -- Catalogs every signed-in user reads.
@@ -422,6 +436,7 @@ insert into tests.unit_ownership values
   ('public.trip_locations', 'exists (select 1 from public.trips x where x.id = t.trip_id and x.business_unit_id = any ($3))'),
   ('public.trip_backhaul_checks', 'exists (select 1 from public.trips x where x.id = t.trip_id and x.business_unit_id = any ($3))'),
   ('public.trip_routes', 'exists (select 1 from public.trips x where x.id = t.trip_id and x.business_unit_id = any ($3))'),
+  ('public.trip_route_deviations', 'exists (select 1 from public.trips x where x.id = t.trip_id and x.business_unit_id = any ($3))'),
   -- T1 (D53): Cobranza is the Gerente's. A coordinator reads no invoice, not
   -- even the carrier's own of the trips of their business units.
   ('public.freight_invoices', 'false'),
@@ -772,7 +787,8 @@ insert into tests.rpc_calls values
   ('admin_reject_quick_pay', $$ public.admin_reject_quick_pay(tests.val('trip'), 'x') $$),
   ('admin_quick_pay_exposure', $$ (select count(*) from public.admin_quick_pay_exposure()) $$),
   -- Assigned route (T1, D31-E1): only the operator assigned to the trip confirms it.
-  ('acknowledge_trip_route', $$ public.acknowledge_trip_route(tests.val('trip')) $$);
+  ('acknowledge_trip_route', $$ public.acknowledge_trip_route(tests.val('trip')) $$),
+  ('request_trip_route_path', $$ public.request_trip_route_path(tests.val('trip')) $$);
 
 -- The seed's notifications, captured as the owner: the outsider cannot read
 -- them (notifications_select_own), so the call must get their ids from here.
@@ -925,7 +941,7 @@ select is_empty(
        'is_conversation_participant', 'make_offer', 'counter_offer', 'reject_offer', 'withdraw_offer', 'accept_offer',
        'create_invitation', 'revoke_invitation', 'create_share_link', 'create_trip_operator_link',
        'trip_shared_documents', 'revoke_document_share', 'trip_estimated_end', 'carrier_freight_ledger',
-       'trip_backhaul', 'request_quick_pay', 'acknowledge_trip_route',
+       'trip_backhaul', 'request_quick_pay', 'acknowledge_trip_route', 'request_trip_route_path',
        'vehicle_release_context', 'release_vehicle', 'rename_business_unit', 'archive_business_unit',
        'set_coordinator_units', 'remove_company_member', 'move_vehicle_to_unit', 'move_operator_to_unit']) $$,
   'RPCs: the coordinator of another business unit cannot act on the rows of a business unit'

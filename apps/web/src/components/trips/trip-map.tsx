@@ -24,19 +24,22 @@ export function TripMap({
   destination,
   trail,
   route,
+  road = null,
 }: {
   origin: RoutePoint;
   destination: RoutePoint;
   trail: readonly LatLng[];
   /** The points of the assigned route, in travel order (assignedRoutePoints). */
   route?: readonly LatLng[];
+  /** The road trace stored with the trip (T5): drawn as is instead of tracing `route`. */
+  road?: readonly LatLng[] | null;
 }) {
   const key = googleMapsKey();
   const container = useRef<HTMLDivElement>(null);
   const fitted = useRef(false);
   const [map, setMap] = useState<google.maps.Map | null>(null);
   const [failed, setFailed] = useState(false);
-  const traced = useRouteTrace(map, route);
+  const traced = useRouteTrace(map, route, { road });
 
   useEffect(() => {
     if (!key || map) return;

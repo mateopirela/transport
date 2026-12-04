@@ -50,6 +50,7 @@ const ROUTE: AssignedRoute = {
   tollsMissing: false,
   assignedAt: '2026-12-03T12:00:00Z',
   acknowledgedAt: null,
+  path: null,
 };
 
 describe('mapRouteOf', () => {

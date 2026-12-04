@@ -13,7 +13,7 @@ import {
 import { useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { Linking, Text } from 'react-native';
 
-import { routeLine } from '../lib/maps';
+import { routeIsByRoad, routeLine } from '../lib/maps';
 import { isRetryableError } from '../lib/trip-queue';
 import { useTheme } from '../theme';
 import { mapProvider, RouteMap } from './route-map';
@@ -122,7 +122,7 @@ export function AssignedRouteSection({
           onPress={() => void Linking.openURL(routeDirectionsUrl(pickup, delivery, route))}
         />
       </Group>
-      {hasMap ? <Footnote>{copy.map.straightLines}</Footnote> : null}
+      {hasMap && !routeIsByRoad(route) ? <Footnote>{copy.map.straightLines}</Footnote> : null}
       {status ? <Footnote>{status}</Footnote> : null}
     </>
   );

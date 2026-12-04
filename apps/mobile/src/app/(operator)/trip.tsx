@@ -30,6 +30,7 @@ import {
   type IncidentFormValues,
   type OperatorTripEvent,
   type TripEventType,
+  isTripActive,
 } from '@transport/shared';
 import { randomUUID } from 'expo-crypto';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
@@ -47,6 +48,11 @@ import {
   type EvidenceItem,
 } from '../../components/evidence-section';
 import { HelpCell } from '../../components/help-cell';
+import {
+  RouteDeviationNotice,
+  useOpenRouteDeviation,
+  useRoadPathRequest,
+} from '../../components/route-deviation';
 import { OperatorDocumentsNotice } from '../../components/operator-documents-notice';
 import { OperatorDocumentsSection } from '../../components/operator-documents-section';
 import {
@@ -471,6 +477,9 @@ function TripView({
       }
     : null;
   const routePending = routeAcknowledgementPending(route, status);
+  // T5 (D31-E2): ask the road trace once, and say when the truck is off the route.
+  useRoadPathRequest(supabase, trip.id, route, onReload);
+  const offRoute = useOpenRouteDeviation(supabase, trip.id, trip.readAt);
   const tripStep = nextStep(status);
   // While it is not confirmed, the block's one primary is the confirmation.
   const step = routePending
@@ -802,6 +811,10 @@ function TripView({
           title={carrierTripsCopy.list.route(trip.load.origin_city, trip.load.destination_city)}
           pill={{ label: tripStatusLabels[status], tone: tripStatusTone(status) }}
         />
+
+        {offRoute && isTripActive(status) ? (
+          <RouteDeviationNotice deviation={offRoute} viewer="operator" />
+        ) : null}
 
         {/* "Tu siguiente paso": the screen's one primary, on its first screen. */}
         <NextStepBlock

@@ -5,6 +5,7 @@ import {
   BACKHAUL_SECTION_ID,
   chatMessageTarget,
   INTERNAL_CHAT_PARAM,
+  ROUTE_DEVIATIONS_SECTION_ID,
   SHIPPER_CHAT_PARAM,
   uuidField,
   type NotificationType,
@@ -118,6 +119,13 @@ export function notificationHref(
       case 'quick_pay_approved':
       case 'quick_pay_rejected':
         return paths.carrierCollections;
+      // T5 (D31-E2): the truck left the assigned route or came back: the
+      // trip, on its deviations.
+      case 'trip_route_deviation':
+      case 'trip_route_resumed': {
+        const tripId = id(data, 'tripId');
+        return tripId && `${carrierTripPath(tripId)}#${ROUTE_DEVIATIONS_SECTION_ID}`;
+      }
       // I7 (D40): the return loads of a trip, in its "Para el regreso".
       case 'backhaul_suggestions': {
         const tripId = id(data, 'tripId');
@@ -214,6 +222,8 @@ export function notificationHref(
     case 'quick_pay_requested':
     case 'quick_pay_approved':
     case 'quick_pay_rejected':
+    case 'trip_route_deviation': // T5: the route is the carrier's operation (D31-E2).
+    case 'trip_route_resumed':
       return null;
   }
 }

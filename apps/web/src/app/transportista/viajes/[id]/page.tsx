@@ -17,7 +17,10 @@ import {
   incidentKindLabels,
   internalChatCopy,
   incidentStatusLabels,
+  openRouteDeviation,
   roadsCopy,
+  ROUTE_DEVIATIONS_SECTION_ID,
+  routeDeviationCopy,
   tripChatTab,
   tripDocumentKindLabels,
   tripEventTypeLabels,
@@ -44,6 +47,8 @@ import { CargoInsuranceCard } from '@/components/trips/cargo-insurance-card';
 import { TripChecklist } from '@/components/trips/trip-checklist';
 import { TripDocumentUpload } from '@/components/trips/trip-document-upload';
 import { TripMap } from '@/components/trips/trip-map';
+import { RouteDeviationNotice, RouteDeviationsSection } from '@/components/trips/route-deviation';
+import { RoutePathRequest } from '@/components/trips/route-path-request';
 import { AssignedRouteSection } from '@/components/carrier/assigned-route';
 import {
   assignedRouteWarnings,
@@ -76,6 +81,7 @@ import { tripEndEstimate } from '@/lib/dwell';
 import { carrierLoadPath, carrierTripPath, paths, tripFileHref } from '@/lib/routing';
 import { activeTripOperatorLink } from '@/lib/share-links/queries';
 import { getProviderDecisionForCarrier, getSharedDocuments } from '@/lib/shared-documents/queries';
+import { loadTripRouteDeviations } from '@/lib/trips/route-deviation';
 import { mapState, signalTime, tripRefreshMs, type MapState } from '@/lib/trips/tracking';
 import { cn } from '@/lib/utils';
 
@@ -151,19 +157,22 @@ export default async function CarrierTripPage({
     data.operatorName !== null &&
     !data.soloOwnerOperator &&
     canSendTripLink({ status: trip.status, operatorId: trip.operator_id });
-  const [chat, sharedDocuments, decision, endEstimate, tripLink, backhaul] = await Promise.all([
-    chatId ? getChat(supabase, chatId, companyId) : null,
-    getSharedDocuments(supabase, trip.id),
-    getProviderDecisionForCarrier(supabase, {
-      shipperCompanyId: trip.shipper_company_id,
-      carrierCompanyId: companyId,
-    }),
-    // H5: the estimated end of unloading, with the times measured at the site.
-    tripEndEstimate(supabase, id),
-    sendsLink ? activeTripOperatorLink(supabase, trip.id) : null,
-    // I7 (D40): the return loads, once the trip arrived or came near its destination.
-    tripBackhaul(supabase, trip),
-  ]);
+  const [chat, sharedDocuments, decision, endEstimate, tripLink, backhaul, deviations] =
+    await Promise.all([
+      chatId ? getChat(supabase, chatId, companyId) : null,
+      getSharedDocuments(supabase, trip.id),
+      getProviderDecisionForCarrier(supabase, {
+        shipperCompanyId: trip.shipper_company_id,
+        carrierCompanyId: companyId,
+      }),
+      // H5: the estimated end of unloading, with the times measured at the site.
+      tripEndEstimate(supabase, id),
+      sendsLink ? activeTripOperatorLink(supabase, trip.id) : null,
+      // I7 (D40): the return loads, once the trip arrived or came near its destination.
+      tripBackhaul(supabase, trip),
+      // T5 (D31-E2): the episodes off the assigned route, when it has one.
+      data.route ? loadTripRouteDeviations(supabase, trip.id) : null,
+    ]);
   // H4: the unsafe stretches of the stored route at the hour of passage,
   // while the trip is ahead or on the road (the catalog's reports of today).
   const routeWarnings =
@@ -195,9 +204,13 @@ export default async function CarrierTripPage({
     : null;
   const showsRoute =
     route !== null || (trip.status !== 'pending_assignment' && trip.status !== 'cancelled');
+  // T5: "Fuera de ruta" while the truck is off the route, and its list.
+  const offRoute = deviations ? openRouteDeviation(deviations.deviations, trip.status) : null;
+  const pathSource = route?.path?.source ?? 'approximate';
   const sections = [
     { id: SECTION.map, label: c.detail.map },
     ...(showsRoute ? [{ id: SECTION.route, label: roadsCopy.section }] : []),
+    ...(deviations ? [{ id: ROUTE_DEVIATIONS_SECTION_ID, label: routeDeviationCopy.section }] : []),
     ...(backhaul ? [{ id: BACKHAUL_SECTION_ID, label: backhaulCopy.section }] : []),
     { id: SECTION.timeline, label: d.timeline },
     { id: SECTION.evidence, label: c.detail.evidence },
@@ -287,6 +300,10 @@ export default async function CarrierTripPage({
           {d.delivered}
         </Notice>
       )}
+      {offRoute && <RouteDeviationNotice deviation={offRoute} className="mb-8" />}
+      {route && route.path?.source !== 'road' && trip.status !== 'cancelled' && (
+        <RoutePathRequest tripId={trip.id} />
+      )}
 
       <DetailLayout rail={rail}>
         <SectionAnchors label={c.detail.sections} items={sections} />
@@ -301,6 +318,7 @@ export default async function CarrierTripPage({
             }}
             trail={locations.map((p) => ({ lat: p.latitude, lng: p.longitude }))}
             route={mapRoute?.points}
+            road={mapRoute?.road}
           />
           <div className="space-y-0.5">
             <p
@@ -337,6 +355,14 @@ export default async function CarrierTripPage({
             route={route}
             started={trip.status !== 'assigned'}
             warnings={routeWarnings}
+          />
+        )}
+
+        {deviations && (
+          <RouteDeviationsSection
+            deviations={deviations.deviations}
+            thresholdKm={deviations.thresholdKm[pathSource]}
+            pathSource={pathSource}
           />
         )}
 

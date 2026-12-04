@@ -5,8 +5,10 @@ import {
   formatPhone,
   FULMIS_LEGAL_NAME_MAX_LENGTH,
   freightInvoicesCopy,
+  routeDeviationCopy,
   SUPPORT_HOURS_MAX_LENGTH,
   type FulmisFiscalData,
+  type RoutePathSource,
 } from '@transport/shared';
 import { useActionState, useId } from 'react';
 
@@ -19,6 +21,8 @@ import {
   setFulmisRfcAction,
   setFulmisTaxRegimeAction,
   setFulmisZipAction,
+  setApproximateDeviationKmAction,
+  setRoadDeviationKmAction,
   setSupportHoursAction,
   setSupportWhatsappAction,
 } from '@/lib/admin/settings-actions';
@@ -33,8 +37,8 @@ function StateNotice({ state }: { state: FormState }) {
 }
 
 /**
- * One setting as a text field with "Guardar" and, when it has a value,
- * "Quitar" (saves none).
+ * One setting as a text field with "Guardar" and, when it has a value and
+ * may be empty (`clearable`), "Quitar" (saves none).
  */
 function SettingForm({
   name,
@@ -45,6 +49,7 @@ function SettingForm({
   action,
   inputProps,
   testId,
+  clearable = true,
 }: {
   name: string;
   label: string;
@@ -54,6 +59,7 @@ function SettingForm({
   action: (prev: FormState, formData: FormData) => Promise<FormState>;
   inputProps?: React.ComponentProps<typeof Input>;
   testId: string;
+  clearable?: boolean;
 }) {
   const id = useId();
   const [state, formAction, pending] = useActionState(action, {});
@@ -76,7 +82,7 @@ function SettingForm({
         <Button type="submit" variant="secondary" loading={pending}>
           {c.save}
         </Button>
-        {value && (
+        {value && clearable && (
           <Button type="submit" name="clear" value="on" variant="plain" disabled={pending}>
             {c.clear}
           </Button>
@@ -164,6 +170,40 @@ export function FulmisSettingsForms({ fulmis }: { fulmis: FulmisFiscalData }) {
         action={setFulmisZipAction}
         inputProps={{ autoComplete: 'off', inputMode: 'numeric', maxLength: 5 }}
         testId="fulmis-zip-form"
+      />
+    </div>
+  );
+}
+
+/** The thresholds of the alert on leaving the assigned route (T5, D31-E2), in km. */
+export function RouteDeviationSettingsForms({
+  thresholdKm,
+}: {
+  thresholdKm: Record<RoutePathSource, number>;
+}) {
+  const r = routeDeviationCopy.settings;
+  const km = (value: number) => String(value);
+  return (
+    <div className="space-y-6">
+      <SettingForm
+        name="road"
+        label={r.road}
+        hint={r.roadHint}
+        value={km(thresholdKm.road)}
+        action={setRoadDeviationKmAction}
+        inputProps={{ inputMode: 'decimal', autoComplete: 'off', maxLength: 5 }}
+        testId="route-deviation-road-form"
+        clearable={false}
+      />
+      <SettingForm
+        name="approximate"
+        label={r.approximate}
+        hint={r.approximateHint}
+        value={km(thresholdKm.approximate)}
+        action={setApproximateDeviationKmAction}
+        inputProps={{ inputMode: 'decimal', autoComplete: 'off', maxLength: 5 }}
+        testId="route-deviation-approximate-form"
+        clearable={false}
       />
     </div>
   );

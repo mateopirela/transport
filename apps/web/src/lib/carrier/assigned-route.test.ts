@@ -99,6 +99,7 @@ describe('loadRouteSource', () => {
 
 describe('assignedRouteWarnings', () => {
   const risk = (fromHour: number, toHour: number, level: RoadRisk['level'] = 'high'): RoadRisk => ({
+    id: `risk-${fromHour}-${toHour}`,
     level,
     fromHour,
     toHour,

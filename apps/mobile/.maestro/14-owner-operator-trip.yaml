@@ -45,9 +45,11 @@ tags: [carrier, owner-operator, operator]
     timeout: 15000
 - takeScreenshot: 14-1-owner-operator-assigned
 # G6: what the trip shares with the shipper (company, unit and operator).
+# Further down since T3: the assigned route (map and segments) sits in between.
 - scrollUntilVisible:
     element: 'Documentos compartidos con el cliente'
     centerElement: true
+    timeout: 60000
 - takeScreenshot: 14-2-owner-operator-shared-documents
 # Back to the tabs (the trip is a stack screen with a back button). A tap
 # while the scroll above still glides only stops it, so wait for it first,

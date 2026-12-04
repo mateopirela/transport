@@ -48,7 +48,8 @@ export function BusinessUnitNamesField({
   const problems = error ? businessUnitNameErrors(names) : { rows: {}, list: null };
   const rowErrors: Readonly<Record<number, string>> = problems.rows;
   return (
-    <>
+    // One block of the form: it spaces its own parts as the screen spaces its sections.
+    <View style={styles.field}>
       <SectionHeader title={copy.label} />
       {names.length > 0 ? (
         <Group>
@@ -86,11 +87,12 @@ export function BusinessUnitNamesField({
         onPress={() => onChange([...names, ''])}
       />
       <Footnote>{copy.hint}</Footnote>
-    </>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  field: { gap: spacing.md },
   remove: {
     flexDirection: 'row',
     paddingHorizontal: spacing.sm,

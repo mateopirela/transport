@@ -17,11 +17,12 @@ tags: [carrier, coordinator]
 - extendedWaitUntil:
     visible: 'Flota, tab.*'
     timeout: 30000
-# The home's indicators: the trips to assign where the Gerente has "Por cobrar".
+# The home's indicators: the trips to assign where the Gerente has "Por cobrar"
+# (a tile reads as one element: its label, its figure and its hint).
 - extendedWaitUntil:
-    visible: 'Por asignar'
+    visible: 'Por asignar.*'
     timeout: 30000
-- assertNotVisible: 'Por cobrar'
+- assertNotVisible: 'Por cobrar.*'
 - takeScreenshot: 11-1-coordinator-home
 - tapOn: 'Flota, tab.*'
 - extendedWaitUntil:

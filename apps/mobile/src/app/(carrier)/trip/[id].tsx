@@ -251,6 +251,15 @@ function TripBody({
           <TripEndRow estimate={detail.endEstimate} />
         </Group>
 
+        {cancelled ? null : assignment.section}
+        {trip.unitName && trip.operatorName ? (
+          <Group>
+            <TextCell icon="person">
+              {carrierTripsCopy.assign.current(trip.unitName, trip.operatorName)}
+            </TextCell>
+          </Group>
+        ) : null}
+        {/* Under the assignment, which stores it: what it says after assigning stays in view. */}
         {detail.route && !cancelled ? (
           <AssignedRouteSection
             route={detail.route}
@@ -260,14 +269,6 @@ function TripBody({
           />
         ) : null}
 
-        {cancelled ? null : assignment.section}
-        {trip.unitName && trip.operatorName ? (
-          <Group>
-            <TextCell icon="person">
-              {carrierTripsCopy.assign.current(trip.unitName, trip.operatorName)}
-            </TextCell>
-          </Group>
-        ) : null}
         {/* H2: the hombre-camión alone would send it to himself (D13-E1). */}
         {trip.operatorName &&
         !hidesInternalChat({ isOwnerOperator, staffCount: detail.staffCount }) &&

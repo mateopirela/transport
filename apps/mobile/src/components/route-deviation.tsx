@@ -94,18 +94,26 @@ export function useRoadPathRequest(
   onRoad: () => void,
 ): void {
   const asked = useRef<string | null>(null);
+  // The latest callback, so a parent render does not cancel a pending request.
+  const onRoadRef = useRef(onRoad);
+  useEffect(() => {
+    onRoadRef.current = onRoad;
+  }, [onRoad]);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const needed = route !== null && route !== undefined && route.path?.source !== 'road';
   useEffect(() => {
     if (!client || !needed || asked.current === tripId) return;
     asked.current = tripId;
-    let cancelled = false;
     void requestRoadPath(client, tripId).then((road) => {
-      if (road && !cancelled) onRoad();
+      if (road && mounted.current && asked.current === tripId) onRoadRef.current();
     });
-    return () => {
-      cancelled = true;
-    };
-  }, [client, tripId, needed, onRoad]);
+  }, [client, tripId, needed]);
 }
 
 /**

@@ -273,13 +273,18 @@ export async function handleTripRoutePath(request: Request, deps: Dependencies):
       });
     const key = await routePathKey(points);
     let polyline: string | null = null;
-    const cached = await service('get_route_path_service', { p_key: key });
-    if (cached.ok) {
-      const value: unknown = await cached.json().catch(() => null);
-      polyline = typeof value === 'string' ? value : null;
-    } else {
-      // A cache that fails costs a Routes call, nothing else.
-      log.warn('route path cache read failed', { status: cached.status });
+    // A cache that fails (an error answer or no connection) costs a Routes
+    // call, nothing else.
+    try {
+      const cached = await service('get_route_path_service', { p_key: key });
+      if (cached.ok) {
+        const value: unknown = await cached.json().catch(() => null);
+        polyline = typeof value === 'string' ? value : null;
+      } else {
+        log.warn('route path cache read failed', { status: cached.status });
+      }
+    } catch (error) {
+      log.warn('route path cache read failed', { error });
     }
     if (!polyline) {
       const apiKey = deps.env('GOOGLE_ROUTES_API_KEY');
@@ -291,8 +296,13 @@ export async function handleTripRoutePath(request: Request, deps: Dependencies):
         },
       );
       if (!polyline) return json({ source: 'approximate' });
-      const put = await service('put_route_path_service', { p_key: key, p_polyline: polyline });
-      if (!put.ok) log.warn('route path cache write failed', { status: put.status });
+      // Never in the way of storing the trip's trace.
+      try {
+        const put = await service('put_route_path_service', { p_key: key, p_polyline: polyline });
+        if (!put.ok) log.warn('route path cache write failed', { status: put.status });
+      } catch (error) {
+        log.warn('route path cache write failed', { error });
+      }
     }
 
     const stored = await service('store_trip_route_path_service', {

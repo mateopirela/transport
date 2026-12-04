@@ -299,3 +299,13 @@ Deno.test('the cache key rounds to about 100 m and is a SHA-256', async () => {
   assert.equal(await routePathKey(POINTS.map((p) => ({ lat: p.lat + 0.0001, lng: p.lng }))), key);
   assert.notEqual(await routePathKey(POINTS.map((p) => ({ lat: p.lat + 0.01, lng: p.lng }))), key);
 });
+
+Deno.test('a cache without connection neither blocks Routes nor the stored trace', async () => {
+  const down = () => {
+    throw new TypeError('connection refused');
+  };
+  const { deps, calls } = setup({ cacheGet: down, cachePut: down });
+  const response = await handleTripRoutePath(post({ tripId: TRIP }), deps);
+  assert.deepEqual(await response.json(), { source: 'road' });
+  assert.ok(calls.some((c) => c.url.endsWith('/rpc/store_trip_route_path_service')));
+});

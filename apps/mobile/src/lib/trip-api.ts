@@ -99,6 +99,12 @@ export interface OperatorTrip {
    * copies saved on the phone before T3.
    */
   route?: AssignedRoute | null;
+  /**
+   * When the server read that brought this copy began (the phone's clock).
+   * It tells a fresh read from the copy saved on the phone, which keeps the
+   * moment of its own read (lib/route-ack.ts). Absent in copies saved before T3.
+   */
+  readAt?: string;
 }
 
 export type OperatorTripDocument = Pick<
@@ -126,6 +132,7 @@ const OPERATOR_STATUSES: TripStatus[] = [
 
 /** The trip the operator works on now (see pickOperatorTrip), or null. */
 export async function loadOperatorTrip(client: Supabase): Promise<OperatorTrip | null> {
+  const readAt = new Date().toISOString();
   // Only the trips assigned to the caller's own operator row: a hombre-camión
   // (D13, "Mi viaje") is also a Gerente and can read every trip of the company.
   const own = await client.rpc('auth_operator_id');
@@ -213,6 +220,7 @@ export async function loadOperatorTrip(client: Supabase): Promise<OperatorTrip |
     documents: check(documents),
     unloadDwell,
     route: route.data ? parseAssignedRoute(route.data) : null,
+    readAt,
   };
 }
 

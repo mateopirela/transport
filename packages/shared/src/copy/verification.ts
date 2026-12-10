@@ -97,6 +97,99 @@ export const companyFiscalFieldLabels = {
   legal_representative_name: 'representante legal',
 } as const;
 
+/**
+ * Authenticity signals for the INE and the Constancia de Situación Fiscal (advisory only).
+ * Keyed by signal code; use `authenticitySignalCopy` to look one up safely.
+ */
+export const authenticityCopy = {
+  title: 'Señales de autenticidad',
+  disclaimer:
+    'Esta revisión automática es solo una ayuda: valida formatos y consistencia, no confirma que el documento sea auténtico ni lo aprueba o rechaza. No sustituye la revisión manual.',
+  severity: {
+    ok: 'Sin observaciones',
+    warning: 'Revisar',
+    suspect: 'Sospechoso',
+  },
+  verdict: {
+    ok: 'Sin señales de alerta',
+    warning: 'Hay detalles por revisar',
+    suspect: 'Hay señales sospechosas',
+  },
+  verdictHint: {
+    ok: 'Los formatos y datos son consistentes. Revisa el documento de todos modos.',
+    warning: 'Algunos datos no se pudieron validar. Compáralos con el documento antes de decidir.',
+    suspect:
+      'Hay datos que no cuadran con el formato oficial. Revisa el documento con cuidado y considera pedir uno nuevo.',
+  },
+  documents: {
+    ine: 'INE',
+    csf: 'Constancia de Situación Fiscal',
+  },
+  signals: {
+    'ine.claveElectorFormat': {
+      label: 'Clave de elector',
+      hint: 'Debe tener 18 caracteres: 6 letras, 6 dígitos de fecha, 2 de entidad, 1 de sexo y 3 de homoclave.',
+    },
+    'ine.curpFormat': {
+      label: 'Formato de la CURP',
+      hint: 'La CURP debe tener 18 caracteres con la estructura oficial.',
+    },
+    'ine.curpCheckDigit': {
+      label: 'Dígito verificador de la CURP',
+      hint: 'El último dígito no corresponde con el resto de la CURP; puede haber un error o una alteración.',
+    },
+    'ine.cicFormat': {
+      label: 'CIC',
+      hint: 'El código de identificación de la credencial debe tener 9 dígitos.',
+    },
+    'ine.ocrFormat': {
+      label: 'OCR',
+      hint: 'El número OCR de la credencial debe tener 13 dígitos.',
+    },
+    'ine.vigencia': {
+      label: 'Vigencia',
+      hint: 'La credencial debe estar vigente. Una credencial vencida no es válida como identificación.',
+    },
+    'ine.curpClaveConsistency': {
+      label: 'CURP y clave de elector',
+      hint: 'La fecha de nacimiento, el sexo y la entidad deben coincidir entre la CURP y la clave de elector.',
+    },
+    'csf.rfcFormat': {
+      label: 'Formato del RFC',
+      hint: 'El RFC debe tener la estructura oficial y una homoclave válida.',
+    },
+    'csf.idCifFormat': {
+      label: 'idCIF',
+      hint: 'El identificador de la constancia (idCIF) debe tener 11 dígitos.',
+    },
+    'csf.emissionDate': {
+      label: 'Fecha de emisión',
+      hint: 'La fecha no puede ser futura y la constancia debe ser reciente.',
+    },
+    'csf.qrHost': {
+      label: 'Dirección del código QR',
+      hint: 'El QR debe llevar a un sitio oficial del SAT. Un dominio distinto puede ser una suplantación.',
+    },
+    'csf.qrParams': {
+      label: 'Datos del código QR',
+      hint: 'El QR debe incluir el RFC y el idCIF de la constancia.',
+    },
+    'csf.qrRfcMatch': {
+      label: 'RFC del código QR',
+      hint: 'El RFC del QR debe coincidir con el RFC declarado.',
+    },
+    'csf.qrIdCifMatch': {
+      label: 'idCIF del código QR',
+      hint: 'El idCIF del QR debe coincidir con el de la constancia.',
+    },
+  } as Record<string, { label: string; hint: string }>,
+} as const;
+
+/** Label and hint for a signal code; falls back to the raw code for unknown ones. */
+export function authenticitySignalCopy(code: string): { label: string; hint: string } {
+  return authenticityCopy.signals[code] ?? { label: code, hint: '' };
+}
+
 export const adminCopy = {
   nav: {
     home: 'Inicio',

@@ -11,6 +11,70 @@ export interface IdentityDocument {
   mimeType: string | null;
 }
 
+export type AuthenticitySeverity = 'ok' | 'warning' | 'suspect';
+
+/** One authenticity signal with its copy already resolved by the page. */
+export interface AuthenticitySignalView {
+  code: string;
+  severity: AuthenticitySeverity;
+  label: string;
+  hint: string;
+}
+
+/** The signals of one document (INE or CSF) and its aggregated verdict. */
+export interface AuthenticityGroupView {
+  key: string;
+  title: string;
+  verdict: AuthenticitySeverity;
+  verdictLabel: string;
+  signals: AuthenticitySignalView[];
+}
+
+const pillClass: Record<AuthenticitySeverity, string> = {
+  ok: 'border-green-600 text-green-700',
+  warning: 'border-amber-500 text-amber-700',
+  suspect: 'border-red-600 text-red-700',
+};
+
+const dotClass: Record<AuthenticitySeverity, string> = {
+  ok: 'bg-green-600',
+  warning: 'bg-amber-500',
+  suspect: 'bg-red-600',
+};
+
+function Pill({ severity, children }: { severity: AuthenticitySeverity; children: string }) {
+  return (
+    <span
+      data-severity={severity}
+      className={`inline-flex items-center gap-1.5 border px-2 py-0.5 text-label ${pillClass[severity]}`}
+    >
+      <span aria-hidden="true" className={`inline-block size-2 rounded-full ${dotClass[severity]}`} />
+      {children}
+    </span>
+  );
+}
+
+function AuthenticityGroup({ group }: { group: AuthenticityGroupView }) {
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <h4 className="text-subhead text-text">{group.title}</h4>
+        <Pill severity={group.verdict}>{group.verdictLabel}</Pill>
+      </div>
+      <ul className="space-y-1.5">
+        {group.signals.map((signal) => (
+          <li key={signal.code} className="flex flex-wrap items-start gap-2">
+            <Pill severity={signal.severity}>{signal.label}</Pill>
+            {signal.severity !== 'ok' && (
+              <span className="text-subhead text-text-dim">{signal.hint}</span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function Figure({
   label,
   name,
@@ -59,10 +123,17 @@ export function IdentityCompare({
   name,
   selfie,
   officialId,
+  authenticity,
+  authenticityTitle,
+  authenticityDisclaimer,
 }: {
   name: string;
   selfie: IdentityDocument | null;
   officialId: IdentityDocument | null;
+  /** Advisory document checks (INE, CSF); the decision stays manual. */
+  authenticity?: AuthenticityGroupView[];
+  authenticityTitle?: string;
+  authenticityDisclaimer?: string;
 }) {
   return (
     <section aria-label={c.title} className="space-y-3 border bg-cell p-4">
@@ -74,6 +145,17 @@ export function IdentityCompare({
         <Figure label={c.selfie} name={name} document={selfie} />
         <Figure label={c.officialId} name={name} document={officialId} />
       </div>
+      {authenticity && authenticity.length > 0 && (
+        <div className="space-y-3 border-t pt-3">
+          {authenticityTitle && <h3 className="text-headline text-text">{authenticityTitle}</h3>}
+          {authenticity.map((group) => (
+            <AuthenticityGroup key={group.key} group={group} />
+          ))}
+          {authenticityDisclaimer && (
+            <p className="text-subhead text-text-dim">{authenticityDisclaimer}</p>
+          )}
+        </div>
+      )}
     </section>
   );
 }

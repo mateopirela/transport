@@ -33,7 +33,15 @@ const rowLink = buttonVariants({ variant: 'secondary', size: 'sm' });
 
 export const metadata: Metadata = { title: c.title };
 
-/** Verification queue: companies in review and pending documents (B12). */
+/**
+ * Verification queue: companies in review and pending documents (B12).
+ *
+ * The document-authenticity signals are not computed here: the queue query
+ * (`loadPendingDocuments`) does not load the extracted INE/CSF fields, so a
+ * "suspect signals" hint would need an extra query per row. The signals are
+ * computed in the company review view, next to the identity comparison.
+ * Adding the hint to the queue is left as a follow-up.
+ */
 export default async function VerificationQueuePage({
   searchParams,
 }: PageProps<'/admin/verificacion'>) {

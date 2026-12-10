@@ -108,16 +108,19 @@ export const authenticityCopy = {
   severity: {
     ok: 'Sin observaciones',
     warning: 'Revisar',
+    review: 'Revisar',
     suspect: 'Sospechoso',
   },
   verdict: {
     ok: 'Sin señales de alerta',
     warning: 'Hay detalles por revisar',
+    review: 'Hay detalles por revisar',
     suspect: 'Hay señales sospechosas',
   },
   verdictHint: {
     ok: 'Los formatos y datos son consistentes. Revisa el documento de todos modos.',
     warning: 'Algunos datos no se pudieron validar. Compáralos con el documento antes de decidir.',
+    review: 'Algunos datos no se pudieron validar. Compáralos con el documento antes de decidir.',
     suspect:
       'Hay datos que no cuadran con el formato oficial. Revisa el documento con cuidado y considera pedir uno nuevo.',
   },
@@ -126,59 +129,59 @@ export const authenticityCopy = {
     csf: 'Constancia de Situación Fiscal',
   },
   signals: {
-    'ine.claveElectorFormat': {
+    ine_clave_elector_invalid_format: {
       label: 'Clave de elector',
       hint: 'Debe tener 18 caracteres: 6 letras, 6 dígitos de fecha, 2 de entidad, 1 de sexo y 3 de homoclave.',
     },
-    'ine.curpFormat': {
+    ine_curp_invalid_format: {
       label: 'Formato de la CURP',
       hint: 'La CURP debe tener 18 caracteres con la estructura oficial.',
     },
-    'ine.curpCheckDigit': {
+    ine_curp_invalid_check_digit: {
       label: 'Dígito verificador de la CURP',
       hint: 'El último dígito no corresponde con el resto de la CURP; puede haber un error o una alteración.',
     },
-    'ine.cicFormat': {
+    ine_cic_invalid_format: {
       label: 'CIC',
       hint: 'El código de identificación de la credencial debe tener 9 dígitos.',
     },
-    'ine.ocrFormat': {
+    ine_ocr_invalid_format: {
       label: 'OCR',
       hint: 'El número OCR de la credencial debe tener 13 dígitos.',
     },
-    'ine.vigencia': {
+    ine_expired: {
       label: 'Vigencia',
       hint: 'La credencial debe estar vigente. Una credencial vencida no es válida como identificación.',
     },
-    'ine.curpClaveConsistency': {
+    ine_curp_clave_mismatch: {
       label: 'CURP y clave de elector',
       hint: 'La fecha de nacimiento, el sexo y la entidad deben coincidir entre la CURP y la clave de elector.',
     },
-    'csf.rfcFormat': {
+    csf_rfc_invalid_format: {
       label: 'Formato del RFC',
       hint: 'El RFC debe tener la estructura oficial y una homoclave válida.',
     },
-    'csf.idCifFormat': {
+    csf_id_cif_invalid_format: {
       label: 'idCIF',
       hint: 'El identificador de la constancia (idCIF) debe tener 11 dígitos.',
     },
-    'csf.emissionDate': {
+    csf_emission_date_invalid: {
       label: 'Fecha de emisión',
       hint: 'La fecha no puede ser futura y la constancia debe ser reciente.',
     },
-    'csf.qrHost': {
+    csf_qr_host_untrusted: {
       label: 'Dirección del código QR',
       hint: 'El QR debe llevar a un sitio oficial del SAT. Un dominio distinto puede ser una suplantación.',
     },
-    'csf.qrParams': {
+    csf_qr_params_missing: {
       label: 'Datos del código QR',
       hint: 'El QR debe incluir el RFC y el idCIF de la constancia.',
     },
-    'csf.qrRfcMatch': {
+    csf_qr_rfc_mismatch: {
       label: 'RFC del código QR',
       hint: 'El RFC del QR debe coincidir con el RFC declarado.',
     },
-    'csf.qrIdCifMatch': {
+    csf_qr_id_cif_mismatch: {
       label: 'idCIF del código QR',
       hint: 'El idCIF del QR debe coincidir con el de la constancia.',
     },

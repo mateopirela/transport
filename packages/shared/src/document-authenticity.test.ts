@@ -53,7 +53,7 @@ function validIne(overrides: Partial<IneAuthenticityInput> = {}): IneAuthenticit
     curp: VALID_CURP,
     cic: '123456789',
     ocr: '0123456789012',
-    vigenciaYear: 2030,
+    vigencia: 2030,
     ...overrides,
   };
 }
@@ -66,7 +66,7 @@ function validCsf(overrides: Partial<CsfAuthenticityInput> = {}): CsfAuthenticit
   return {
     rfc: VALID_RFC,
     idCif: VALID_ID_CIF,
-    emissionDate: '2025-06-01',
+    issuedAt: '2025-06-01',
     qrUrl: qrUrl(VALID_ID_CIF, VALID_RFC),
     ...overrides,
   };
@@ -153,14 +153,14 @@ describe('checkIneAuthenticity', () => {
   });
 
   it('flags an expired vigencia as suspect', () => {
-    const result = checkIneAuthenticity(validIne({ vigenciaYear: 2023 }), { now: NOW });
+    const result = checkIneAuthenticity(validIne({ vigencia: 2023 }), { now: NOW });
 
     expect(severityOf(result, 'vigencia')).toBe('suspect');
     expect(result.verdict).toBe('suspect');
   });
 
   it('treats a vigencia ending in the current year as still valid', () => {
-    const result = checkIneAuthenticity(validIne({ vigenciaYear: 2025 }), { now: NOW });
+    const result = checkIneAuthenticity(validIne({ vigencia: 2025 }), { now: NOW });
 
     expect(severityOf(result, 'vigencia')).toBe('ok');
   });
@@ -215,7 +215,7 @@ describe('checkIneAuthenticity', () => {
 
   it('never throws on empty input and does not approve it', () => {
     const result = checkIneAuthenticity(
-      { claveElector: '', curp: '', cic: '', ocr: '', vigenciaYear: Number.NaN },
+      { claveElector: '', curp: '', cic: '', ocr: '', vigencia: Number.NaN },
       { now: NOW },
     );
 
@@ -299,7 +299,7 @@ describe('checkCsfAuthenticity', () => {
   });
 
   it('flags a future emission date as suspect', () => {
-    const result = checkCsfAuthenticity(validCsf({ emissionDate: '2025-07-20' }), {
+    const result = checkCsfAuthenticity(validCsf({ issuedAt: '2025-07-20' }), {
       now: NOW,
     });
 
@@ -308,7 +308,7 @@ describe('checkCsfAuthenticity', () => {
   });
 
   it('flags an unparseable emission date', () => {
-    const result = checkCsfAuthenticity(validCsf({ emissionDate: '31/31/2025' }), {
+    const result = checkCsfAuthenticity(validCsf({ issuedAt: '31/31/2025' }), {
       now: NOW,
     });
 
@@ -317,7 +317,7 @@ describe('checkCsfAuthenticity', () => {
   });
 
   it('flags a very old emission date without marking it suspect', () => {
-    const result = checkCsfAuthenticity(validCsf({ emissionDate: '2020-01-10' }), {
+    const result = checkCsfAuthenticity(validCsf({ issuedAt: '2020-01-10' }), {
       now: NOW,
     });
 

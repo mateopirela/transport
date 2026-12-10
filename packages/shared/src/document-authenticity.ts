@@ -383,7 +383,9 @@ function rfcCharValue(char: string): number {
 }
 
 function rfcCheckDigit(rfc: string): string {
-  const padded = rfc.length === 12 ? ` ${rfc}` : rfc;
+  // `rfc` excludes the check digit: 12 chars for a person, 11 for a company
+  // (companies are left-padded with a space to reach 12).
+  const padded = rfc.length === 11 ? ` ${rfc}` : rfc;
   const body = padded.slice(0, 12);
   let sum = 0;
   for (let i = 0; i < 12; i += 1) {

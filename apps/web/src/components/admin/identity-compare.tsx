@@ -30,16 +30,18 @@ export interface AuthenticityGroupView {
   signals: AuthenticitySignalView[];
 }
 
+// Theme tokens only (D26-E2): severity is conveyed by dot style and weight,
+// not by hard-coded hues, so every theme keeps its approved palette.
 const pillClass: Record<AuthenticitySeverity, string> = {
-  ok: 'border-green-600 text-green-700',
-  warning: 'border-amber-500 text-amber-700',
-  suspect: 'border-red-600 text-red-700',
+  ok: 'text-text-dim',
+  warning: 'text-text',
+  suspect: 'border-2 font-semibold text-text',
 };
 
 const dotClass: Record<AuthenticitySeverity, string> = {
-  ok: 'bg-green-600',
-  warning: 'bg-amber-500',
-  suspect: 'bg-red-600',
+  ok: 'border border-text-dim',
+  warning: 'bg-text-dim',
+  suspect: 'bg-text',
 };
 
 function Pill({ severity, children }: { severity: AuthenticitySeverity; children: string }) {
@@ -130,7 +132,11 @@ export function IdentityCompare({
   name: string;
   selfie: IdentityDocument | null;
   officialId: IdentityDocument | null;
-  /** Advisory document checks (INE, CSF); the decision stays manual. */
+  /**
+   * Advisory document checks (INE, CSF); the decision stays manual.
+   * The company review page must run the validators and pass their results
+   * here, otherwise the authenticity panel is not rendered.
+   */
   authenticity?: AuthenticityGroupView[];
   authenticityTitle?: string;
   authenticityDisclaimer?: string;

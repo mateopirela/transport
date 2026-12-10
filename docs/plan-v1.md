@@ -490,6 +490,8 @@ Formato de cada bloque: **objetivo · depende de · alcance · fuera de alcance 
 >
 > **Ola T (ajustes de perfiles, flota y ruta, reunión con JP del 2026-12-03):** [plan-ajustes.md](plan-ajustes.md): base sin suscripción, unidades de negocio propias, Cobranza solo del Gerente y ruta asignada (T1), web (T2) y app (T3) sin selector de unidad de negocio, con Flota de unidades, operadores y coordinadores, "Historial" y mapa real de Google Maps con la ruta obligatoria, y cierre (T4). Decisiones D24-E2, D19-E1, D19-E2, D52, D53, D31-E1 y D54.
 
+> **Ola W (SMS, identidad, intermediación por JP y mapa para camiones, 2026-12-09):** [plan-ola-w.md](plan-ola-w.md): identidad con teléfono por SMS, RFC con dígito verificador y listas del SAT, QR de la INE y dirección de la empresa (W1), rol Logística por el que pasa toda carga de un cliente (W2), web (W3), app con foto de la carga (W4), ruta de camión con HERE (W5) y cierre (W6). Decisiones D15-E4, D16-E4, D57, D58, D59, D39-E1 y D31-E3.
+
 Predicción de fin de descarga con los datos de `trip_events`; comparación de fotos con IA; emisión de Carta Porte por la plataforma; integración con GPS de flotas (D17); calificaciones y reputación; app de cliente en móvil; inglés; hardware propio. La web del transportista **entró** a la V1 el 2026-10-16 (§G). La suscripción también entró, pero quedó pospuesta ese mismo día (D24, G8); se retoma en H3 (D24-E1). La predicción de fin de descarga empieza en H5 con estadística simple de los eventos (sin IA).
 
 ---

@@ -1,5 +1,6 @@
 import {
   businessUnitNames,
+  companyAddressCopy,
   formatDateTime,
   fleetCopy,
   groupByBusinessUnit,
@@ -21,6 +22,7 @@ import {
   RevokeInvitationForm,
 } from '@/components/carrier/company-forms';
 import { InvitationLinkForm } from '@/components/carrier/invitation-link-form';
+import { CompanyAddressForm } from '@/components/company-address-form';
 import { SectionAnchors } from '@/components/carrier/section-anchors';
 import { PageSection } from '@/components/page-section';
 import { Empty } from '@/components/ui/empty';
@@ -28,15 +30,17 @@ import { Notice } from '@/components/ui/notice';
 import { PageHeader } from '@/components/ui/page-header';
 import { Table, TableCell, TableRow } from '@/components/ui/table';
 import { groupRow } from '@/components/ui/variants';
-import { companyFlashMessage, loadManagerCompany } from '@/lib/carrier/company';
+import { companyFlashMessage, loadCompanyAddress, loadManagerCompany } from '@/lib/carrier/company';
 import { carrierContext } from '@/lib/carrier/context';
 import { FLEET_FLASH_PARAM } from '@/lib/carrier/fleet-forms';
 import { carrierOperatorPath, carrierUnitPath, paths } from '@/lib/routing';
+import { fiscalPartsOf } from '@/lib/verification/fiscal';
 
 const c = managerCompanyCopy;
 
 /** The anchors of the page's sections (docs/plan-fulmis.md §1.5). */
 const SECTION = {
+  address: 'direccion',
   businessUnits: 'unidades-de-negocio',
   coordinators: 'coordinadores',
   units: 'camiones',
@@ -95,7 +99,10 @@ export default async function CarrierCompanyPage({
       </>
     );
   }
-  const company = await loadManagerCompany(supabase, companyId);
+  const [company, address] = await Promise.all([
+    loadManagerCompany(supabase, companyId),
+    loadCompanyAddress(supabase, companyId),
+  ]);
   const companyName = viewer.company?.legalName ?? '';
   // D19-E1: only the units the company registered are named or offered.
   const units = visibleBusinessUnits(company.units);
@@ -120,6 +127,7 @@ export default async function CarrierCompanyPage({
       <SectionAnchors
         label={c.title}
         items={[
+          { id: SECTION.address, label: companyAddressCopy.label },
           { id: SECTION.businessUnits, label: c.sections.businessUnits },
           { id: SECTION.coordinators, label: c.sections.coordinators },
           { id: SECTION.units, label: c.sections.units },
@@ -128,6 +136,11 @@ export default async function CarrierCompanyPage({
         ]}
       />
       <div className="mt-8 space-y-14">
+        {/* D57: where the company operates; an approved one changes it too. */}
+        <PageSection id={SECTION.address} title={companyAddressCopy.label}>
+          <CompanyAddressForm address={address.address} fiscal={fiscalPartsOf(address)} />
+        </PageSection>
+
         <PageSection
           id={SECTION.businessUnits}
           title={c.sections.businessUnits}

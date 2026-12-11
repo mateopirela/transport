@@ -1,17 +1,20 @@
 'use client';
 
 import {
+  acceptsIneQr,
   authErrors,
   DOCUMENT_MIME_TYPES,
   documentFileIssue,
   documentFileIssueMessages,
   documentStoragePath,
   onboardingCopy,
+  waveWWebCopy,
   type DocumentOwnerType,
 } from '@transport/shared';
 import { useId, useState } from 'react';
 
 import { Notice } from '@/components/auth-forms';
+import { IneQrReader } from '@/components/ine-qr-reader';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -34,6 +37,7 @@ export function DocumentUpload({
   ownerType,
   ownerId,
   requirementId,
+  requirementCode,
   requiresExpiry,
   replacing,
   registerAction = registerDocument,
@@ -42,6 +46,8 @@ export function DocumentUpload({
   ownerType: DocumentOwnerType;
   ownerId: string;
   requirementId: string;
+  /** An official id also offers to read the QR of the INE from a photo (D16-E4). */
+  requirementCode: string;
   requiresExpiry: boolean;
   replacing: boolean;
   /** Server action that registers the uploaded file (the shipper's by default). */
@@ -51,6 +57,10 @@ export function DocumentUpload({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  // The page of the INE read from the photo of the back, until the document is sent.
+  const [ineQrUrl, setIneQrUrl] = useState<string | null>(null);
+  // While a photo is being read the document waits: sent now, it would go without its QR.
+  const [readingQr, setReadingQr] = useState(false);
 
   async function upload(form: HTMLFormElement) {
     const data = new FormData(form);
@@ -82,6 +92,7 @@ export function DocumentUpload({
       storagePath,
       fileName: file.name,
       expiresOn: typeof expiresOn === 'string' && expiresOn ? expiresOn : undefined,
+      ...(ineQrUrl ? { ineQrUrl } : {}),
     });
     if (result.error) return setError(result.error);
     setDone(true);
@@ -125,7 +136,24 @@ export function DocumentUpload({
           </Field>
         )}
       </div>
-      <Button type="submit" variant="secondary" size="sm" disabled={pending} loading={pending}>
+      {acceptsIneQr(requirementCode) && (
+        <IneQrReader
+          label={waveWWebCopy.ineQr.photoLabel}
+          disabled={pending}
+          onReading={setReadingQr}
+          onRead={(url) => {
+            setIneQrUrl(url);
+            return Promise.resolve(url ? { message: waveWWebCopy.ineQr.ready } : {});
+          }}
+        />
+      )}
+      <Button
+        type="submit"
+        variant="secondary"
+        size="sm"
+        disabled={pending || readingQr}
+        loading={pending}
+      >
         {pending ? c.uploading : replacing ? c.replace : c.upload}
       </Button>
     </form>

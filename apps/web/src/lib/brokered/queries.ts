@@ -1,11 +1,20 @@
 import 'server-only';
 
-import { toCents, uuidField, type BrokeredQuoteStatus, type LoadStatus } from '@transport/shared';
+import {
+  toCents,
+  uuidField,
+  type BrokeredAdminStage,
+  type BrokeredQuoteStatus,
+  type LoadStatus,
+} from '@transport/shared';
 
+import { listAllLoadOffers } from '../admin/queries';
 import type { Supabase } from '../viewer';
+import { brokeredStageStatuses } from './stages';
 
 // Reads of the admin's inbox of brokered loads (I6, D39): admin_brokered_loads
-// returns both prices of each load (only to admins; the RPC checks it).
+// returns both prices of each load (only to admins and Logística; the RPC
+// checks it).
 
 export interface AdminBrokeredLoad {
   load_id: string;
@@ -61,6 +70,91 @@ export async function loadAdminBrokeredAttention(supabase: Supabase): Promise<Ad
   if (error) throw new Error(`Brokered attention query failed: ${error.message}`);
   return data.map((row) => toRow(row));
 }
+
+/** Rows per page of Logística's loads. */
+export const BROKERED_PAGE_SIZE = 25;
+
+/**
+ * A page of the brokered loads of a stage, or of all of them (W3, D39-E1):
+ * the requests to quote first, then the ones that wait for the client, and by
+ * pickup inside each.
+ */
+export async function listBrokeredLoads(
+  supabase: Supabase,
+  { stage, page }: { stage: BrokeredAdminStage | null; page: number },
+): Promise<{ rows: AdminBrokeredLoad[]; total: number }> {
+  const from = (page - 1) * BROKERED_PAGE_SIZE;
+  let query = supabase.rpc('admin_brokered_loads', {}, { count: 'exact' });
+  if (stage) {
+    const statuses = brokeredStageStatuses(stage);
+    query = query.in('load_status', statuses.load).in('quote_status', statuses.quote);
+  }
+  const { data, count, error } = await query
+    .order('quote_status')
+    .order('pickup_window_start')
+    .order('load_id')
+    .range(from, from + BROKERED_PAGE_SIZE - 1);
+  if (error) throw new Error(`Brokered loads query failed: ${error.message}`);
+  return { rows: data.map((row) => toRow(row)), total: count ?? data.length };
+}
+
+/** The carriers that negotiate a load, by company id (load_negotiation_carriers). */
+export async function carrierNamesOfLoad(
+  supabase: Supabase,
+  loadId: string,
+): Promise<Map<string, string>> {
+  const { data, error } = await supabase.rpc('load_negotiation_carriers', { p_load_id: loadId });
+  if (error) throw new Error(`Load carriers query failed: ${error.message}`);
+  return new Map(data.map((row) => [row.carrier_company_id, row.carrier_legal_name]));
+}
+
+const LOAD_COLUMNS =
+  'id, origin_address, origin_city, origin_state, destination_address, destination_city, destination_state, pickup_window_start, pickup_window_end, delivery_window_start, delivery_window_end, cargo_type, description, weight_kg, volume_m3, unit_type, special_requirements, notes';
+
+/**
+ * What the detail of a brokered load shows besides its prices: the load, the
+ * offers with the carrier and the unit of each, and its trip. Every name comes
+ * from an RPC that answers the admin and Logística, which cannot read
+ * companies nor vehicles. Null when the load does not exist or is not theirs.
+ */
+export async function getBrokeredDetails(supabase: Supabase, loadId: string) {
+  if (!uuidField.safeParse(loadId).success) return null;
+  const { data: load, error } = await supabase
+    .from('loads')
+    .select(LOAD_COLUMNS)
+    .eq('id', loadId)
+    .eq('brokered', true)
+    .maybeSingle();
+  if (error) throw new Error(`Brokered load details failed: ${error.message}`);
+  if (!load) return null;
+  const [offers, carriers, vehicles, trip] = await Promise.all([
+    listAllLoadOffers(supabase, load.id),
+    carrierNamesOfLoad(supabase, load.id),
+    supabase.rpc('load_offer_vehicles', { p_load_id: load.id }),
+    supabase
+      .from('trips')
+      .select('id, status, carrier_company_id, estimated_unload_end_at, delivered_at')
+      .eq('load_id', load.id)
+      .maybeSingle(),
+  ]);
+  if (vehicles.error) throw new Error(`Offered units query failed: ${vehicles.error.message}`);
+  if (trip.error) throw new Error(`Brokered trip query failed: ${trip.error.message}`);
+  const unitTypes = new Map(vehicles.data.map((row) => [row.vehicle_id, row.unit_type]));
+  return {
+    load,
+    offers: offers.map((offer) => ({
+      ...offer,
+      carrierName: carriers.get(offer.carrier_company_id) ?? '—',
+      unitType: (offer.vehicle_id && unitTypes.get(offer.vehicle_id)) || null,
+    })),
+    trip: trip.data && {
+      ...trip.data,
+      carrierName: carriers.get(trip.data.carrier_company_id) ?? '—',
+    },
+  };
+}
+
+export type BrokeredLoadDetails = NonNullable<Awaited<ReturnType<typeof getBrokeredDetails>>>;
 
 /** One brokered load, or null when the id is malformed or not a brokered load. */
 export async function getAdminBrokered(

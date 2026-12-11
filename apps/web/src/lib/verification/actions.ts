@@ -3,6 +3,8 @@
 import {
   adminCopy,
   authErrors,
+  companyAddressCopy,
+  companyAddressSchema,
   companyDataSchema,
   companyReviewSchema,
   documentReviewSchema,
@@ -18,6 +20,7 @@ import { paths } from '../routing';
 import { getViewer } from '../session';
 import { createClient } from '../supabase/server';
 import { adminErrorMessage, onboardingErrorMessage } from './errors';
+import { ineQrUrlOf, saveIneQr } from './ine-qr';
 
 const notConfigured: FormState = { error: authErrors.notConfigured };
 
@@ -83,6 +86,39 @@ export async function updateCompanyContact(
 }
 
 /**
+ * Client or Gerente: the address where the company operates (D57), also once
+ * the company is approved: it is not a fiscal datum. RLS and the column's
+ * grant limit the write to the caller's own company.
+ */
+export async function updateCompanyAddress(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const entries = formEntries(formData);
+  const values = { address: entries.address ?? '' };
+  const parsed = companyAddressSchema.safeParse(entries);
+  if (!parsed.success) return { ...invalidForm(parsed.error, entries), values };
+  const supabase = await createClient();
+  const viewer = await getViewer();
+  if (!supabase || !viewer) return notConfigured;
+  if ((viewer.role !== 'shipper' && viewer.role !== 'manager') || !viewer.company) {
+    return { error: companyAddressCopy.saveFailed, values };
+  }
+  // The row comes back only when it was updated: RLS hides the rest in silence.
+  const { data, error } = await supabase
+    .from('companies')
+    .update({ address: parsed.data.address })
+    .eq('id', viewer.company.id)
+    .select('id')
+    .maybeSingle();
+  if (error || !data) return { error: companyAddressCopy.saveFailed, values };
+  revalidatePath(paths.review);
+  revalidatePath(paths.shipperCompany);
+  revalidatePath(paths.carrierCompany);
+  return { message: companyAddressCopy.saved, values: { address: parsed.data.address } };
+}
+
+/**
  * Shipper: registers a file already uploaded to the `documents` bucket. The
  * RPC checks ownership, the requirement, the path and that the file exists.
  */
@@ -108,7 +144,7 @@ async function submitDocument(input: unknown): Promise<{ error?: string }> {
   const supabase = await createClient();
   if (!supabase) return { error: authErrors.notConfigured };
   const v = parsed.data;
-  const { error } = await supabase.rpc('submit_document', {
+  const { data: documentId, error } = await supabase.rpc('submit_document', {
     p_requirement_id: v.requirementId,
     p_owner_type: v.ownerType,
     p_owner_id: v.ownerId,
@@ -117,6 +153,10 @@ async function submitDocument(input: unknown): Promise<{ error?: string }> {
     p_expires_at: toExpiresAt(v.expiresOn) ?? undefined,
   });
   if (error) return { error: onboardingErrorMessage(error) };
+  // The document counts without its QR: if it cannot be saved, the list keeps
+  // offering to read it while the document waits for review.
+  const ineQrUrl = ineQrUrlOf(input);
+  if (ineQrUrl) await saveIneQr(supabase, documentId, ineQrUrl);
   return {};
 }
 

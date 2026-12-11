@@ -2,6 +2,7 @@ import {
   adminPanelCopy,
   BUSINESS_UNIT_SELECT,
   carrierWebCopy,
+  companyAddressCopy,
   companyFiscalFieldLabels,
   currentOnboardingStep,
   internalBusinessUnitId,
@@ -30,7 +31,9 @@ import { AppShell } from '@/components/app-shell';
 import { CreateBusinessUnitForm } from '@/components/carrier/company-forms';
 import { InvitationLinkForm } from '@/components/carrier/invitation-link-form';
 import { VehicleForm } from '@/components/carrier/vehicle-form';
+import { CompanyAddressForm } from '@/components/company-address-form';
 import { DocumentUpload } from '@/components/document-upload';
+import { PendingIneQr } from '@/components/ine-qr-reader';
 import {
   DocumentStatusList,
   onboardingStepHref,
@@ -49,6 +52,8 @@ import { verificationStatusTone } from '@/lib/status-tones';
 import { paths } from '@/lib/routing';
 import { requireAccess } from '@/lib/session';
 import { createClient } from '@/lib/supabase/server';
+import { canReadIneQr } from '@/lib/verification/document';
+import { fiscalPartsOf } from '@/lib/verification/fiscal';
 import type { Progress } from '@/lib/verification/queries';
 import { loadCompanyVerification } from '@/lib/verification/queries';
 
@@ -58,22 +63,29 @@ const s = onboardingStepsCopy;
 
 export const metadata: Metadata = { title: c.pending_review.title };
 
-/** Upload controls of a requirement list: only missing, rejected or expired documents need one. */
+/**
+ * Upload controls of a requirement list: only missing, rejected or expired
+ * documents need one. An official id in review may still get the QR of the
+ * INE (D16-E4).
+ */
 function uploads(
   companyId: string,
   owner: { type: 'company' | 'vehicle' | 'operator'; id: string },
 ) {
-  return ({ requirement, state }: Progress[number]) =>
-    (state === 'missing' || state === 'rejected' || state === 'expired') && (
+  return ({ requirement, document, state }: Progress[number]) =>
+    document && canReadIneQr(requirement.code, document) ? (
+      <PendingIneQr documentId={document.id} scanned={Boolean(document.ine_qr_url)} />
+    ) : state === 'missing' || state === 'rejected' || state === 'expired' ? (
       <DocumentUpload
         companyId={companyId}
         ownerType={owner.type}
         ownerId={owner.id}
         requirementId={requirement.id}
+        requirementCode={requirement.code}
         requiresExpiry={requirement.requires_expiry}
         replacing={state !== 'missing'}
       />
-    );
+    ) : null;
 }
 
 /**
@@ -379,6 +391,12 @@ export default async function AccountInReviewPage({
             )}
           </div>
         </PageSection>
+        {/* D57: where it operates, apart from the fiscal data. */}
+        {!readOnly && (
+          <PageSection title={companyAddressCopy.label}>
+            <CompanyAddressForm address={company.address} fiscal={fiscalPartsOf(company)} />
+          </PageSection>
+        )}
       </>
     );
   }

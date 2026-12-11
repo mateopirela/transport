@@ -1,4 +1,4 @@
-import { clientListsCopy, clientTripsCopy, formatDate } from '@transport/shared';
+import { clientTripsCopy, formatDate, waveWWebCopy } from '@transport/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
@@ -50,8 +50,8 @@ export default async function TripsPage({ searchParams }: PageProps<'/cliente/vi
       {rows.length === 0 ? (
         total === 0 && (
           <Empty
-            title={view === 'active' ? c.emptyActive : c.emptyHistory}
-            description={view === 'active' ? clientListsCopy.trips.emptyHelp : undefined}
+            title={view === 'active' ? waveWWebCopy.clientLoads.noTrips : c.emptyHistory}
+            description={view === 'active' ? waveWWebCopy.clientLoads.tripsHelp : undefined}
           />
         )
       ) : (

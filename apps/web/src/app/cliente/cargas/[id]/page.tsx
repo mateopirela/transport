@@ -10,6 +10,7 @@ import {
   offersCopy,
   specialRequirementLabels,
   unitTypeLabels,
+  waveWWebCopy,
 } from '@transport/shared';
 import { ChevronLeft } from 'lucide-react';
 import type { Metadata } from 'next';
@@ -129,6 +130,7 @@ export default async function LoadDetailPage({
       : []),
     [c.notes, load.notes],
     [c.created, formatDateTime(load.created_at)],
+    [waveWWebCopy.clientLoads.quotedAt, optional(load.quoted_at, formatDateTime)],
     [c.published, optional(load.published_at, formatDateTime)],
     [c.cancelled, optional(load.cancelled_at, formatDateTime)],
     // A cancelled trip has the structured reason (G5); a load cancelled before, its own text.

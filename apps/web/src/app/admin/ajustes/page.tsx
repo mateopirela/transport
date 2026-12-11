@@ -4,12 +4,15 @@ import {
   centsToPesosInput,
   freightCopy,
   freightInvoicesCopy,
+  phoneVerificationCopy,
   quickPayCopy,
   routeDeviationCopy,
+  waveWWebCopy,
 } from '@transport/shared';
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 
+import { PhoneVerificationSetting } from '@/components/admin/phone-verification-setting';
 import {
   FulmisSettingsForms,
   RouteDeviationSettingsForms,
@@ -19,6 +22,7 @@ import { QuickPaySettingsForm } from '@/components/admin/quick-pay-forms';
 import { CommissionSettingForm } from '@/components/freight/admin-freight-forms';
 import { PageSection } from '@/components/page-section';
 import { PageHeader } from '@/components/ui/page-header';
+import { loadPhoneVerificationSetting } from '@/lib/admin/queries';
 import { loadFulmisFiscalData } from '@/lib/freight/invoices';
 import { loadCommissionSetting, loadQuickPayAdmin } from '@/lib/freight/queries';
 import { paths } from '@/lib/routing';
@@ -35,6 +39,7 @@ export const metadata: Metadata = { title: c.title };
 /** The sections of the page, in order, with their anchors. */
 const SECTIONS = [
   { id: 'soporte', title: c.sections.support },
+  { id: 'telefono', title: waveWWebCopy.phoneSetting.section },
   { id: 'datos-fiscales', title: s.fiscal },
   { id: 'comision', title: s.commission },
   { id: 'pago-rapido', title: s.quickPay },
@@ -71,15 +76,17 @@ function SettingsSection({
 export default async function AdminSettingsPage() {
   await requireAccess(paths.adminSettings);
   const supabase = await createClient();
-  const [support, fulmis, commissionBps, quickPay, deviationKm] = await Promise.all([
-    loadSupportSettings(),
-    supabase
-      ? loadFulmisFiscalData(supabase)
-      : { rfc: null, legalName: null, taxRegime: null, zip: null },
-    supabase ? loadCommissionSetting(supabase) : null,
-    supabase ? loadQuickPayAdmin(supabase) : null,
-    supabase ? loadRouteDeviationThresholds(supabase) : null,
-  ]);
+  const [support, phoneVerification, fulmis, commissionBps, quickPay, deviationKm] =
+    await Promise.all([
+      loadSupportSettings(),
+      supabase ? loadPhoneVerificationSetting(supabase) : false,
+      supabase
+        ? loadFulmisFiscalData(supabase)
+        : { rfc: null, legalName: null, taxRegime: null, zip: null },
+      supabase ? loadCommissionSetting(supabase) : null,
+      supabase ? loadQuickPayAdmin(supabase) : null,
+      supabase ? loadRouteDeviationThresholds(supabase) : null,
+    ]);
   return (
     <>
       <PageHeader title={c.title} description={s.description} />
@@ -102,6 +109,14 @@ export default async function AdminSettingsPage() {
         <div className="max-w-3xl min-w-0 space-y-12">
           <SettingsSection id="soporte" title={c.sections.support} description={c.supportHelp}>
             <SupportSettingsForms whatsapp={support.whatsapp} hours={support.hours} />
+          </SettingsSection>
+
+          <SettingsSection
+            id="telefono"
+            title={phoneVerificationCopy.setting.title}
+            description={phoneVerificationCopy.setting.description}
+          >
+            <PhoneVerificationSetting on={phoneVerification} />
           </SettingsSection>
 
           <SettingsSection

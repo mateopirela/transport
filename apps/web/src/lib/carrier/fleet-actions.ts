@@ -27,6 +27,7 @@ import { carrierOperatorPath, carrierUnitPath, paths } from '../routing';
 import { getViewer } from '../session';
 import { createClient } from '../supabase/server';
 import { onboardingErrorMessage } from '../verification/errors';
+import { ineQrUrlOf, saveIneQr } from '../verification/ine-qr';
 import { SAVED_CITY_ID } from './availability';
 import { FLEET_FLASH_PARAM, operatorSchemaInput, vehicleSchemaInput } from './fleet-forms';
 
@@ -390,7 +391,7 @@ export async function registerFleetDocument(input: unknown): Promise<{ error?: s
   const supabase = await createClient();
   if (!supabase) return { error: authErrors.notConfigured };
   const v = parsed.data;
-  const { error } = await supabase.rpc('submit_document', {
+  const { data: documentId, error } = await supabase.rpc('submit_document', {
     p_requirement_id: v.requirementId,
     p_owner_type: v.ownerType,
     p_owner_id: v.ownerId,
@@ -399,6 +400,9 @@ export async function registerFleetDocument(input: unknown): Promise<{ error?: s
     p_expires_at: v.expiresOn ? endOfDayInMexicoCity(v.expiresOn) : undefined,
   });
   if (error) return { error: fleetErrorText(error.message) ?? onboardingErrorMessage(error) };
+  // As for the company's documents: the id counts without its QR (D16-E4).
+  const ineQrUrl = ineQrUrlOf(input);
+  if (ineQrUrl) await saveIneQr(supabase, documentId, ineQrUrl);
   revalidatePath(paths.carrier, 'layout');
   return {};
 }

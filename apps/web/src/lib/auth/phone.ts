@@ -1,0 +1,104 @@
+'use server';
+
+// Confirming the phone with a code by SMS (W3, D15-E4), with the caller's own
+// session. Supabase Auth sends and checks the code; Postgres says where the
+// account stands (account_phone_status) and learns of the confirmation by a
+// trigger. The phone a code goes to always comes from Postgres, never from
+// the form.
+import {
+  authErrors,
+  phoneCaptureSchema,
+  phoneCodeSchema,
+  phoneVerificationCopy,
+  phoneVerificationError,
+  RESEND_COOLDOWN_SECONDS,
+} from '@transport/shared';
+import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
+
+import { formEntries, invalidForm, refillValues, type FormState } from '../forms';
+import { homeFor, landingFor, paths, safeNextPath } from '../routing';
+import { createClient } from '../supabase/server';
+import { loadViewer, type Supabase } from '../viewer';
+import { readPhoneStatus } from './phone-status';
+
+const c = phoneVerificationCopy;
+
+/** A code was sent: how many seconds until another one may be asked for. */
+export interface PhoneCodeState extends FormState {
+  sent?: boolean;
+  waitSeconds?: number;
+}
+
+/** The phone is confirmed (or nothing asks for it): on to `next` or the home. */
+async function enter(supabase: Supabase, next: string | undefined): Promise<never> {
+  const viewer = await loadViewer(supabase);
+  if (!viewer) redirect(paths.signIn);
+  redirect(landingFor(safeNextPath(next) ?? homeFor(viewer), viewer));
+}
+
+/** "Enviar código" and "Reenviar código". */
+export async function sendPhoneCode(
+  _prev: PhoneCodeState,
+  formData: FormData,
+): Promise<PhoneCodeState> {
+  const supabase = await createClient();
+  if (!supabase) return { error: authErrors.notConfigured };
+  const status = await readPhoneStatus(supabase);
+  if (!status?.phone) return { error: c.errors.generic };
+  if (status.verified) return enter(supabase, formEntries(formData).next);
+
+  const { error } = await supabase.auth.updateUser({ phone: status.phone });
+  if (error) return { error: c.errors[phoneVerificationError(error)] };
+  return { sent: true, waitSeconds: RESEND_COOLDOWN_SECONDS };
+}
+
+/** "Confirmar teléfono": the code of the SMS. */
+export async function confirmPhoneCode(_prev: FormState, formData: FormData): Promise<FormState> {
+  const entries = formEntries(formData);
+  const parsed = phoneCodeSchema.safeParse(entries);
+  if (!parsed.success) return invalidForm(parsed.error, entries);
+  const supabase = await createClient();
+  if (!supabase) return { error: authErrors.notConfigured };
+  const status = await readPhoneStatus(supabase);
+  if (!status?.phone) return { error: c.errors.generic };
+
+  if (!status.verified) {
+    const { error } = await supabase.auth.verifyOtp({
+      phone: status.phone,
+      token: parsed.data.code,
+      type: 'phone_change',
+    });
+    if (error) {
+      const key = phoneVerificationError(error);
+      // A wrong or expired code goes on its field; the rest, on the form.
+      return key === 'code_rejected'
+        ? { fieldErrors: { code: c.errors.code_rejected } }
+        : { error: c.errors[key] };
+    }
+  }
+  return enter(supabase, entries.next);
+}
+
+/** "Guardar teléfono": an account without a phone, or one that changes it. */
+export async function savePhone(_prev: FormState, formData: FormData): Promise<FormState> {
+  const entries = formEntries(formData);
+  const parsed = phoneCaptureSchema.safeParse(entries);
+  if (!parsed.success) return invalidForm(parsed.error, entries);
+  const supabase = await createClient();
+  if (!supabase) return { error: authErrors.notConfigured };
+  const { data } = await supabase.auth.getClaims();
+  const userId = data?.claims.sub;
+  if (!userId) return { error: c.errors.generic, values: refillValues(entries) };
+  // RLS limits the row to the caller's own; the confirmation of the old phone
+  // is cleared by profiles_phone_verified.
+  const { error } = await supabase
+    .from('profiles')
+    .update({ phone: parsed.data.phone })
+    .eq('id', userId);
+  if (error) return { error: c.errors.generic, values: refillValues(entries) };
+  // Going back to a phone this account had already confirmed ends here.
+  if ((await readPhoneStatus(supabase))?.verified) return enter(supabase, entries.next);
+  revalidatePath(paths.confirmPhone);
+  return { message: parsed.data.phone };
+}

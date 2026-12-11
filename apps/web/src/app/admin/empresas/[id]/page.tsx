@@ -1,6 +1,7 @@
 import {
   adminCopy,
   adminPanelCopy,
+  companyAddressCopy,
   companyDecisions,
   companyFiscalFieldLabels,
   companyTypeLabels,
@@ -8,6 +9,8 @@ import {
   fiscalAddressLine,
   formatDateTime,
   freightCopy,
+  ineQrCopy,
+  ineQrState,
   OPERATOR_ID_REQUIREMENT,
   progressSummary,
   SELFIE_REQUIREMENT,
@@ -15,7 +18,6 @@ import {
   userRoleLabels,
   uuidField,
   type CompanyFiscalColumn,
-  type SubmittedDocument,
 } from '@transport/shared';
 import { ExternalLink } from 'lucide-react';
 import type { Metadata } from 'next';
@@ -23,6 +25,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
 import { IdentityCompare, type IdentityDocument } from '@/components/admin/identity-compare';
+import { SatListingAlerts, SatListings } from '@/components/admin/sat-listings';
 import { CompanyCommissionForm, CompanyTermsForm } from '@/components/freight/admin-freight-forms';
 import { BackLink, PageSection, textLink } from '@/components/page-section';
 import { ValueRow } from '@/components/ui/cell';
@@ -36,6 +39,7 @@ import { CompanyReviewForm, DocumentReviewForm } from '@/components/verification
 import { adminDocumentFilePath, paths } from '@/lib/routing';
 import { requireAccess } from '@/lib/session';
 import { createClient } from '@/lib/supabase/server';
+import type { WebDocument } from '@/lib/verification/document';
 import { loadCompanyVerification } from '@/lib/verification/queries';
 
 const c = adminCopy.company;
@@ -47,22 +51,38 @@ export const metadata: Metadata = { title: adminCopy.queue.title };
 /** File link and, while pending, the review form; anchored for links from the queue. */
 function DocumentControls({
   document,
+  requirementCode,
   requiresExpiry,
 }: {
-  document: SubmittedDocument;
+  document: WebDocument;
+  requirementCode: string | null;
   requiresExpiry: boolean;
 }) {
+  // D16-E4: the page the QR of an INE opens, checked again before it is a link.
+  const ineQr = ineQrState(requirementCode, document.ine_qr_url);
+  const link = `inline-flex items-center gap-1 text-subhead ${textLink}`;
   return (
     <div id={`doc-${document.id}`} className="scroll-mt-32 space-y-3">
-      <a
-        href={adminDocumentFilePath(document.id)}
-        target="_blank"
-        rel="noopener noreferrer"
-        className={`inline-flex items-center gap-1 text-subhead ${textLink}`}
-      >
-        {d.view}
-        <ExternalLink aria-hidden className="size-3.5" />
-      </a>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+        <a
+          href={adminDocumentFilePath(document.id)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={link}
+        >
+          {d.view}
+          <ExternalLink aria-hidden className="size-3.5" />
+        </a>
+        {ineQr.state === 'scanned' && (
+          <a href={ineQr.url} target="_blank" rel="noopener noreferrer" className={link}>
+            {ineQrCopy.open}
+            <ExternalLink aria-hidden className="size-3.5" />
+          </a>
+        )}
+        {ineQr.state === 'missing' && (
+          <span className="text-subhead text-text-dim">{ineQrCopy.missing}</span>
+        )}
+      </div>
       {document.status === 'pending_review' && (
         <DocumentReviewForm
           documentId={document.id}
@@ -87,12 +107,15 @@ export default async function AdminCompanyPage({ params }: PageProps<'/admin/emp
   if (!uuidField.safeParse(id).success) notFound();
   const supabase = await createClient();
   if (!supabase) notFound();
-  const [verification, members, missingFields] = await Promise.all([
+  const [verification, members, missingFields, satLists] = await Promise.all([
     loadCompanyVerification(supabase, id),
     supabase.from('profiles').select('id, full_name, role').eq('company_id', id),
     supabase.rpc('company_missing_fields', { p_company_id: id }),
+    // D58: whether the RFC is on a public list of the SAT.
+    supabase.rpc('admin_company_sat_listings', { p_company_id: id }),
   ]);
   if (!verification) notFound();
+  if (satLists.error) throw new Error(`Could not load the SAT lists: ${satLists.error.message}`);
   // Commission override (I3): only carriers have it. It is not a column
   // clients read: admins get it by RPC.
   const isCarrier = verification.company.type === 'carrier';
@@ -173,6 +196,7 @@ export default async function AdminCompanyPage({ params }: PageProps<'/admin/emp
       />
 
       <DetailLayout rail={rail}>
+        <SatListingAlerts rows={satLists.data} />
         {owners.map((owner) => (
           <PageSection
             key={owner.ownerId}
@@ -196,6 +220,7 @@ export default async function AdminCompanyPage({ params }: PageProps<'/admin/emp
                 document && (
                   <DocumentControls
                     document={document}
+                    requirementCode={requirement.code}
                     requiresExpiry={requirement.requires_expiry}
                   />
                 )
@@ -214,7 +239,11 @@ export default async function AdminCompanyPage({ params }: PageProps<'/admin/emp
                       {documentOwnerTypeLabels[item.ownerType]}: {item.ownerLabel}
                     </span>
                   </p>
-                  <DocumentControls document={item.document} requiresExpiry={item.requiresExpiry} />
+                  <DocumentControls
+                    document={item.document}
+                    requirementCode={item.requirementCode}
+                    requiresExpiry={item.requiresExpiry}
+                  />
                 </li>
               ))}
             </ul>
@@ -249,6 +278,9 @@ export default async function AdminCompanyPage({ params }: PageProps<'/admin/emp
           <ValueRow label={c.fiscalAddress}>
             <span className="wrap-anywhere">{address}</span>
           </ValueRow>
+          <ValueRow label={companyAddressCopy.label}>
+            <span className="wrap-anywhere">{company.address ?? companyAddressCopy.missing}</span>
+          </ValueRow>
           <ValueRow label={c.legalRepresentative}>
             {company.legal_representative_name ?? '—'}
           </ValueRow>
@@ -268,6 +300,8 @@ export default async function AdminCompanyPage({ params }: PageProps<'/admin/emp
             </ul>
           </ValueRow>
         </Group>
+
+        <SatListings rows={satLists.data} />
 
         {/* The freight ledger (I3): the shipper's terms, the carrier's commission. */}
         <Group

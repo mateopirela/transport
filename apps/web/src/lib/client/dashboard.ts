@@ -1,9 +1,11 @@
 import 'server-only';
 
 import {
+  brokeredClientStage,
   isTripActive,
   portfolioTotals,
   toCents,
+  type BrokeredClientStage,
   type LoadStatus,
   type TripStatus,
 } from '@transport/shared';
@@ -216,10 +218,17 @@ export async function loadClientDashboard(supabase: Supabase, companyId: string)
   const market = loads.filter(
     (load) => load.status === 'published' || load.status === 'negotiating',
   );
-  const alive = loads.filter((load) => load.status !== 'draft');
+  // A load sent to Transport counts while it waits for its price (W3, D39-E1).
+  const alive = loads.filter((load) => load.status !== 'draft' || load.brokered);
+
+  const inQuote = (stage: BrokeredClientStage) =>
+    loads.filter((load) => brokeredClientStage(load.brokered_status, load.status) === stage).length;
 
   return {
     kpis: {
+      /** The client's quotes: priced and waiting for its answer, and still without a price. */
+      quotes: inQuote('quoted'),
+      toQuote: inQuote('requested'),
       offers: offerItems.length,
       offerLoads: new Set(offerItems.map((item) => item.loadId)).size,
       published: market.length,

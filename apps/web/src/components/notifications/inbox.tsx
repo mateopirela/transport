@@ -8,9 +8,8 @@ import { PageHeader } from '@/components/ui/page-header';
 import { Pill } from '@/components/ui/pill';
 import { groupRow } from '@/components/ui/variants';
 import { markAllNotificationsRead, openNotification } from '@/lib/notifications/actions';
-import { notificationHref } from '@/lib/notifications/links';
+import { notificationHref, type InboxArea } from '@/lib/notifications/links';
 import { listNotifications, unreadNotificationCount } from '@/lib/notifications/queries';
-import type { WebArea } from '@/lib/routing';
 import { createClient } from '@/lib/supabase/server';
 import type { ViewerDetails } from '@/lib/viewer';
 import { cn } from '@/lib/utils';
@@ -19,7 +18,7 @@ const c = notificationsInboxCopy;
 
 /**
  * In-app inbox (B07 notifications) of the shipper (B14) and the carrier staff
- * (G10a): newest first, opening one marks it read and goes to its screen in
+ * (G10a) and Logística (W3): newest first, opening one marks it read and goes to its screen in
  * the viewer's area. The page that mounts it has already checked access.
  */
 export async function NotificationsInbox({
@@ -28,7 +27,7 @@ export async function NotificationsInbox({
   error,
 }: {
   viewer: ViewerDetails;
-  area: WebArea;
+  area: InboxArea;
   /** `error` query parameter of the inbox (`leidas`: marking as read failed). */
   error: string | string[] | undefined;
 }) {

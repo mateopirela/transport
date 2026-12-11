@@ -1,13 +1,22 @@
-import { CARGO_INSURANCE_POLICY_CODE, shipperCompanyCopy } from '@transport/shared';
+import {
+  CARGO_INSURANCE_POLICY_CODE,
+  companyAddressCopy,
+  shipperCompanyCopy,
+} from '@transport/shared';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
+import { CompanyAddressForm } from '@/components/company-address-form';
 import { DocumentUpload } from '@/components/document-upload';
+import { PendingIneQr } from '@/components/ine-qr-reader';
+import { PageSection } from '@/components/page-section';
 import { PageHeader } from '@/components/ui/page-header';
 import { RequirementList } from '@/components/verification';
 import { shipperContext } from '@/lib/loads/queries';
 import { paths } from '@/lib/routing';
 import { registerShipperDocument } from '@/lib/verification/actions';
+import { canReadIneQr } from '@/lib/verification/document';
+import { fiscalPartsOf } from '@/lib/verification/fiscal';
 import { loadCompanyVerification } from '@/lib/verification/queries';
 
 const c = shipperCompanyCopy;
@@ -32,7 +41,10 @@ export default async function ShipperCompanyPage() {
       <PageHeader title={c.title} description={c.description} />
       <RequirementList
         progress={progress}
-        action={({ requirement, state }) => {
+        action={({ requirement, document, state }) => {
+          if (document && canReadIneQr(requirement.code, document)) {
+            return <PendingIneQr documentId={document.id} scanned={Boolean(document.ine_qr_url)} />;
+          }
           const renewable =
             requirement.code === CARGO_INSURANCE_POLICY_CODE && state === 'approved';
           if (state !== 'missing' && state !== 'rejected' && state !== 'expired' && !renewable) {
@@ -44,6 +56,7 @@ export default async function ShipperCompanyPage() {
               ownerType="company"
               ownerId={companyId}
               requirementId={requirement.id}
+              requirementCode={requirement.code}
               requiresExpiry={requirement.requires_expiry}
               replacing={state !== 'missing'}
               registerAction={registerShipperDocument}
@@ -51,6 +64,13 @@ export default async function ShipperCompanyPage() {
           );
         }}
       />
+      {/* D57: an approved company adds or changes it too. */}
+      <PageSection title={companyAddressCopy.label} className="mt-12">
+        <CompanyAddressForm
+          address={verification.company.address}
+          fiscal={fiscalPartsOf(verification.company)}
+        />
+      </PageSection>
     </>
   );
 }

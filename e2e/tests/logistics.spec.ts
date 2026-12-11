@@ -1,28 +1,40 @@
 import { expect, test } from '@playwright/test';
 import {
+  adminPanelCopy,
   brokeredCopy,
   DIRECT_PUBLISHING_CLOSED,
   loadsCopy,
+  notificationsInboxCopy,
   secondFactorCopy,
+  tripStatusLabels,
 } from '@transport/shared';
 
-import { makeOffer, signInAs, signInAsStaff } from '../support/actors';
+import {
+  counterOffer,
+  makeOffer,
+  pendingShipperOffer,
+  signInAs,
+  signInAsStaff,
+} from '../support/actors';
 import { hoursFromNow, toDateTimeLocal } from '../support/data';
 import { ids } from '../support/demo';
-import { signInOnWeb } from '../support/web';
+import { confirmDialog, signInOnWeb } from '../support/web';
 
 // Logística (W2, D39-E1): every load of a client goes through it.
 //   1. Sofía keeps a load as a draft (it needs a price), sends it to
-//      Transport from its screen, Logística quotes it, she accepts and the
-//      load is published; José offers and Logística takes the offer, with the
-//      RPCs of its own session (its screens come with W3).
+//      Transport from its screen, Logística quotes it in its area, she
+//      accepts and the load is published; José offers, Logística counters and
+//      takes his answer, and follows the trip (W3).
 //   2. Logística lands in its area with the second factor and opens nothing
 //      of the admin's, and its session reads nothing that is not brokered.
 
 const b = brokeredCopy;
 const lf = loadsCopy.form;
 
-test('a draft goes to Transport and Logística takes it to a contract', async ({ page }) => {
+test('a draft goes to Transport and Logística takes it to a contract', async ({
+  page,
+  browser,
+}) => {
   await signInOnWeb(page, 'sofia');
 
   await test.step('the form sends the load: there is no direct publishing', async () => {
@@ -71,19 +83,40 @@ test('a draft goes to Transport and Logística takes it to a contract', async ({
     await expect(page.getByText('$21,000')).toBeVisible();
   });
 
+  await test.step('her list shows where the quote is', async () => {
+    await page.goto('/cliente/cargas?estado=requested');
+    const row = page
+      .getByRole('row')
+      .filter({ has: page.locator(`a[href="/cliente/cargas/${loadId}"]`) });
+    await expect(row).toContainText(b.shipper.stage.requested);
+    await page.goto('/cliente/cargas?estado=draft');
+    await expect(page.locator(`a[href="/cliente/cargas/${loadId}"]`)).toHaveCount(0);
+    await page.goto(`/cliente/cargas/${loadId}`);
+  });
+
   const logistics = await signInAsStaff('logistica');
+  const desk = await browser.newPage();
   await test.step('Logística quotes it: $20,000 to her, $18,000 to the carriers', async () => {
     const { data: notice } = await logistics
       .from('notifications')
       .select('type')
       .eq('data->>loadId', loadId);
     expect(notice).toEqual([{ type: 'brokered_load_requested' }]);
-    const { error } = await logistics.rpc('admin_quote_brokered_load', {
-      p_load_id: loadId,
-      p_client_price_cents: 2_000_000,
-      p_carrier_price_cents: 1_800_000,
-    });
-    expect(error).toBeNull();
+    await signInOnWeb(desk, 'logistica');
+    // From the notice of the new load to its screen.
+    await desk.goto('/logistica/notificaciones');
+    await desk.getByRole('button', { name: notificationsInboxCopy.open }).first().click();
+    await expect(desk).toHaveURL(new RegExp(`/logistica/cargas/${loadId}$`, 'u'));
+    await desk.goto('/logistica?etapa=toQuote');
+    await desk.locator(`a[href="/logistica/cargas/${loadId}"]`).click();
+    await expect(desk.getByText('Empaques en tarimas (W2)')).toBeVisible();
+    const quote = desk.getByTestId('brokered-quote');
+    await quote.getByLabel(b.admin.clientPrice).fill('20000');
+    await quote.getByLabel(b.admin.carrierPrice).fill('18000');
+    await quote.getByRole('button', { name: b.admin.quote }).click();
+    await confirmDialog(desk, adminPanelCopy.confirm.quote.confirm);
+    await expect(desk.getByText(b.admin.saved)).toBeVisible();
+    await expect(desk.getByText(b.admin.stage.waitingClient).first()).toBeVisible();
   });
 
   await test.step('Sofía accepts her price, which publishes the load', async () => {
@@ -93,21 +126,45 @@ test('a draft goes to Transport and Logística takes it to a contract', async ({
     await expect(page.getByText('$18,000')).toHaveCount(0);
   });
 
-  await test.step('José offers the rate and Logística takes it', async () => {
+  await test.step('José offers, Logística counters with the rate and he takes it', async () => {
     const jose = await signInAs('jose');
     const offerId = await makeOffer(jose, {
       loadId,
-      amountCents: 1_800_000,
+      amountCents: 1_900_000,
       vehicleId: ids.jsmUnit,
     });
-    const { data: tripId, error } = await logistics.rpc('accept_offer', { p_offer_id: offerId });
-    expect(error).toBeNull();
-    const { data: trip } = await logistics
-      .from('trips')
-      .select('load_id')
-      .eq('id', tripId ?? '');
-    expect(trip).toEqual([{ load_id: loadId }]);
-    await page.goto(`/cliente/viajes/${tripId}`);
+    await desk.reload();
+    const row = desk.getByTestId(`brokered-offer-${offerId}`);
+    await expect(row).toContainText('$19,000');
+    await row.getByText(b.admin.counter, { exact: true }).click();
+    await row.getByLabel(b.admin.counterAmount).fill('17500');
+    await row.getByRole('button', { name: b.admin.send }).click();
+    await confirmDialog(desk, adminPanelCopy.confirm.counterBrokeredOffer.confirm);
+    // Its own row, not the amount the dialog repeats.
+    await expect(desk.getByRole('row').filter({ hasText: '$17,500' })).toBeVisible();
+
+    const second = await counterOffer(jose, await pendingShipperOffer(jose, loadId), 1_800_000);
+    await desk.reload();
+    const last = desk.getByTestId(`brokered-offer-${second}`);
+    await last.getByRole('button', { name: b.admin.accept, exact: true }).click();
+    await confirmDialog(desk, adminPanelCopy.confirm.acceptBrokeredOffer.confirm);
+    await expect(desk.getByTestId('brokered-margin')).toHaveText('$2,000');
+    await expect(desk.getByTestId('brokered-trip')).toContainText(
+      tripStatusLabels.pending_assignment,
+    );
+  });
+
+  await test.step('the trip is in its list, and Sofía follows it at her price', async () => {
+    await desk.goto('/logistica/viajes');
+    const row = desk
+      .getByRole('row')
+      .filter({ has: desk.locator(`a[href="/logistica/cargas/${loadId}"]`) });
+    await expect(row).toContainText(tripStatusLabels.pending_assignment);
+    await expect(row).toContainText('Monterrey → Guadalajara');
+    await desk.close();
+
+    const { data: trip } = await logistics.from('trips').select('id').eq('load_id', loadId);
+    await page.goto(`/cliente/viajes/${trip?.[0]?.id ?? ''}`);
     await expect(page.getByText('$20,000').first()).toBeVisible();
     await expect(page.getByText('$18,000')).toHaveCount(0);
   });

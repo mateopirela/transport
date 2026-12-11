@@ -3,10 +3,12 @@
 import {
   authCopy,
   authErrors,
+  companyAddressSchema,
   companyFromSignUp,
-  companyRegistrationSchema,
+  companyRegistrationWithAddressSchema,
   coordinatorSignUpSchema,
   invitationTokenField,
+  isPhoneNotConfirmedError,
   legalCopy,
   newPasswordSchema,
   passwordResetRequestSchema,
@@ -19,20 +21,21 @@ import {
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { isIP } from 'node:net';
+import type { z } from 'zod';
 
 import { authErrorKeyField, authErrorMessage, authFailureState } from '../auth-errors';
 import { siteUrl } from '../env';
 import { formEntries, invalidForm, refillValues, type FormState } from '../forms';
 import { businessUnitRefill, businessUnitRows, withBusinessUnits } from './business-units-form';
 import {
+  confirmPhonePath,
   coordinatorWelcomePath,
   homeFor,
   invitationPath,
   invitationPathFromLink,
-  needsSecondFactor,
+  landingFor,
   paths,
   safeNextPath,
-  secondFactorPath,
 } from '../routing';
 import { createClient } from '../supabase/server';
 import { loadViewer, type Supabase } from '../viewer';
@@ -52,7 +55,7 @@ const notConfigured: FormState = { error: authErrors.notConfigured };
  */
 async function redirectHome(supabase: Supabase): Promise<never> {
   const viewer = await loadViewer(supabase);
-  redirect(viewer ? homeFor(viewer) : paths.signIn);
+  redirect(viewer ? landingFor(homeFor(viewer), viewer) : paths.signIn);
 }
 
 async function confirmUrl(next?: string): Promise<string> {
@@ -76,13 +79,33 @@ export async function signIn(_prev: FormState, formData: FormData): Promise<Form
   if (companyError) redirect(completeCompanyPath(companyError));
   const next = safeNextPath(entries.next);
   if (next) {
-    // Straight to where `next` ends up (an admin goes through the second
-    // factor first, D46): the client router does not follow a second redirect.
+    // Straight to where `next` ends up (the second factor of the staff, the
+    // terms or the phone come first): the client router does not follow a
+    // second redirect.
     const viewer = await loadViewer(supabase);
-    redirect(viewer && needsSecondFactor(viewer) ? secondFactorPath(next) : next);
+    redirect(viewer ? landingFor(next, viewer) : next);
   }
   await redirectHome(supabase);
   return {};
+}
+
+/** The errors of the account and fiscal data together with the address's, all at once. */
+function signUpErrors(
+  account: { error?: z.ZodError },
+  address: { error?: z.ZodError },
+  entries: Record<string, string>,
+): FormState {
+  const states = [account, address].flatMap(({ error }) =>
+    error ? [invalidForm(error, entries)] : [],
+  );
+  return {
+    error: states.find((state) => state.error)?.error,
+    fieldErrors: Object.assign({}, ...states.map((state) => state.fieldErrors)) as Record<
+      string,
+      string
+    >,
+    values: refillValues(entries),
+  };
 }
 
 /**
@@ -97,7 +120,9 @@ export async function signUp(_prev: FormState, formData: FormData): Promise<Form
     ...businessUnitRefill(businessUnitRows(formData)),
   };
   const parsed = registrationSignUpSchema.safeParse(withBusinessUnits(entries, formData));
-  if (!parsed.success) return invalidForm(parsed.error, entries);
+  // D57: the sign-up asks for the address of the company too.
+  const address = companyAddressSchema.safeParse({ address: entries.address });
+  if (!parsed.success || !address.success) return signUpErrors(parsed, address, entries);
   const supabase = await createClient();
   if (!supabase) return notConfigured;
 
@@ -115,7 +140,7 @@ export async function signUp(_prev: FormState, formData: FormData): Promise<Form
         full_name: values.fullName,
         phone: values.phone,
         terms_version: TERMS_VERSION,
-        [PENDING_COMPANY_KEY]: companyFromSignUp(values),
+        [PENDING_COMPANY_KEY]: { ...companyFromSignUp(values), address: address.data.address },
       },
     },
   });
@@ -175,7 +200,9 @@ export async function completeCompany(_prev: FormState, formData: FormData): Pro
     ...formEntries(formData),
     ...businessUnitRefill(businessUnitRows(formData)),
   };
-  const parsed = companyRegistrationSchema.safeParse(withBusinessUnits(entries, formData));
+  const parsed = companyRegistrationWithAddressSchema.safeParse(
+    withBusinessUnits(entries, formData),
+  );
   if (!parsed.success) return invalidForm(parsed.error, entries);
   const supabase = await createClient();
   if (!supabase) return notConfigured;
@@ -251,6 +278,8 @@ export async function joinCompany(_prev: FormState, formData: FormData): Promise
   if (!supabase) return notConfigured;
 
   const { error } = await supabase.rpc('accept_coordinator_invitation', { p_token: token.data });
+  // D15-E4: with the setting on, the phone is confirmed first, and back here.
+  if (isPhoneNotConfirmedError(error)) redirect(confirmPhonePath(invitationPath(token.data)));
   if (error) return { error: authErrorMessage(error) };
   // R3 (D43): the invitation ends in step 4 of the Coordinador, the units of
   // their business units with their documents, once the company is approved.
@@ -288,7 +317,11 @@ export async function acceptTerms(_prev: FormState, formData: FormData): Promise
   });
   if (error) return { error: legalCopy.reaccept.error };
   const next = safeNextPath(entries.next);
-  if (next) redirect(next);
+  if (next) {
+    // The phone may be left to confirm (D15-E4).
+    const viewer = await loadViewer(supabase);
+    redirect(viewer ? landingFor(next, viewer) : next);
+  }
   return redirectHome(supabase);
 }
 

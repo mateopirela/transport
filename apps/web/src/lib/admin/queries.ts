@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { uuidField } from '@transport/shared';
+import { PHONE_VERIFICATION_SETTING, uuidField } from '@transport/shared';
 import { notFound } from 'next/navigation';
 
 import { requireAccess } from '../session';
@@ -14,6 +14,17 @@ export async function adminContext(pathname: string) {
   const supabase = await createClient();
   if (!supabase) notFound();
   return supabase;
+}
+
+/** Whether the accounts confirm their phone by SMS (auth.phone_verification; W3, D15-E4). */
+export async function loadPhoneVerificationSetting(supabase: Supabase): Promise<boolean> {
+  const { data, error } = await supabase
+    .from('platform_settings')
+    .select('value')
+    .eq('key', PHONE_VERIFICATION_SETTING)
+    .maybeSingle();
+  if (error) throw new Error(`Phone setting query failed: ${error.message}`);
+  return data?.value === true;
 }
 
 /** Rows per page of the supervision lists. */
@@ -66,14 +77,14 @@ export async function listAdminLoads(supabase: Supabase, filters: LoadFilters) {
 const OFFERS_PAGE_SIZE = 1000;
 
 /** Every offer of a load, newest first, in pages so a long history is never cut short. */
-async function listAllLoadOffers(supabase: Supabase, loadId: string) {
+export async function listAllLoadOffers(supabase: Supabase, loadId: string) {
   const offers = [];
   for (let from = 0; ; from += OFFERS_PAGE_SIZE) {
     const page = check(
       await supabase
         .from('offers')
         .select(
-          'id, side, amount_cents, conditions, status, carrier_company_id, created_by, created_at',
+          'id, side, amount_cents, conditions, status, carrier_company_id, vehicle_id, created_by, created_at',
         )
         .eq('load_id', loadId)
         .order('created_at', { ascending: false })

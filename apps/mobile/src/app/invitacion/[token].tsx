@@ -22,6 +22,7 @@ import {
   Group,
   groupInset,
   Loading,
+  LoadError,
   Notice,
   Screen,
   TextCell,
@@ -203,17 +204,27 @@ function CoordinatorInvitation({ token, preview }: { token: string; preview: Pre
 
 /**
  * D15-E4: joining needs the phone confirmed. The token is kept on the phone,
- * so once it is confirmed the invitation opens again by itself.
+ * so once it is confirmed the invitation opens again by itself. If it cannot
+ * be kept, the screen stays here with the link and offers to try again.
  */
 function PhoneFirst({ token }: { token: string }) {
   const { actions } = useSession();
   const router = useRouter();
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    void actions.rememberInvitation(token).then(() => router.replace('/verify-phone'));
-  }, [actions, router, token]);
+    void actions.rememberInvitation(token).then((result) => {
+      if (result.ok) router.replace('/verify-phone');
+      else setError(mobileErrorCopy[result.error]);
+    });
+  }, [actions, router, token, attempt]);
   return (
     <Screen>
-      <Loading label={copy.loading} />
+      {error ? (
+        <LoadError message={error} onRetry={() => setAttempt((n) => n + 1)} />
+      ) : (
+        <Loading label={copy.loading} />
+      )}
     </Screen>
   );
 }

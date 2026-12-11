@@ -55,6 +55,15 @@ test('the suggested road shows the catalog tolls, follows the admin and the avoi
     expect(href.origin + href.pathname).toBe('https://www.google.com/maps/dir/');
     // The corridor by Saltillo and San Luis Potosí pins the navigation.
     expect(href.searchParams.get('waypoints')?.split('|').length).toBeGreaterThan(1);
+    // W5 (D31-E3): Waze too, with the warning; and this route is of the
+    // catalog, so it says it does not consider the restrictions of a truck.
+    const waze = page.getByRole('link', { name: roadsCopy.map.openWaze });
+    expect(await waze.getAttribute('href')).toMatch(/^https:\/\/waze\.com\/ul\?ll=20\.\d+/u);
+    await expect(
+      page.getByText(roadsCopy.map.navigationNotForTrucks, { exact: false }),
+    ).toBeVisible();
+    await expect(page.getByText(roadsCopy.truck.unchecked)).toBeVisible();
+    await expect(page.getByText(roadsCopy.truck.label)).toHaveCount(0);
   });
 
   await test.step('the admin records the 5-axle tariff of Lagos de Moreno – Zapotlanejo', async () => {

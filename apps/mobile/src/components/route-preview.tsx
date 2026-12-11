@@ -11,7 +11,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { routeLine } from '../lib/maps';
 import { lookOf, shape, spacing, useTheme, type Look } from '../theme';
-import { routeDirectionsUrl } from './assigned-route';
+import { routeDirectionsUrl, WazeCell } from './assigned-route';
 import { mapProvider, RouteMap } from './route-map';
 import { Cell, Footnote, Group } from './ui';
 
@@ -76,7 +76,11 @@ export function RoutePreview({
             void Linking.openURL(routeDirectionsUrl(pickup, delivery, route, emptyLeg?.start))
           }
         />
+        {route ? <WazeCell delivery={delivery} /> : null}
       </Group>
+      {route ? (
+        <Footnote>{`${roadsCopy.truck.unchecked} ${roadsCopy.map.navigationNotForTrucks}`}</Footnote>
+      ) : null}
       {hasMap ? <Footnote>{roadsCopy.map.straightLines}</Footnote> : null}
     </>
   );

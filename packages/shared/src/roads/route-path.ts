@@ -10,13 +10,19 @@
 //     is tested here and documented in one place.
 import type { LatLng } from '../geo';
 
-/** How the trace was drawn: by Google Routes or joining the ends of the segments. */
+/** How the trace was drawn: by road (HERE or Google Routes) or joining the ends of the segments. */
 export type RoutePathSource = 'road' | 'approximate';
 
 export const ROUTE_PATH_SOURCES = [
   'road',
   'approximate',
 ] as const satisfies readonly RoutePathSource[];
+
+/**
+ * Who drew a road trace (W5, D31-E3): HERE for a truck, with its dimensions,
+ * weight and axles, or Google Routes, which only knows cars.
+ */
+export type RoutePathProvider = 'here' | 'google';
 
 /** Positions in a row that open or close an episode. Mirror: route_deviation_streak(). */
 export const ROUTE_DEVIATION_STREAK = 2;

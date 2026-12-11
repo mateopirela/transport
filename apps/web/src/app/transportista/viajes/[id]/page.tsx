@@ -17,6 +17,7 @@ import {
   incidentKindLabels,
   internalChatCopy,
   incidentStatusLabels,
+  isTruckRoute,
   openRouteDeviation,
   roadsCopy,
   ROUTE_DEVIATIONS_SECTION_ID,
@@ -36,7 +37,7 @@ import { SectionAnchors } from '@/components/carrier/section-anchors';
 import { TripAssignForm } from '@/components/carrier/trip-assign-form';
 import { TripLinkPanel } from '@/components/carrier/trip-link-panel';
 import { ChatPanel } from '@/components/chat/chat-panel';
-import { BackLink, PageSection, textLink } from '@/components/page-section';
+import { BackLink, PageSection } from '@/components/page-section';
 import { ProviderBadge } from '@/components/shared-documents/provider-status';
 import { SharedDocumentsList } from '@/components/shared-documents/shared-documents-list';
 import { AutoRefresh } from '@/components/trips/auto-refresh';
@@ -50,6 +51,7 @@ import { TripMap } from '@/components/trips/trip-map';
 import { RouteDeviationNotice, RouteDeviationsSection } from '@/components/trips/route-deviation';
 import { RoutePathRequest } from '@/components/trips/route-path-request';
 import { AssignedRouteSection } from '@/components/carrier/assigned-route';
+import { NavigationLinks } from '@/components/carrier/truck-route';
 import {
   assignedRouteWarnings,
   mapRouteOf,
@@ -301,7 +303,7 @@ export default async function CarrierTripPage({
         </Notice>
       )}
       {offRoute && <RouteDeviationNotice deviation={offRoute} className="mb-8" />}
-      {route && route.path?.source !== 'road' && trip.status !== 'cancelled' && (
+      {route && !isTruckRoute(route) && trip.status !== 'cancelled' && (
         <RoutePathRequest tripId={trip.id} />
       )}
 
@@ -333,19 +335,10 @@ export default async function CarrierTripPage({
             {live && <p className="text-footnote text-text-dim">{m.live}</p>}
           </div>
           {mapRoute && (
-            <p className="text-subhead">
-              <a
-                href={mapRoute.directionsHref}
-                target="_blank"
-                rel="noreferrer"
-                className={textLink}
-              >
-                {roadsCopy.map.openGoogleMaps}
-              </a>{' '}
-              <span className="text-footnote text-text-dim">
-                {roadsCopy.map.openGoogleMapsHint}
-              </span>
-            </p>
+            <NavigationLinks
+              directionsHref={mapRoute.directionsHref}
+              wazeHref={mapRoute.wazeHref}
+            />
           )}
         </PageSection>
 

@@ -1,4 +1,5 @@
 import {
+  isTruckRoute,
   routeDeviationCopy,
   type AssignedRoute,
   type RouteDeviation,
@@ -84,8 +85,9 @@ export function RouteDeviationsSection({
 
 /**
  * Asks once per trip for the road trace of its assigned route while it is
- * still drawn approximately (T5): the server draws it with Google Routes and
- * stores it; `onRoad` reloads the screen to draw it. Silent when it cannot.
+ * not drawn for its truck (T5, W5): the server draws it with HERE, or else
+ * with Google Routes, and stores it; `onRoad` reloads the screen to draw it.
+ * Silent when it cannot.
  */
 export function useRoadPathRequest(
   client: Supabase | null,
@@ -106,7 +108,7 @@ export function useRoadPathRequest(
       mounted.current = false;
     };
   }, []);
-  const needed = route !== null && route !== undefined && route.path?.source !== 'road';
+  const needed = route !== null && route !== undefined && !isTruckRoute(route);
   useEffect(() => {
     if (!client || !needed || asked.current === tripId) return;
     asked.current = tripId;

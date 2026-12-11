@@ -304,9 +304,9 @@ select ok(
 select ok(
   has_function_privilege('authenticated', 'public.request_trip_route_path(uuid)', 'execute')
   and not has_function_privilege('anon', 'public.request_trip_route_path(uuid)', 'execute')
-  and has_function_privilege('service_role', 'public.store_trip_route_path_service(uuid, timestamptz, text)', 'execute')
-  and not has_function_privilege('authenticated', 'public.store_trip_route_path_service(uuid, timestamptz, text)', 'execute')
-  and not has_function_privilege('anon', 'public.store_trip_route_path_service(uuid, timestamptz, text)', 'execute'),
+  and has_function_privilege('service_role', 'public.store_trip_route_path_service(uuid, timestamptz, text, text, jsonb, bigint, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'public.store_trip_route_path_service(uuid, timestamptz, text, text, jsonb, bigint, timestamptz)', 'execute')
+  and not has_function_privilege('anon', 'public.store_trip_route_path_service(uuid, timestamptz, text, text, jsonb, bigint, timestamptz)', 'execute'),
   'signed-in users ask for the road; only the service role stores it');
 select ok(
   has_table_privilege('authenticated', 'public.trip_route_deviations', 'select')
@@ -523,13 +523,13 @@ select is(
   true, 'the road through the points is stored');
 reset role;
 select is(
-  (select concat_ws(',', path_source, path_requested_at is null, extensions.st_npoints(path::extensions.geometry))
+  (select concat_ws(',', path_source, path_provider, extensions.st_npoints(path::extensions.geometry))
    from public.trip_routes where trip_id = tests.val('trip1')),
-  'road,t,4', 'the trace is now by road');
+  'road,google,4', 'the trace is now by road');
 select is(
   tests.as_user('a8000000-0000-4000-8000-000000000002',
     format('select count(*) from public.request_trip_route_path(%L)', tests.val('trip1'))),
-  '0', 'and nothing is left to ask');
+  '0', 'and nothing is left to ask on the road (84_truck_route: before leaving, HERE may still replace it)');
 
 -- By road the threshold is 5 km: about 7 km off the bend counts.
 select tests.send('trip1', 30, 24.2, -100.92, 31, 24.2, -100.92);
@@ -601,7 +601,7 @@ select set_config('request.jwt.claims', '{"role": "service_role"}', true);
 select is(public.get_route_path_service(repeat('a', 64)), null, 'an unknown key has no trace');
 select lives_ok($$ select public.put_route_path_service(repeat('a', 64), '_p~iF~ps|U_ulLnnqC_mqNvxq`@') $$,
   'the function caches a trace');
-select is(public.get_route_path_service(repeat('a', 64)), '_p~iF~ps|U_ulLnnqC_mqNvxq`@', 'and reads it back');
+select is(public.get_route_path_service(repeat('a', 64)) ->> 'polyline', '_p~iF~ps|U_ulLnnqC_mqNvxq`@', 'and reads it back');
 select throws_ok($$ select public.put_route_path_service('not-a-hash', 'ab') $$, '23514', null,
   'the key must be a SHA-256');
 reset role;

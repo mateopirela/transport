@@ -1,10 +1,11 @@
 // deno test supabase/functions/trip-route-path — Edge Function
-// `trip-route-path` (T5) with simulated Auth, PostgREST and Google Routes (no
-// network, no keys).
+// `trip-route-path` (T5, W5) with simulated Auth, PostgREST, HERE and Google
+// Routes (no network, no keys).
 import assert from 'node:assert/strict';
 
 import { createLogger } from '../../../packages/shared/src/observability/logger.ts';
-import { encodePolyline } from '../../../packages/shared/src/roads/route-path.ts';
+import { decodePolyline, encodePolyline } from '../../../packages/shared/src/roads/route-path.ts';
+import { truckProfile, truckProfileKey } from '../../../packages/shared/src/roads/truck.ts';
 import {
   GOOGLE_ROUTES_URL,
   handleTripRoutePath,
@@ -13,6 +14,7 @@ import {
   MAX_INTERMEDIATES,
   type Dependencies,
 } from './handler.ts';
+import { HERE_ROUTES_URL, parseHereRoute } from './here.ts';
 
 const USER = 'a3400000-0000-4000-8000-000000000001';
 const TRIP = 'b3400000-0000-4000-8000-000000000001';
@@ -28,6 +30,53 @@ const ROAD = encodePolyline([
   { lat: 23.0, lng: -102.0 },
   { lat: 20.6597, lng: -103.3496 },
 ]);
+
+const HERE_POINTS = [
+  { lat: 25.6866, lng: -100.3161 },
+  { lat: 24.1, lng: -100.9 },
+  { lat: 23.0, lng: -102.0 },
+  { lat: 20.6597, lng: -103.3496 },
+];
+const HERE_ROAD = encodePolyline(HERE_POINTS);
+// A loaded 5-axle dry van: 16 t of tare and 20 t of cargo.
+const TRUCK = { kind: 'trailer', unitType: 'dry_van', axles: 5, cargoKg: 20_000, hazmat: false };
+const PROFILE_KEY = `here:${truckProfileKey(truckProfile(TRUCK))}`;
+
+/** HERE's flexible polyline of some points (version 1, precision 5). */
+function flexible(points: readonly { lat: number; lng: number }[]): string {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+  let out = 'BF';
+  const last = [0, 0];
+  for (const p of points) {
+    [p.lat, p.lng].forEach((degrees, i) => {
+      const scaled = Math.round(degrees * 1e5);
+      const delta = scaled - (last[i] ?? 0);
+      last[i] = scaled;
+      let value = delta < 0 ? -2 * delta - 1 : 2 * delta;
+      while (value >= 32) {
+        out += alphabet.charAt((value % 32) + 32);
+        value = Math.floor(value / 32);
+      }
+      out += alphabet.charAt(value);
+    });
+  }
+  return out;
+}
+
+const hereBody = (section: Record<string, unknown> = {}) => ({
+  routes: [
+    {
+      sections: [
+        {
+          polyline: flexible(HERE_POINTS),
+          summary: { tolls: { total: { type: 'value', currency: 'MXN', value: 1234.5 } } },
+          tolls: [{ fares: [] }],
+          ...section,
+        },
+      ],
+    },
+  ],
+});
 
 interface Call {
   url: string;
@@ -45,6 +94,7 @@ function setup(options: {
   rateLimit?: Answer;
   request?: Answer;
   routes?: Answer;
+  here?: Answer;
   store?: Answer;
   cacheGet?: Answer;
   cachePut?: Answer;
@@ -66,8 +116,12 @@ function setup(options: {
       if (url.endsWith('/auth/v1/user')) return (options.user ?? (() => ok({ id: USER })))();
       if (url.endsWith('/rpc/consume_rate_limit')) return (options.rateLimit ?? (() => ok(0)))();
       if (url.endsWith('/rpc/request_trip_route_path')) {
-        return (options.request ?? (() => ok([{ assigned_at: ASSIGNED_AT, points: POINTS }])))();
+        return (
+          options.request ??
+          (() => ok([{ assigned_at: ASSIGNED_AT, points: POINTS, truck: TRUCK, provider: null }]))
+        )();
       }
+      if (url.startsWith(HERE_ROUTES_URL)) return (options.here ?? (() => ok(hereBody())))();
       if (url === GOOGLE_ROUTES_URL) {
         return (
           options.routes ?? (() => ok({ routes: [{ polyline: { encodedPolyline: ROAD } }] }))
@@ -84,6 +138,13 @@ function setup(options: {
   };
   return { deps, calls, lines };
 }
+
+const CACHED = {
+  polyline: ROAD,
+  provider: 'google',
+  tollsCents: null,
+  fetchedAt: '2026-12-01T00:00:00+00:00',
+};
 
 const post = (
   body: unknown,
@@ -136,6 +197,10 @@ Deno.test('draws the road with Routes and stores it with the service role', asyn
     p_trip_id: TRIP,
     p_assigned_at: ASSIGNED_AT,
     p_polyline: ROAD,
+    p_provider: 'google',
+    p_truck: null,
+    p_tolls_cents: null,
+    p_tolls_at: null,
   });
   assert.equal(headersOf(store).Authorization, 'Bearer service-key');
   assert.ok(!lines.join('\n').includes('routes-key'), 'the key never reaches the logs');
@@ -263,15 +328,22 @@ Deno.test(
 
 Deno.test('a cached trace is reused: no Routes call, and it works without the key', async () => {
   const { deps, calls } = setup({
-    cacheGet: () => ok(ROAD),
+    cacheGet: () => ok(null),
     env: { GOOGLE_ROUTES_API_KEY: undefined },
   });
+  const googleKey = await routePathKey('google', POINTS);
+  const answer = deps.fetch;
+  deps.fetch = (url, init) =>
+    url.endsWith('/rpc/get_route_path_service') && bodyOf({ url, init }).p_key === googleKey
+      ? (calls.push({ url, init }), Promise.resolve(ok(CACHED)))
+      : answer(url, init);
   const response = await handleTripRoutePath(post({ tripId: TRIP }), deps);
   assert.deepEqual(await response.json(), { source: 'road' });
   assert.ok(!calls.some((c) => c.url === GOOGLE_ROUTES_URL), 'Routes is not paid again');
   assert.ok(!calls.some((c) => c.url.endsWith('/rpc/put_route_path_service')));
-  const get = calls.find((c) => c.url.endsWith('/rpc/get_route_path_service'));
-  assert.equal(bodyOf(get).p_key, await routePathKey(POINTS));
+  const [first, get] = calls.filter((c) => c.url.endsWith('/rpc/get_route_path_service'));
+  assert.equal(bodyOf(first).p_key, await routePathKey(PROFILE_KEY, POINTS), 'HERE goes first');
+  assert.equal(bodyOf(get).p_key, googleKey);
   assert.equal(
     headersOf(get).Authorization,
     'Bearer service-key',
@@ -283,7 +355,12 @@ Deno.test('a fresh Routes answer is cached by its points', async () => {
   const { deps, calls } = setup({});
   await handleTripRoutePath(post({ tripId: TRIP }), deps);
   const put = calls.find((c) => c.url.endsWith('/rpc/put_route_path_service'));
-  assert.deepEqual(bodyOf(put), { p_key: await routePathKey(POINTS), p_polyline: ROAD });
+  assert.deepEqual(bodyOf(put), {
+    p_key: await routePathKey('google', POINTS),
+    p_polyline: ROAD,
+    p_provider: 'google',
+    p_tolls_cents: null,
+  });
 });
 
 Deno.test('a failing cache only costs a Routes call', async () => {
@@ -294,10 +371,22 @@ Deno.test('a failing cache only costs a Routes call', async () => {
 });
 
 Deno.test('the cache key rounds to about 100 m and is a SHA-256', async () => {
-  const key = await routePathKey(POINTS);
+  const key = await routePathKey('google', POINTS);
   assert.match(key, /^[0-9a-f]{64}$/u);
-  assert.equal(await routePathKey(POINTS.map((p) => ({ lat: p.lat + 0.0001, lng: p.lng }))), key);
-  assert.notEqual(await routePathKey(POINTS.map((p) => ({ lat: p.lat + 0.01, lng: p.lng }))), key);
+  assert.equal(
+    await routePathKey(
+      'google',
+      POINTS.map((p) => ({ lat: p.lat + 0.0001, lng: p.lng })),
+    ),
+    key,
+  );
+  assert.notEqual(
+    await routePathKey(
+      'google',
+      POINTS.map((p) => ({ lat: p.lat + 0.01, lng: p.lng })),
+    ),
+    key,
+  );
 });
 
 Deno.test('a cache without connection neither blocks Routes nor the stored trace', async () => {
@@ -308,4 +397,234 @@ Deno.test('a cache without connection neither blocks Routes nor the stored trace
   const response = await handleTripRoutePath(post({ tripId: TRIP }), deps);
   assert.deepEqual(await response.json(), { source: 'road' });
   assert.ok(calls.some((c) => c.url.endsWith('/rpc/store_trip_route_path_service')));
+});
+
+// ---------------------------------------------------------------------------
+// HERE as a truck (W5, D31-E3)
+// ---------------------------------------------------------------------------
+const WITH_HERE = { HERE_API_KEY: 'here-secret' };
+const hereCall = (calls: readonly Call[]) => calls.find((c) => c.url.startsWith(HERE_ROUTES_URL));
+const storeCall = (calls: readonly Call[]) =>
+  calls.find((c) => c.url.endsWith('/rpc/store_trip_route_path_service'));
+
+Deno.test('with its key HERE draws the road for the truck and Google is not asked', async () => {
+  const { deps, calls, lines } = setup({ env: WITH_HERE });
+  const response = await handleTripRoutePath(post({ tripId: TRIP }), deps);
+  assert.deepEqual(await response.json(), { source: 'road' });
+  assert.ok(!calls.some((c) => c.url === GOOGLE_ROUTES_URL));
+
+  const sent = new URL(hereCall(calls)?.url ?? '').searchParams;
+  assert.equal(sent.get('transportMode'), 'truck');
+  assert.equal(sent.get('origin'), '25.68660,-100.31610');
+  assert.equal(sent.get('destination'), '20.65970,-103.34960');
+  assert.deepEqual(sent.getAll('via'), ['23.00000,-102.00000;snapRadius=2000!passThrough=true']);
+  assert.equal(sent.get('return'), 'polyline,summary,tolls');
+  assert.equal(sent.get('currency'), 'MXN');
+  assert.equal(sent.get('vehicle[height]'), '415');
+  assert.equal(sent.get('vehicle[width]'), '260');
+  assert.equal(sent.get('vehicle[length]'), '2300');
+  assert.equal(sent.get('vehicle[grossWeight]'), '36000', 'tare plus the load');
+  assert.equal(sent.get('vehicle[currentWeight]'), '36000');
+  assert.equal(sent.get('vehicle[weightPerAxle]'), '7375');
+  assert.equal(sent.get('vehicle[axleCount]'), '5');
+  assert.equal(sent.get('vehicle[trailerCount]'), '1');
+  assert.equal(sent.get('vehicle[type]'), 'tractor');
+  assert.equal(sent.get('vehicle[shippedHazardousGoods]'), null);
+
+  const stored = bodyOf(storeCall(calls));
+  assert.equal(stored.p_provider, 'here');
+  assert.deepEqual(stored.p_truck, TRUCK);
+  assert.equal(stored.p_tolls_cents, 123_450);
+  assert.match(String(stored.p_tolls_at), /^\d{4}-\d{2}-\d{2}T/u);
+  assert.equal(stored.p_polyline, HERE_ROAD, "HERE's format becomes Google's, precision 5");
+
+  const put = calls.find((c) => c.url.endsWith('/rpc/put_route_path_service'));
+  assert.deepEqual(bodyOf(put), {
+    p_key: await routePathKey(PROFILE_KEY, POINTS),
+    p_polyline: HERE_ROAD,
+    p_provider: 'here',
+    p_tolls_cents: 123_450,
+  });
+  assert.ok(!lines.join('\n').includes('here-secret'), 'the key never reaches the logs');
+});
+
+Deno.test(
+  'when HERE fails or refuses the truck, Google draws it and it is stored as such',
+  async () => {
+    const leak = `error sending request for url (${HERE_ROUTES_URL}?apiKey=here-secret)`;
+    for (const here of [
+      () => ok({ title: 'Forbidden' }, 403),
+      () => ok({ title: 'Too many requests' }, 429),
+      () => Promise.reject(new TypeError(leak)),
+      () => ok({ routes: [], notices: [{ code: 'noRouteFound', severity: 'critical' }] }),
+      () =>
+        ok(hereBody({ notices: [{ code: 'violatedVehicleRestriction', severity: 'critical' }] })),
+      () => ok(hereBody({ polyline: 'BF~' })),
+      () => new Response('not json'),
+    ]) {
+      const { deps, calls, lines } = setup({ env: WITH_HERE, here });
+      const response = await handleTripRoutePath(post({ tripId: TRIP }), deps);
+      assert.deepEqual(await response.json(), { source: 'road' });
+      const stored = bodyOf(storeCall(calls));
+      assert.equal(stored.p_provider, 'google');
+      assert.equal(stored.p_truck, null);
+      assert.equal(stored.p_tolls_cents, null);
+      assert.ok(!lines.join('\n').includes('here-secret'), 'the key never reaches the logs');
+      assert.ok(!lines.join('\n').includes('25.68'), 'nor the points');
+      assert.ok(
+        lines.some((line) => line.includes('here')),
+        'the log says HERE had none',
+      );
+    }
+  },
+);
+
+Deno.test('HERE fails and there is no Google key: the approximate trace stays', async () => {
+  const { deps, calls } = setup({
+    env: { ...WITH_HERE, GOOGLE_ROUTES_API_KEY: undefined },
+    here: () => ok({}, 500),
+  });
+  const response = await handleTripRoutePath(post({ tripId: TRIP }), deps);
+  assert.deepEqual(await response.json(), { source: 'approximate' });
+  assert.equal(storeCall(calls), undefined);
+});
+
+Deno.test("a trace of Google is replaced by HERE's, and never asked of Google again", async () => {
+  const request = () =>
+    ok([{ assigned_at: ASSIGNED_AT, points: POINTS, truck: TRUCK, provider: 'google' }]);
+  let { deps, calls } = setup({ env: WITH_HERE, request });
+  let response = await handleTripRoutePath(post({ tripId: TRIP }), deps);
+  assert.deepEqual(await response.json(), { source: 'road' });
+  assert.equal(bodyOf(storeCall(calls)).p_provider, 'here');
+
+  for (const options of [{ request }, { env: WITH_HERE, request, here: () => ok({}, 500) }]) {
+    ({ deps, calls } = setup(options));
+    response = await handleTripRoutePath(post({ tripId: TRIP }), deps);
+    assert.deepEqual(await response.json(), { source: 'unchanged' });
+    assert.equal(storeCall(calls), undefined);
+    assert.ok(!calls.some((c) => c.url === GOOGLE_ROUTES_URL));
+  }
+});
+
+Deno.test("a trace of HERE that Postgres refuses gives way to Google's", async () => {
+  const { deps, calls } = setup({ env: WITH_HERE });
+  const answer = deps.fetch;
+  deps.fetch = (url, init) =>
+    url.endsWith('/rpc/store_trip_route_path_service') &&
+    bodyOf({ url, init }).p_provider === 'here'
+      ? Promise.resolve(ok({ code: '22023', message: 'invalid polyline' }, 400))
+      : answer(url, init);
+  const response = await handleTripRoutePath(post({ tripId: TRIP }), deps);
+  assert.deepEqual(await response.json(), { source: 'road' });
+  assert.equal(bodyOf(storeCall(calls)).p_provider, 'google');
+});
+
+Deno.test('a cached trace is served only as what it is', async () => {
+  const here = {
+    polyline: HERE_ROAD,
+    provider: 'here',
+    tollsCents: 99_000,
+    fetchedAt: ASSIGNED_AT,
+  };
+  let { deps, calls } = setup({ cacheGet: () => ok(here) });
+  await handleTripRoutePath(post({ tripId: TRIP }), deps);
+  const stored = bodyOf(storeCall(calls));
+  assert.equal(stored.p_provider, 'here', 'a truck route still in the cache works without the key');
+  assert.equal(stored.p_tolls_cents, 99_000);
+  assert.equal(stored.p_tolls_at, ASSIGNED_AT, 'the tolls keep the date HERE gave them');
+
+  // A row of Google's under a truck's key (it cannot happen) is not a truck's.
+  ({ deps, calls } = setup({ env: WITH_HERE, cacheGet: () => ok(CACHED) }));
+  await handleTripRoutePath(post({ tripId: TRIP }), deps);
+  assert.ok(hereCall(calls), 'HERE is asked');
+  assert.equal(bodyOf(storeCall(calls)).p_polyline, HERE_ROAD);
+});
+
+Deno.test('the cache key changes with the provider and every part of the truck', async () => {
+  const trucks = [
+    TRUCK,
+    { ...TRUCK, axles: 6 },
+    { ...TRUCK, unitType: 'tanker' },
+    { ...TRUCK, cargoKg: 25_000 },
+    { ...TRUCK, cargoKg: null },
+    { ...TRUCK, hazmat: true },
+    { ...TRUCK, kind: 'rigid', unitType: 'torton', axles: 3 },
+  ];
+  const keys = await Promise.all([
+    routePathKey('google', POINTS),
+    ...trucks.map((t) => routePathKey(`here:${truckProfileKey(truckProfile(t))}`, POINTS)),
+  ]);
+  assert.equal(new Set(keys).size, trucks.length + 1);
+});
+
+Deno.test('a hazardous load declares every class; a straight truck has no tractor', async () => {
+  const truck = { kind: 'rigid', unitType: 'rabon', axles: 2, cargoKg: 6_000, hazmat: true };
+  const { deps, calls } = setup({
+    env: WITH_HERE,
+    request: () => ok([{ assigned_at: ASSIGNED_AT, points: POINTS, truck, provider: null }]),
+  });
+  await handleTripRoutePath(post({ tripId: TRIP }), deps);
+  const sent = new URL(hereCall(calls)?.url ?? '').searchParams;
+  assert.match(sent.get('vehicle[shippedHazardousGoods]') ?? '', /explosive.*flammable/u);
+  assert.equal(sent.get('vehicle[tunnelCategory]'), 'B');
+  assert.equal(sent.get('vehicle[type]'), null);
+  assert.equal(sent.get('vehicle[trailerCount]'), '0');
+  assert.equal(sent.get('vehicle[grossWeight]'), '14000');
+});
+
+Deno.test('without a truck to describe HERE is not asked', async () => {
+  for (const truck of [null, undefined, {}, { axles: 'c5' }]) {
+    const { deps, calls } = setup({
+      env: WITH_HERE,
+      request: () => ok([{ assigned_at: ASSIGNED_AT, points: POINTS, truck, provider: null }]),
+    });
+    await handleTripRoutePath(post({ tripId: TRIP }), deps);
+    assert.equal(hereCall(calls), undefined);
+    assert.equal(bodyOf(storeCall(calls)).p_provider, 'google');
+  }
+});
+
+Deno.test('the tolls of HERE: sections add up, and no figure is never a zero', () => {
+  const tolls = (...sections: Record<string, unknown>[]) => {
+    const route = parseHereRoute({
+      routes: [{ sections: sections.map((s) => ({ ...hereBody().routes[0]?.sections[0], ...s })) }],
+    });
+    return 'refused' in route ? route.refused : route.tollsCents;
+  };
+  const price = (total: unknown) => ({ summary: { tolls: { total } } });
+  assert.equal(tolls({}, {}), 246_900);
+  assert.equal(tolls(price({ type: 'range', currency: 'MXN', minimum: 10, maximum: 20 })), 2_000);
+  assert.equal(tolls({ summary: {}, tolls: [] }), 0, 'a free road costs nothing');
+  assert.equal(tolls({ summary: {} }), null, 'tolls without a total');
+  assert.equal(tolls(price({ type: 'value', currency: 'USD', value: 60 })), null);
+  for (const code of [
+    'tollsDataUnavailable',
+    'tollsDataTemporarilyUnavailable',
+    'currencyUnsupported',
+  ]) {
+    assert.equal(
+      tolls({}, { summary: {}, tolls: [], notices: [{ code, severity: 'critical' }] }),
+      null,
+      `${code}: unknown, not free, and the road is still good`,
+    );
+  }
+  assert.equal(
+    tolls({ notices: [{ code: 'violatedVehicleRestriction', severity: 'critical' }] }),
+    'violatedVehicleRestriction',
+  );
+  assert.equal(
+    tolls({ notices: [{ code: 'violatedAdminWideVehicleRestriction', severity: 'info' }] }),
+    123_450,
+    'an informative notice does not refuse the route',
+  );
+});
+
+Deno.test('a route of several sections is one line without repeated points', () => {
+  const [a, b, c, d] = HERE_POINTS;
+  assert.ok(a && b && c && d);
+  const route = parseHereRoute({
+    routes: [{ sections: [{ polyline: flexible([a, b, c]) }, { polyline: flexible([c, d]) }] }],
+  });
+  assert.ok(!('refused' in route));
+  assert.deepEqual(decodePolyline(route.polyline), HERE_POINTS);
 });

@@ -5,6 +5,7 @@ import {
   carrierNegotiationState,
   chainEndLoads,
   committedUnit,
+  wazeUrl,
   type CommittedTrip,
   carrierOfferErrorText,
   directionsUrl,
@@ -263,6 +264,17 @@ describe('directionsUrl', () => {
     const url = new URL(directionsUrl(MTY, GDL, null, many));
     expect(url.searchParams.get('waypoints')?.split('|')).toHaveLength(9);
     expect(url.searchParams.get('waypoints')?.startsWith('21.00000,-101.00000|')).toBe(true);
+  });
+});
+
+describe('wazeUrl (W5, D31-E3)', () => {
+  it('navigates to the point and carries nothing else', () => {
+    const url = new URL(wazeUrl(GDL));
+    expect(url.origin + url.pathname).toBe('https://waze.com/ul');
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      ll: '20.65970,-103.34960',
+      navigate: 'yes',
+    });
   });
 });
 

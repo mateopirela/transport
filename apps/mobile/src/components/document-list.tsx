@@ -1,4 +1,6 @@
 import {
+  acceptsIneQr,
+  appIneQrCopy,
   documentExpirySchema,
   onboardingStepsCopy,
   SELFIE_REQUIREMENT,
@@ -6,6 +8,8 @@ import {
   fleetCopy,
   fleetErrorCopy,
   formatDate,
+  ineQrCopy,
+  isManager,
   requirementStateLabels,
   requirementStateTone,
   type DocumentOwnerType,
@@ -17,10 +21,22 @@ import { ownerProgress, type CompanyContext } from '../lib/fleet-api';
 import { fleetErrorMessage } from '../lib/fleet-errors';
 import { validateForm } from '../lib/forms';
 import type { Supabase } from '../lib/supabase';
+import { useSession } from '../providers/session';
 import type { IconName } from './icons';
+import { IneQrScanner } from './ine-qr-scanner';
 import { Sheet, type SheetHandle } from './sheet';
 import { StatusRow } from './status-row';
-import { Cell, ErrorText, FieldCell, Group, groupInset, Notice, TextCell } from './ui';
+import {
+  Button,
+  Cell,
+  ErrorText,
+  FieldCell,
+  Footnote,
+  Group,
+  groupInset,
+  Notice,
+  TextCell,
+} from './ui';
 
 const copy = fleetCopy.documents;
 
@@ -45,12 +61,23 @@ interface Target {
   name: string;
   requiresExpiry: boolean;
   selfie: boolean;
+  /** An official id, which may carry the QR of the INE (D16-E4). */
+  ineQr: boolean;
+}
+
+/** The official id whose QR the sheet offers to scan, once it was sent. */
+interface QrTarget {
+  documentId: string;
+  name: string;
+  scanned: boolean;
 }
 
 /**
  * Required documents of one owner (company, unit or operator) as a group,
  * each with its state; tapping one that can be sent opens a sheet to
- * photograph or pick it (and write its expiry date) and send it.
+ * photograph or pick it (and write its expiry date) and send it. Once an
+ * official id is sent, the sheet offers to scan the QR on the back of the INE
+ * (D16-E4), and so does its row while the document waits for its review.
  */
 export function DocumentList({
   client,
@@ -71,7 +98,10 @@ export function DocumentList({
 }) {
   const sheet = useRef<SheetHandle>(null);
   const [target, setTarget] = useState<Target | null>(null);
-  const [sent, setSent] = useState(false);
+  const [qrTarget, setQrTarget] = useState<QrTarget | null>(null);
+  const [scanning, setScanning] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const { session, profile } = useSession();
   const progress = ownerProgress(context, owner).filter(
     ({ requirement }) => !codes || codes(requirement.code),
   );
@@ -82,12 +112,32 @@ export function DocumentList({
       </Group>
     );
   }
+
+  function openQr(target: QrTarget) {
+    setNotice(null);
+    setQrTarget(target);
+    sheet.current?.open();
+  }
+
   return (
     <>
-      {sent ? <Notice>{copy.uploaded}</Notice> : null}
+      {notice ? <Notice>{notice}</Notice> : null}
       <Group>
         {progress.map(({ requirement, document, state }) => {
           const uploadable = !readOnly && state !== 'pending_review';
+          // The same people attach_ine_qr lets: the Gerente, or whoever sent it.
+          const qr =
+            document && state === 'pending_review' && acceptsIneQr(requirement.code)
+              ? {
+                  documentId: document.id,
+                  name: requirement.name,
+                  scanned: document.ine_qr_url !== null,
+                }
+              : null;
+          const canScan =
+            !readOnly &&
+            (isManager(profile?.role) ||
+              (session !== null && document?.submitted_by === session.user.id));
           return (
             <StatusRow
               key={requirement.id}
@@ -100,42 +150,102 @@ export function DocumentList({
                 state === 'approved' && document?.expires_at
                   ? copy.validUntil(formatDate(document.expires_at))
                   : null,
+                qr ? (qr.scanned ? appIneQrCopy.scanned : appIneQrCopy.notScanned) : null,
               ]}
               pill={{ label: requirementStateLabels[state], tone: requirementStateTone(state) }}
               onPress={
                 uploadable
                   ? () => {
-                      setSent(false);
+                      setNotice(null);
                       setTarget({
                         requirementId: requirement.id,
                         name: requirement.name,
                         requiresExpiry: requirement.requires_expiry,
                         selfie: requirement.code === SELFIE_REQUIREMENT,
+                        ineQr: acceptsIneQr(requirement.code),
                       });
                       sheet.current?.open();
                     }
-                  : undefined
+                  : qr && canScan
+                    ? () => openQr(qr)
+                    : undefined
               }
             />
           );
         })}
       </Group>
-      <Sheet ref={sheet} title={target?.name} onClose={() => setTarget(null)}>
-        {target ? (
+      <Sheet
+        ref={sheet}
+        title={target?.name ?? qrTarget?.name}
+        onClose={() => {
+          setTarget(null);
+          setQrTarget(null);
+        }}
+      >
+        {qrTarget ? (
+          <QrActions
+            scanned={qrTarget.scanned}
+            onScan={() => {
+              // The camera covers the screen; closing it comes back to the list.
+              sheet.current?.close();
+              setScanning(qrTarget.documentId);
+            }}
+            onLater={() => sheet.current?.close()}
+          />
+        ) : target ? (
           <UploadActions
             key={target.requirementId}
             client={client}
             companyId={context.company.id}
             owner={owner}
             target={target}
-            onUploaded={async () => {
-              sheet.current?.close();
-              setSent(true);
+            onUploaded={async (documentId) => {
+              setNotice(copy.uploaded);
+              if (target.ineQr) {
+                // Its QR comes next, in the same sheet; "Ahora no" leaves it for later.
+                setQrTarget({ documentId, name: target.name, scanned: false });
+                setTarget(null);
+              } else {
+                sheet.current?.close();
+              }
               await onChanged();
             }}
           />
         ) : null}
       </Sheet>
+      <IneQrScanner
+        client={client}
+        documentId={scanning}
+        onClose={() => setScanning(null)}
+        onSaved={() => {
+          setScanning(null);
+          setNotice(ineQrCopy.saved);
+          void onChanged();
+        }}
+      />
+    </>
+  );
+}
+
+/** "Escanear QR del reverso", after sending an official id or from its row. Optional. */
+function QrActions({
+  scanned,
+  onScan,
+  onLater,
+}: {
+  scanned: boolean;
+  onScan: () => void;
+  onLater: () => void;
+}) {
+  return (
+    <>
+      <Footnote>{ineQrCopy.hint}</Footnote>
+      <Button
+        label={scanned ? ineQrCopy.scanAgain : ineQrCopy.scan}
+        icon="camera"
+        onPress={onScan}
+      />
+      <Button label={appIneQrCopy.later} variant="plain" onPress={onLater} />
     </>
   );
 }
@@ -151,7 +261,7 @@ function UploadActions({
   companyId: string;
   owner: { type: DocumentOwnerType; id: string };
   target: Target;
-  onUploaded: () => Promise<void>;
+  onUploaded: (documentId: string) => Promise<void>;
 }) {
   const [expiresOn, setExpiresOn] = useState('');
   const [busy, setBusy] = useState<PickSource | null>(null);
@@ -174,7 +284,7 @@ function UploadActions({
       if (picked.status === 'denied') setError(copy.cameraDenied);
       if (picked.status === 'invalid') setError(documentFileIssueMessages[picked.issue]);
       if (picked.status !== 'picked') return;
-      await uploadDocument(client, {
+      const documentId = await uploadDocument(client, {
         companyId,
         ownerType: owner.type,
         ownerId: owner.id,
@@ -182,7 +292,7 @@ function UploadActions({
         file: picked.file,
         expiresOn: expiry.data,
       });
-      await onUploaded();
+      await onUploaded(documentId);
     } catch (e) {
       setError(fleetErrorMessage(e, fleetErrorCopy.uploadFailed));
     } finally {

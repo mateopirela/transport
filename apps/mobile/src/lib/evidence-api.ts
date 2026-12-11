@@ -11,7 +11,7 @@ import {
   photoStoragePath,
   type QueuedPhoto,
 } from './evidence-queue';
-import { currentPosition } from './location';
+import { currentPosition, type PositionResult } from './location';
 import type { Supabase } from './supabase';
 
 // Capturing and uploading the operator's evidence photos (B23). Photos come
@@ -86,6 +86,8 @@ export async function takeChatPhoto(): Promise<ChatPhotoOutcome> {
 
 export type CaptureOutcome =
   | { status: 'captured'; photo: QueuedPhoto }
+  /** Only with `needsLocation`: the camera was not opened. */
+  | { status: 'no_location'; reason: 'denied' | 'unavailable' }
   | { status: 'cancelled' }
   | { status: 'denied' }
   | { status: 'failed' };
@@ -93,7 +95,8 @@ export type CaptureOutcome =
 /**
  * Takes a photo with the camera for a stage of a trip. The time is the
  * moment the shutter returned; the place is the current fix when there is one
- * (GPS works offline). The hash covers the exact bytes that will be uploaded.
+ * (GPS works offline). With `needsLocation` (the "Foto de la carga", D59) the
+ * place comes first: without one the camera does not open. The hash covers the exact bytes that will be uploaded.
  */
 export async function capturePhoto(input: {
   tripId: string;
@@ -101,9 +104,15 @@ export async function capturePhoto(input: {
   incidentId: string | null;
   /** Key of the report of an incident still on the phone (F7). */
   incidentKey?: string | null;
+  needsLocation?: boolean;
 }): Promise<CaptureOutcome> {
   const permission = await ImagePicker.requestCameraPermissionsAsync();
   if (!permission.granted) return { status: 'denied' };
+  let before: PositionResult | null = null;
+  if (input.needsLocation) {
+    before = await currentPosition().catch(() => ({ ok: false, reason: 'unavailable' }) as const);
+    if (!before.ok) return { status: 'no_location', reason: before.reason };
+  }
   let asset: ImagePicker.ImagePickerAsset | undefined;
   try {
     asset = await takeCameraPhoto();
@@ -115,10 +124,11 @@ export async function capturePhoto(input: {
   const capturedAt = new Date().toISOString();
 
   try {
-    // Location is optional for a photo: never blocks the evidence.
+    // Location is optional for any other photo: never blocks the evidence.
     const [compressed, located] = await Promise.all([
       compressPhoto(asset),
-      currentPosition({ ask: false }),
+      // The place was just read for the photo of the load: no second wait.
+      before ?? currentPosition({ ask: false }),
     ]);
     const id = randomUUID().toLowerCase();
     const fileName = `${id}.jpg`;

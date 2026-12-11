@@ -275,21 +275,26 @@ describe('push policy', () => {
 });
 
 describe('toProfileDetails', () => {
+  const PHONE_OFF = { required: false, verified: false, phone: null };
+
   it('maps the profile row and its company', () => {
     expect(
-      toProfileDetails({
-        role: 'manager',
-        company_id: 'c1',
-        full_name: 'Ana',
-        phone: '8112345678',
-        companies: {
-          legal_name: 'Fletes Ana',
-          status: 'rejected',
-          status_reason: 'Falta RFC',
-          is_owner_operator: true,
+      toProfileDetails(
+        {
+          role: 'manager',
+          company_id: 'c1',
+          full_name: 'Ana',
+          phone: '8112345678',
+          companies: {
+            legal_name: 'Fletes Ana',
+            status: 'rejected',
+            status_reason: 'Falta RFC',
+            is_owner_operator: true,
+          },
+          terms_acceptances: [{ terms_version: TERMS_VERSION }],
         },
-        terms_acceptances: [{ terms_version: TERMS_VERSION }],
-      }),
+        PHONE_OFF,
+      ),
     ).toEqual({
       role: 'manager',
       companyId: 'c1',
@@ -300,19 +305,39 @@ describe('toProfileDetails', () => {
       companyStatusReason: 'Falta RFC',
       isOwnerOperator: true,
       termsAccepted: true,
+      phoneStep: 'none',
     });
+  });
+
+  it('says what the account has to do about its phone (W4, D15-E4)', () => {
+    const row = {
+      role: 'operator' as const,
+      company_id: null,
+      full_name: null,
+      phone: '+528110000099',
+      companies: null,
+      terms_acceptances: [],
+    };
+    const on = { required: true, verified: false, phone: '+528110000099' };
+    expect(toProfileDetails(row, on).phoneStep).toBe('confirm');
+    expect(toProfileDetails(row, { ...on, phone: null }).phoneStep).toBe('capture');
+    expect(toProfileDetails(row, { ...on, verified: true }).phoneStep).toBe('none');
+    expect(toProfileDetails({ ...row, role: 'admin' }, on).phoneStep).toBe('none');
   });
 
   it('handles users without a company', () => {
     expect(
-      toProfileDetails({
-        role: 'operator',
-        company_id: null,
-        full_name: null,
-        phone: null,
-        companies: null,
-        terms_acceptances: [],
-      }),
+      toProfileDetails(
+        {
+          role: 'operator',
+          company_id: null,
+          full_name: null,
+          phone: null,
+          companies: null,
+          terms_acceptances: [],
+        },
+        PHONE_OFF,
+      ),
     ).toMatchObject({
       companyId: null,
       companyStatus: null,

@@ -7,7 +7,7 @@ import {
   PERSON_TYPES,
   PLATFORM_NAME,
   registrationAccountStepSchema,
-  registrationSignUpSchema,
+  rfcCopy,
   SIGN_UP_STEPS,
   type CarrierSignUpKind,
   type PersonType,
@@ -20,6 +20,7 @@ import { StyleSheet, View } from 'react-native';
 import { BusinessUnitNamesField } from '../../components/business-unit-names';
 import { CarrierKindChoice } from '../../components/carrier-kind-choice';
 import { CheckEmail } from '../../components/check-email';
+import { CompanyAddressFields } from '../../components/company-address';
 import { useFieldScroll } from '../../components/field-scroll';
 import { InvitationEntry } from '../../components/invitation-entry';
 import { KeyboardBottomBar } from '../../components/keyboard-bar';
@@ -29,6 +30,7 @@ import {
   Button,
   ControlCell,
   FieldCell,
+  Footnote,
   Group,
   Notice,
   Screen,
@@ -42,8 +44,8 @@ import {
   firstFieldWithError,
   personTypeForKind,
   signUpErrorField,
-  signUpInput,
   signUpStepIndex,
+  validateSignUp,
   type SignUpFormValues,
 } from '../../lib/sign-up';
 import { useSession } from '../../providers/session';
@@ -62,7 +64,8 @@ type TextField = {
 
 /**
  * Carrier sign-up in the two first steps of D42 (R2): (1) what is
- * registered and the account, (2) the company's fiscal data, its address,
+ * registered and the account, (2) the company's fiscal data, its fiscal
+ * address and the one where it operates (D57),
  * its business units if it wants to name them now (D19-E1, optional) and
  * the terms. Documents, the profile's own data and the verification come
  * once the account exists (R3). Everything lives in this component's state,
@@ -127,7 +130,7 @@ export default function SignUp() {
   async function submit() {
     if (submitting) return;
     setFormError(null);
-    const parsed = validateForm(registrationSignUpSchema, signUpInput(values));
+    const parsed = validateSignUp(values);
     if (!parsed.ok) {
       showErrors(parsed.errors);
       return;
@@ -285,6 +288,7 @@ export default function SignUp() {
                 />
               ) : null}
             </Group>
+            <Footnote>{`${rfcCopy.mexicanOnly} ${rfcCopy.hint}`}</Footnote>
             <SectionHeader title={mobileCompanyCopy.fiscalAddressTitle} />
             <Group>
               <FieldCell
@@ -341,6 +345,13 @@ export default function SignUp() {
                 />
               </View>
             </Group>
+            <CompanyAddressFields
+              value={values.address}
+              fiscal={values}
+              onChange={(address) => setValues((current) => ({ ...current, address }))}
+              error={errors.address}
+              inputRef={register('address')}
+            />
             <View ref={register('businessUnits')}>
               <BusinessUnitNamesField
                 names={values.businessUnits}

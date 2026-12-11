@@ -1,4 +1,5 @@
 import {
+  appLoadPhotoCopy,
   formatDateTime,
   missingPhotos,
   operatorEvidenceCopy as copy,
@@ -8,6 +9,7 @@ import {
 import { useImperativeHandle, useState, type Ref } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 
+import { isLoadPhotoNext } from '../lib/evidence-queue';
 import { validateForm, type FieldErrors } from '../lib/forms';
 import { iconSize, lookOf, shape, spacing, useTheme, type Look } from '../theme';
 import { Icon } from './icons';
@@ -28,7 +30,8 @@ const COLUMNS = 3;
 /**
  * Photos of a stage (B23): what to photograph, how many the minimum asks for
  * as a pill, the photos in a grid of three (one still on the phone carries an
- * amber "Por subir"), and the camera button.
+ * amber "Por subir"), and the camera button. The first one of the pickup is
+ * the "Foto de la carga" (D59): the button and its photo say so.
  */
 export function EvidenceSection({
   stage,
@@ -49,6 +52,20 @@ export function EvidenceSection({
   const styles = STYLES[theme];
   const [width, setWidth] = useState(0);
   const missing = missingPhotos(minimum, items.length);
+  const loadPhotoNext = isLoadPhotoNext(stage, items.length);
+  // The earliest of the pickup, wherever it is (the phone's come last in the list).
+  const loadPhotoKey =
+    stage === 'pickup'
+      ? items.reduce<EvidenceItem | null>(
+          (first, item) =>
+            first && Date.parse(first.capturedAt) <= Date.parse(item.capturedAt) ? first : item,
+          null,
+        )?.key
+      : undefined;
+  const nameOf = (item: EvidenceItem) => {
+    const taken = copy.takenAt(formatDateTime(item.capturedAt));
+    return item.key === loadPhotoKey ? `${appLoadPhotoCopy.title}. ${taken}` : taken;
+  };
   const tile = width > 0 ? (width - spacing.sm * (COLUMNS - 1)) / COLUMNS : 0;
   return (
     <View style={styles.section}>
@@ -58,7 +75,7 @@ export function EvidenceSection({
         tone={missing > 0 ? 'attention' : 'done'}
       />
       <Group>
-        <TextCell tone="dim">{copy.help[stage]}</TextCell>
+        <TextCell tone="dim">{loadPhotoNext ? appLoadPhotoCopy.help : copy.help[stage]}</TextCell>
         {items.length > 0 ? (
           <View style={styles.gridCell}>
             <View style={styles.grid} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
@@ -69,17 +86,22 @@ export function EvidenceSection({
                         <Image
                           source={{ uri: item.uri }}
                           style={[styles.thumb, { height: tile }]}
-                          accessibilityLabel={copy.takenAt(formatDateTime(item.capturedAt))}
+                          accessibilityLabel={nameOf(item)}
                         />
                       ) : (
                         <View
                           accessible
-                          accessibilityLabel={copy.takenAt(formatDateTime(item.capturedAt))}
+                          accessibilityLabel={nameOf(item)}
                           style={[styles.thumb, styles.thumbEmpty, { height: tile }]}
                         >
                           <Icon name="image" size={iconSize.regular} color={colors.textDim} />
                         </View>
                       )}
+                      {item.key === loadPhotoKey ? (
+                        <Text style={styles.name} numberOfLines={2}>
+                          {appLoadPhotoCopy.title}
+                        </Text>
+                      ) : null}
                       <Text style={styles.caption} numberOfLines={1}>
                         {formatDateTime(item.capturedAt)}
                       </Text>
@@ -92,7 +114,7 @@ export function EvidenceSection({
         ) : null}
       </Group>
       <Button
-        label={copy.take}
+        label={loadPhotoNext ? appLoadPhotoCopy.take : copy.take}
         icon="camera"
         variant="secondary"
         onPress={onCapture}
@@ -153,6 +175,7 @@ function makeStyles({ colors, type }: Look) {
     tile: { gap: spacing.xs },
     thumb: { width: '100%', borderRadius: shape.photo, backgroundColor: colors.surfaceHigh },
     thumbEmpty: { alignItems: 'center', justifyContent: 'center' },
+    name: { ...type.caption, color: colors.text },
     caption: { ...type.caption, ...type.num },
   });
 }

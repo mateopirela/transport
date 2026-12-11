@@ -1,5 +1,6 @@
 import {
   appAdjustmentsCopy,
+  appLoadPhotoCopy,
   captureStageForStatus,
   evidenceStageForEvent,
   missingPhotos,
@@ -93,6 +94,7 @@ import { nextStep, stepDetails } from '../../lib/next-step';
 import { capturePhoto, photoUri } from '../../lib/evidence-api';
 import {
   incidentPhotoCount,
+  isLoadPhotoNext,
   photoCounts,
   photoStoragePath,
   type StoredPhotos,
@@ -595,10 +597,20 @@ function TripView({
         stage,
         incidentId: incident?.incidentId ?? null,
         incidentKey: incident?.incidentKey ?? null,
+        // D59: the photo of the load carries where it was taken.
+        needsLocation: stage !== 'incident' && isLoadPhotoNext(stage, counts[stage]),
       });
       if (outcome.status === 'cancelled') return;
       if (outcome.status === 'denied') {
         show({ tone: 'danger', text: evidenceCopy.cameraDenied, settings: true });
+        return;
+      }
+      if (outcome.status === 'no_location') {
+        show(
+          outcome.reason === 'denied'
+            ? { tone: 'danger', text: appLoadPhotoCopy.locationDenied, settings: true }
+            : { tone: 'danger', text: appLoadPhotoCopy.locationUnavailable },
+        );
         return;
       }
       if (outcome.status === 'failed') {

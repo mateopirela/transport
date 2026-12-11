@@ -4,6 +4,7 @@ import {
   visibleBusinessUnits,
   type BusinessUnitRef,
   type BusinessUnitRow,
+  type FiscalAddressParts,
   type InvitationSummary,
   type Tables,
 } from '@transport/shared';
@@ -172,6 +173,51 @@ export async function loadManagerCompany(
     operators,
     invitations: pendingInvitations(invitations, now),
   };
+}
+
+/** Where the company operates (D57), null until captured, and its fiscal address to copy from. */
+export interface CompanyAddress {
+  address: string | null;
+  fiscal: FiscalAddressParts;
+}
+
+export async function loadCompanyAddress(
+  client: Supabase,
+  companyId: string,
+): Promise<CompanyAddress> {
+  const row = check(
+    await client
+      .from('companies')
+      .select(
+        'address, fiscal_street, fiscal_exterior_number, fiscal_interior_number, fiscal_neighborhood, fiscal_postal_code, fiscal_municipality, fiscal_state',
+      )
+      .eq('id', companyId)
+      .single(),
+  );
+  return {
+    address: row.address,
+    fiscal: {
+      fiscalStreet: row.fiscal_street,
+      fiscalExteriorNumber: row.fiscal_exterior_number,
+      fiscalInteriorNumber: row.fiscal_interior_number,
+      fiscalNeighborhood: row.fiscal_neighborhood,
+      fiscalPostalCode: row.fiscal_postal_code,
+      fiscalMunicipality: row.fiscal_municipality,
+      fiscalState: row.fiscal_state,
+    },
+  };
+}
+
+/** The Gerente changes it at any time (companies_update_own_or_admin); RLS leaves a refused row out. */
+export async function saveCompanyAddress(
+  client: Supabase,
+  companyId: string,
+  address: string,
+): Promise<void> {
+  const rows = check(
+    await client.from('companies').update({ address }).eq('id', companyId).select('id'),
+  );
+  if (rows.length === 0) throw new Error('the company was not updated');
 }
 
 export async function createBusinessUnit(client: Supabase, name: string): Promise<void> {

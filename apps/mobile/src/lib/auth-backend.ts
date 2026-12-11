@@ -66,5 +66,10 @@ export function createSupabaseAuthBackend(client: Supabase): AuthBackend {
     acceptTerms: (version) => client.rpc('accept_terms', { p_terms_version: version }),
 
     updatePhone: (userId, phone) => client.from('profiles').update({ phone }).eq('id', userId),
+
+    sendPhoneCode: (phone) => client.auth.updateUser({ phone }),
+
+    verifyPhoneCode: (phone, token) =>
+      client.auth.verifyOtp({ phone, token, type: 'phone_change' }),
   };
 }

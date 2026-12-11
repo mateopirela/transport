@@ -1,11 +1,13 @@
 import {
   authCopy,
+  companyAddressCopy,
   legalCopy,
   mobileAuthCopy,
   mobileCompanyCopy,
   mobileErrorCopy,
   mobileKitCopy,
   palette,
+  rfcCopy,
   type Theme,
 } from '@transport/shared';
 import { act, type ReactElement } from 'react';
@@ -28,6 +30,8 @@ import { ThemeProvider } from '../theme';
 const signUpCarrier = vi.fn();
 const push = vi.fn();
 
+// The address section saves through the company API, which these forms never call.
+vi.mock('../lib/company-api', () => ({ saveCompanyAddress: vi.fn() }));
 vi.mock('expo-router', () => ({ useRouter: () => ({ push, replace: vi.fn() }) }));
 vi.mock('../providers/session', () => ({
   useSession: () => ({ actions: { signUpCarrier, signIn: vi.fn() } }),
@@ -125,6 +129,7 @@ async function fillStep2(root: ReactTestInstance) {
   await type(root, mobileCompanyCopy.neighborhoodLabel, 'Centro');
   await type(root, mobileCompanyCopy.postalCodeLabel, '64000');
   await type(root, mobileCompanyCopy.municipalityLabel, 'Monterrey');
+  await type(root, companyAddressCopy.label, 'Carretera a Laredo km 12, Apodaca');
 }
 
 async function pickOwnerOperator(root: ReactTestInstance) {
@@ -305,6 +310,26 @@ describe('sign-up step 2', () => {
     expect(sent).toMatchObject({ kind: 'carrier', personType: 'fisica', rfc: 'SAMJ800101AB4' });
     expect(sent.legalRepresentativeName).toBeUndefined();
     expect(texts(root)).toContain(mobileAuthCopy.checkEmailTitle);
+  });
+
+  it('copies the fiscal address with a tap, and says when it is incomplete (D57)', async () => {
+    signUpCarrier.mockResolvedValue({ ok: true, value: 'check_email' });
+    const root = await render(<SignUp />);
+    await pickOwnerOperator(root);
+    await fillStep1(root);
+    await press(button(bar(root), mobileAuthCopy.signUpNext));
+    expect(texts(root).join(' ')).toContain(rfcCopy.mexicanOnly);
+    await press(button(root, companyAddressCopy.sameAsFiscal));
+    expect(texts(root)).toContain(companyAddressCopy.fiscalIncomplete);
+    await fillStep2(root);
+    await pickState(root);
+    await press(button(root, companyAddressCopy.sameAsFiscal));
+    const address = 'Av. Constitución 100, Centro, 64000 Monterrey, Nuevo León';
+    expect(input(root, companyAddressCopy.label).props.value).toBe(address);
+    expect(texts(root)).not.toContain(companyAddressCopy.fiscalIncomplete);
+    await press(byRole(root, 'checkbox')[0] as ReactTestInstance);
+    await press(button(bar(root), mobileAuthCopy.signUpAction));
+    expect(signUpCarrier.mock.calls[0]?.[0]).toMatchObject({ address });
   });
 
   it('brings a taken email back to step 1, on its field, the rest intact', async () => {

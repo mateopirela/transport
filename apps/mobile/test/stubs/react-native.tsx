@@ -28,6 +28,15 @@ export const ActivityIndicator = host('ActivityIndicator');
 export const RefreshControl = host('RefreshControl');
 export const KeyboardAvoidingView = host('KeyboardAvoidingView');
 
+/** A full-screen modal: its children only while it is visible. */
+export function Modal({ visible, children }: Props & { visible?: boolean }) {
+  return visible ? createElement('Modal', null, children) : null;
+}
+
+export const AppState = { addEventListener: () => ({ remove: () => undefined }) };
+
+export const Linking = { openSettings: async () => undefined, openURL: async () => undefined };
+
 /** A pressable with its style and children resolved as when not pressed. */
 export function Pressable({ style, children, ...props }: PressableProps) {
   const state = { pressed: false };

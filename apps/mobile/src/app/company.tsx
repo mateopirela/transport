@@ -1,5 +1,5 @@
 import {
-  companyRegistrationSchema,
+  companyRegistrationWithAddressSchema,
   fiscalFieldsFor,
   mobileAuthCopy,
   mobileCompanyCopy as copy,
@@ -7,7 +7,9 @@ import {
   pendingCompanyOf,
   PERSON_TYPES,
   PLATFORM_NAME,
+  rfcCopy,
   SIGN_UP_STEPS,
+  validationMessages,
   type CarrierSignUpKind,
   type CompanyRegistrationValues,
   type MobileErrorKey,
@@ -18,13 +20,16 @@ import { View } from 'react-native';
 
 import { BusinessUnitNamesField } from '../components/business-unit-names';
 import { CarrierKindChoice } from '../components/carrier-kind-choice';
+import { CompanyAddressFields } from '../components/company-address';
 import { useFieldScroll } from '../components/field-scroll';
+import { HelpCell } from '../components/help-cell';
 import { KeyboardBottomBar } from '../components/keyboard-bar';
 import { StatePicker } from '../components/state-picker';
 import {
   Button,
   ControlCell,
   FieldCell,
+  Footnote,
   Group,
   Loading,
   Notice,
@@ -66,10 +71,17 @@ const FIELD_ORDER: readonly (keyof CompanyFormValues)[] = [
   'fiscalPostalCode',
   'fiscalMunicipality',
   'fiscalState',
+  'address',
   'contactName',
   'contactEmail',
   'contactPhone',
   'businessUnits',
+];
+
+/** What the form and register_company say about a wrong check digit. */
+const RFC_CHECK_DIGIT_ERRORS: readonly string[] = [
+  validationMessages.rfcCheckDigit,
+  mobileErrorCopy.rfcCheckDigit,
 ];
 
 /** The company saved at sign-up (D42, R2), if it is a carrier's and still valid. */
@@ -118,6 +130,7 @@ export default function CompanySetup() {
           contactName: profile?.fullName ?? '',
           contactEmail: session?.user.email ?? '',
           contactPhone: profile?.phone ?? '',
+          address: '',
           businessUnits: [],
         },
   );
@@ -168,7 +181,7 @@ export default function CompanySetup() {
     // A persona física sends no legal representative (D42).
     const input =
       values.personType === 'fisica' ? { ...values, legalRepresentativeName: '' } : values;
-    const parsed = validateForm(companyRegistrationSchema, input);
+    const parsed = validateForm(companyRegistrationWithAddressSchema, input);
     setErrors(parsed.ok ? {} : parsed.errors);
     if (!parsed.ok) {
       scrollTo(firstFieldWithError(parsed.errors, FIELD_ORDER));
@@ -258,6 +271,14 @@ export default function CompanySetup() {
             />
           ) : null}
         </Group>
+        <Footnote>{`${rfcCopy.mexicanOnly} ${rfcCopy.hint}`}</Footnote>
+        {/* Some old RFCs do not satisfy the check digit (D58): support looks at them. */}
+        {RFC_CHECK_DIGIT_ERRORS.includes(errors.rfc ?? '') ? (
+          <>
+            <Footnote>{rfcCopy.support}</Footnote>
+            <HelpCell />
+          </>
+        ) : null}
         <SectionHeader title={copy.fiscalAddressTitle} />
         <Group>
           <FieldCell
@@ -314,6 +335,13 @@ export default function CompanySetup() {
             />
           </View>
         </Group>
+        <CompanyAddressFields
+          value={values.address}
+          fiscal={values}
+          onChange={(address) => setValues((current) => ({ ...current, address }))}
+          error={errors.address}
+          inputRef={register('address')}
+        />
         <SectionHeader title={copy.contactTitle} />
         <Group>
           <FieldCell

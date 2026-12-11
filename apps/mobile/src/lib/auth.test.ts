@@ -26,6 +26,8 @@ function setup(overrides: Partial<AuthBackend> = {}) {
     clearPendingCompany: vi.fn(async () => ({ error: null })),
     updatePhone: vi.fn(async () => ({ error: null })),
     acceptTerms: vi.fn(async () => ({ error: null })),
+    sendPhoneCode: vi.fn(async () => ({ error: null })),
+    verifyPhoneCode: vi.fn(async () => ({ error: null })),
     ...overrides,
   };
   const actions = createAuthActions(backend, pending, { redirectTo: 'transport://auth/callback' });
@@ -61,6 +63,7 @@ const carrier = {
   fiscalMunicipality: 'Monterrey',
   fiscalState: 'Nuevo León' as const,
   legalRepresentativeName: undefined,
+  address: 'Carretera a Laredo km 12, Apodaca',
 };
 
 /** The company the carrier sign-up keeps for after the email confirmation (D42). */
@@ -80,6 +83,7 @@ const carrierCompany = {
   contactName: 'Ana',
   contactEmail: 'c@x.mx',
   contactPhone: '+528112345678',
+  address: 'Carretera a Laredo km 12, Apodaca',
 };
 
 describe('signIn', () => {
@@ -269,6 +273,36 @@ describe('redeemAccessReset', () => {
       value: undefined,
     });
     expect(backend.redeemInvitation).toHaveBeenCalledWith({ token: TOKEN, password: 'nueva2026' });
+  });
+});
+
+describe('the phone by SMS (W4, D15-E4)', () => {
+  const PHONE = '+528110000099';
+
+  it('asks Auth for the code and confirms it, for the phone given', async () => {
+    const { actions, backend } = setup();
+    expect(await actions.sendPhoneCode(PHONE)).toEqual({ ok: true });
+    expect(backend.sendPhoneCode).toHaveBeenCalledWith(PHONE);
+    expect(await actions.verifyPhoneCode(PHONE, '123456')).toEqual({ ok: true });
+    expect(backend.verifyPhoneCode).toHaveBeenCalledWith(PHONE, '123456');
+  });
+
+  it('names each refusal, and a lost connection is the generic one', async () => {
+    const { actions } = setup({
+      sendPhoneCode: async () => ({ error: { code: 'phone_exists', status: 422 } }),
+      verifyPhoneCode: async () => ({ error: { code: 'otp_expired', status: 403 } }),
+    });
+    expect(await actions.sendPhoneCode(PHONE)).toEqual({ ok: false, error: 'phone_taken' });
+    expect(await actions.verifyPhoneCode(PHONE, '000000')).toEqual({
+      ok: false,
+      error: 'code_rejected',
+    });
+    const offline = setup({
+      sendPhoneCode: async () => {
+        throw new Error('network request failed');
+      },
+    });
+    expect(await offline.actions.sendPhoneCode(PHONE)).toEqual({ ok: false, error: 'generic' });
   });
 });
 

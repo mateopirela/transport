@@ -89,23 +89,38 @@ function createRpc(supabaseUrl: string, key: string, fetch: FetchLike): Rpc {
   };
 }
 
-/** The text of the file in chunks; stops past `maxBytes`. The SAT writes windows-1252. */
+/** The SAT writes windows-1252; UTF-8 only if the file says so with its byte order mark. */
+const decoderFor = (head: Uint8Array) =>
+  new TextDecoder(
+    head[0] === 0xef && head[1] === 0xbb && head[2] === 0xbf ? 'utf-8' : 'windows-1252',
+  );
+
+/** The text of the file in chunks; stops past `maxBytes`. */
 async function* decoded(
   body: ReadableStream<Uint8Array>,
   maxBytes: number,
 ): AsyncGenerator<string> {
   let decoder: TextDecoder | null = null;
+  // The first bytes, until there are three to look for the mark: a chunk may
+  // bring fewer.
+  let head = new Uint8Array(0);
   let bytes = 0;
   for await (const chunk of body) {
     bytes += chunk.byteLength;
     if (bytes > maxBytes) throw new ImportError('too_large', `more than ${maxBytes} bytes`);
-    // UTF-8 only if the file says so with its byte order mark.
-    decoder ??= new TextDecoder(
-      chunk[0] === 0xef && chunk[1] === 0xbb && chunk[2] === 0xbf ? 'utf-8' : 'windows-1252',
-    );
-    yield decoder.decode(chunk, { stream: true });
+    if (decoder) {
+      yield decoder.decode(chunk, { stream: true });
+      continue;
+    }
+    const joined = new Uint8Array(head.length + chunk.length);
+    joined.set(head);
+    joined.set(chunk, head.length);
+    head = joined;
+    if (head.length < 3) continue;
+    decoder = decoderFor(head);
+    yield decoder.decode(head, { stream: true });
   }
-  if (decoder) yield decoder.decode();
+  yield decoder ? decoder.decode() : decoderFor(head).decode(head);
 }
 
 interface Loaded {

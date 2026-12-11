@@ -174,6 +174,20 @@ Deno.test('loads the list of taxpayers that were not located, dated by the file'
   assert.equal(finished()?.p_list_date, '2026-01-17');
 });
 
+Deno.test('a file in UTF-8 is read as such, however its byte order mark is cut', async () => {
+  const bytes = new TextEncoder().encode(`\ufeff${CSV_69B}`);
+  for (const size of [1, 2, 3, 64]) {
+    const { call, saved } = setup({ file: () => new Response(inPieces(bytes, size)) });
+    assert.equal((await call()).status, 200, `pieces of ${size}`);
+    assert.equal(saved()[2]?.rfc, 'ÑCC030303CC3');
+  }
+  // The header on the first line, right after the mark.
+  const other = new TextEncoder().encode(`\ufeff${CSV_NOT_LOCATED}`);
+  const { call, saved } = setup({ file: () => new Response(inPieces(other, 1)) });
+  assert.equal((await call({ list: 'not_located' })).status, 200);
+  assert.equal(saved().length, 2);
+});
+
 Deno.test('an address in the environment replaces the one of the SAT', async () => {
   const { call, downloads } = setup({ env: { SAT_69B_CSV_URL: 'https://mirror.test/69b.csv' } });
   await call();

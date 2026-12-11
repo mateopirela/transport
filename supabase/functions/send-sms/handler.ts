@@ -26,7 +26,7 @@ export interface Dependencies {
 export const TOLERANCE_SECONDS = 300;
 /** Auth gives the hook 5 seconds. */
 const REQUEST_TIMEOUT_MS = 4_000;
-const MAX_BODY_CHARS = 64 * 1024;
+const MAX_BODY_BYTES = 64 * 1024;
 const defaultLog = createLogger({ service: 'send-sms' });
 
 const json = (body: unknown, status = 200) =>
@@ -81,6 +81,27 @@ export async function isSignedByAuth(
     }
   }
   return false;
+}
+
+/**
+ * The body, or null past the limit. Anyone can call this address, so it stops
+ * reading there instead of holding whatever is sent until the signature fails.
+ */
+async function readBody(request: Request): Promise<string | null> {
+  if (Number(request.headers.get('content-length')) > MAX_BODY_BYTES) {
+    await request.body?.cancel();
+    return null;
+  }
+  const decoder = new TextDecoder();
+  let text = '';
+  let bytes = 0;
+  // Leaving the loop cancels the rest of the body.
+  for await (const chunk of request.body ?? []) {
+    bytes += chunk.byteLength;
+    if (bytes > MAX_BODY_BYTES) return null;
+    text += decoder.decode(chunk, { stream: true });
+  }
+  return text + decoder.decode();
 }
 
 interface SmsRequest {
@@ -187,8 +208,8 @@ export async function handleSendSms(request: Request, deps: Dependencies): Promi
   // provider there is nothing to send with.
   if (keys.length === 0 || !provider) return fail(503, 'sms hook not configured');
 
-  const body = await request.text();
-  if (body.length > MAX_BODY_CHARS) return fail(413, 'request too large');
+  const body = await readBody(request);
+  if (body === null) return fail(413, 'request too large');
   if (!(await isSignedByAuth(request.headers, body, keys, (deps.now ?? Date.now)()))) {
     return fail(401, 'invalid signature');
   }

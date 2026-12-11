@@ -213,3 +213,42 @@ Deno.test('a provider that refuses or fails is an error for Auth', async () => {
   }
   assert.equal((await run({ method: 'GET' })).response.status, 405);
 });
+
+Deno.test('stops reading a body over the limit, with or without its length', async () => {
+  for (const declared of [true, false]) {
+    let pulled = 0;
+    let cancelled = false;
+    const body = new ReadableStream<Uint8Array<ArrayBuffer>>(
+      {
+        pull(controller) {
+          pulled += 1;
+          controller.enqueue(new Uint8Array(16 * 1024));
+        },
+        cancel() {
+          cancelled = true;
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    const response = await handleSendSms(
+      new Request('http://edge.test/send-sms', {
+        method: 'POST',
+        body,
+        headers: declared ? { 'content-length': String(10 ** 9) } : {},
+      }),
+      {
+        env: (name) =>
+          ({
+            SEND_SMS_HOOK_SECRETS: SECRET,
+            TWILIO_ACCOUNT_SID: SID,
+            TWILIO_AUTH_TOKEN: 'token',
+            TWILIO_FROM: '+15005550006',
+          })[name],
+        fetch: () => Promise.reject(new Error('nothing is sent')),
+      },
+    );
+    assert.equal(response.status, 413);
+    assert.ok(cancelled);
+    assert.ok(pulled <= 6, `${pulled} pieces read`);
+  }
+});

@@ -5,7 +5,7 @@
 -- documented in docs/demo-local.md.
 --
 -- What it creates (docs/plan-v1.md, B10):
---   * 2 admins (one with a second factor, R5), 3 shipper companies and 3
+--   * 2 admins (one with a second factor, R5), the logistics account (W2), 3 shipper companies and 3
 --     carrier companies (the third one is a "hombre-camión": a persona
 --     física that is also its own operator, D13).
 --   * 8 units of several kinds and types, and 7 operators (5 with an account,
@@ -146,17 +146,28 @@ select pg_temp.seed_user('5eed0001-0000-4000-8000-000000000013', '528110000013@t
 -- app on the first sign-in (e2e/tests/admin-second-factor.spec.ts).
 select pg_temp.seed_user('5eed0001-0000-4000-8000-000000000014', 'admin.nuevo@demo.test', 'shipper', 'Administración Nueva', '+52 81 1000 0016');
 
+-- Logística (W2, D39-E1): quotes and negotiates the brokered loads. It signed
+-- up as a client without a company and an admin gave it the role.
+select pg_temp.seed_user('5eed0001-0000-4000-8000-000000000015', 'logistica@demo.test', 'shipper', 'Logística Demo', '+52 81 1000 0017');
+
 -- Admins cannot sign up (handle_new_user): they are promoted by the database
 -- owner, as with the service role in staging and production.
 update public.profiles set role = 'admin'
 where id in ('5eed0001-0000-4000-8000-000000000001', '5eed0001-0000-4000-8000-000000000014');
 
+-- What admin_set_logistics writes (it needs an admin's session).
+update public.profiles set role = 'logistics', role_before_logistics = 'shipper'
+where id = '5eed0001-0000-4000-8000-000000000015';
+
 -- R5 (D46): admin@demo.test confirms each session with an authenticator app
 -- (TOTP, aal2). LOCAL TEST KEY, published in docs/demo-local.md: the e2e
 -- suite computes its codes (e2e/support/totp.ts). Never a real account's key.
+-- logistica@demo.test has its own one (W2).
 insert into auth.mfa_factors (id, user_id, friendly_name, factor_type, status, created_at, updated_at, secret)
 values ('5eed00f1-0000-4000-8000-000000000001', '5eed0001-0000-4000-8000-000000000001', 'Demo', 'totp',
-        'verified', now(), now(), 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP');
+        'verified', now(), now(), 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'),
+       ('5eed00f1-0000-4000-8000-000000000015', '5eed0001-0000-4000-8000-000000000015', 'Demo', 'totp',
+        'verified', now(), now(), 'KRSXG5CTMVRXEZLUKRSXG5CTMVRXEZLU');
 
 -- ---------------------------------------------------------------------------
 -- Companies, all approved by the admin, with their fiscal data (D16, G2)

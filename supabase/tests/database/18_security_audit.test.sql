@@ -272,6 +272,10 @@ select set_eq(
     -- policies ask whether a load is brokered (57_brokered_loads).
     'request_brokered_load', 'approve_brokered_quote', 'admin_quote_brokered_load', 'admin_brokered_loads',
     'client_loads', 'load_is_brokered',
+    -- Logística (W2, 83_logistics): whether the caller is logistics (aal2); an
+    -- admin gives the role to an account without a company, audited; the client
+    -- sends its own draft to the platform.
+    'is_logistics', 'admin_set_logistics', 'request_brokered_draft',
     -- Quick pay (I4): the carrier staff read the fee and request it; the
     -- admin reads the exposure and approves or rejects, audited (59_quick_pay).
     'carrier_quick_pay_fee_bps', 'request_quick_pay', 'admin_quick_pay_exposure', 'admin_approve_quick_pay',

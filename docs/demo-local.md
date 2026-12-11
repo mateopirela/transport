@@ -12,6 +12,7 @@ Contraseña de todos: **`Demo1234`**
 | ---------------------------- | ------------------------- | ------------------------------------------ | ------------------------------------------------------------------ |
 | `admin@demo.test`            | Admin                     | —                                          | Cola de verificación (1 documento pendiente), todas las cargas. Pide el segundo factor (R5): ver abajo |
 | `admin.nuevo@demo.test`      | Admin sin segundo factor  | —                                          | Primer ingreso de un admin: inscribe su app autenticadora en `/segundo-factor` (R5) |
+| `logistica@demo.test`        | Logística (W2)            | —                                          | `/logistica`: las cargas que los clientes mandan a Transport, con sus dos precios. Pide el segundo factor: ver abajo |
 | `ana.garza@demo.test`        | Cliente                   | Aceros del Norte (Monterrey)               | Viaje en descarga en GDL con mapa y chat; oferta pendiente         |
 | `luis.ramirez@demo.test`     | Cliente                   | Alimentos de Occidente (Guadalajara)       | Carga GDL → MTY publicada; contraoferta esperando al transportista; sin póliza anual del seguro de la mercancía (I1) |
 | `sofia.trevino@demo.test`    | Cliente                   | Empaques Plásticos Regios (Monterrey)      | Borrador, carga contratada con viaje asignado, carga expirada      |
@@ -25,7 +26,7 @@ Contraseña de todos: **`Demo1234`**
 | `miguel.hernandez@demo.test` | Operador                  | Fletes Tapatíos                            | Viaje asignado Apodaca → GDL: registrar la salida                  |
 | `81 1000 0013` (teléfono)    | Operador sin correo (G2)  | TRN · "Regional Monterrey"                 | Iván Garza: entra con su teléfono y `Demo1234` ("Correo o teléfono"); licencia aprobada, se le puede asignar `RF53-01` |
 
-**Segundo factor del admin (R5, D46):** `admin@demo.test` tiene un factor TOTP con la clave de prueba **`JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP`** (solo local; la usa `e2e/support/totp.ts`). Agrégala como clave manual a una app autenticadora (Google Authenticator, 1Password…) y escribe el código que muestra en `/segundo-factor`, después de la contraseña. `admin.nuevo@demo.test` no tiene factor: al entrar, la web le pide configurarlo. Cinco contraseñas o códigos equivocados seguidos bloquean la cuenta 15 minutos (`supabase db reset` lo limpia).
+**Segundo factor del admin (R5, D46):** `admin@demo.test` tiene un factor TOTP con la clave de prueba **`JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP`** (solo local; la usa `e2e/support/totp.ts`). Agrégala como clave manual a una app autenticadora (Google Authenticator, 1Password…) y escribe el código que muestra en `/segundo-factor`, después de la contraseña. `admin.nuevo@demo.test` no tiene factor: al entrar, la web le pide configurarlo. `logistica@demo.test` tiene el suyo, **`KRSXG5CTMVRXEZLUKRSXG5CTMVRXEZLU`** (también solo local). Cinco contraseñas o códigos equivocados seguidos bloquean la cuenta 15 minutos (`supabase db reset` lo limpia).
 
 **Código por SMS (W1, D15-E4):** nunca se manda un SMS en local. Los teléfonos de Ana, Jorge, Iván y Andrea, y `81 1000 0099` (que no es de nadie), se confirman con el código fijo **`123456`** (`[auth.sms.test_otp]` en `supabase/config.toml`); con cualquier otro número, Auth responde que no hay proveedor. El ajuste `auth.phone_verification` está apagado.
 
@@ -63,6 +64,8 @@ Enlaces de invitación demo de TRN (G2, token fijo, **solo local** y de un solo 
 ### Cargas intermediadas (I6)
 
 - **Carga de aceptación:** Apodaca → Zapopan (torton) de Aceros del Norte (carga 26), mandada a la plataforma: **$12,000** al cliente y **$10,800** a los transportistas, ya aceptada por Ana y publicada. Ana la ve "Buscando transportista" a $12,000; los transportistas la ven "Publicada por Transport" a $10,800 (web y app "Cargas"). Cuando el admin acepta una oferta de $10,800 en `/admin/intermediadas`, el libro del flete muestra $1,200 de margen solo al admin.
+
+- **Toda carga de un cliente pasa por Logística (W2, D39-E1):** el formulario y los borradores dicen "Enviar a Transport". El borrador de Sofía sirve para probarlo. Para volver a ver "Publicar carga", un admin prende `loads.direct_publishing`; en local, `update public.platform_settings set value = 'true' where key = 'loads.direct_publishing';`.
 
 ### Pago rápido (I4)
 

@@ -277,6 +277,32 @@ Riesgos que quedan al apagar "Confirm email", para decidir con ellos a la vista:
 
 Proveedor de SMS y ajuste: [release.md §3.9](release.md#39-sms-para-confirmar-el-teléfono-w1-d15-e4).
 
+## Logística (W2, D39-E1)
+
+Migraciones `20261211000000` a `20261211000200`, suite 83, la 18 y la matriz (la cuenta de Logística de la seed se prueba contra todas las tablas y todas las RPC). Logística es personal de la plataforma que solo ve y opera lo **intermediado**.
+
+- **El rol.** Nadie se registra con él (`handle_new_user` lo rechaza) ni se lo da: solo `admin_set_logistics`, de un admin con `aal2`, que queda en `audit_log` como cambio de `profiles`. Solo para una cuenta sin empresa ni fila de operador; un `check` impide que después tenga una. `role_before_logistics` guarda el rol anterior, que vuelve al quitarlo; con él se borran los avisos de intermediadas de esa cuenta, porque puede registrar una empresa después.
+- **Cuenta aparte para JP.** La cuenta con la que JP opera su empresa transportista no puede ser también Logística: así nadie acepta en nombre de Transport una oferta de su propia empresa con la misma sesión. El sistema no sabe que las dos cuentas son de la misma persona: como Logística, JP ve las ofertas de otros transportistas que compiten con su empresa.
+- **`is_logistics()`** exige `aal2`, como `is_admin()`, y no incluye al admin. Con solo la contraseña, Logística lee su propio perfil y nada más.
+
+**Los usos de `is_admin()`, uno por uno.** Acepta además a Logística, y solo sobre cargas intermediadas:
+
+| Dónde | Qué le permite |
+| --- | --- |
+| `admin_brokered_loads`, `admin_quote_brokered_load` | Leer los dos precios y cotizar. Las dos ya filtraban por `brokered` |
+| `lock_offer_for_response` (la usan `accept_offer`, `reject_offer`, `counter_offer` y `withdraw_offer`) | Responder como Transport. En una carga directa responde `offer not found` |
+| `open_conversation` (trigger) | Que al aceptar una oferta el viaje abra sus chats. No le da lectura de ninguno |
+| `load_negotiation_carriers`, `load_offer_vehicles` | Quién oferta y con qué camión |
+| `load_is_brokered` | La respuesta que usan las políticas |
+| Políticas propias de `select` en `load_client_prices`, `loads`, `negotiations`, `offers` y `trips` | Solo las filas de cargas intermediadas |
+| `audit_admin_action` (trigger) | Nada: audita lo que Logística cambia |
+
+Todo lo demás sigue solo para el admin: documentos y su bucket, empresas, usuarios, ajustes, bitácora, libro del flete y sus facturas, camiones, operadores, cargas directas, `cancel_load`, `cancel_trip`, `admin_create_offer`, `admin_accept_offer`.
+
+**Lo que se cerró de paso.** Las políticas de `trip_events`, `trip_evidence`, `incidents` y el bucket `evidence` se abren a quien lee la fila del viaje, así que la política nueva de `trips` habría abierto también los eventos con su posición, las fotos y las incidencias. Las cuatro excluyen a Logística: sigue el estado del viaje, no su detalle.
+
+**Publicación directa.** `publish_load` está cerrada para el cliente (`55000`, detalle estable `direct_publishing_closed`) mientras `loads.direct_publishing` esté apagado, que es como nace; solo un admin lo cambia, con bitácora. `request_brokered_draft` manda a la plataforma un borrador propio con las validaciones de `request_brokered_load`; un borrador no tiene ofertas ni lo ha leído ningún transportista, y el cambio a intermediada no se deshace. El margen sigue igual que en I6: ni el cliente ni el transportista lo reciben.
+
 ## Dependencias
 
 `pnpm audit` corre en CI (job `audit`) y falla con cualquier aviso alto o crítico que no esté en la lista revisada (`auditConfig.ignoreGhsas` en `pnpm-workspace.yaml`).

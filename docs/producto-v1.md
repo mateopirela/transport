@@ -61,7 +61,7 @@
 - **Tiempo típico en tu sitio** (D32): en cada carga y viaje, cuánto tardan los camiones en cargar y descargar en sus propios sitios (espera + maniobra), medido con sus viajes anteriores.
 - **Compartir** una carga o el seguimiento de un viaje con un enlace público de solo lectura (D23). El seguimiento público muestra el mismo fin estimado de descarga que ve el cliente, solo la hora: sin decir en cuántos viajes se basa.
 - Reportar incidencias.
-- **Cargas intermediadas** (D39): al publicar, la opción "Que la plataforma consiga el transportista" manda la carga a Transport con un precio objetivo opcional ("Por cotizar" si se deja vacío). Transport le envía **su precio**; la carga queda "Esperando tu aprobación" hasta que el cliente lo acepta, y entonces se publica a los transportistas. El cliente no edita esa carga ni ve las ofertas de los transportistas: ve su precio, cuando Transport consigue el transportista ("Tu carga tiene transportista") y el viaje como cualquier otro. Nunca ve la tarifa del transportista.
+- **Cargas intermediadas** (D39, D39-E1): toda carga del cliente se manda a Transport ("Enviar a Transport"), donde la atiende Logística o el administrador, con un precio objetivo opcional ("Por cotizar" si se deja vacío). Transport le envía **su precio**; la carga queda "Esperando tu aprobación" hasta que el cliente lo acepta, y entonces se publica a los transportistas. El cliente no edita esa carga ni ve las ofertas de los transportistas: ve su precio, cuando Transport consigue el transportista ("Tu carga tiene transportista") y el viaje como cualquier otro. Nunca ve la tarifa del transportista.
 
 ### Gerente (app y web)
 - Registro de la empresa: RFC y razón social, Constancia de Situación Fiscal, representante legal (nombre e identificación) y domicilio fiscal; en el mismo formulario puede agregar sus **unidades de negocio** (opcional, D19-E1: "Puedes hacerlo después en Mi Empresa"). Usuario con nombre, correo, teléfono y contraseña.
@@ -149,10 +149,10 @@
 
 ### Flujo principal (D19–D22)
 
-1. El **cliente** publica una carga (origen, destino, fecha, mercancía y precio).
+1. El **cliente** registra una carga (origen, destino, fecha y mercancía) y la manda a Transport, que le pone precio; al aceptarlo, la carga se publica a los transportistas (D39-E1).
 2. El **coordinador** ve las cargas, o recibe una notificación de una carga cercana a un camión disponible y compatible de su unidad de negocio.
 3. El coordinador **oferta** precio y disponibilidad (con el camión que propone).
-4. El cliente compara las ofertas y **elige** una. Se crea el viaje.
+4. Transport (Logística) responde las ofertas y **elige** una, nunca por encima del precio del cliente. Se crea el viaje y el cliente recibe el aviso.
 5. La plataforma **comparte automáticamente** al cliente los documentos aprobados de la empresa transportista; al asignar, también los de la unidad y el operador (D21).
 6. Si el cliente lo necesita, **da de alta** al transportista como proveedor (D21).
 7. El coordinador **confirma camión y operador**.

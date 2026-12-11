@@ -59,7 +59,9 @@ test('the suggested road shows the catalog tolls, follows the admin and the avoi
     // catalog, so it says it does not consider the restrictions of a truck.
     const waze = page.getByRole('link', { name: roadsCopy.map.openWaze });
     expect(await waze.getAttribute('href')).toMatch(/^https:\/\/waze\.com\/ul\?ll=20\.\d+/u);
-    await expect(page.getByText(roadsCopy.map.navigationNotForTrucks)).toBeVisible();
+    await expect(
+      page.getByText(roadsCopy.map.navigationNotForTrucks, { exact: false }),
+    ).toBeVisible();
     await expect(page.getByText(roadsCopy.truck.unchecked)).toBeVisible();
     await expect(page.getByText(roadsCopy.truck.label)).toHaveCount(0);
   });

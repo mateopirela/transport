@@ -424,6 +424,7 @@ Deno.test('with its key HERE draws the road for the truck and Google is not aske
   assert.equal(sent.get('vehicle[width]'), '260');
   assert.equal(sent.get('vehicle[length]'), '2300');
   assert.equal(sent.get('vehicle[grossWeight]'), '36000', 'tare plus the load');
+  assert.equal(sent.get('vehicle[currentWeight]'), '36000');
   assert.equal(sent.get('vehicle[weightPerAxle]'), '7375');
   assert.equal(sent.get('vehicle[axleCount]'), '5');
   assert.equal(sent.get('vehicle[trailerCount]'), '1');
@@ -565,6 +566,7 @@ Deno.test('a hazardous load declares every class; a straight truck has no tracto
   await handleTripRoutePath(post({ tripId: TRIP }), deps);
   const sent = new URL(hereCall(calls)?.url ?? '').searchParams;
   assert.match(sent.get('vehicle[shippedHazardousGoods]') ?? '', /explosive.*flammable/u);
+  assert.equal(sent.get('vehicle[tunnelCategory]'), 'B');
   assert.equal(sent.get('vehicle[type]'), null);
   assert.equal(sent.get('vehicle[trailerCount]'), '0');
   assert.equal(sent.get('vehicle[grossWeight]'), '14000');
@@ -595,11 +597,17 @@ Deno.test('the tolls of HERE: sections add up, and no figure is never a zero', (
   assert.equal(tolls({ summary: {}, tolls: [] }), 0, 'a free road costs nothing');
   assert.equal(tolls({ summary: {} }), null, 'tolls without a total');
   assert.equal(tolls(price({ type: 'value', currency: 'USD', value: 60 })), null);
-  assert.equal(
-    tolls({}, { notices: [{ code: 'tollsDataUnavailable', severity: 'critical' }] }),
-    null,
-    'the road is still good without its tolls',
-  );
+  for (const code of [
+    'tollsDataUnavailable',
+    'tollsDataTemporarilyUnavailable',
+    'currencyUnsupported',
+  ]) {
+    assert.equal(
+      tolls({}, { summary: {}, tolls: [], notices: [{ code, severity: 'critical' }] }),
+      null,
+      `${code}: unknown, not free, and the road is still good`,
+    );
+  }
   assert.equal(
     tolls({ notices: [{ code: 'violatedVehicleRestriction', severity: 'critical' }] }),
     'violatedVehicleRestriction',

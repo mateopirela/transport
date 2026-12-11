@@ -186,10 +186,11 @@ export interface RouteAckSheetHandle {
 /**
  * The operator's confirmation of the assigned route before leaving (D31-E1):
  * the corridor and its summary, what its trace considers of a truck (W5), the
- * box "Seguiré la ruta asignada" and "Confirmar ruta", which stays off until the box is ticked. `confirm` calls
- * acknowledge_trip_route; when it fails the sheet stays open and says why
- * (no connection: the confirmation is never queued on the phone). A trip
- * whose route is gone has nothing left to confirm, so that closes it too.
+ * box "Seguiré la ruta asignada" and "Confirmar ruta", which stays off until
+ * the box is ticked. `confirm` calls acknowledge_trip_route; when it fails the
+ * sheet stays open and says why (no connection: the confirmation is never
+ * queued on the phone). A trip whose route is gone has nothing left to
+ * confirm, so that closes it too.
  */
 export function RouteAckSheet({
   ref,

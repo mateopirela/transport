@@ -86,7 +86,8 @@ export function RouteDeviationsSection({
 /**
  * Asks once per trip for the road trace of its assigned route while it is
  * not drawn for its truck (T5, W5): the server draws it with HERE, or else
- * with Google Routes, and stores it; `onRoad` reloads the screen to draw it. Silent when it cannot.
+ * with Google Routes, and stores it; `onRoad` reloads the screen to draw it.
+ * Silent when it cannot.
  */
 export function useRoadPathRequest(
   client: Supabase | null,

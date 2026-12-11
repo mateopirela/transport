@@ -76,13 +76,19 @@ export function hereRoutesUrl(
     'vehicle[width]': String(truck.widthCm),
     'vehicle[length]': String(truck.lengthCm),
     'vehicle[grossWeight]': String(truck.grossWeightKg),
+    // The truck goes loaded: the signs of current weight count the same.
+    'vehicle[currentWeight]': String(truck.grossWeightKg),
     'vehicle[weightPerAxle]': String(truck.weightPerAxleKg),
     'vehicle[axleCount]': String(truck.axles),
     'vehicle[trailerCount]': String(truck.trailers),
   });
   // A straight truck is HERE's default type.
   if (truck.type === 'tractor') params.set('vehicle[type]', 'tractor');
-  if (truck.hazmat) params.set('vehicle[shippedHazardousGoods]', HAZARDOUS_GOODS);
+  if (truck.hazmat) {
+    params.set('vehicle[shippedHazardousGoods]', HAZARDOUS_GOODS);
+    // The strictest code of tunnels, for the same reason.
+    params.set('vehicle[tunnelCategory]', 'B');
+  }
   for (const via of vias) {
     params.append('via', `${at(via)};snapRadius=${VIA_SNAP_RADIUS_M}!passThrough=true`);
   }
@@ -105,8 +111,12 @@ const noticesOf = (value: unknown) =>
     critical: n.severity === 'critical',
   }));
 
-/** Notices that leave the tolls without a figure to trust. */
-const TOLL_NOTICES = new Set(['tollsDataUnavailable', 'currencyUnsupported']);
+/**
+ * Notices that leave the tolls without a figure to trust, for good or for a
+ * while (tollsDataUnavailable, tollsDataTemporarilyUnavailable,
+ * currencyUnsupported): they say nothing of the road.
+ */
+const isTollNotice = (code: string) => /^(?:tolls|currency)/iu.test(code);
 
 /**
  * The route of a HERE answer, or why it is not one. A critical notice means
@@ -121,11 +131,11 @@ export function parseHereRoute(body: unknown): HereRoute | { refused: string } {
     return { refused: noticesOf(body)[0]?.code ?? 'no_route' };
   }
   const notices = [route, ...sections].flatMap(noticesOf);
-  const critical = notices.find((n) => n.critical && !TOLL_NOTICES.has(n.code));
+  const critical = notices.find((n) => n.critical && !isTollNotice(n.code));
   if (critical) return { refused: critical.code };
 
   const points: Point[] = [];
-  let tollsCents: number | null = notices.some((n) => TOLL_NOTICES.has(n.code)) ? null : 0;
+  let tollsCents: number | null = notices.some((n) => isTollNotice(n.code)) ? null : 0;
   for (const section of sections) {
     const line =
       typeof section.polyline === 'string' ? decodeFlexiblePolyline(section.polyline) : null;

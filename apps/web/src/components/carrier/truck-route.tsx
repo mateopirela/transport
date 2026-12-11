@@ -64,7 +64,9 @@ export function NavigationLinks({
           </a>
         ))}
       </p>
-      <p className="text-footnote text-text-dim">{roadsCopy.map.navigationNotForTrucks}</p>
+      <p className="text-footnote text-text-dim">
+        {roadsCopy.map.openWazeHint} {roadsCopy.map.navigationNotForTrucks}
+      </p>
     </div>
   );
 }

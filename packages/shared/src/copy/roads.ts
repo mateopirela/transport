@@ -139,7 +139,7 @@ export const roadsCopy = {
     straightLines: 'Trazo aproximado: une los puntos de la ruta con líneas rectas.',
     /** Waze takes only a destination: it does not follow the corridor. */
     openWaze: 'Abrir en Waze',
-    openWazeHint: 'Va directo a la entrega, sin pasar por los puntos de la ruta.',
+    openWazeHint: 'Waze va directo a la entrega, sin pasar por los puntos de la ruta.',
     navigationNotForTrucks: 'Waze y Google Maps no consideran restricciones para camión.',
     origin: 'Origen',
     destination: 'Destino',

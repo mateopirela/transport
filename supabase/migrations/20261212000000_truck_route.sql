@@ -8,8 +8,9 @@
 --     Only HERE's trace is shown as a truck's. `path_source` does not change:
 --     `road` is still any trace by road, which is what the detection of T5
 --     measures with its 5 km threshold.
---   * A trace for a truck is of THAT truck: assigning another unit (other
---     axles, body…) to the trip draws it again, even on the same corridor.
+--   * A trace for a truck is of THAT truck: before the trip leaves, assigning
+--     another unit or editing the body or the axles of the one it has draws
+--     it again, even on the same corridor.
 --   * A trace of Google is asked for again, so HERE replaces it once its key
 --     exists, but only before the trip leaves: the route of a truck that is
 --     already on the road is not moved to another road (it would also raise
@@ -117,6 +118,37 @@ begin
 end;
 $$;
 
+-- A unit whose body or axles are edited while a trip has not left: the trace
+-- drawn for the truck as it was goes. Touching the segments fires the trigger
+-- above, which compares the truck. On the road the route is not moved.
+-- Locks: the unit (this update), then the route, as assign_trip does.
+create function public.vehicles_redraw_truck_routes()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  update public.trip_routes r
+  set segments = r.segments
+  from public.trips t
+  where t.id = r.trip_id
+    and t.vehicle_id = new.id
+    and t.status in ('pending_assignment', 'assigned')
+    and r.path_provider = 'here';
+  return null;
+end;
+$$;
+
+revoke all on function public.vehicles_redraw_truck_routes() from public, anon, authenticated, service_role;
+
+create trigger vehicles_redraw_truck_routes
+after update of kind, unit_type, axle_count on public.vehicles
+for each row
+when (old.kind is distinct from new.kind or old.unit_type is distinct from new.unit_type
+      or old.axle_count is distinct from new.axle_count)
+execute function public.vehicles_redraw_truck_routes();
+
 -- ---------------------------------------------------------------------------
 -- RPC: whether a trip needs its road trace, for which points and which truck
 -- ---------------------------------------------------------------------------
@@ -180,7 +212,9 @@ grant execute on function public.request_trip_route_path(uuid) to authenticated;
 -- ---------------------------------------------------------------------------
 -- As T5, plus the provider, the truck (only with HERE, and required) and the
 -- tolls with their date. Both replace an approximate trace; only HERE
--- replaces one of Google, and only before the trip leaves. The defaults keep
+-- replaces one of Google, and only before the trip leaves. A trace for a
+-- truck that is no longer the trip's (edited while HERE answered) is not
+-- stored. The defaults keep
 -- the function deployed before this migration working (Google's trace).
 drop function public.store_trip_route_path_service(uuid, timestamptz, text);
 create function public.store_trip_route_path_service(
@@ -201,6 +235,7 @@ declare
   v_line extensions.geometry;
   v_load public.loads;
   v_status public.trip_status;
+  v_vehicle_id uuid;
 begin
   if (select auth.role()) is distinct from 'service_role' then
     raise exception 'service role required' using errcode = '42501';
@@ -232,9 +267,13 @@ begin
                                  v_load.destination_lat, v_load.destination_lng) > 25 then
     raise exception 'invalid polyline' using errcode = '22023';
   end if;
-  -- FOR SHARE: the trip cannot leave between this check and the update. The
-  -- same order as assign_trip (the trip, then its route).
-  select t.status into v_status from public.trips t where t.id = p_trip_id for share;
+  -- FOR SHARE: the trip cannot leave, nor its unit be edited, between these
+  -- checks and the update. The order of assign_trip: trip, unit, route.
+  select t.status, t.vehicle_id into v_status, v_vehicle_id from public.trips t where t.id = p_trip_id for share;
+  perform 1 from public.vehicles v where v.id = v_vehicle_id for share;
+  if p_provider = 'here' and p_truck is distinct from public.trip_route_truck(p_trip_id) then
+    return false;
+  end if;
   update public.trip_routes r
   set path_source = 'road',
       path_polyline = p_polyline,

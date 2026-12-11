@@ -5,7 +5,8 @@
 --     Google only before the trip leaves, once an hour;
 --   * store_trip_route_path_service keeps the provider, the truck and the
 --     tolls, and refuses what does not add up;
---   * another truck, even with the same axles, draws the trace again;
+--   * another truck, even with the same axles, or the same one edited before
+--     the trip leaves, draws the trace again;
 --   * the cache keeps who drew each trace; only the service role uses it;
 --   * RLS of trip_routes does not change: the new columns are the route's.
 -- The catalog and fixtures are those of 81_route_deviation.
@@ -14,7 +15,7 @@ create extension if not exists pgtap with schema extensions;
 -- This file publishes direct loads (W2, D39-E1: off by default).
 update public.platform_settings set value = 'true' where key = 'loads.direct_publishing';
 
-select plan(44);
+select plan(57);
 
 -- I1: the cargo insurance takes no part in this test.
 update public.trip_document_requirements set is_required = false, blocks_departure = false where kind = 'cargo_insurance';
@@ -417,6 +418,35 @@ select matches(tests.ask('a8000000-0000-4000-8000-000000000002'), '"unitType": "
 select is(tests.store('google', null, null, null), 'true', 'a road of Google');
 select tests.assign('a');
 select is(tests.trace(), 'road,google,-,-,f,t', 'is of no truck in particular: it stays');
+
+-- The same truck, edited by the Gerente (the app writes the row) before the trip leaves.
+create function tests.edit(p_set text)
+returns text
+language sql
+as $$
+  select tests.as_user('a8000000-0000-4000-8000-000000000002',
+    format('update public.vehicles set %s where id = %L returning true', p_set, 'e8000000-0000-4000-8000-00000000000a'));
+$$;
+create function tests.store_here()
+returns text
+language sql
+as $$ select tests.store('here', public.trip_route_truck(tests.val('trip1')), 74800, now()) $$;
+select is(tests.store_here(), 'true', 'HERE again');
+select is(tests.edit($$fleet_number = 'T-1'$$), 'true', 'the Gerente edits something else of the truck');
+select is(tests.trace(), 'road,here,dry_van,74800,t,f', 'and its route stays');
+select is(tests.edit('axle_count = 6'), 'true', 'then its axles');
+select is(tests.trace(), 'approximate,-,-,-,f,f', 'the route of the truck as it was goes');
+select matches(tests.ask('a8000000-0000-4000-8000-000000000002'), '"axles": 6', 'and is asked with the new axles');
+select is(tests.store('here', jsonb_set(public.trip_route_truck(tests.val('trip1')), '{axles}', '5'), 1, now()), 'false',
+  'a trace asked for before the edit is not stored');
+select is(tests.store_here(), 'true', 'the one of the truck as it is, is');
+select is(tests.edit($$unit_type = 'flatbed'$$), 'true', 'another body');
+select is(tests.trace(), 'approximate,-,-,-,f,f', 'is another truck too');
+select is(tests.store_here(), 'true', 'drawn again');
+update public.trips set status = 'in_transit', started_at = now() where id = tests.val('trip1');
+select is(tests.edit('axle_count = 5'), 'true', 'a truck edited on the road');
+select is(tests.trace(), 'road,here,flatbed,74800,t,f', 'keeps the route its operator follows');
+update public.trips set status = 'assigned', started_at = null where id = tests.val('trip1');
 
 -- ---------------------------------------------------------------------------
 -- The cache

@@ -313,6 +313,7 @@ Migración `20261212000000_truck_route.sql` y Edge Function `trip-route-path`. N
 - **Qué sale a HERE:** los puntos de la ruta y las medidas, el peso y los ejes del camión, y si la carga es peligrosa. Ni el viaje, ni la empresa, ni el operador.
 - **`request_trip_route_path`** conserva su autorización (Gerente, Coordinador de la unidad, operador del viaje o admin; `42501` para los demás, igual que un viaje que no existe) y ahora contesta también el tipo de unidad, los ejes y el peso de la carga, que esas cuentas ya leían.
 - **`store_trip_route_path_service`**, **`get_route_path_service`** y **`put_route_path_service`** siguen siendo solo del service role. Un trazo no puede decir que es de HERE sin el camión para el que se pidió, y uno de Google no puede traer casetas.
+- **`vehicles_redraw_truck_routes`** (trigger, `security definer`, revocado de todos los roles): al editar la carrocería o los ejes de una unidad, borra el trazo de HERE de sus viajes que no han salido, para que se pida con el camión como quedó. No recibe datos del cliente más allá de la unidad que ya podía editar.
 - **Un trazo de auto no se sirve como de camión:** la llave de la caché lleva proveedor, perfil del camión (con el peso) y puntos, y la función descarta una fila cuyo proveedor no es el que pidió. Con un aviso crítico de HERE (una vía prohibida para ese camión) el trazo se descarta entero.
 - **La ruta no cambia con el camión en camino:** HERE solo reemplaza un trazo de Google antes de la salida, y se revisa otra vez al guardarlo, con el viaje bloqueado.
 

@@ -9,21 +9,22 @@ import {
   type OwnerOperatorGate,
   type Requirement,
   type RequirementProgress,
-  type SubmittedDocument,
   type Tables,
   type VehicleReadiness,
 } from '@transport/shared';
 
+import type { WebDocument } from '../verification/document';
+
 // Pure part of the carrier's fleet reads (G10b): readiness, document progress
 // and summaries of the rows fleet.ts loads. No I/O, so Vitest covers it.
 
-export type FleetProgress = RequirementProgress<Requirement, SubmittedDocument>[];
+export type FleetProgress = RequirementProgress<Requirement, WebDocument>[];
 
 /** The company, the active requirement catalog and the company's documents. */
 export interface FleetContext {
   company: Pick<Tables<'companies'>, 'id' | 'type' | 'rfc' | 'legal_name'>;
   requirements: Requirement[];
-  documents: SubmittedDocument[];
+  documents: WebDocument[];
   /**
    * R4 (D13): what blocks the hombre-camión's units from his own documents,
    * as carrier_owner_operator_gate answers it (a Coordinador cannot read his

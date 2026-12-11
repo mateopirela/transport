@@ -1,4 +1,4 @@
-import { clientListsCopy, LOAD_STATUSES, loadsCopy, loadStatusLabels } from '@transport/shared';
+import { clientListsCopy, loadsCopy } from '@transport/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
@@ -9,7 +9,7 @@ import { Empty } from '@/components/ui/empty';
 import { PageHeader } from '@/components/ui/page-header';
 import { Segmented } from '@/components/ui/segmented';
 import { listCompanyLoads, LOADS_PAGE_SIZE, shipperContext } from '@/lib/loads/queries';
-import { parseStatusFilter } from '@/lib/loads/status';
+import { LOAD_LIST_FILTERS, loadFilterLabel, parseStatusFilter } from '@/lib/loads/status';
 import { parsePage, withParams } from '@/lib/pagination';
 import { paths } from '@/lib/routing';
 
@@ -18,7 +18,8 @@ const c = loadsCopy.list;
 export const metadata: Metadata = { title: c.title };
 
 /**
- * The shipper's loads, filterable by status (B13), as a table (V3): the
+ * The shipper's loads, filterable by status and by the stage of their quote
+ * (B13, W3), as a table (V3): the
  * route, the pickup, the unit, the price and the status. "Nueva carga" is
  * the one primary, in the header.
  */
@@ -32,9 +33,9 @@ export default async function LoadsPage({ searchParams }: PageProps<'/cliente/ca
 
   const filters = [
     { value: 'all', label: c.all, href: withParams(paths.shipperLoads, {}, {}) },
-    ...LOAD_STATUSES.map((value) => ({
+    ...LOAD_LIST_FILTERS.map((value) => ({
       value,
-      label: loadStatusLabels[value],
+      label: loadFilterLabel(value),
       href: withParams(paths.shipperLoads, {}, { estado: value }),
     })),
   ];

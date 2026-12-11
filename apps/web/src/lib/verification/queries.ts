@@ -6,19 +6,19 @@ import {
   type DocumentOwnerType,
   type Requirement,
   type RequirementProgress,
-  type SubmittedDocument,
   type Tables,
 } from '@transport/shared';
 
 import type { Supabase } from '../viewer';
+import type { WebDocument } from './document';
 import { selectAll } from './paging';
 
 const REQUIREMENT_COLUMNS =
   'id, code, name, description, owner_type, company_type, taxpayer_type, is_required, optional_for, requires_expiry, sort_order, archived_at';
 const DOCUMENT_COLUMNS =
-  'id, requirement_id, owner_type, owner_id, status, review_notes, expires_at, created_at, archived_at, file_name';
+  'id, requirement_id, owner_type, owner_id, status, review_notes, expires_at, created_at, archived_at, file_name, ine_qr_url';
 
-export type Progress = RequirementProgress<Requirement, SubmittedDocument>[];
+export type Progress = RequirementProgress<Requirement, WebDocument>[];
 
 export interface OwnerVerification {
   ownerType: DocumentOwnerType;
@@ -29,8 +29,9 @@ export interface OwnerVerification {
 
 /** A pending document that no current requirement or active owner shows. */
 export interface UnlistedDocument {
-  document: SubmittedDocument;
+  document: WebDocument;
   requirementName: string;
+  requirementCode: string | null;
   ownerType: DocumentOwnerType;
   ownerLabel: string;
   requiresExpiry: boolean;
@@ -157,6 +158,7 @@ export async function loadCompanyVerification(
     .map((document) => ({
       document,
       requirementName: requirements.get(document.requirement_id)?.name ?? '—',
+      requirementCode: requirements.get(document.requirement_id)?.code ?? null,
       ownerType: document.owner_type,
       ownerLabel: labels.get(document.owner_id) ?? '—',
       requiresExpiry: requirements.get(document.requirement_id)?.requires_expiry ?? false,

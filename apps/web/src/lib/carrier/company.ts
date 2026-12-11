@@ -150,6 +150,19 @@ export async function loadManagerCompany(
   };
 }
 
+/** The address of the company and its fiscal one, which may fill it (D57). */
+export async function loadCompanyAddress(supabase: Supabase, companyId: string) {
+  const { data, error } = await supabase
+    .from('companies')
+    .select(
+      'address, fiscal_street, fiscal_exterior_number, fiscal_interior_number, fiscal_neighborhood, fiscal_postal_code, fiscal_municipality, fiscal_state',
+    )
+    .eq('id', companyId)
+    .single();
+  if (error) throw new Error(`Company address query failed: ${error.message}`);
+  return data;
+}
+
 export interface CompanyCoordinators {
   /** The business units a screen may name (never the internal one). */
   units: BusinessUnitRow[];

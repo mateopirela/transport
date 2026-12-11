@@ -14,8 +14,8 @@ import { adminBrokeredPath, paths } from '../routing';
 import { createClient } from '../supabase/server';
 import { brokeredAdminErrorMessage } from './errors';
 
-// Admin actions of the brokered loads (I6, D39). Each one is an RPC that
-// checks the admin and the prices in Postgres (…_brokered_loads.sql); the
+// Actions of the admin and of Logística (W3) on the brokered loads (I6, D39).
+// Each one is an RPC that checks who calls and the prices in Postgres (…_brokered_loads.sql); the
 // checks here only give a clearer message first. Every change is audited.
 
 const notConfigured: FormState = { error: authErrors.notConfigured };
@@ -24,6 +24,8 @@ const e = brokeredCopy.errors;
 function refresh(loadId: string) {
   revalidatePath(paths.adminBrokered);
   revalidatePath(adminBrokeredPath(loadId));
+  // Logística does the same from its own area (W3, D39-E1).
+  revalidatePath(paths.logistics, 'layout');
 }
 
 function pesos(formData: FormData, name: string): number | null {

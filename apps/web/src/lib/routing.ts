@@ -354,6 +354,24 @@ export function resolveRoute(pathname: string, viewer: Viewer): string | null {
 }
 
 /**
+ * Where a signed-in account really ends up when it asks for `pathname`: the
+ * step of the entry it still owes (the second factor, the terms, the phone)
+ * or its home. A server action redirects straight there, because the client
+ * router does not follow a second redirect.
+ */
+export function landingFor(pathname: string, viewer: NonNullable<Viewer>): string {
+  // `next` may carry a query: the rules only read the path.
+  const { pathname: path } = new URL(pathname, 'http://localhost');
+  const target = resolveRoute(path, viewer);
+  if (!target) return pathname;
+  // A step that keeps where it was going keeps it whole, query included.
+  if (target.endsWith(`?next=${encodeURIComponent(path)}`)) {
+    return `${target.slice(0, target.indexOf('?'))}?next=${encodeURIComponent(pathname)}`;
+  }
+  return target;
+}
+
+/**
  * Sanitizes a post-login `next` parameter: only same-origin relative paths
  * are accepted, so it cannot be used as an open redirect.
  */

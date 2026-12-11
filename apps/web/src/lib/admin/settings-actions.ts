@@ -10,9 +10,11 @@ import {
   isValidSupportHours,
   normalizeSupportWhatsapp,
   parseDeviationKm,
+  PHONE_VERIFICATION_SETTING,
   ROUTE_DEVIATION_SETTING_KEYS,
   routeDeviationCopy,
   SUPPORT_SETTING_KEYS,
+  waveWWebCopy,
   type RoutePathSource,
 } from '@transport/shared';
 import { revalidatePath } from 'next/cache';
@@ -29,7 +31,7 @@ const c = adminSettingsCopy;
 
 async function setSetting(
   key: string,
-  value: string | number | null,
+  value: string | number | boolean | null,
   invalid: string,
 ): Promise<FormState> {
   const supabase = await createClient();
@@ -85,6 +87,18 @@ export async function setSupportHoursAction(
     ? await setSetting(SUPPORT_SETTING_KEYS.hours, hours.trim(), c.errors.invalidHours)
     : { error: c.errors.invalidHours };
   return keepTyped(state, 'hours', hours);
+}
+
+/** Whether every account confirms its phone with a code by SMS (W3, D15-E4). */
+export async function setPhoneVerificationAction(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const on = formData.get('on');
+  if (on !== 'true' && on !== 'false') return { error: c.errors.generic };
+  const state = await setSetting(PHONE_VERIFICATION_SETTING, on === 'true', c.errors.generic);
+  const { onDone, offDone } = waveWWebCopy.phoneSetting;
+  return state.error ? state : { message: on === 'true' ? onDone : offDone };
 }
 
 /** One of Fulmis' fiscal data (I5), normalized as Postgres saves it, or with "Quitar", none. */

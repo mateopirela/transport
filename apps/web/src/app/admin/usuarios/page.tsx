@@ -8,6 +8,7 @@ import {
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
+import { LogisticsRoleForm } from '@/components/admin/logistics-role-form';
 import { Pager } from '@/components/pager';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Empty } from '@/components/ui/empty';
@@ -16,6 +17,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { Search } from '@/components/ui/search';
 import { Table, TableCell, TableRow } from '@/components/ui/table';
 import { StatusBadge } from '@/components/verification';
+import { logisticsRoleChange } from '@/lib/admin/logistics-role';
 import { parsePage, withParams } from '@/lib/pagination';
 import { adminCompanyPath, paths } from '@/lib/routing';
 import { requireAccess } from '@/lib/session';
@@ -116,6 +118,13 @@ export default async function AdminUsersPage({ searchParams }: PageProps<'/admin
                   {user.last_sign_in_at ? formatDateTime(user.last_sign_in_at) : c.never}
                 </TableCell>
                 <TableCell action>
+                  {logisticsRoleChange(user) && (
+                    <LogisticsRoleForm
+                      userId={user.id}
+                      name={user.full_name}
+                      isLogistics={user.role === 'logistics'}
+                    />
+                  )}
                   {user.company_id && (
                     <Link
                       href={adminCompanyPath(user.company_id)}

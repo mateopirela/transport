@@ -255,3 +255,22 @@ describe('chatAttachmentHref', () => {
     );
   });
 });
+
+describe('the notices of Logística (W3, D39-E1)', () => {
+  const load = '5eed0005-0000-4000-8000-000000000026';
+
+  it('open the load they are about, in its area', () => {
+    for (const type of [
+      'brokered_load_requested',
+      'brokered_quote_approved',
+      'offer_received',
+      'counter_offer_received',
+      'offer_accepted',
+    ] as const) {
+      expect(notificationHref(type, { loadId: load }, 'logistica')).toBe(
+        `/logistica/cargas/${load}`,
+      );
+      expect(notificationHref(type, { loadId: 'x' }, 'logistica')).toBeNull();
+    }
+  });
+});

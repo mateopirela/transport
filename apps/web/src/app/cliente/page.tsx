@@ -5,6 +5,7 @@ import {
   loadsCopy,
   shellCopy,
   tripProgressCopy,
+  waveWWebCopy,
 } from '@transport/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -57,13 +58,25 @@ export default async function ShipperHomePage() {
       />
 
       <KpiGrid aria-label={c.summary} className="mb-8">
-        <KpiTile
-          label={c.kpis.offers}
-          value={kpis.offers}
-          hint={c.kpis.offersHint(kpis.offerLoads)}
-          href={`${paths.shipperLoads}?estado=negotiating`}
-          attention={kpis.offers > 0}
-        />
+        {/* The carriers' offers are the client's only on a load published before
+            W2, or with direct publishing open; otherwise, its quotes (D39-E1). */}
+        {kpis.offers > 0 ? (
+          <KpiTile
+            label={c.kpis.offers}
+            value={kpis.offers}
+            hint={c.kpis.offersHint(kpis.offerLoads)}
+            href={`${paths.shipperLoads}?estado=negotiating`}
+            attention
+          />
+        ) : (
+          <KpiTile
+            label={waveWWebCopy.clientLoads.quotesKpi}
+            value={kpis.quotes}
+            hint={waveWWebCopy.clientLoads.quotesHint(kpis.toQuote)}
+            href={`${paths.shipperLoads}?estado=quoted`}
+            attention={kpis.quotes > 0}
+          />
+        )}
         <KpiTile
           label={c.kpis.published}
           value={kpis.published}
@@ -113,7 +126,7 @@ export default async function ShipperHomePage() {
               <Empty
                 variant="plain"
                 title={c.activeLoads.empty}
-                description={c.activeLoads.emptyHelp}
+                description={waveWWebCopy.clientLoads.activeHelp}
                 className="py-10"
               />
             ) : (
@@ -152,7 +165,7 @@ export default async function ShipperHomePage() {
               <Empty
                 variant="plain"
                 title={c.currentTrip.none}
-                description={c.currentTrip.noneHelp}
+                description={waveWWebCopy.clientLoads.tripsHelp}
                 className="py-10"
               />
             )}

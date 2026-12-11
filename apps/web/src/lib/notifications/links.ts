@@ -18,6 +18,7 @@ import {
   carrierTripPath,
   carrierUnitPath,
   loadPath,
+  logisticsLoadPath,
   negotiationPath,
   paths,
   tripPath,
@@ -48,14 +49,20 @@ function carrierDocumentHref(data: unknown): string | null {
   }
 }
 
+/** The areas with an inbox: the client's, the carrier staff's and Logística's (W3). */
+export type InboxArea = WebArea | 'logistica';
+
 /** Screen of the web app for a notification, or null when the area has none. */
 export function notificationHref(
   type: NotificationType,
   data: unknown,
-  area: WebArea = 'cliente',
+  area: InboxArea = 'cliente',
 ): string | null {
   const loadId = id(data, 'loadId');
   const negotiationId = id(data, 'negotiationId');
+  // W3 (D39-E1): all Logística hears of is the loads it quotes and negotiates,
+  // each one on its own screen.
+  if (area === 'logistica') return loadId && logisticsLoadPath(loadId);
   if (area === 'transportista') {
     switch (type) {
       case 'offer_received':

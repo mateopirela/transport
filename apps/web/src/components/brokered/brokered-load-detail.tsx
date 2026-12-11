@@ -1,0 +1,289 @@
+import {
+  adminPanelCopy,
+  brokeredAdminStage,
+  brokeredCopy,
+  brokeredMarginCents,
+  cargoTypeLabels,
+  formatDateTime,
+  loadsCopy,
+  offerStatusLabels,
+  specialRequirementLabels,
+  uiCopy,
+  unitTypeLabels,
+  waveWWebCopy,
+} from '@transport/shared';
+import Link from 'next/link';
+
+import { OfferResponseForm, QuoteForm } from '@/components/brokered/admin-brokered-forms';
+import { BrokeredStagePill } from '@/components/brokered/brokered-stage-pill';
+import { BackLink, PageSection, textLink } from '@/components/page-section';
+import { TripStatusBadge } from '@/components/trips/trip-status-badge';
+import { ValueRow } from '@/components/ui/cell';
+import { DetailLayout, DetailRail, RailSection } from '@/components/ui/detail-layout';
+import { Empty } from '@/components/ui/empty';
+import { Group } from '@/components/ui/group';
+import { Money } from '@/components/ui/money';
+import { PageHeader } from '@/components/ui/page-header';
+import { Pill } from '@/components/ui/pill';
+import { Table, TableCell, TableRow } from '@/components/ui/table';
+import type { AdminBrokeredLoad, BrokeredLoadDetails } from '@/lib/brokered/queries';
+import { offerStatusTone } from '@/lib/status-tones';
+
+const c = brokeredCopy.admin;
+const p = adminPanelCopy.brokered;
+const w = waveWWebCopy.logistics;
+const d = loadsCopy.detail;
+const number = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 2 });
+
+function Price({ cents }: { cents: number | null }) {
+  return cents === null ? <>{adminPanelCopy.lists.noPrice}</> : <Money cents={cents} />;
+}
+
+/** An address with its city and state, unless it already names them. */
+const place = (address: string, city: string, state: string) =>
+  address.includes(city) ? address : `${address}, ${city}, ${state}`;
+
+/** What is moved, where and when: what whoever quotes needs to know. */
+function LoadFacts({ load }: { load: BrokeredLoadDetails['load'] }) {
+  const facts: [string, string | null][] = [
+    [w.load.origin, place(load.origin_address, load.origin_city, load.origin_state)],
+    [
+      w.load.destination,
+      place(load.destination_address, load.destination_city, load.destination_state),
+    ],
+    [
+      c.pickup,
+      d.window(formatDateTime(load.pickup_window_start), formatDateTime(load.pickup_window_end)),
+    ],
+    [
+      w.load.delivery,
+      d.window(
+        formatDateTime(load.delivery_window_start),
+        formatDateTime(load.delivery_window_end),
+      ),
+    ],
+    [d.cargoType, cargoTypeLabels[load.cargo_type]],
+    [d.cargo, load.description],
+    [d.weight, d.weightValue(number.format(load.weight_kg))],
+    [d.volume, load.volume_m3 === null ? null : d.volumeValue(number.format(load.volume_m3))],
+    [d.unitType, unitTypeLabels[load.unit_type]],
+    [
+      d.requirements,
+      load.special_requirements.length === 0
+        ? d.noRequirements
+        : load.special_requirements.map((r) => specialRequirementLabels[r]).join(', '),
+    ],
+    [d.notes, load.notes],
+  ];
+  return (
+    <PageSection title={w.load.title}>
+      <Group>
+        {facts
+          .filter((fact): fact is [string, string] => fact[1] !== null)
+          .map(([label, value]) => (
+            <ValueRow key={label} label={label}>
+              <span className="wrap-anywhere">{value}</span>
+            </ValueRow>
+          ))}
+      </Group>
+    </PageSection>
+  );
+}
+
+/**
+ * One brokered load (I6, D39), for the admin and for Logística (W3), in two
+ * columns (docs/plan-fulmis.md §1.5). On the left its prices (the client's,
+ * and the carriers' rate, which only the carriers see), the carriers' offers,
+ * answered in the name of Transport, its trip and its data; on the right the
+ * rail with the stage, the margin once a carrier is contracted, and the facts.
+ */
+export function BrokeredLoadDetail({
+  row,
+  details,
+  back,
+  eyebrow,
+  shipperHref,
+  loadHref,
+}: {
+  row: AdminBrokeredLoad;
+  details: BrokeredLoadDetails;
+  back: { href: string; label: string };
+  eyebrow: string;
+  /** Screens only the admin opens: the client's company and the load with its trip. */
+  shipperHref?: string;
+  loadHref?: string;
+}) {
+  const stage = brokeredAdminStage(row.quote_status, row.load_status);
+  const quotable = stage === 'toQuote' || stage === 'waitingClient' || stage === 'published';
+  const margin =
+    row.client_price_cents !== null && row.agreed_price_cents !== null
+      ? brokeredMarginCents(row.client_price_cents, row.agreed_price_cents)
+      : null;
+  const { offers, trip } = details;
+
+  const rail = (
+    <DetailRail>
+      <RailSection label={p.stage}>
+        <BrokeredStagePill stage={stage} />
+      </RailSection>
+      {margin !== null ? (
+        <RailSection label={c.margin}>
+          <Money cents={margin} size="numeral" className="block" data-testid="brokered-margin" />
+        </RailSection>
+      ) : (
+        <RailSection label={p.clientPrice}>
+          <span className="block text-numeral text-text tabular-nums">
+            <Price cents={row.client_price_cents} />
+          </span>
+        </RailSection>
+      )}
+      <div>
+        <ValueRow label={c.shipper}>
+          {shipperHref ? (
+            <Link href={shipperHref} className={textLink}>
+              {row.shipper_name}
+            </Link>
+          ) : (
+            row.shipper_name
+          )}
+        </ValueRow>
+        <ValueRow label={c.target}>
+          {row.target_price_cents === null ? (
+            brokeredCopy.shipper.toQuote
+          ) : (
+            <Money cents={row.target_price_cents} />
+          )}
+        </ValueRow>
+        <ValueRow label={p.clientPrice}>
+          <Price cents={row.client_price_cents} />
+        </ValueRow>
+        <ValueRow label={p.carrierPrice}>
+          <Price cents={row.carrier_price_cents} />
+        </ValueRow>
+        {row.agreed_price_cents !== null && (
+          <ValueRow label={c.agreedPrice}>
+            <Money cents={row.agreed_price_cents} />
+          </ValueRow>
+        )}
+      </div>
+      {loadHref && (
+        <RailSection>
+          <Link href={loadHref} className={textLink}>
+            {c.loadDetail}
+          </Link>
+        </RailSection>
+      )}
+    </DetailRail>
+  );
+
+  return (
+    <>
+      <BackLink href={back.href}>{back.label}</BackLink>
+      <PageHeader
+        eyebrow={eyebrow}
+        title={`${row.origin_city} → ${row.destination_city}`}
+        status={<BrokeredStagePill stage={stage} />}
+        description={`${row.shipper_name} · ${c.pickup} ${formatDateTime(row.pickup_window_start)}`}
+      />
+
+      <DetailLayout rail={rail}>
+        {trip && (
+          <PageSection title={w.trip.title}>
+            <Group data-testid="brokered-trip">
+              <ValueRow label={c.columns.status}>
+                <TripStatusBadge status={trip.status} />
+              </ValueRow>
+              <ValueRow label={w.trip.carrier}>{trip.carrierName}</ValueRow>
+              {trip.delivered_at ? (
+                <ValueRow label={w.trip.delivered}>{formatDateTime(trip.delivered_at)}</ValueRow>
+              ) : (
+                trip.estimated_unload_end_at && (
+                  <ValueRow label={w.trip.estimatedEnd}>
+                    {formatDateTime(trip.estimated_unload_end_at)}
+                  </ValueRow>
+                )
+              )}
+            </Group>
+          </PageSection>
+        )}
+
+        {quotable && (
+          <PageSection title={c.quoteTitle}>
+            <div className="border bg-cell p-5" data-testid="brokered-quote">
+              <QuoteForm
+                loadId={row.load_id}
+                clientPriceCents={row.client_price_cents}
+                carrierPriceCents={row.carrier_price_cents}
+                clientApproved={row.quote_status === 'approved'}
+              />
+            </div>
+          </PageSection>
+        )}
+
+        <PageSection title={c.offersTitle}>
+          {offers.length === 0 ? (
+            <Empty title={c.noOffers} />
+          ) : (
+            <Table
+              cards
+              headers={[
+                c.columns.carrier,
+                c.columns.from,
+                { label: c.columns.amount, align: 'right' },
+                c.columns.created,
+                c.columns.status,
+                { label: uiCopy.actions, srOnly: true },
+              ]}
+            >
+              {offers.map((offer) => (
+                <TableRow key={offer.id} data-testid={`brokered-offer-${offer.id}`}>
+                  <TableCell primary>
+                    {/* One block, so the card of a phone keeps the unit under the name. */}
+                    <span className="block">
+                      <span className="block">{offer.carrierName}</span>
+                      {offer.unitType && (
+                        <span className="block text-footnote font-normal text-text-dim">
+                          {w.offeredUnit}: {unitTypeLabels[offer.unitType]}
+                        </span>
+                      )}
+                    </span>
+                  </TableCell>
+                  <TableCell label={c.columns.from}>{c.offerFrom[offer.side]}</TableCell>
+                  <TableCell label={c.columns.amount} numeric>
+                    <Money cents={offer.amount_cents} />
+                    {/* The carrier's terms, read before answering (waiting time, extras). */}
+                    {offer.conditions && (
+                      <span className="mt-1 block max-w-56 text-footnote font-normal text-text-dim">
+                        {c.conditions}: {offer.conditions}
+                      </span>
+                    )}
+                  </TableCell>
+                  <TableCell
+                    label={c.columns.created}
+                    className="whitespace-nowrap text-text-dim tabular-nums"
+                  >
+                    {formatDateTime(offer.created_at)}
+                  </TableCell>
+                  <TableCell label={c.columns.status}>
+                    <Pill tone={offerStatusTone(offer.status)}>
+                      {offerStatusLabels[offer.status]}
+                    </Pill>
+                  </TableCell>
+                  <TableCell action>
+                    {stage === 'published' &&
+                      offer.status === 'pending' &&
+                      offer.side === 'carrier' && (
+                        <OfferResponseForm loadId={row.load_id} offerId={offer.id} />
+                      )}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </Table>
+          )}
+        </PageSection>
+
+        <LoadFacts load={details.load} />
+      </DetailLayout>
+    </>
+  );
+}

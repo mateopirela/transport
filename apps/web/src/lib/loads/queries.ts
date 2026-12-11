@@ -6,7 +6,6 @@ import {
   roadDistanceFactor,
   uuidField,
   type BrokeredQuoteStatus,
-  type LoadStatus,
   type Tables,
 } from '@transport/shared';
 import { notFound } from 'next/navigation';
@@ -14,6 +13,7 @@ import { notFound } from 'next/navigation';
 import { requireAccess } from '../session';
 import { createClient } from '../supabase/server';
 import type { Supabase } from '../viewer';
+import { isQuoteFilter, type LoadListFilter } from './status';
 
 /** The signed-in shipper's client and company for a loads screen (access checked). */
 export async function shipperContext(pathname: string) {
@@ -92,7 +92,7 @@ export type ClientLoadListRow = Pick<
 export async function listCompanyLoads(
   supabase: Supabase,
   companyId: string,
-  { status, page }: { status: LoadStatus | null; page: number },
+  { status, page }: { status: LoadListFilter | null; page: number },
 ) {
   const from = (page - 1) * LOADS_PAGE_SIZE;
   let query = supabase
@@ -100,7 +100,14 @@ export async function listCompanyLoads(
     .select(LIST_COLUMNS)
     .eq('shipper_company_id', companyId)
     .is('archived_at', null);
-  if (status) query = query.eq('status', status);
+  if (status && isQuoteFilter(status)) {
+    // A load sent to Transport stays a draft until the client accepts its price.
+    query = query.eq('status', 'draft').eq('brokered_status', status);
+  } else if (status) {
+    query = query.eq('status', status);
+    // "Borrador" is what the client has not sent yet.
+    if (status === 'draft') query = query.eq('brokered', false);
+  }
   const { data, count, error } = await query
     .order('created_at', { ascending: false })
     .order('id')

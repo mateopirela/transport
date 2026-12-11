@@ -12,6 +12,7 @@ import {
   homeFor,
   invitationPath,
   invitationPathFromLink,
+  landingFor,
   needsSecondFactor,
   paths,
   resolveRoute,
@@ -457,5 +458,63 @@ describe('safeNextPath', () => {
     'javascript:alert(1)',
   ])('rejects %s', (next) => {
     expect(safeNextPath(next)).toBeNull();
+  });
+});
+
+describe('the phone by SMS (W3, D15-E4)', () => {
+  const held: SignedIn = { ...approvedShipper, phoneStep: 'confirm' };
+
+  it('comes before the panel, and goes back to where the account was going', () => {
+    for (const phoneStep of ['confirm', 'capture'] as const) {
+      const viewer = { ...approvedShipper, phoneStep };
+      expect(resolveRoute('/cliente/cargas', viewer)).toBe(
+        '/confirmar-telefono?next=%2Fcliente%2Fcargas',
+      );
+      expect(resolveRoute(paths.home, viewer)).toBe(paths.confirmPhone);
+      expect(resolveRoute(paths.confirmPhone, viewer)).toBeNull();
+    }
+  });
+
+  it('holds nobody with the setting off or the phone confirmed', () => {
+    for (const viewer of [approvedShipper, { ...approvedShipper, phoneStep: 'none' as const }]) {
+      expect(resolveRoute(paths.shipper, viewer)).toBeNull();
+      expect(resolveRoute(paths.confirmPhone, viewer)).toBe(paths.shipper);
+    }
+    expect(resolveRoute(paths.confirmPhone, null)).toBe('/login?next=%2Fconfirmar-telefono');
+  });
+
+  it('comes after the terms, and leaves the invitation and the legal pages open', () => {
+    expect(resolveRoute(paths.shipper, { ...held, termsAccepted: false })).toBe(
+      '/aceptar-terminos?next=%2Fcliente',
+    );
+    expect(resolveRoute(invitationPath('a'.repeat(43)), held)).toBeNull();
+    expect(resolveRoute(paths.privacy, held)).toBeNull();
+  });
+});
+
+describe('landingFor', () => {
+  it('is the page itself when the account may open it, query included', () => {
+    expect(landingFor('/cliente/cargas?estado=quoted', approvedShipper)).toBe(
+      '/cliente/cargas?estado=quoted',
+    );
+    expect(landingFor(homeFor(logistics), logistics)).toBe(paths.logistics);
+  });
+
+  it('is the step of the entry it still owes, which keeps where it was going', () => {
+    const held: SignedIn = { ...approvedShipper, phoneStep: 'confirm' };
+    expect(landingFor('/cliente/cargas?p=2', held)).toBe(
+      `/confirmar-telefono?next=${encodeURIComponent('/cliente/cargas?p=2')}`,
+    );
+    expect(landingFor('/admin/usuarios', adminAal1)).toBe(
+      '/segundo-factor?next=%2Fadmin%2Fusuarios',
+    );
+    expect(landingFor(homeFor(adminAal1), adminAal1)).toBe(paths.secondFactor);
+    expect(landingFor(paths.shipper, { ...approvedShipper, termsAccepted: false })).toBe(
+      '/aceptar-terminos?next=%2Fcliente',
+    );
+  });
+
+  it('is the home when the page belongs to someone else', () => {
+    expect(landingFor('/admin', approvedShipper)).toBe(paths.shipper);
   });
 });

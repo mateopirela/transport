@@ -109,6 +109,9 @@ export function PhoneConfirmation({
   );
 }
 
+/** The state of "Enviar código" with the codes this screen sent. */
+type SendState = PhoneCodeState & { sends: number };
+
 function CodeStep({
   phone,
   alreadySent,
@@ -122,16 +125,18 @@ function CodeStep({
   next: string | null;
   onChange: () => void;
 }) {
-  // How many times this screen sent a code: each one restarts the wait.
-  const [sends, setSends] = useState(0);
-  const [state, send, sending] = useActionState<PhoneCodeState, FormData>(
+  // `sends`: how many times this screen sent a code; each one restarts the
+  // wait. It lives in the action's state so both change in the same render.
+  const [state, send, sending] = useActionState<SendState, FormData>(
     async (prev, formData) => {
       const result = await sendPhoneCode(prev, formData);
-      if (result.sent) setSends((count) => count + 1);
-      return result;
+      return result.sent
+        ? { ...result, sends: prev.sends + 1 }
+        : { error: result.error, waitSeconds: prev.waitSeconds, sends: prev.sends };
     },
-    {},
+    { sends: 0 },
   );
+  const { sends } = state;
   const sent = alreadySent || sends > 0;
   const change = (
     <Button type="button" variant="plain" className="w-full" onClick={onChange}>

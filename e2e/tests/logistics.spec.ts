@@ -140,7 +140,8 @@ test('a draft goes to Transport and Logística takes it to a contract', async ({
     await row.getByLabel(b.admin.counterAmount).fill('17500');
     await row.getByRole('button', { name: b.admin.send }).click();
     await confirmDialog(desk, adminPanelCopy.confirm.counterBrokeredOffer.confirm);
-    await expect(desk.getByText('$17,500').first()).toBeVisible();
+    // Its own row, not the amount the dialog repeats.
+    await expect(desk.getByRole('row').filter({ hasText: '$17,500' })).toBeVisible();
 
     const second = await counterOffer(jose, await pendingShipperOffer(jose, loadId), 1_800_000);
     await desk.reload();

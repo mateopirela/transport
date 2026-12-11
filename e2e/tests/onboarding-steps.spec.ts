@@ -174,7 +174,7 @@ test('a hombre-camión goes through documents, his truck and his own, and verifi
     await expect(links).toHaveCount(2);
     await expect(links.first()).toHaveAttribute('href', INE_QR_URL);
     await expect(admin.getByText(ineQrCopy.missing)).toHaveCount(0);
-    await expect(admin.getByTestId('sat-lists')).toContainText(satListsCopy.notLoaded['69b']);
+    await expect(admin.getByTestId('sat-lists')).toContainText(satListsCopy.notListed['69b']);
     await expect(
       admin.getByText('Av. Constitución 400, Centro, 64000 Monterrey, Nuevo León'),
     ).toBeVisible();

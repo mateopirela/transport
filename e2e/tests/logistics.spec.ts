@@ -157,6 +157,7 @@ test('Logística lands in its area, with the second factor and nothing of the ad
   // Without the second factor, not even the brokered loads.
   const password = await signInAs('logistica');
   expect((await password.from('loads').select('id')).data).toEqual([]);
+  expect((await password.from('notifications').select('id')).data).toEqual([]);
   expect((await password.rpc('admin_brokered_loads')).error?.code).toBe('42501');
 });
 

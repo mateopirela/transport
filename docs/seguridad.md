@@ -301,6 +301,8 @@ Todo lo demás sigue solo para el admin: documentos y su bucket, empresas, usuar
 
 **Lo que se cerró de paso.** Las políticas de `trip_events`, `trip_evidence`, `incidents` y el bucket `evidence` se abren a quien lee la fila del viaje, así que la política nueva de `trips` habría abierto también los eventos con su posición, las fotos y las incidencias. Las cuatro excluyen a Logística: sigue el estado del viaje, no su detalle.
 
+**Avisos.** Los de intermediadas llevan el precio del cliente y las ofertas, y `notifications_select_own` solo mira de quién son. Una política restrictiva pide `aal2` al personal de la plataforma (Logística y admin, que tenía el mismo hueco) para leer los suyos, también por Realtime.
+
 **Publicación directa.** `publish_load` está cerrada para el cliente (`55000`, detalle estable `direct_publishing_closed`) mientras `loads.direct_publishing` esté apagado, que es como nace; solo un admin lo cambia, con bitácora. `request_brokered_draft` manda a la plataforma un borrador propio con las validaciones de `request_brokered_load`; un borrador no tiene ofertas ni lo ha leído ningún transportista, y el cambio a intermediada no se deshace. El margen sigue igual que en I6: ni el cliente ni el transportista lo reciben.
 
 ## Dependencias

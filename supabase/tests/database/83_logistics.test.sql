@@ -16,7 +16,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(92);
+select plan(95);
 
 -- ---------------------------------------------------------------------------
 -- Helpers (rolled back with the transaction)
@@ -374,6 +374,18 @@ select ok(
   and tests.sees(2, 'select 1 from public.load_client_prices') = 0,
   'the carrier reads its rate, never the client''s price'
 );
+
+-- The notices carry those amounts: the staff needs the second factor for them.
+select ok(
+  tests.sees(4, $$ select 1 from public.notifications where data ->> 'amountCents' = '1200000' $$) = 1
+  and tests.sees(3, $$ select 1 from public.notifications where data ->> 'amountCents' = '1200000' $$) = 1,
+  'logistics and the admin read the notice with the client''s price'
+);
+select is(
+  array[tests.sees(4, 'select 1 from public.notifications', 'aal1'), tests.sees(3, 'select 1 from public.notifications', 'aal1')],
+  array[0, 0], 'neither does with only the password'
+);
+select ok(tests.sees(1, 'select 1 from public.notifications', 'aal1') > 0, 'everybody else reads theirs as before');
 
 -- ---------------------------------------------------------------------------
 -- Logistics negotiates and contracts

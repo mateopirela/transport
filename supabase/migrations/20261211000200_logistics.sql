@@ -25,7 +25,8 @@
 --   * request_brokered_draft: a draft the client already has is sent to the
 --     platform, with the checks of request_brokered_load.
 --   * Notices: what the admins get about a brokered load goes to logistics
---     too, plus a new one when the client accepts the price.
+--     too, plus a new one when the client accepts the price. The staff reads
+--     its notices only with the second factor.
 
 -- ---------------------------------------------------------------------------
 -- The role
@@ -383,6 +384,21 @@ as $$
 $$;
 
 revoke all on function public.notify_brokered_staff(public.notification_type, jsonb) from public, anon, authenticated, service_role;
+
+-- Those notices carry the clients' prices and the carriers' offers, and
+-- notifications_select_own only asks whose they are: the platform's staff
+-- reads its own with the second factor too (D46), also through Realtime. It
+-- closes the same gap the admins had.
+create policy notifications_select_staff_second_factor
+on public.notifications
+as restrictive
+for select
+to authenticated
+using (
+  coalesce((select public.auth_role()) not in ('admin', 'logistics'), true)
+  or (select public.is_admin())
+  or (select public.is_logistics())
+);
 
 -- Same as I6, except the offers of a brokered load go to logistics too.
 create or replace function public.notify_offer()

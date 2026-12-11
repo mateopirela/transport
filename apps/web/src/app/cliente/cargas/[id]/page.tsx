@@ -86,7 +86,8 @@ export default async function LoadDetailPage({
     [...decisions].map(([carrierId, decision]) => [carrierId, decision.status]),
   );
   const actions = shipperLoadActions(load.status, load.brokered);
-  // W2 (D39-E1): a draft goes to Transport unless the admin opened direct publishing.
+  // W2 (D39-E1): a draft goes to Transport. If the admin opened direct
+  // publishing, that is the primary and Transport is the other way.
   const sendToPlatform = actions.publish && !(await directPublishingOpen(supabase));
   // accept_offer creates the trip together with the acceptance (B06).
   const trip = load.accepted_offer_id ? await findLoadTrip(supabase, companyId, load.id) : null;
@@ -184,8 +185,12 @@ export default async function LoadDetailPage({
                 {clientTripsCopy.loadLink}
               </Link>
             )}
-            {sendToPlatform && load.proposed_price_cents !== null && (
-              <SendDraftButton loadId={load.id} targetPriceCents={load.proposed_price_cents} />
+            {actions.publish && load.proposed_price_cents !== null && (
+              <SendDraftButton
+                loadId={load.id}
+                targetPriceCents={load.proposed_price_cents}
+                variant={sendToPlatform ? 'primary' : 'secondary'}
+              />
             )}
             {actions.publish && !sendToPlatform && <PublishLoadButton loadId={load.id} />}
             {stage === 'quoted' && load.proposed_price_cents !== null && (

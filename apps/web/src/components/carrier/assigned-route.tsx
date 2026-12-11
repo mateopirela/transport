@@ -5,6 +5,7 @@ import {
   formatDistance,
   formatMoney,
   formatTime,
+  isTruckRoute,
   riskWarningText,
   roadsCopy,
   tollClassLabels,
@@ -19,6 +20,8 @@ import { Notice } from '@/components/ui/notice';
 import { Pill } from '@/components/ui/pill';
 import { Tag } from '@/components/ui/tag';
 import { groupRow } from '@/components/ui/variants';
+
+import { TruckRouteDetails, TruckRouteTag, UncheckedRouteNotice } from './truck-route';
 
 const t = adjustmentsWebCopy.route;
 
@@ -62,6 +65,8 @@ export function RouteWarnings({ warnings }: { warnings: readonly RiskWarning[] }
  * trip when it was assigned, mandatory for its operator. Its kilometres and
  * tolls, whether the operator already confirmed it, and its segments in
  * travel order with "cuota" or "libre", the kilometres and the toll of each.
+ * It says whether its trace was drawn for the truck (W5, D31-E3) or does not
+ * consider its restrictions.
  * The Gerente and the Coordinador only read it: confirming is the
  * operator's, in the app (acknowledge_trip_route).
  */
@@ -94,7 +99,12 @@ export function AssignedRouteSection({
       id={id}
       title={roadsCopy.section}
       description={roadsCopy.corridor(route.corridor.name)}
-      action={<MandatoryRouteTag />}
+      action={
+        <span className="flex flex-wrap items-center gap-2">
+          <TruckRouteTag route={route} />
+          <MandatoryRouteTag />
+        </span>
+      }
     >
       {route.acknowledgedAt ? (
         <Notice tone="success">
@@ -103,6 +113,7 @@ export function AssignedRouteSection({
       ) : (
         !started && <Notice tone="info">{roadsCopy.acknowledge.pendingStaff}</Notice>
       )}
+      {!isTruckRoute(route) && <UncheckedRouteNotice />}
       <div className="space-y-1 border bg-cell px-4 py-3" data-testid="assigned-route-summary">
         <p className="text-headline text-text tabular-nums">
           {t.total(formatDistance(route.distanceKm))} · {t.tolls(tollsAmount(route))}
@@ -114,6 +125,7 @@ export function AssignedRouteSection({
         {route.tollsMissing && (
           <p className="text-footnote text-text-dim">{roadsCopy.tollsMissing}</p>
         )}
+        <TruckRouteDetails route={route} />
         <p className="text-footnote text-text-dim">{roadsCopy.mandatoryHint}</p>
       </div>
       {warnings && <RouteWarnings warnings={warnings} />}

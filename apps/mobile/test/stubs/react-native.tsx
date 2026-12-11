@@ -83,6 +83,9 @@ export const Animated = {
   timing: () => animation,
 };
 
+/** Opens nothing; a test spies on it. */
+export const Linking = { openURL: (_url: string) => Promise.resolve(true) };
+
 export const Keyboard = {
   addListener: () => ({ remove: () => undefined }),
   dismiss: () => undefined,

@@ -1,10 +1,12 @@
 import {
   appAdjustmentsCopy,
   roadsCopy,
+  wazeUrl,
   type AssignedRoute,
   type AssignedRouteSegment,
 } from '@transport/shared';
 import { act, createRef, type ReactElement } from 'react';
+import { Linking } from 'react-native';
 import { create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -185,6 +187,63 @@ describe('AssignedRouteSection', () => {
       expect.arrayContaining([roadsCopy.map.origin, roadsCopy.map.destination]),
     );
     expect(texts(root)).toContain(roadsCopy.map.straightLines);
+  });
+});
+
+const hereRoute: AssignedRoute = {
+  ...route,
+  path: {
+    source: 'road',
+    provider: 'here',
+    points: [MTY, SALTILLO, SLP, GDL],
+    tolls: { cents: 74_800, at: '2026-12-10T18:00:00Z' },
+  },
+};
+const googleRoute: AssignedRoute = {
+  ...route,
+  path: { source: 'road', provider: 'google', points: [MTY, SLP, GDL], tolls: null },
+};
+
+describe('what the trace considers of a truck (W5, D31-E3)', () => {
+  const section = (shown: AssignedRoute) =>
+    render(<AssignedRouteSection route={shown} pickup={MTY} delivery={GDL} viewer="operator" />);
+
+  it("says HERE's is for a truck, with its tolls and what it took into account", async () => {
+    const shown = texts(await section(hereRoute));
+    expect(shown).toContain(roadsCopy.truck.label);
+    expect(shown).toContain(roadsCopy.truck.profile);
+    expect(shown).toContain(roadsCopy.truck.tolls(74_800, '2026-12-10T18:00:00Z'));
+    expect(shown).not.toContain(roadsCopy.truck.unchecked);
+  });
+
+  it.each([
+    ["Google's", googleRoute],
+    ['the approximate one', route],
+  ])('warns that %s does not consider the restrictions of a truck', async (_, other) => {
+    const shown = texts(await section(other));
+    expect(shown).toContain(roadsCopy.truck.unchecked);
+    expect(shown).not.toContain(roadsCopy.truck.label);
+  });
+
+  it('opens Waze at the delivery, and says neither app is for trucks', async () => {
+    const root = await section(hereRoute);
+    const open = vi.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    act(() => pressable(root, roadsCopy.map.openWaze).props.onPress());
+    expect(open).toHaveBeenCalledWith(wazeUrl(GDL));
+    expect(texts(root)).toContain(roadsCopy.map.navigationNotForTrucks);
+    open.mockRestore();
+  });
+
+  it.each([
+    ["Google's", googleRoute, roadsCopy.truck.unchecked],
+    ["HERE's", hereRoute, roadsCopy.truck.profile],
+  ])('says it before the operator confirms %s', async (_, other, text) => {
+    const ref = createRef<RouteAckSheetHandle>();
+    const root = await render(
+      <RouteAckSheet ref={ref} route={other} confirm={vi.fn()} onConfirmed={vi.fn()} />,
+    );
+    act(() => ref.current?.open());
+    expect(texts(root)).toContain(text);
   });
 });
 

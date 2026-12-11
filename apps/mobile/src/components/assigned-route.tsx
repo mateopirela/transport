@@ -5,8 +5,10 @@ import {
   directionsUrl,
   formatDateTime,
   formatDistance,
+  isTruckRoute,
   roadsCopy,
   routeAcknowledgementError,
+  wazeUrl,
   type AssignedRoute,
   type LatLng,
 } from '@transport/shared';
@@ -19,7 +21,17 @@ import { useTheme } from '../theme';
 import { mapProvider, RouteMap } from './route-map';
 import { Sheet, type SheetHandle } from './sheet';
 import { StatusRow } from './status-row';
-import { Button, Cell, Checkbox, ErrorText, Footnote, Group, SectionHeader, TextCell } from './ui';
+import {
+  Button,
+  Cell,
+  Checkbox,
+  ErrorText,
+  Footnote,
+  Group,
+  Notice,
+  SectionHeader,
+  TextCell,
+} from './ui';
 
 const copy = roadsCopy;
 const local = appAdjustmentsCopy.route;
@@ -65,12 +77,37 @@ export function acknowledgementLine(
 }
 
 /**
+ * What the trace of a route considers (W5, D31-E3): HERE's, the size and
+ * weight of the kind of truck; any other one, nothing of a truck.
+ */
+export function truckRouteText(route: Partial<Pick<AssignedRoute, 'path'>>): string {
+  return isTruckRoute(route) ? copy.truck.profile : copy.truck.unchecked;
+}
+
+/**
+ * "Abrir en Waze", next to "Abrir en Google Maps": straight to the delivery,
+ * because Waze takes no intermediate points.
+ */
+export function WazeCell({ delivery }: { delivery: LatLng }) {
+  return (
+    <Cell
+      icon="navigate"
+      role="link"
+      title={copy.map.openWaze}
+      subtitle={copy.map.openWazeHint}
+      onPress={() => void Linking.openURL(wazeUrl(delivery))}
+    />
+  );
+}
+
+/**
  * "Ruta asignada" of a trip (T3, D31-E1): the real map with the trace of the
  * route (the schematic list alone when the build has no map), the corridor
  * with its kilometres and how many segments charge tolls, each segment with
- * "Cuota" or "Libre", and "Abrir en Google Maps" with the points of the
- * corridor. It is labelled "Ruta obligatoria"; the line under it says whether
- * the operator confirmed it.
+ * "Cuota" or "Libre", "Abrir en Google Maps" with the points of the corridor
+ * and "Abrir en Waze". It says whether the trace is for the truck (W5). It is
+ * labelled "Ruta obligatoria"; the line under it says whether the operator
+ * confirmed it.
  */
 export function AssignedRouteSection({
   route,
@@ -86,9 +123,12 @@ export function AssignedRouteSection({
   const line = routeLine(pickup, delivery, route);
   const hasMap = mapProvider() !== null;
   const status = acknowledgementLine(route, viewer);
+  const truck = isTruckRoute(route);
+  const tolls = truck ? route.path?.tolls : null;
   return (
     <>
       <SectionHeader title={copy.section} />
+      {truck ? null : <Notice tone="warning">{copy.truck.unchecked}</Notice>}
       <Group>
         {hasMap ? (
           <RouteMap line={line} />
@@ -101,6 +141,15 @@ export function AssignedRouteSection({
           lines={[routeSummary(route)]}
           pill={{ label: copy.mandatory, tone: 'attention' }}
         />
+        {truck ? (
+          <StatusRow
+            title={copy.truck.label}
+            lines={[
+              ...(tolls ? [copy.truck.tolls(tolls.cents, tolls.at)] : []),
+              copy.truck.profile,
+            ]}
+          />
+        ) : null}
         {route.segments.map((segment) => (
           <Cell
             key={segment.id}
@@ -121,7 +170,9 @@ export function AssignedRouteSection({
           subtitle={copy.map.openGoogleMapsHint}
           onPress={() => void Linking.openURL(routeDirectionsUrl(pickup, delivery, route))}
         />
+        <WazeCell delivery={delivery} />
       </Group>
+      <Footnote>{copy.map.navigationNotForTrucks}</Footnote>
       {hasMap && !routeIsByRoad(route) ? <Footnote>{copy.map.straightLines}</Footnote> : null}
       {status ? <Footnote>{status}</Footnote> : null}
     </>
@@ -134,8 +185,8 @@ export interface RouteAckSheetHandle {
 
 /**
  * The operator's confirmation of the assigned route before leaving (D31-E1):
- * the corridor and its summary, the box "Seguiré la ruta asignada" and
- * "Confirmar ruta", which stays off until the box is ticked. `confirm` calls
+ * the corridor and its summary, what its trace considers of a truck (W5), the
+ * box "Seguiré la ruta asignada" and "Confirmar ruta", which stays off until the box is ticked. `confirm` calls
  * acknowledge_trip_route; when it fails the sheet stays open and says why
  * (no connection: the confirmation is never queued on the phone). A trip
  * whose route is gone has nothing left to confirm, so that closes it too.
@@ -147,7 +198,7 @@ export function RouteAckSheet({
   onConfirmed,
 }: {
   ref: Ref<RouteAckSheetHandle>;
-  route: Pick<AssignedRoute, 'corridor' | 'segments' | 'distanceKm'>;
+  route: Pick<AssignedRoute, 'corridor' | 'segments' | 'distanceKm' | 'path'>;
   confirm: () => Promise<void>;
   onConfirmed: () => void;
 }) {
@@ -203,6 +254,12 @@ export function RouteAckSheet({
       <Text style={type.body}>{copy.acknowledge.body}</Text>
       <Text style={type.headline}>{route.corridor.name}</Text>
       <Text style={type.footnote}>{routeSummary(route)}</Text>
+      <Notice
+        tone={isTruckRoute(route) ? 'info' : 'warning'}
+        title={isTruckRoute(route) ? copy.truck.label : undefined}
+      >
+        {truckRouteText(route)}
+      </Notice>
       <Checkbox checked={checked} onChange={setChecked}>
         {copy.acknowledge.checkbox}
       </Checkbox>

@@ -7,11 +7,10 @@ import {
   roadsCopy,
   type LatLng,
 } from '@transport/shared';
-import { ExternalLink } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
+import { NavigationLinks, UncheckedRouteNotice } from '@/components/carrier/truck-route';
 import { googleMapId, googleMapsKey, loadGoogleMaps } from '@/lib/google-maps';
-import { textLink } from '@/components/page-section';
 import { mapColors } from '@/lib/map-colors';
 
 import { useRouteTrace } from './use-route-trace';
@@ -30,6 +29,10 @@ export interface MapRoute {
   distanceKm: number;
   /** Google Maps with the points of the corridor as waypoints (directionsUrl). */
   directionsHref: string;
+  /** Waze to the delivery (wazeUrl). */
+  wazeHref: string;
+  /** Says here that the route does not consider the restrictions of a truck (W5). */
+  unchecked?: boolean;
   /** The road trace stored with the trip (T5, assignedRoadPath); drawn as is when given. */
   road?: readonly LatLng[] | null;
 }
@@ -38,8 +41,8 @@ export interface MapRoute {
  * Route preview: origin and destination on a Google map. With an assigned
  * route (T2, D31-E1) the map draws its trace by road (Directions through the
  * ends of its segments; those points joined by straight lines when that API
- * is not active), its kilometres from the catalog and "Abrir en Google
- * Maps". Without one, a geodesic line and the estimated road distance
+ * is not active), its kilometres from the catalog and the links to Google
+ * Maps and Waze. Without one, a geodesic line and the estimated road distance
  * (haversine × factor). Without a key, or if Maps fails, a simple diagram
  * replaces the map.
  */
@@ -158,20 +161,10 @@ export function RouteMap({
       </div>
       {ready && hasRoute && (
         <div className="space-y-1 px-1">
-          <p className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-subhead text-text">
-            <span className="tabular-nums">
-              {roadsCopy.distance(formatDistance(route.distanceKm))}
-            </span>
-            <a
-              href={route.directionsHref}
-              target="_blank"
-              rel="noreferrer"
-              className={`inline-flex items-center gap-1 ${textLink}`}
-            >
-              {roadsCopy.map.openGoogleMaps}
-              <ExternalLink aria-hidden className="size-3.5" />
-            </a>
+          <p className="text-subhead text-text tabular-nums">
+            {roadsCopy.distance(formatDistance(route.distanceKm))}
           </p>
+          <NavigationLinks directionsHref={route.directionsHref} wazeHref={route.wazeHref} />
           {!showMap && (
             <p className="text-footnote text-text-dim">{roadsCopy.map.unavailableHint}</p>
           )}
@@ -180,6 +173,7 @@ export function RouteMap({
           )}
         </div>
       )}
+      {ready && hasRoute && route.unchecked && <UncheckedRouteNotice />}
       {ready && !hasRoute && (
         <p className="px-1 text-subhead text-text">
           {c.estimate(formatDistance(estimateRoadKm(origin, destination, roadFactor)))}{' '}

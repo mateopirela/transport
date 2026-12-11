@@ -44,6 +44,13 @@ tags: [carrier, roads]
     direction: DOWN
     timeout: 20000
 - takeScreenshot: 18-3-carrier-route-open-maps
+# W5 (D31-E3): Waze too, and neither it nor this route considers a truck.
+- scrollUntilVisible:
+    element: 'Esta ruta no considera restricciones para camión.*'
+    direction: DOWN
+    timeout: 20000
+- assertVisible: 'Abrir en Waze.*'
+- takeScreenshot: 18-5-carrier-route-not-for-trucks
 # The map itself, on the phones that have one (optional: see above).
 - scrollUntilVisible:
     element: 'Mapa de la ruta asignada'

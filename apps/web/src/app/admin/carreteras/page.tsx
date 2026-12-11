@@ -20,12 +20,18 @@ import {
 import { PageSection, textLink } from '@/components/page-section';
 import { Empty } from '@/components/ui/empty';
 import { Money } from '@/components/ui/money';
+import { Notice } from '@/components/ui/notice';
 import { PageHeader } from '@/components/ui/page-header';
 import { Pill } from '@/components/ui/pill';
 import { Tag } from '@/components/ui/tag';
 import { groupRow } from '@/components/ui/variants';
 import { adminContext } from '@/lib/admin/queries';
-import { listRoadCatalog, type AdminCorridor, type AdminSegment } from '@/lib/admin/roads';
+import {
+  listRoadCatalog,
+  listTollDifferences,
+  type AdminCorridor,
+  type AdminSegment,
+} from '@/lib/admin/roads';
 import { paths } from '@/lib/routing';
 
 const c = roadsCopy.admin;
@@ -105,6 +111,7 @@ function Source({ source, url, date }: { source: string; url: string | null; dat
 export default async function AdminRoadsPage() {
   const supabase = await adminContext(paths.adminRoads);
   const { segments, corridors } = await listRoadCatalog(supabase);
+  const differences = await listTollDifferences(supabase, segments);
   const today = todayInMexicoCity();
 
   return (
@@ -112,6 +119,30 @@ export default async function AdminRoadsPage() {
       <PageHeader title={c.title} description={c.description} />
 
       <div className="space-y-10">
+        {differences.length > 0 && (
+          <PageSection title={c.tollDifferences.title}>
+            <Notice tone="attention">{c.tollDifferences.body}</Notice>
+            <ul className="border bg-cell" data-testid="toll-differences">
+              {differences.map((x) => (
+                <li
+                  key={`${x.corridorId}-${x.reversed}-${x.tollClass}`}
+                  className={`${groupRow} space-y-0.5 px-5 py-4`}
+                >
+                  <p className="text-subhead text-text">
+                    {c.tollDifferences.item(
+                      x.corridorName,
+                      x.reversed,
+                      tollClassLabels[x.tollClass],
+                    )}
+                  </p>
+                  <p className="text-footnote text-text-dim tabular-nums">
+                    {c.tollDifferences.amounts(x.catalogCents, x.hereCents, x.hereAt)}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </PageSection>
+        )}
         <PageSection title={c.corridors}>
           {corridors.length === 0 ? (
             <Empty title={c.empty} />

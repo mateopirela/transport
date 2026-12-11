@@ -57,6 +57,13 @@ describe('mapRouteOf', () => {
   const pickup = { lat: 25.7, lng: -100.3, label: 'Bodega' };
   const delivery = { lat: 20.6, lng: -103.4 };
 
+  it('navigates with Waze to the delivery, and warns under the map only without a trip', () => {
+    const map = mapRouteOf(ROUTE, pickup, delivery);
+    expect(new URL(map.wazeHref).searchParams.get('ll')).toBe('20.60000,-103.40000');
+    expect(map.unchecked).toBe(false);
+    expect(mapRouteOf({ ...ROUTE, source: 'catalog' }, pickup, delivery).unchecked).toBe(true);
+  });
+
   it('traces from the pickup to the delivery through the points between the segments', () => {
     const map = mapRouteOf(ROUTE, pickup, delivery);
     expect(map.points).toEqual([

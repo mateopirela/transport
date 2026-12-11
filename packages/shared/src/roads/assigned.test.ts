@@ -11,6 +11,7 @@ import {
   assignedRouteTollSegments,
   assignedRouteWaypoints,
   isRouteAcknowledgementRequiredError,
+  isTruckRoute,
   MAX_DIRECTIONS_WAYPOINTS,
   parseAssignedRoute,
   ROUTE_ACKNOWLEDGEMENT_REQUIRED_MESSAGE,
@@ -20,6 +21,7 @@ import {
   type AssignedRoute,
 } from './assigned';
 import type { RoadCorridor, RoadSegment } from './catalog';
+import { encodePolyline } from './route-path';
 import { suggestRoute, type SuggestedRoute } from './suggest';
 
 const MTY = { city: 'Monterrey', state: 'Nuevo León', lat: 25.6866, lng: -100.3161 };
@@ -337,5 +339,45 @@ describe('the confirmation of the operator', () => {
     expect(Object.keys(roadsCopy.acknowledge.errors)).toEqual(
       expect.arrayContaining(['none', 'started', 'notFound', 'generic']),
     );
+  });
+});
+
+describe('who drew the trace (W5, D31-E3)', () => {
+  const at = '2026-12-10T18:00:00+00:00';
+  const traced = (over: Record<string, unknown>) =>
+    parseAssignedRoute({
+      ...row,
+      path_source: 'road',
+      path_polyline: encodePolyline([MTY, SLP, GDL]),
+      ...over,
+    });
+
+  it("only HERE's is a truck's, with its tolls and their date", () => {
+    const here = traced({ path_provider: 'here', path_tolls_cents: '74800', path_tolls_at: at });
+    expect(here?.path).toMatchObject({ provider: 'here', tolls: { cents: 74800, at } });
+    expect(isTruckRoute(here)).toBe(true);
+    expect(traced({ path_provider: 'here', path_tolls_cents: null })?.path?.tolls).toBeNull();
+  });
+
+  it.each([
+    ["Google's", { path_provider: 'google' }],
+    ['one that does not say', {}],
+    ['one of an unknown provider', { path_provider: 'otro' }],
+  ])('%s is not, nor keeps tolls', (_, over) => {
+    const route = traced({ ...over, path_tolls_cents: 1, path_tolls_at: at });
+    expect(route?.path).toMatchObject({ source: 'road', provider: 'google', tolls: null });
+    expect(isTruckRoute(route)).toBe(false);
+  });
+
+  it('nor the approximate one, the one of the catalog or none', () => {
+    const route = traced({ path_source: 'approximate', path_provider: 'here' });
+    expect(route?.path?.provider).toBeNull();
+    for (const other of [route, parseAssignedRoute(row), null, undefined]) {
+      expect(isTruckRoute(other)).toBe(false);
+    }
+  });
+
+  it('says the tolls of HERE with their source and date', () => {
+    expect(roadsCopy.truck.tolls(74_800, at)).toMatch(/^Casetas según HERE: \$748 · 10/u);
   });
 });

@@ -2881,17 +2881,23 @@ export interface Database {
           cache_key: string;
           fetched_at: string;
           polyline: string;
+          provider: string;
+          tolls_cents: number | null;
         };
         ComputedFields: never;
         Insert: {
           cache_key: string;
           fetched_at?: string;
           polyline: string;
+          provider: string;
+          tolls_cents?: number | null;
         };
         Update: {
           cache_key?: string;
           fetched_at?: string;
           polyline?: string;
+          provider?: string;
+          tolls_cents?: number | null;
         };
         Relationships: [];
       };
@@ -3712,8 +3718,12 @@ export interface Database {
           distance_km: number;
           path: unknown;
           path_polyline: string | null;
+          path_provider: string | null;
           path_requested_at: string | null;
           path_source: string | null;
+          path_tolls_at: string | null;
+          path_tolls_cents: number | null;
+          path_truck: Json | null;
           reversed: boolean;
           segments: NonNullable<Json>;
           toll_class: Database['public']['Enums']['toll_vehicle_class'];
@@ -3732,8 +3742,12 @@ export interface Database {
           distance_km: number;
           path?: unknown;
           path_polyline?: string | null;
+          path_provider?: string | null;
           path_requested_at?: string | null;
           path_source?: string | null;
+          path_tolls_at?: string | null;
+          path_tolls_cents?: number | null;
+          path_truck?: Json | null;
           reversed: boolean;
           segments: NonNullable<Json>;
           toll_class: Database['public']['Enums']['toll_vehicle_class'];
@@ -3751,8 +3765,12 @@ export interface Database {
           distance_km?: number;
           path?: unknown;
           path_polyline?: string | null;
+          path_provider?: string | null;
           path_requested_at?: string | null;
           path_source?: string | null;
+          path_tolls_at?: string | null;
+          path_tolls_cents?: number | null;
+          path_truck?: Json | null;
           reversed?: boolean;
           segments?: NonNullable<Json>;
           toll_class?: Database['public']['Enums']['toll_vehicle_class'];
@@ -5290,7 +5308,7 @@ export interface Database {
           origin_lng: number;
         }[];
       };
-      get_route_path_service: { Args: { p_key: string }; Returns: string };
+      get_route_path_service: { Args: { p_key: string }; Returns: Json };
       has_location_consent: { Args: Record<PropertyKey, never>; Returns: boolean };
       hook_mfa_verification_attempt: { Args: { event: Json }; Returns: Json };
       hook_password_verification_attempt: { Args: { event: Json }; Returns: Json };
@@ -5637,7 +5655,10 @@ export interface Database {
       public_shared_trip: { Args: { p_token: string }; Returns: Json };
       publish_load: { Args: { p_load_id: string }; Returns: undefined };
       put_route_distances: { Args: { p_legs: Json }; Returns: undefined };
-      put_route_path_service: { Args: { p_key: string; p_polyline: string }; Returns: undefined };
+      put_route_path_service: {
+        Args: { p_key: string; p_polyline: string; p_provider?: string; p_tolls_cents?: number };
+        Returns: undefined;
+      };
       rate_limit_hit: {
         Args: {
           p_bucket: string;
@@ -5754,6 +5775,8 @@ export interface Database {
         Returns: {
           assigned_at: string;
           points: Json;
+          provider: string;
+          truck: Json;
         }[];
       };
       require_manager_company_id: { Args: Record<PropertyKey, never>; Returns: string };
@@ -5980,7 +6003,15 @@ export interface Database {
         Returns: Database['public']['Enums']['user_role'];
       };
       store_trip_route_path_service: {
-        Args: { p_assigned_at: string; p_polyline: string; p_trip_id: string };
+        Args: {
+          p_assigned_at: string;
+          p_polyline: string;
+          p_provider?: string;
+          p_tolls_at?: string;
+          p_tolls_cents?: number;
+          p_trip_id: string;
+          p_truck?: Json;
+        };
         Returns: boolean;
       };
       submit_document: {
@@ -6136,6 +6167,7 @@ export interface Database {
         };
         Returns: undefined;
       };
+      trip_route_truck: { Args: { p_trip_id: string }; Returns: Json };
       trip_route_watch_reset: { Args: { p_trip_id: string }; Returns: undefined };
       trip_shareable_documents: {
         Args: {

@@ -1,0 +1,253 @@
+// What HERE is asked with (W5, D31-E3): the catalog of trucks, its polyline
+// format and the comparison of its tolls with the catalog's.
+import { describe, expect, it } from 'vitest';
+
+import { UNIT_TYPES } from '../enums';
+import { decodeFlexiblePolyline, simplifyPath } from './flexible-polyline';
+import { tollDifferences, tollsDifferMuch } from './toll-differences';
+import {
+  RIGID_TRUCKS,
+  TRAILER_BODIES,
+  truckProfile,
+  truckProfileKey,
+  type TripTruck,
+} from './truck';
+
+const truck = (over: Partial<TripTruck> = {}): TripTruck => ({
+  kind: 'trailer',
+  unitType: 'dry_van',
+  axles: 5,
+  cargoKg: 20_000,
+  hazmat: false,
+  ...over,
+});
+
+describe('truckProfile', () => {
+  it('describes a loaded tractor-trailer: its tare plus the load', () => {
+    expect(truckProfile(truck())).toEqual({
+      type: 'tractor',
+      heightCm: 415,
+      widthCm: 260,
+      lengthCm: 2300,
+      grossWeightKg: 36_000,
+      // Once the steering axle has its 6.5 t, the other four share 29.5 t.
+      weightPerAxleKg: 7_375,
+      axles: 5,
+      trailers: 1,
+      hazmat: false,
+    });
+  });
+
+  it('uses the maximum of the kind when the weight of the load is unknown', () => {
+    expect(truckProfile(truck({ cargoKg: null })).grossWeightKg).toBe(46_500);
+    expect(truckProfile(truck({ cargoKg: 0 })).grossWeightKg).toBe(46_500);
+    expect(truckProfile(truck({ axles: 9, cargoKg: null })).grossWeightKg).toBe(66_500);
+    expect(
+      truckProfile(truck({ kind: 'rigid', unitType: 'rabon', axles: 2, cargoKg: null })),
+    ).toMatchObject({ grossWeightKg: 19_000, weightPerAxleKg: 12_500 });
+  });
+
+  it('rounds the weight up and never asks for a lighter truck than the one that goes', () => {
+    expect(truckProfile(truck({ cargoKg: 20_001 })).grossWeightKg).toBe(36_500);
+    // Up to the maximum, not past it because of the rounding.
+    expect(truckProfile(truck({ cargoKg: 30_400 })).grossWeightKg).toBe(46_500);
+    // Over it, its real weight.
+    expect(truckProfile(truck({ cargoKg: 40_000 })).grossWeightKg).toBe(56_000);
+  });
+
+  it('a "full" pulls two trailers', () => {
+    expect(truckProfile(truck({ axles: 9 }))).toMatchObject({
+      type: 'tractor',
+      trailers: 2,
+      lengthCm: 3100,
+      grossWeightKg: 45_000,
+    });
+  });
+
+  it('a truck without a tractor is a straight one, with a trailer past three axles', () => {
+    expect(truckProfile(truck({ kind: 'rigid', axles: 3 }))).toMatchObject({
+      type: 'straightTruck',
+      trailers: 0,
+      lengthCm: 1400,
+    });
+    expect(truckProfile(truck({ kind: 'rigid', unitType: 'torton', axles: 5 }))).toMatchObject({
+      type: 'straightTruck',
+      trailers: 1,
+      lengthCm: 3100,
+    });
+    expect(truckProfile(truck({ kind: null, axles: 2 })).type).toBe('straightTruck');
+    expect(truckProfile(truck({ kind: 'rigid', unitType: 'pickup_3_5t', axles: 2 }))).toMatchObject(
+      { heightCm: 320, grossWeightKg: 23_500 },
+    );
+  });
+
+  it('takes an unknown unit for the tallest and heaviest one', () => {
+    for (const unitType of [null, 'otro']) {
+      expect(truckProfile(truck({ kind: null, unitType }))).toMatchObject({
+        type: 'tractor',
+        heightCm: 425,
+        grossWeightKg: 39_000,
+      });
+    }
+    expect(truckProfile(truck({ axles: Number.NaN })).axles).toBe(5);
+    expect(truckProfile(truck({ axles: 40 })).axles).toBe(9);
+  });
+
+  it('has every kind of unit of the fleet, within the legal size', () => {
+    for (const unitType of UNIT_TYPES) {
+      expect(TRAILER_BODIES.has(unitType) || RIGID_TRUCKS.has(unitType), unitType).toBe(true);
+      for (let axles = 2; axles <= 9; axles++) {
+        const p = truckProfile(truck({ unitType, axles, cargoKg: null }));
+        expect(p.heightCm).toBeLessThanOrEqual(425);
+        expect(p.widthCm).toBeLessThanOrEqual(260);
+        expect(p.lengthCm).toBeLessThanOrEqual(3100);
+        expect(p.grossWeightKg).toBeLessThanOrEqual(66_500);
+        expect(p.weightPerAxleKg).toBeLessThan(p.grossWeightKg);
+      }
+    }
+  });
+
+  it('every part of it changes the key of the cache', () => {
+    const base = truckProfile(truck());
+    const changed = Object.entries(base).map(([field, value]) =>
+      truckProfileKey({
+        ...base,
+        [field]:
+          typeof value === 'number' ? value + 1 : value === 'tractor' ? 'straightTruck' : true,
+      }),
+    );
+    expect(new Set([truckProfileKey(base), ...changed]).size).toBe(changed.length + 1);
+  });
+});
+
+describe('decodeFlexiblePolyline', () => {
+  it("reads the example of HERE's specification", () => {
+    expect(decodeFlexiblePolyline('BFoz5xJ67i1B1B7PzIhaxL7Y')).toEqual([
+      { lat: 50.10228, lng: 8.69821 },
+      { lat: 50.10201, lng: 8.69567 },
+      { lat: 50.10063, lng: 8.6915 },
+      { lat: 50.09878, lng: 8.68752 },
+    ]);
+  });
+
+  it('leaves out the third dimension', () => {
+    // Precision 5 with an elevation (type 3, precision 0): two points at 2 and 3 m.
+    expect(decodeFlexiblePolyline('B1BoCoCEoCoCC')).toEqual([
+      { lat: 0.00036, lng: 0.00036 },
+      { lat: 0.00072, lng: 0.00072 },
+    ]);
+  });
+
+  it.each([
+    ['nothing', ''],
+    ['another version', 'CFoz5xJ67i1B'],
+    ['a character outside the alphabet', 'BFoz5xJ67i1B~'],
+    ['a number cut short', 'BFoz5xJ67i1B1'],
+    ['a point without its longitude', 'BFoz5xJ'],
+    ['a point out of range', 'BAgG7G'],
+    ['a number without an end', `BF${'_'.repeat(40)}`],
+  ])('refuses %s', (_, encoded) => {
+    expect(decodeFlexiblePolyline(encoded)).toBeNull();
+  });
+});
+
+describe('simplifyPath', () => {
+  it('drops what strays less than the tolerance and keeps the bends and the ends', () => {
+    const line = [
+      { lat: 20, lng: -100 },
+      { lat: 20.00001, lng: -99.95 },
+      { lat: 20, lng: -99.9 },
+      { lat: 20.5, lng: -99.9 },
+    ];
+    expect(simplifyPath(line)).toEqual([line[0], line[2], line[3]]);
+    expect(simplifyPath(line.slice(0, 2))).toEqual(line.slice(0, 2));
+    expect(simplifyPath([])).toEqual([]);
+  });
+
+  it('keeps the far end of a road that comes back to where it starts', () => {
+    const a = { lat: 20, lng: -100 };
+    const b = { lat: 20.4, lng: -100 };
+    expect(simplifyPath([a, b, a])).toEqual([a, b, a]);
+  });
+
+  it('holds with a long road', () => {
+    const line = Array.from({ length: 50_000 }, (_, i) => ({
+      lat: 20 + i / 10_000,
+      lng: -100 + Math.sin(i / 200) / 10,
+    }));
+    const simplified = simplifyPath(line);
+    expect(simplified.length).toBeLessThan(5_000);
+    expect(simplified.at(-1)).toEqual(line.at(-1));
+  });
+});
+
+describe('tollDifferences', () => {
+  const row = (over: Record<string, unknown> = {}) => ({
+    corridor_id: 'k1',
+    corridor_name: 'MTY–GDL',
+    reversed: false,
+    toll_class: 'c5',
+    segments: [{ id: 'a' }, { id: 'b' }],
+    path_tolls_cents: 120_000,
+    path_tolls_at: '2026-12-10T18:00:00+00:00',
+    ...over,
+  });
+  const catalog =
+    (tolls: Record<string, number | null>) =>
+    (id: string): number | null =>
+      tolls[id] ?? null;
+
+  it('differs much past 15% and $150, in either direction', () => {
+    expect(tollsDifferMuch(100_000, 120_000)).toBe(true);
+    expect(tollsDifferMuch(120_000, 100_000)).toBe(true);
+    expect(tollsDifferMuch(100_000, 110_000)).toBe(false);
+    expect(tollsDifferMuch(10_000, 20_000)).toBe(false);
+    expect(tollsDifferMuch(1_000_000, 1_020_000)).toBe(false);
+  });
+
+  it("compares HERE's latest total with the catalog's of today", () => {
+    expect(tollDifferences([row()], catalog({ a: 50_000, b: 0 }))).toEqual([
+      {
+        corridorId: 'k1',
+        corridorName: 'MTY–GDL',
+        reversed: false,
+        tollClass: 'c5',
+        catalogCents: 50_000,
+        hereCents: 120_000,
+        hereAt: '2026-12-10T18:00:00+00:00',
+      },
+    ]);
+    // Once the admin corrects it, it goes away.
+    expect(tollDifferences([row()], catalog({ a: 70_000, b: 48_000 }))).toEqual([]);
+  });
+
+  it('counts only the latest of each corridor, direction and class', () => {
+    const rows = [
+      row({ path_tolls_cents: 51_000 }),
+      row(),
+      row({ reversed: true }),
+      row({ toll_class: 'c9' }),
+    ];
+    expect(
+      tollDifferences(rows, catalog({ a: 50_000, b: 0 })).map((d) => [d.reversed, d.tollClass]),
+    ).toEqual([
+      [true, 'c5'],
+      [false, 'c9'],
+    ]);
+  });
+
+  it('leaves out a corridor with an unknown tariff and malformed rows', () => {
+    expect(tollDifferences([row()], catalog({ a: 50_000, b: null }))).toEqual([]);
+    const odd = [
+      null,
+      row({ segments: [] }),
+      row({ segments: null }),
+      row({ toll_class: 'c12' }),
+      row({ path_tolls_cents: null }),
+      row({ path_tolls_at: null }),
+      row({ corridor_id: null }),
+      row({ segments: [{}] }),
+    ];
+    expect(tollDifferences(odd, catalog({ a: 0, b: 0 }))).toEqual([]);
+  });
+});

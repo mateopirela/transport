@@ -8,6 +8,7 @@ import {
   crossesBand,
   directionsUrl,
   ESTIMATED_TRUCK_SPEED_KMH,
+  wazeUrl,
   type AssignedRoute,
   type LatLng,
   type RiskWarning,
@@ -21,8 +22,10 @@ import type { MapRoute } from '@/components/loads/route-map';
  * What the map needs of an assigned route: its trace from the pickup to the
  * delivery through the points between its segments (the two ends of the
  * corridor are the load's own cities, so the load's exact points stand in for
- * them), its kilometres and the Google Maps link that navigates through the
- * same points.
+ * them), its kilometres, the Google Maps link that navigates through the same
+ * points and the Waze one to the delivery. The route of the catalog (no trip
+ * yet) says under its map that it does not consider a truck's restrictions;
+ * the trip's says it in its own section (AssignedRouteSection).
  */
 export function mapRouteOf(route: AssignedRoute, pickup: LatLng, delivery: LatLng): MapRoute {
   const inner = assignedRoutePoints(route).slice(1, -1);
@@ -31,6 +34,8 @@ export function mapRouteOf(route: AssignedRoute, pickup: LatLng, delivery: LatLn
     points: [point(pickup), ...inner, point(delivery)],
     distanceKm: route.distanceKm,
     directionsHref: directionsUrl(pickup, delivery, null, assignedRouteWaypoints(route)),
+    wazeHref: wazeUrl(delivery),
+    unchecked: route.source === 'catalog',
     road: assignedRoadPath(route),
   };
 }

@@ -50,6 +50,19 @@ describe('brokeredAdminErrorMessage', () => {
 });
 
 describe('loadErrorMessage for brokered loads', () => {
+  it('sends the client to Transport when direct publishing is closed (W2)', () => {
+    expect(
+      loadErrorMessage({
+        code: '55000',
+        message: 'direct publishing is closed',
+        details: 'direct_publishing_closed',
+      }),
+    ).toBe(e.directPublishingClosed);
+    expect(
+      loadErrorMessage({ code: '55000', message: 'the load was already sent to the platform' }),
+    ).toBe(e.alreadySent);
+  });
+
   it('tells the client its quote changed or cannot be approved', () => {
     expect(loadErrorMessage({ code: '55000', message: 'the quote changed' })).toBe(e.quoteChanged);
     expect(loadErrorMessage({ code: '55000', message: 'there is no quote to approve' })).toBe(

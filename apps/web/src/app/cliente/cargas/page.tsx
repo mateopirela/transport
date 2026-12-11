@@ -19,7 +19,7 @@ export const metadata: Metadata = { title: c.title };
 
 /**
  * The shipper's loads, filterable by status (B13), as a table (V3): the
- * route, the pickup, the unit, the price and the status. "Publicar carga" is
+ * route, the pickup, the unit, the price and the status. "Nueva carga" is
  * the one primary, in the header.
  */
 export default async function LoadsPage({ searchParams }: PageProps<'/cliente/cargas'>) {

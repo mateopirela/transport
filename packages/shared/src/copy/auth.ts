@@ -247,7 +247,7 @@ export const shellCopy = {
     pending_review: {
       title: 'Tu cuenta está en revisión',
       description:
-        'Sube los documentos de tu empresa para que podamos verificarla. Mientras tu cuenta está en revisión no podrás publicar cargas.',
+        'Sube los documentos de tu empresa para que podamos verificarla. Mientras tu cuenta está en revisión no podrás enviar cargas.',
     },
     rejected: {
       title: 'No pudimos aprobar tu cuenta',

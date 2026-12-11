@@ -39,10 +39,10 @@ describe('phoneVerificationStep', () => {
     }
   });
 
-  it('asks every account but an admin to confirm its phone', () => {
+  it("asks every account but the platform's staff to confirm its phone", () => {
     for (const role of USER_ROLES) {
       expect(phoneVerificationStep({ required: true, verified: false, phone: PHONE }, role)).toBe(
-        role === 'admin' ? 'none' : 'confirm',
+        role === 'admin' || role === 'logistics' ? 'none' : 'confirm',
       );
     }
     expect(phoneVerificationStep({ required: true, verified: true, phone: PHONE }, 'shipper')).toBe(

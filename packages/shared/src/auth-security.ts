@@ -6,6 +6,7 @@ import { z } from 'zod';
 
 import { secondFactorCopy } from './copy/auth-security';
 import type { UserRole } from './enums';
+import { isPlatformStaff } from './roles';
 
 /**
  * Temporary lock per account: after `maxFailures` failed passwords (or
@@ -26,7 +27,7 @@ export interface SessionLimits {
 }
 
 /**
- * Web sessions (D46): the admin's ends 8 h after signing in or after 30
+ * Web sessions (D46): the admin's and Logística's end 8 h after signing in or after 30
  * minutes without activity; everybody else's lasts 30 days, so a carrier on
  * the road is never cut off in the middle of a trip.
  */
@@ -36,7 +37,7 @@ export const SESSION_LIMITS = {
 } as const satisfies Record<string, SessionLimits>;
 
 export function sessionLimitsFor(role: UserRole): SessionLimits {
-  return role === 'admin' ? SESSION_LIMITS.admin : SESSION_LIMITS.default;
+  return isPlatformStaff(role) ? SESSION_LIMITS.admin : SESSION_LIMITS.default;
 }
 
 /** When the session was authenticated, from the JWT's `amr` claim (ms). */
@@ -70,8 +71,8 @@ export type SessionEnd = 'expired' | 'idle';
 /**
  * Whether a session has to end now, and why. `lastActivityAt` is the last
  * request the web saw for this session (null when unknown: the latest
- * authentication counts instead). Without authentication times an admin's
- * session ends (it cannot be checked); anybody else's goes on.
+ * authentication counts instead). Without authentication times the session
+ * of the platform's staff ends (it cannot be checked); anybody else's goes on.
  */
 export function sessionEnd(input: {
   role: UserRole;
@@ -80,7 +81,7 @@ export function sessionEnd(input: {
   now: number;
 }): SessionEnd | null {
   const limits = sessionLimitsFor(input.role);
-  if (!input.authTimes) return input.role === 'admin' ? 'expired' : null;
+  if (!input.authTimes) return isPlatformStaff(input.role) ? 'expired' : null;
   if (input.now - input.authTimes.firstAt > limits.maxAgeMs) return 'expired';
   if (limits.idleMs !== null) {
     const lastSeen = Math.max(input.lastActivityAt ?? 0, input.authTimes.lastAt);

@@ -123,6 +123,8 @@ export function chatSenderLabel(
     coordinator: internal ? internalChatCopy.roles.coordinator : chatCopy.carrier,
     operator: chatCopy.operator,
     admin: chatCopy.admin,
+    // Never writes in a chat (D39-E1); as the admin, it speaks for the platform.
+    logistics: chatCopy.admin,
   };
   return labels[message.sender_role];
 }

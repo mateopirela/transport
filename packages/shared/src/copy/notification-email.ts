@@ -36,6 +36,9 @@ export const PUSH_ONLY_NOTIFICATION_TYPES: readonly NotificationType[] = [
  */
 export const ACCOUNT_REVIEW_PATH = '/cuenta-en-revision';
 
+/** The area of Logística on the web (apps/web/src/lib/routing.ts, `paths.logistics`). */
+export const LOGISTICS_PATH = '/logistica';
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 
 function uuid(data: unknown, key: string): string | null {
@@ -74,12 +77,15 @@ export function notificationWebPath(
     // Transport (marked `brokered`), in the admin's inbox of brokered loads.
     const brokered =
       type === 'brokered_load_requested' ||
+      type === 'brokered_quote_approved' ||
       (typeof data === 'object' &&
         data !== null &&
         (data as Record<string, unknown>).brokered === true);
     if (brokered) return loadId ? `/admin/intermediadas/${loadId}` : '/admin/intermediadas';
     return '/admin';
   }
+  // Logística (W2, D39-E1) is only told about brokered loads: its area.
+  if (role === 'logistics') return LOGISTICS_PATH;
   const tripId = uuid(data, 'tripId');
   if (role === 'manager' || role === 'coordinator') {
     if (freight) return '/transportista/cobranza';

@@ -4,6 +4,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import {
   candidateFromRow,
   DEFAULT_TOP_N,
+  DIRECT_PUBLISHING_SETTING,
   evidenceStoragePath,
   matchExplanation,
   recommend,
@@ -15,6 +16,7 @@ import {
 
 import { DEMO_PASSWORD, users, type DemoUser } from './demo';
 import { supabaseSettings } from './env';
+import { DEMO_ADMIN_TOTP_KEY, DEMO_LOGISTICS_TOTP_KEY, unusedCode } from './totp';
 
 // The carrier and the operator use the mobile app, which Playwright cannot
 // drive (their UI flows are the Maestro flows in apps/mobile/.maestro). Here
@@ -35,6 +37,41 @@ export async function signInAs(user: DemoUser): Promise<Client> {
   });
   if (error) throw new Error(`Sign-in of ${users[user]} failed: ${error.message}`);
   return client;
+}
+
+/**
+ * A Supabase client of the platform's staff past the second factor (aal2),
+ * which every RPC of the admin and of Logística asks for (D46, W2).
+ */
+export async function signInAsStaff(user: 'admin' | 'logistica'): Promise<Client> {
+  const client = await signInAs(user);
+  const { data, error } = await client.auth.mfa.listFactors();
+  const factorId = data?.totp[0]?.id;
+  if (error || !factorId) throw new Error(`${users[user]} has no verified TOTP factor in the seed`);
+  const key = user === 'admin' ? DEMO_ADMIN_TOTP_KEY : DEMO_LOGISTICS_TOTP_KEY;
+  const verified = await client.auth.mfa.challengeAndVerify({
+    factorId,
+    code: await unusedCode(key),
+  });
+  if (verified.error) throw new Error(`Second factor failed: ${verified.error.message}`);
+  return client;
+}
+
+/** The admin's client of directPublishing, one per run (each sign-in spends a code). */
+let settingsAdmin: Promise<Client> | undefined;
+
+/**
+ * Opens or closes direct publishing (W2, D39-E1). It is off by default: every
+ * load of a client goes to Logística. The specs about a load the client
+ * publishes itself open it, and close it when they are done (one worker, so
+ * no other spec runs meanwhile).
+ */
+export async function directPublishing(open: boolean): Promise<void> {
+  settingsAdmin ??= signInAsStaff('admin');
+  const { error } = await (
+    await settingsAdmin
+  ).rpc('admin_set_platform_setting', { p_key: DIRECT_PUBLISHING_SETTING, p_value: open });
+  if (error) throw new Error(error.message);
 }
 
 function check<T>({ data, error }: { data: T; error: { message: string } | null }): NonNullable<T> {
@@ -247,7 +284,8 @@ export async function minimumPhotos(client: Client, stage: 'pickup' | 'delivery'
 /**
  * Shipper: creates and publishes a load (create_load, publish_load) from
  * Monterrey to Guadalajara with the given unit type, its pickup window
- * opening in a day. Returns the load id.
+ * opening in a day. Returns the load id. Direct publishing is open only for
+ * the call.
  */
 export async function publishLoad(
   shipper: Client,
@@ -282,7 +320,9 @@ export async function publishLoad(
       },
     }),
   );
+  await directPublishing(true);
   const { error } = await shipper.rpc('publish_load', { p_load_id: loadId });
+  await directPublishing(false);
   if (error) throw new Error(error.message);
   return loadId;
 }

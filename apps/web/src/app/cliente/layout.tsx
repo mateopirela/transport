@@ -14,7 +14,7 @@ import { unreadNotificationCount } from '@/lib/notifications/queries';
 import { paths } from '@/lib/routing';
 import { requireAccess } from '@/lib/session';
 
-/** "Publicar carga": the action of the area, above the sections (§1.5). */
+/** "Nueva carga": the action of the area, above the sections (§1.5). */
 const PUBLISH: ShellNavItem = {
   href: paths.newLoad,
   label: loadsCopy.nav.newLoad,

@@ -125,12 +125,16 @@ export async function getAdminLoad(supabase: Supabase, loadId: string) {
   };
 }
 
-/** Which of these users are admins (offers made on behalf of a party). */
+/** Which of these users are the platform's staff (offers made on behalf of a party, or as Transport). */
 async function adminIds(supabase: Supabase, ids: string[]) {
   const unique = [...new Set(ids)];
   if (unique.length === 0) return new Set<string>();
   const rows = check(
-    await supabase.from('profiles').select('id').in('id', unique).eq('role', 'admin'),
+    await supabase
+      .from('profiles')
+      .select('id')
+      .in('id', unique)
+      .in('role', ['admin', 'logistics']),
     'profiles',
   );
   return new Set(rows.map((row) => row.id));

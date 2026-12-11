@@ -312,6 +312,12 @@ export function notificationContent(type: NotificationType, data: unknown): Noti
         title: 'Carga por cotizar',
         body: `Un cliente envió la carga${route(data)} para que ${PLATFORM_NAME} consiga el transportista.`,
       };
+    // W2 (D39-E1): the client accepted its price (the admins and Logística).
+    case 'brokered_quote_approved':
+      return {
+        title: 'El cliente aceptó el precio',
+        body: `Aceptó su precio${amount(data)} por la carga${route(data)}. Ya está publicada a los transportistas.`,
+      };
     case 'brokered_load_quoted':
       return {
         title: 'Tu carga tiene precio',

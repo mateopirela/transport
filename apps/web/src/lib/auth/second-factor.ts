@@ -3,13 +3,13 @@
 // The admin's second factor (R5, D46): enroll an authenticator app (TOTP of
 // Supabase Auth) on the first sign-in, or type its code on every new
 // session. Both raise the session to aal2, which is_admin() and the web ask
-// for (routing.ts). Only admins use it; anybody else gets `notAllowed`.
-import { authErrors, secondFactorCopy, totpCodeField } from '@transport/shared';
+// for (routing.ts), and is_logistics() too (W2). Only the platform's staff use it; anybody else gets `notAllowed`.
+import { authErrors, isPlatformStaff, secondFactorCopy, totpCodeField } from '@transport/shared';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 
 import { formEntries, type FormState } from '../forms';
-import { paths, safeNextPath } from '../routing';
+import { homeFor, safeNextPath, type Viewer } from '../routing';
 import { createClient } from '../supabase/server';
 import { loadViewer, type Supabase } from '../viewer';
 import { secondFactorErrorMessage } from './second-factor-errors';
@@ -30,13 +30,15 @@ export interface EnrollmentState {
   enrollment?: TotpEnrollment;
 }
 
-/** A Supabase client of a signed-in admin, or the message to show instead. */
-async function adminClient(): Promise<{ supabase: Supabase } | { error: string }> {
+/** A Supabase client of a signed-in admin or Logística, or the message to show instead. */
+async function staffClient(): Promise<
+  { supabase: Supabase; viewer: NonNullable<Viewer> } | { error: string }
+> {
   const supabase = await createClient();
   if (!supabase) return { error: authErrors.notConfigured };
   const viewer = await loadViewer(supabase);
-  if (viewer?.role !== 'admin') return { error: e.notAllowed };
-  return { supabase };
+  if (!viewer || !isPlatformStaff(viewer.role)) return { error: e.notAllowed };
+  return { supabase, viewer };
 }
 
 /**
@@ -52,9 +54,9 @@ function svgDataUri(qrCode: string): string {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
-/** After the second factor: the page the admin asked for (when safe) or the panel. */
-function afterSecondFactor(next: string | undefined): never {
-  redirect(safeNextPath(next) ?? paths.admin);
+/** After the second factor: the page they asked for (when safe) or their panel. */
+function afterSecondFactor(viewer: NonNullable<Viewer>, next: string | undefined): never {
+  redirect(safeNextPath(next) ?? homeFor({ ...viewer, aal: 'aal2' }));
 }
 
 /**
@@ -65,9 +67,9 @@ export async function startTotpEnrollment(
   _prev: EnrollmentState,
   _formData: FormData,
 ): Promise<EnrollmentState> {
-  const admin = await adminClient();
-  if ('error' in admin) return admin;
-  const { supabase } = admin;
+  const staff = await staffClient();
+  if ('error' in staff) return staff;
+  const { supabase } = staff;
 
   const { data: factors, error } = await supabase.auth.mfa.listFactors();
   if (error) return { error: secondFactorErrorMessage(error) };
@@ -105,14 +107,14 @@ export async function confirmTotpEnrollment(
   const code = totpCodeField.safeParse(entries.code ?? '');
   if (!code.success) return { fieldErrors: { code: e.codeFormat } };
 
-  const admin = await adminClient();
-  if ('error' in admin) return admin;
-  const { error } = await admin.supabase.auth.mfa.challengeAndVerify({
+  const staff = await staffClient();
+  if ('error' in staff) return staff;
+  const { error } = await staff.supabase.auth.mfa.challengeAndVerify({
     factorId: factorId.data,
     code: code.data,
   });
   if (error) return secondFactorFailure(error);
-  return afterSecondFactor(entries.next);
+  return afterSecondFactor(staff.viewer, entries.next);
 }
 
 /** "Verificar y entrar": the code of the admin's verified factor (aal2). */
@@ -121,9 +123,9 @@ export async function verifyTotp(_prev: FormState, formData: FormData): Promise<
   const code = totpCodeField.safeParse(entries.code ?? '');
   if (!code.success) return { fieldErrors: { code: e.codeFormat } };
 
-  const admin = await adminClient();
-  if ('error' in admin) return admin;
-  const { supabase } = admin;
+  const staff = await staffClient();
+  if ('error' in staff) return staff;
+  const { supabase } = staff;
   const { data: factors, error: listError } = await supabase.auth.mfa.listFactors();
   if (listError) return { error: secondFactorErrorMessage(listError) };
   const factor = factors.totp[0];
@@ -134,7 +136,7 @@ export async function verifyTotp(_prev: FormState, formData: FormData): Promise<
     code: code.data,
   });
   if (error) return secondFactorFailure(error);
-  return afterSecondFactor(entries.next);
+  return afterSecondFactor(staff.viewer, entries.next);
 }
 
 /** A wrong code goes on its field; anything else on the form. */

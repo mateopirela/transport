@@ -39,6 +39,9 @@ export function totp(key: string, at = Date.now(), digits = 6, stepSeconds = 30)
 /** The test key of admin@demo.test (supabase/seed.sql, docs/demo-local.md). */
 export const DEMO_ADMIN_TOTP_KEY = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
 
+/** The test key of logistica@demo.test (W2), its own so its codes never wait for the admin's. */
+export const DEMO_LOGISTICS_TOTP_KEY = 'KRSXG5CTMVRXEZLUKRSXG5CTMVRXEZLU';
+
 /** The last code used per key: Supabase Auth may refuse a code used twice. */
 const lastCodes = new Map<string, string>();
 

@@ -1,4 +1,4 @@
-import { loadFormSchema, type Tables } from '@transport/shared';
+import { brokeredCopy, loadFormSchema, type Tables } from '@transport/shared';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -6,7 +6,9 @@ import {
   fieldForPath,
   isBrokeredForm,
   loadToFormValues,
+  newLoadIntent,
   parseBrokeredLoadForm,
+  parseDraftForPlatform,
   parseLoadForm,
   placeFromValues,
   toLoadInput,
@@ -80,6 +82,37 @@ describe('parseBrokeredLoadForm (I6)', () => {
     expect(isBrokeredForm({ brokered: 'on' })).toBe(true);
     expect(isBrokeredForm({})).toBe(false);
     expect(isBrokeredForm({ brokered: 'off' })).toBe(false);
+  });
+});
+
+describe('a new load that goes to the platform (W2, D39-E1)', () => {
+  it('is sent by any button but "Guardar borrador"', () => {
+    const entries = { brokered: 'on' };
+    for (const intent of ['send', 'publish', '', null, undefined]) {
+      expect(newLoadIntent(entries, intent)).toBe('send');
+    }
+    expect(newLoadIntent(entries, 'draft')).toBe('draft');
+  });
+
+  it('is published only by the form of direct publishing', () => {
+    expect(newLoadIntent({}, 'publish')).toBe('publish');
+    expect(newLoadIntent({}, 'draft')).toBe('draft');
+  });
+
+  it('keeps a draft with a price, and says how to go on without one', () => {
+    const saved = parseDraftForPlatform(valid, []);
+    expect(saved.success && saved.data.proposedPriceCents).toBe(3_250_050);
+    for (const price of ['', '  ']) {
+      const result = parseDraftForPlatform({ ...valid, price }, []);
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.state.fieldErrors).toEqual({ price: brokeredCopy.shipper.draftPrice });
+      }
+    }
+    const malformed = parseDraftForPlatform({ ...valid, price: '12.345' }, []);
+    expect(!malformed.success && malformed.state.fieldErrors?.price).not.toBe(
+      brokeredCopy.shipper.draftPrice,
+    );
   });
 });
 

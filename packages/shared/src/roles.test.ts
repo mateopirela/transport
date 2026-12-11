@@ -6,12 +6,20 @@ import {
   CARRIER_STAFF_ROLES,
   isCarrierStaff,
   isManager,
+  isPlatformStaff,
   staffRoleForCompanyType,
 } from './roles';
 
 describe('roles', () => {
   it('has the manager and coordinator roles, and no carrier role', () => {
-    expect(USER_ROLES).toEqual(['shipper', 'manager', 'coordinator', 'operator', 'admin']);
+    expect(USER_ROLES).toEqual([
+      'shipper',
+      'manager',
+      'coordinator',
+      'operator',
+      'admin',
+      'logistics',
+    ]);
     expect(CARRIER_STAFF_ROLES).toEqual(['manager', 'coordinator']);
   });
 
@@ -19,6 +27,11 @@ describe('roles', () => {
     expect(USER_ROLES.filter((role) => isCarrierStaff(role))).toEqual(['manager', 'coordinator']);
     expect(isCarrierStaff(null)).toBe(false);
     expect(isCarrierStaff(undefined)).toBe(false);
+  });
+
+  it('isPlatformStaff is true only for the admin and logistics', () => {
+    expect(USER_ROLES.filter((role) => isPlatformStaff(role))).toEqual(['admin', 'logistics']);
+    expect(isPlatformStaff(null)).toBe(false);
   });
 
   it('isManager is true only for the manager', () => {

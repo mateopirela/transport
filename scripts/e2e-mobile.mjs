@@ -257,6 +257,32 @@ async function adminSignIn(status) {
   return session.access_token;
 }
 
+/** The admin's session of publishDirectly, one per run (each sign-in spends a code). */
+let settingsAdmin;
+
+/**
+ * The shipper publishes its draft directly to the carriers. Since W2 (D39-E1)
+ * every load goes through Logística unless the admin opens it, so it is open
+ * only for the call.
+ */
+async function publishDirectly(status, shipper, loadId) {
+  settingsAdmin ??= await adminSignIn(status);
+  const open = (value) =>
+    api(status, '/rest/v1/rpc/admin_set_platform_setting', {
+      token: settingsAdmin,
+      body: { p_key: 'loads.direct_publishing', p_value: value },
+    });
+  await open(true);
+  try {
+    await api(status, '/rest/v1/rpc/publish_load', {
+      token: shipper,
+      body: { p_load_id: loadId },
+    });
+  } finally {
+    await open(false);
+  }
+}
+
 /**
  * G5: Sofía publishes a MTY → Apodaca torton load, Héctor offers TT-01, she
  * accepts, he assigns Raúl, Raúl sets off and Sofía cancels the trip: TT-01
@@ -296,7 +322,7 @@ async function tripCancelledOnTheWay(status) {
       },
     },
   });
-  await api(status, '/rest/v1/rpc/publish_load', { token: shipper, body: { p_load_id: loadId } });
+  await publishDirectly(status, shipper, loadId);
   const offerId = await api(status, '/rest/v1/rpc/make_offer', {
     token: coordinator,
     body: { p_load_id: loadId, p_amount_cents: 1_200_000, p_vehicle_id: TORTON },
@@ -371,7 +397,7 @@ async function sofiaPublishes(
       },
     },
   });
-  await api(status, '/rest/v1/rpc/publish_load', { token: shipper, body: { p_load_id: loadId } });
+  await publishDirectly(status, shipper, loadId);
   return loadId;
 }
 

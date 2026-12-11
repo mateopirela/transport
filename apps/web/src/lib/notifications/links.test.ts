@@ -34,8 +34,10 @@ describe('notificationHref', () => {
       notificationHref('brokered_load_contracted', { loadId: LOAD, tripId: NEGOTIATION }),
     ).toBe(`/cliente/viajes/${NEGOTIATION}`);
     expect(notificationHref('brokered_load_requested', { loadId: LOAD })).toBeNull();
+    expect(notificationHref('brokered_quote_approved', { loadId: LOAD })).toBeNull();
     for (const type of [
       'brokered_load_requested',
+      'brokered_quote_approved',
       'brokered_load_quoted',
       'brokered_load_contracted',
     ] as const) {

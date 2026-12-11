@@ -1,6 +1,8 @@
 import 'server-only';
 
 import {
+  DIRECT_PUBLISHING_SETTING,
+  isDirectPublishingOpen,
   roadDistanceFactor,
   uuidField,
   type BrokeredQuoteStatus,
@@ -19,6 +21,20 @@ export async function shipperContext(pathname: string) {
   const supabase = await createClient();
   if (!supabase || !viewer.company) notFound();
   return { supabase, companyId: viewer.company.id };
+}
+
+/**
+ * Whether the clients publish directly to the carriers (W2, D39-E1): off
+ * unless an admin opened it. On a failed query it counts as off, which is what
+ * publish_load would answer too.
+ */
+export async function directPublishingOpen(supabase: Supabase): Promise<boolean> {
+  const { data } = await supabase
+    .from('platform_settings')
+    .select('value')
+    .eq('key', DIRECT_PUBLISHING_SETTING)
+    .maybeSingle();
+  return isDirectPublishingOpen(data?.value);
 }
 
 /** ROAD_DISTANCE_FACTOR for the distance estimate (server env, with a default). */

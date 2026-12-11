@@ -35,7 +35,7 @@ export const metadata: Metadata = { title: shellCopy.shipperHome.title };
  * The client's start (docs/plan-fulmis.md §1.5, V3): a dashboard. The four
  * indicators, what waits for the client (one action per row), the alive loads
  * as a table, the trip on the road with its steps and the portfolio. The one
- * filled primary is "Publicar una carga", in the header.
+ * filled primary is "Nueva carga", in the header.
  */
 export default async function ShipperHomePage() {
   const viewer = await requireAccess(paths.shipper);

@@ -1,11 +1,12 @@
-import { brokeredCopy, loadsCopy } from '@transport/shared';
+import { brokeredCopy, isDirectPublishingClosedError, loadsCopy } from '@transport/shared';
 
-type PostgrestLikeError = { code?: string | null; message?: string | null } | null | undefined;
+type PostgrestLikeError =
+  { code?: string | null; message?: string | null; details?: string | null } | null | undefined;
 
 /**
  * Spanish message for an error of the load RPCs (create_load, update_load,
- * publish_load, cancel_load, request_brokered_load, approve_brokered_quote). They raise SQLSTATE codes with fixed English
- * messages; only known ones are mapped, so database text never reaches the user.
+ * publish_load, cancel_load, request_brokered_load, request_brokered_draft,
+ * approve_brokered_quote). They raise SQLSTATE codes with fixed English messages; only known ones are mapped, so database text never reaches the user.
  */
 export function loadErrorMessage(error: PostgrestLikeError): string {
   const e = loadsCopy.errors;
@@ -16,6 +17,9 @@ export function loadErrorMessage(error: PostgrestLikeError): string {
       if (message.startsWith('load not found')) return e.notFound;
       return e.generic;
     case '55000':
+      // W2 (D39-E1): every load goes through Logística.
+      if (isDirectPublishingClosedError(error)) return brokeredCopy.errors.directPublishingClosed;
+      if (message.startsWith('the load was already sent')) return brokeredCopy.errors.alreadySent;
       // Brokered loads (I6): the price changed under the client, there is no
       // quote to approve, or the client tried to edit one.
       if (message.startsWith('the quote changed')) return brokeredCopy.errors.quoteChanged;

@@ -58,15 +58,15 @@ export const clientHomeCopy = {
     },
     draft: {
       tag: 'Borrador',
-      detail: 'Los transportistas no la ven hasta que la publiques.',
-      action: 'Revisar y publicar',
+      detail: 'Todavía no la envías.',
+      action: 'Revisar y enviar',
     },
   },
   activeLoads: {
     title: 'Cargas activas',
     seeAll: 'Ver todas',
     empty: 'No tienes cargas activas.',
-    emptyHelp: 'Publica una carga y aquí verás su estado y sus ofertas.',
+    emptyHelp: 'Registra una carga y aquí verás su estado y sus ofertas.',
   },
   currentTrip: {
     title: 'Viaje en curso',
@@ -95,7 +95,7 @@ export const tripProgressCopy = {
 /** The tables and the details of the client's loads and trips. */
 export const clientListsCopy = {
   loads: {
-    emptyHelp: 'Publica tu primera carga y los transportistas verificados te harán ofertas.',
+    emptyHelp: 'Registra tu primera carga y aquí seguirás su precio y su viaje.',
     emptyFiltered: 'No hay cargas con este estado.',
     seeAll: 'Ver todas',
     price: 'Precio',

@@ -156,11 +156,10 @@ function ConfirmPhone({ phone, onChange }: { phone: string; onChange: () => void
   const [sendError, setSendError] = useState<PhoneVerificationError | null>(null);
   const [busy, setBusy] = useState<'send' | 'verify' | null>(null);
   const [barHeight, setBarHeight] = useState(0);
+  // The field stays once it shows, whatever a later try answers.
+  const [withCode, setWithCode] = useState(false);
   const wait = useResendWait(sentAt);
   const shown = formatPhone(phone);
-  // Too many codes asked for: one of them may already be on the phone (the
-  // app was closed after asking), so the field shows too.
-  const withCode = sentAt !== null || sendError === 'rate_limited';
 
   async function send() {
     if (busy) return;
@@ -172,8 +171,12 @@ function ConfirmPhone({ phone, onChange }: { phone: string; onChange: () => void
     setBusy(null);
     if (!result.ok) {
       setSendError(result.error);
+      // Too many asked for: one of them may already be on the phone (the app
+      // was closed after asking), so it can be written.
+      if (result.error === 'rate_limited') setWithCode(true);
       return;
     }
+    setWithCode(true);
     setResent(sentAt !== null);
     setSentAt(Date.now());
     setCode('');

@@ -153,8 +153,14 @@ describe('confirming the phone', () => {
     expect(texts(root)).toContain(copy.errors.rate_limited);
     expect(texts(root)).toContain(copy.willSendTo('81 1000 0002'));
     await write(root, copy.codeLabel, '123456');
+    verifyPhoneCode.mockResolvedValueOnce({ ok: false, error: 'code_rejected' });
     await press(root, copy.submit);
     expect(verifyPhoneCode).toHaveBeenCalledWith('+528110000002', '123456');
+    // A wrong one keeps the field, with its error, to write it again.
+    expect(texts(root)).toContain(copy.errors.code_rejected);
+    expect(input(root, copy.codeLabel).props.value).toBe('123456');
+    await press(root, copy.submit);
+    expect(refreshProfile).toHaveBeenCalledTimes(1);
   });
 
   it('says when another account has the phone, and changes it', async () => {

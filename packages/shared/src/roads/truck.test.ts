@@ -186,7 +186,7 @@ describe('tollDifferences', () => {
     corridor_id: 'k1',
     corridor_name: 'MTY–GDL',
     reversed: false,
-    toll_class: 'c5',
+    path_truck: { axles: 5 },
     segments: [{ id: 'a' }, { id: 'b' }],
     path_tolls_cents: 120_000,
     path_tolls_at: '2026-12-10T18:00:00+00:00',
@@ -226,7 +226,7 @@ describe('tollDifferences', () => {
       row({ path_tolls_cents: 51_000 }),
       row(),
       row({ reversed: true }),
-      row({ toll_class: 'c9' }),
+      row({ path_truck: { axles: 9 } }),
     ];
     expect(
       tollDifferences(rows, catalog({ a: 50_000, b: 0 })).map((d) => [d.reversed, d.tollClass]),
@@ -236,13 +236,27 @@ describe('tollDifferences', () => {
     ]);
   });
 
+  it('uses the axles HERE counted with, not the class the trip was assigned with', () => {
+    // Assigned with 5 axles, edited to 6 before leaving.
+    const edited = row({ toll_class: 'c5', path_truck: { axles: 6 }, path_tolls_cents: 90_000 });
+    const asked: string[] = [];
+    expect(
+      tollDifferences([edited], (_, tollClass) => {
+        asked.push(tollClass);
+        return tollClass === 'c6' ? 45_000 : 10_000;
+      }),
+    ).toEqual([]);
+    expect(new Set(asked)).toEqual(new Set(['c6']));
+  });
+
   it('leaves out a corridor with an unknown tariff and malformed rows', () => {
     expect(tollDifferences([row()], catalog({ a: 50_000, b: null }))).toEqual([]);
     const odd = [
       null,
       row({ segments: [] }),
       row({ segments: null }),
-      row({ toll_class: 'c12' }),
+      row({ path_truck: { axles: 12 } }),
+      row({ path_truck: null }),
       row({ path_tolls_cents: null }),
       row({ path_tolls_at: null }),
       row({ corridor_id: null }),

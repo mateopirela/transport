@@ -18,7 +18,7 @@ export function tollsDifferMuch(catalogCents: number, hereCents: number): boolea
 
 /** Columns of `trip_routes` that tollDifferences reads (the admin sees every row). */
 export const TOLL_COMPARISON_SELECT =
-  'corridor_id, corridor_name, reversed, toll_class, segments, path_tolls_cents, path_tolls_at';
+  'corridor_id, corridor_name, reversed, segments, path_truck, path_tolls_cents, path_tolls_at';
 
 export interface TollDifference {
   corridorId: string;
@@ -37,7 +37,8 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 
 /**
  * The corridors whose tolls differ a lot from what HERE last counted, one
- * row per corridor, direction and class. `rows` come with the latest first;
+ * row per corridor, direction and class (that of the truck HERE counted
+ * for). `rows` come with the latest first;
  * `currentToll` is the catalog's tariff of today (null: unknown, 0: free).
  * The comparison is with TODAY's catalog and not with the copy of the trip,
  * so a row goes away once the admin corrects the tariff. A corridor with an
@@ -54,7 +55,10 @@ export function tollDifferences(
     const { corridor_id: corridorId, corridor_name: corridorName, path_tolls_at: hereAt } = row;
     if (typeof corridorId !== 'string' || typeof corridorName !== 'string') continue;
     if (typeof hereAt !== 'string' || typeof row.path_tolls_cents !== 'number') continue;
-    const tollClass = TOLL_VEHICLE_CLASSES.find((c) => c === row.toll_class);
+    // The axles HERE counted with. The trip's own class may be older: the
+    // truck can be edited after it was assigned (trip_routes.toll_class).
+    const axles = isObject(row.path_truck) ? row.path_truck.axles : null;
+    const tollClass = TOLL_VEHICLE_CLASSES.find((c) => c === `c${String(axles)}`);
     if (!tollClass) continue;
     const hereCents = row.path_tolls_cents;
     const reversed = row.reversed === true;

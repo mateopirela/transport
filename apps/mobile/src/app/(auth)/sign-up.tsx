@@ -20,7 +20,7 @@ import { StyleSheet, View } from 'react-native';
 import { BusinessUnitNamesField } from '../../components/business-unit-names';
 import { CarrierKindChoice } from '../../components/carrier-kind-choice';
 import { CheckEmail } from '../../components/check-email';
-import { CompanyAddressFields } from '../../components/company-address';
+import { CompanyAddressField } from '../../components/company-address';
 import { useFieldScroll } from '../../components/field-scroll';
 import { InvitationEntry } from '../../components/invitation-entry';
 import { KeyboardBottomBar } from '../../components/keyboard-bar';
@@ -345,7 +345,7 @@ export default function SignUp() {
                 />
               </View>
             </Group>
-            <CompanyAddressFields
+            <CompanyAddressField
               value={values.address}
               fiscal={values}
               onChange={(address) => setValues((current) => ({ ...current, address }))}

@@ -20,7 +20,7 @@ import { View } from 'react-native';
 
 import { BusinessUnitNamesField } from '../components/business-unit-names';
 import { CarrierKindChoice } from '../components/carrier-kind-choice';
-import { CompanyAddressFields } from '../components/company-address';
+import { CompanyAddressField } from '../components/company-address';
 import { useFieldScroll } from '../components/field-scroll';
 import { HelpCell } from '../components/help-cell';
 import { KeyboardBottomBar } from '../components/keyboard-bar';
@@ -335,7 +335,7 @@ export default function CompanySetup() {
             />
           </View>
         </Group>
-        <CompanyAddressFields
+        <CompanyAddressField
           value={values.address}
           fiscal={values}
           onChange={(address) => setValues((current) => ({ ...current, address }))}

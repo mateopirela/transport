@@ -188,6 +188,13 @@ tags: [carrier, sign-up]
     env:
       LABEL: 'Código postal'
       TEXT: '64000'
+- runFlow: subflows/close-keyboard.yaml
+# W4 (D57): the address where the company operates, filled in a tap.
+- scrollUntilVisible:
+    element: 'Igual que el domicilio fiscal'
+    centerElement: true
+- tapOn: 'Igual que el domicilio fiscal'
+- assertVisible: 'Av. Constitución 100, Centro, 64000 Monterrey, Nuevo León'
 - takeScreenshot: 24-5-step-2-filled
 - tapOn: 'Crear cuenta'
 - extendedWaitUntil:

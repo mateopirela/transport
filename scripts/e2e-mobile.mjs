@@ -12,6 +12,8 @@
 //     the first one is revoked),
 //   - I4: the Gerente's CFDI to Fulmis of the seed's held trip (the document
 //     picker is out of Maestro's reach),
+//   - W4: the admin turns the confirmation of phones by SMS on for its flow, and
+//     off again after it (no SMS is sent: supabase/config.toml has fixed codes),
 //   - R2: the confirmation email of the hombre-camión who signs up in the
 //     app (Mailpit), followed to the deep link the app opens,
 //   - the API goes down and up again around the offline flow (the iOS
@@ -257,7 +259,7 @@ async function adminSignIn(status) {
   return session.access_token;
 }
 
-/** The admin's session of publishDirectly, one per run (each sign-in spends a code). */
+/** The admin's session of the platform settings, one per run (each sign-in spends a code). */
 let settingsAdmin;
 
 /**
@@ -579,6 +581,19 @@ async function confirmCarrierSignUp(status) {
   console.log(`${NEW_OWNER_OPERATOR} confirmed her email.`);
 }
 
+/** W4 (D15-E4): the admin turns the confirmation of phones by SMS on or off. */
+async function phoneVerification(status, on) {
+  settingsAdmin ??= await adminSignIn(status);
+  await api(status, '/rest/v1/rpc/admin_set_platform_setting', {
+    token: settingsAdmin,
+    body: { p_key: 'auth.phone_verification', p_value: on },
+  });
+  phoneVerificationOn = on;
+  console.log(`${ADMIN} turned the phone verification ${on ? 'on' : 'off'}.`);
+}
+/** Whether this run left it on (a failed flow), so the end of the run turns it off. */
+let phoneVerificationOn = false;
+
 function apiDown() {
   run('docker', ['stop', gatewayContainer()]);
   console.log('API gateway stopped: the app is offline.');
@@ -727,6 +742,15 @@ const steps = [
     needs: '24-carrier-sign-up-steps',
     run: () => flow('25-carrier-sign-up-confirm', confirmLink ?? {}),
   },
+  // W4 (D57): the address of the company, in "Mi empresa".
+  { name: '26-manager-address', run: () => flow('26-manager-address') },
+  // W4 (D15-E4): last, so no other flow has to confirm its phone.
+  { name: 'phone-verification-on', run: (status) => phoneVerification(status, true) },
+  {
+    name: '27-phone-verification',
+    needs: 'phone-verification-on',
+    run: () => flow('27-phone-verification'),
+  },
 ];
 
 const pending = selectSteps(steps, { from, only, reset });
@@ -770,6 +794,12 @@ try {
 } finally {
   // Never leave the local API down.
   if (restoreGateway()) await apiUp(status);
+  if (phoneVerificationOn) {
+    await phoneVerification(status, false).catch((error) => {
+      failed = true;
+      console.error('the phone verification is still on:', error);
+    });
+  }
   collectScreenshots();
 }
 process.exit(failed ? 1 : 0);

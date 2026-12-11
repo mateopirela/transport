@@ -2,7 +2,8 @@
 # Transportes Regios ("Regional Monterrey"), creates the account with a phone
 # and a password (Edge Function redeem-invitation) and lands on step 4 of his
 # profile (R3, D43): "Mis documentos". He takes his selfie (the stand-in
-# camera of a development build, EXPO_PUBLIC_E2E_FAKE_CAMERA), sees what is
+# camera of a development build, EXPO_PUBLIC_E2E_FAKE_CAMERA) and his INE,
+# whose QR he cannot scan on a simulator (W4, D16-E4), sees what is
 # missing in "En verificación" and goes on to his area, without a trip yet,
 # where a notice says he cannot travel until his documents are approved.
 # Seed: the operator link with the fixed local token demo-operador-trn-… (it
@@ -114,9 +115,41 @@ tags: [operator, invitation]
     visible: 'Documento enviado. Lo revisaremos pronto.'
     timeout: 30000
 - takeScreenshot: 08-3-selfie-sent
+# W4 (D16-E4): once the INE is sent, the sheet offers the QR on its back. The
+# simulator has no camera: the screen says so and lets him go on.
+- tapOn: 'Identificación oficial.*'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: 'Tomar foto'
+    timeout: 10000
+- tapOn: 'Tomar foto'
+- extendedWaitUntil:
+    visible: 'Escanear QR del reverso'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: 08-6-ine-qr-offer
+- tapOn: 'Escanear QR del reverso'
+- extendedWaitUntil:
+    visible: 'Este dispositivo no tiene cámara'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: 08-7-ine-qr-no-camera
+- tapOn: 'Cerrar'
+- extendedWaitUntil:
+    visible: 'QR de la INE: sin escanear'
+    timeout: 10000
+# It stays at hand in the row while the document waits for its review.
+- waitForAnimationToEnd
+- tapOn: 'Identificación oficial.*'
+- extendedWaitUntil:
+    visible: 'Ahora no'
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn: 'Ahora no'
+- waitForAnimationToEnd
 - tapOn: 'Siguiente'
 - extendedWaitUntil:
-    visible: 'Te falta subir o corregir 2 documentos obligatorios.'
+    visible: 'Te falta subir o corregir 1 documento obligatorio.'
     timeout: 15000
 - takeScreenshot: 08-4-operator-verification
 - tapOn: 'Ir al inicio'

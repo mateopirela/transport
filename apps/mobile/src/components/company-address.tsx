@@ -30,7 +30,7 @@ interface AddressFieldProps {
  * domicilio fiscal" fills in a tap from the fiscal address. While that one is
  * incomplete the button says so on the field.
  */
-function AddressField({
+export function CompanyAddressField({
   value,
   fiscal,
   onChange,
@@ -68,16 +68,6 @@ function AddressField({
       </Group>
       <Footnote>{copy.hint}</Footnote>
       <Button label={copy.sameAsFiscal} variant="secondary" size="small" onPress={copyFiscal} />
-    </>
-  );
-}
-
-/** The address as a section of the registration forms, under the fiscal one. */
-export function CompanyAddressFields(props: AddressFieldProps) {
-  return (
-    <>
-      <SectionHeader title={copy.label} />
-      <AddressField {...props} />
     </>
   );
 }
@@ -122,6 +112,7 @@ export function CompanyAddressSection({
     }
   }
 
+  const action = company.address ? appCompanyAddressCopy.edit : copy.add;
   return (
     <>
       <SectionHeader title={copy.label} />
@@ -132,7 +123,7 @@ export function CompanyAddressSection({
         </TextCell>
       </Group>
       <Button
-        label={company.address ? appCompanyAddressCopy.edit : copy.add}
+        label={action}
         variant="secondary"
         onPress={() => {
           setDraft(company.address ?? '');
@@ -141,8 +132,8 @@ export function CompanyAddressSection({
           sheet.current?.open();
         }}
       />
-      <Sheet ref={sheet} title={copy.label}>
-        <AddressField
+      <Sheet ref={sheet} title={action}>
+        <CompanyAddressField
           inSheet
           value={draft}
           fiscal={company.fiscal}

@@ -1,5 +1,11 @@
-import { authCopy, mobileCompanyCopy, mobileErrorCopy } from '@transport/shared';
-import { act, type ReactElement } from 'react';
+import {
+  authCopy,
+  companyAddressCopy,
+  mobileCompanyCopy,
+  mobileErrorCopy,
+  rfcCopy,
+} from '@transport/shared';
+import { act, createElement, type ReactElement } from 'react';
 import { create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -17,7 +23,10 @@ const registerPendingCompany = vi.fn();
 const refreshProfile = vi.fn(async () => undefined);
 let metadata: Record<string, unknown> = {};
 
+// The address section saves through the company API, which these forms never call.
+vi.mock('../lib/company-api', () => ({ saveCompanyAddress: vi.fn() }));
 vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
+vi.mock('./help-cell', () => ({ HelpCell: () => createElement('Text', null, 'Ayuda (WhatsApp)') }));
 vi.mock('../providers/session', () => ({
   useSession: () => ({
     session: { user: { email: 'jose@camion.mx', user_metadata: metadata } },
@@ -118,6 +127,17 @@ describe('company setup (D42, R2)', () => {
     expect(input(root, mobileCompanyCopy.rfcLabel).props.value).toBe('SAMJ800101AB4');
     expect(input(root, authCopy.fields.fiscalName).props.value).toBe('José Sánchez Méndez');
     expect(labels(root)).not.toContain(mobileCompanyCopy.legalRepresentativeLabel);
+  });
+
+  it('offers support next to the check digit of the RFC (D58), with the address to fill (D57)', async () => {
+    metadata = { pending_company: SAVED };
+    registerPendingCompany.mockResolvedValue({ ok: false, error: 'rfcCheckDigit' });
+    const root = await render(<CompanySetup />);
+    expect(texts(root)).toEqual(
+      expect.arrayContaining([mobileErrorCopy.rfcCheckDigit, rfcCopy.support, 'Ayuda (WhatsApp)']),
+    );
+    // Saved by a version from before W4: it has no address yet.
+    expect(input(root, companyAddressCopy.label).props.value).toBe('');
   });
 
   it('ignores a saved company that is not a carrier one', async () => {

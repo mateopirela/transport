@@ -151,6 +151,13 @@ tags: [carrier, sign-up]
       LABEL: 'Colonia'
       TEXT: 'Centro'
 - pressKey: Enter
+# A number pad has no return key: dragging the page puts it away.
+- runFlow:
+    file: subflows/fill-field.yaml
+    env:
+      LABEL: 'Código postal'
+      TEXT: '64000'
+- runFlow: subflows/close-keyboard.yaml
 - runFlow:
     file: subflows/fill-field.yaml
     env:
@@ -165,6 +172,13 @@ tags: [carrier, sign-up]
     element: 'Nuevo León'
     centerElement: true
 - tapOn: 'Nuevo León'
+# W4 (D57): the address where the company operates, filled in a tap.
+- scrollUntilVisible:
+    element: 'Igual que el domicilio fiscal'
+    centerElement: true
+- tapOn: 'Igual que el domicilio fiscal'
+- assertVisible: 'Av. Constitución 100, Centro, 64000 Monterrey, Nuevo León'
+- takeScreenshot: 24-8-company-address
 # D19-E1 (T3): the business units of the company, optional. Rosa names one.
 - scrollUntilVisible:
     element: 'Agregar unidad de negocio'
@@ -182,12 +196,6 @@ tags: [carrier, sign-up]
     element: 'Acepto los términos y condiciones y el aviso de privacidad'
     centerElement: true
 - tapOn: 'Acepto los términos y condiciones y el aviso de privacidad'
-# The postal code last, as the phone in step 1 (a number pad).
-- runFlow:
-    file: subflows/fill-field.yaml
-    env:
-      LABEL: 'Código postal'
-      TEXT: '64000'
 - takeScreenshot: 24-5-step-2-filled
 - tapOn: 'Crear cuenta'
 - extendedWaitUntil:

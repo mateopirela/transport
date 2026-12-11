@@ -41,15 +41,24 @@ tags: [operator]
     file: subflows/status-step.yaml
     env:
       STEP: 'Iniciar carga'
-# Evidence (B23): the minimum pickup photos (2 by default), camera only.
-- repeat:
-    times: 2
-    commands:
-      - runFlow:
-          file: subflows/take-photo.yaml
-          env:
-            BUTTON: 'Tomar foto'
-            NOTICE: DOWN
+# Evidence (B23): the minimum pickup photos (2 by default), camera only. The
+# first one is the "Foto de la carga" (W4, D59), which keeps the location.
+- runFlow:
+    file: subflows/take-photo.yaml
+    env:
+      BUTTON: 'Tomar foto de la carga'
+      NOTICE: DOWN
+- scrollUntilVisible:
+    element: '1 de 2 fotos mínimas'
+    direction: UP
+    timeout: 30000
+- assertVisible: 'Foto de la carga'
+- takeScreenshot: 05-5-operator-load-photo
+- runFlow:
+    file: subflows/take-photo.yaml
+    env:
+      BUTTON: 'Tomar foto'
+      NOTICE: DOWN
 - scrollUntilVisible:
     element: '2 de 2 fotos mínimas'
     direction: UP

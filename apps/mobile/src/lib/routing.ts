@@ -1,4 +1,9 @@
-import { isPlatformStaff, type UserRole, type VerificationStatus } from '@transport/shared';
+import {
+  isPlatformStaff,
+  type PhoneVerificationStep,
+  type UserRole,
+  type VerificationStatus,
+} from '@transport/shared';
 
 // Where a user may be, decided only from the session and their profile. The
 // server still enforces everything through RLS; this just keeps the UI on the
@@ -13,6 +18,11 @@ export interface ProfileSnapshot {
    * terms (TERMS_VERSION, I1): the app asks for it before anything else.
    */
   termsAccepted?: boolean;
+  /**
+   * What the account has to do about its phone before its area (W4, D15-E4);
+   * 'none' while the platform does not confirm phones.
+   */
+  phoneStep?: PhoneVerificationStep;
 }
 
 export type SessionSnapshot =
@@ -24,6 +34,7 @@ export type Area =
   | 'loading'
   | 'auth'
   | 'terms'
+  | 'phone'
   | 'company_setup'
   | 'join'
   | 'carrier'
@@ -43,6 +54,15 @@ export function resolveArea(snapshot: SessionSnapshot): Area {
     !isPlatformStaff(profile.role)
   ) {
     return 'terms';
+  }
+  // D15-E4: then the phone, before registering or joining a company too. The
+  // shipper and the platform's staff only get "solo web" here.
+  if (
+    (profile.phoneStep ?? 'none') !== 'none' &&
+    profile.role !== 'shipper' &&
+    !isPlatformStaff(profile.role)
+  ) {
+    return 'phone';
   }
 
   switch (profile.role) {
@@ -69,6 +89,8 @@ const AREA_ROUTES: Record<
   auth: { home: '/sign-in', segments: ['(auth)', 'invitacion'] },
   // A signed-in account that has not accepted the current terms (I1).
   terms: { home: '/terms', segments: ['terms'] },
+  // A signed-in account that has to confirm its phone by SMS (W4, D15-E4).
+  phone: { home: '/verify-phone', segments: ['verify-phone'] },
   // A coordinator or operator account without a company: only an invitation
   // link (transport://invitacion/<token>) gets them in (G1b, G2).
   join: { home: '/invitacion', segments: ['invitacion'] },
@@ -98,7 +120,10 @@ const ALWAYS_ALLOWED = new Set(['auth', 'invitacion', 'dev']);
 export function redirectFor(area: Area, segments: readonly string[]): string | null {
   if (area === 'loading') return null;
   const first = segments[0];
-  if (first !== undefined && ALWAYS_ALLOWED.has(first)) return null;
+  // The screen to paste an invitation link waits for the phone (accepting one
+  // needs it confirmed); an opened link keeps its token first (invitacion/[token]).
+  const waitsForPhone = area === 'phone' && first === 'invitacion' && segments.length === 1;
+  if (first !== undefined && ALWAYS_ALLOWED.has(first) && !waitsForPhone) return null;
   const { home, segments: allowed } = AREA_ROUTES[area];
   return first !== undefined && allowed.includes(first) ? null : home;
 }

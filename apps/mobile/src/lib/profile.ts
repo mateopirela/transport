@@ -1,4 +1,10 @@
-import { TERMS_VERSION, type UserRole, type VerificationStatus } from '@transport/shared';
+import {
+  phoneVerificationStep,
+  TERMS_VERSION,
+  type AccountPhoneStatus,
+  type UserRole,
+  type VerificationStatus,
+} from '@transport/shared';
 
 import type { ProfileSnapshot } from './routing';
 
@@ -33,7 +39,8 @@ export const PROFILE_SELECT =
 /** Keeps only the acceptance of the current terms in the embedded list (I1). */
 export const PROFILE_TERMS_FILTER = ['terms_acceptances.terms_version', TERMS_VERSION] as const;
 
-export function toProfileDetails(row: ProfileRow): ProfileDetails {
+/** `phoneStatus` is what account_phone_status answered (W4, D15-E4). */
+export function toProfileDetails(row: ProfileRow, phoneStatus: AccountPhoneStatus): ProfileDetails {
   // The company is null when it is not readable (RLS) even if company_id is set.
   const company = row.company_id ? row.companies : null;
   return {
@@ -46,5 +53,6 @@ export function toProfileDetails(row: ProfileRow): ProfileDetails {
     companyStatusReason: company?.status_reason ?? null,
     isOwnerOperator: row.role === 'manager' && company?.is_owner_operator === true,
     termsAccepted: row.terms_acceptances.some((a) => a.terms_version === TERMS_VERSION),
+    phoneStep: phoneVerificationStep(phoneStatus, row.role),
   };
 }

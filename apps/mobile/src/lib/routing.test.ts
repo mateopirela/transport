@@ -40,6 +40,46 @@ describe('the current terms (I1)', () => {
   });
 });
 
+describe('the phone by SMS (W4, D15-E4)', () => {
+  it('comes after the terms and before any company, for whoever the app serves', () => {
+    for (const role of ['manager', 'coordinator', 'operator'] as const) {
+      for (const phoneStep of ['capture', 'confirm'] as const) {
+        expect(resolveArea(signedIn(profile({ role, phoneStep })))).toBe('phone');
+        expect(
+          resolveArea(
+            signedIn(profile({ role, companyId: 'c1', companyStatus: 'approved', phoneStep })),
+          ),
+        ).toBe('phone');
+      }
+      expect(
+        resolveArea(signedIn(profile({ role, phoneStep: 'confirm', termsAccepted: false }))),
+      ).toBe('terms');
+    }
+  });
+
+  it('stops nobody once confirmed or while it is off, nor the web roles', () => {
+    const approved = { companyId: 'c1', companyStatus: 'approved' as const };
+    expect(resolveArea(signedIn(profile({ ...approved, phoneStep: 'none' })))).toBe('carrier');
+    expect(resolveArea(signedIn(profile(approved)))).toBe('carrier');
+    for (const role of ['shipper', 'admin', 'logistics'] as const) {
+      expect(resolveArea(signedIn(profile({ role, phoneStep: 'confirm' })))).toBe('unsupported');
+    }
+  });
+
+  it('keeps the person on its screen; only an opened invitation link shows over it', () => {
+    expect(redirectFor('phone', ['(carrier)', 'home'])).toBe('/verify-phone');
+    expect(redirectFor('phone', ['(operator)', 'trip'])).toBe('/verify-phone');
+    expect(redirectFor('phone', ['invitacion'])).toBe('/verify-phone');
+    expect(redirectFor('phone', ['verify-phone'])).toBeNull();
+    // It keeps its token before going to the phone (invitacion/[token].tsx).
+    expect(redirectFor('phone', ['invitacion', '[token]'])).toBeNull();
+    expect(redirectFor('join', ['invitacion'])).toBeNull();
+    // Confirmed: on to the area.
+    expect(redirectFor('carrier', ['verify-phone'])).toBe('/home');
+    expect(redirectFor('join', ['verify-phone'])).toBe('/invitacion');
+  });
+});
+
 describe('resolveArea', () => {
   it('waits for the stored session and the profile', () => {
     expect(resolveArea({ status: 'loading' })).toBe('loading');

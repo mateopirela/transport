@@ -1,14 +1,17 @@
 import {
+  companyAddressSchema,
+  registrationSignUpSchema,
   SIGN_UP_STEPS,
   type CarrierSignUpKind,
   type CompanyRegistrationValues,
   type MobileErrorKey,
   type MxState,
   type PersonType,
+  type RegistrationSignUpValues,
   type SignUpFormStep,
 } from '@transport/shared';
 
-import type { FieldErrors } from './forms';
+import { validateForm, type FieldErrors } from './forms';
 
 // The app's sign-up in steps (D42, plan-registro.md R2), without React
 // Native: the step logic itself (which step a field is on, the first step
@@ -33,6 +36,8 @@ export interface SignUpFormValues {
   fiscalPostalCode: string;
   fiscalMunicipality: string;
   fiscalState: MxState | '';
+  /** D57: where the company operates, as typed or "Igual que el domicilio fiscal". */
+  address: string;
   /** D19-E1: the company's own business units, optional; one name per row, as typed. */
   businessUnits: string[];
   acceptTerms: boolean;
@@ -61,6 +66,7 @@ export const EMPTY_SIGN_UP: SignUpFormValues = {
   fiscalPostalCode: '',
   fiscalMunicipality: '',
   fiscalState: '',
+  address: '',
   businessUnits: [],
   acceptTerms: false,
 };
@@ -72,6 +78,24 @@ export const EMPTY_SIGN_UP: SignUpFormValues = {
  */
 export function signUpInput(values: SignUpFormValues): SignUpFormValues {
   return values.personType === 'fisica' ? { ...values, legalRepresentativeName: '' } : values;
+}
+
+/**
+ * The whole form: the web's sign-up schema and, apart, the address of the
+ * company (D57), which a new company has to give. One map of errors.
+ */
+export function validateSignUp(
+  values: SignUpFormValues,
+):
+  | { ok: true; data: RegistrationSignUpValues & { address: string } }
+  | { ok: false; errors: FieldErrors } {
+  const form = validateForm(registrationSignUpSchema, signUpInput(values));
+  const address = validateForm(companyAddressSchema, { address: values.address });
+  if (form.ok && address.ok) return { ok: true, data: { ...form.data, ...address.data } };
+  return {
+    ok: false,
+    errors: { ...(form.ok ? {} : form.errors), ...(address.ok ? {} : address.errors) },
+  };
 }
 
 /** The fields of the sign-up in the order they are on the screen, step by step. */
@@ -93,6 +117,7 @@ export const SIGN_UP_FIELD_ORDER: readonly (keyof SignUpFormValues)[] = [
   'fiscalPostalCode',
   'fiscalMunicipality',
   'fiscalState',
+  'address',
   'businessUnits',
   'acceptTerms',
 ];
@@ -156,6 +181,8 @@ export interface CompanyFormValues {
   contactName: string;
   contactEmail: string;
   contactPhone: string;
+  /** D57: where the company operates. */
+  address: string;
   /** D19-E1: the company's own business units, optional; one name per row, as typed. */
   businessUnits: string[];
 }
@@ -177,6 +204,7 @@ export function companyFormValues(company: CompanyRegistrationValues): CompanyFo
     contactName: company.contactName,
     contactEmail: company.contactEmail,
     contactPhone: company.contactPhone,
+    address: company.address ?? '',
     businessUnits: [...(company.businessUnits ?? [])],
   };
 }

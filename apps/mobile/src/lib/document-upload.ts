@@ -134,7 +134,8 @@ export function pickDocument(
 /**
  * Uploads the file under `{company}/{owner_type}/{owner}/{uuid}.{ext}` and
  * registers it with submit_document. `expiresOn` is a calendar day; the
- * document stays valid until the end of that day in Mexico City.
+ * document stays valid until the end of that day in Mexico City. Returns the
+ * id of the document.
  */
 export async function uploadDocument(
   client: Supabase,
@@ -146,7 +147,7 @@ export async function uploadDocument(
     file: PickedFile;
     expiresOn: string | undefined;
   },
-): Promise<void> {
+): Promise<string> {
   const { companyId, ownerType, ownerId, requirementId, file, expiresOn } = input;
   const path = documentStoragePath({
     companyId,
@@ -161,7 +162,7 @@ export async function uploadDocument(
     .upload(path, bytes, { contentType: file.mimeType, upsert: false });
   if (upload.error) throw upload.error;
 
-  const { error } = await client.rpc('submit_document', {
+  const { data, error } = await client.rpc('submit_document', {
     p_requirement_id: requirementId,
     p_owner_type: ownerType,
     p_owner_id: ownerId,
@@ -170,4 +171,5 @@ export async function uploadDocument(
     ...(expiresOn ? { p_expires_at: endOfDayInMexicoCity(expiresOn) } : {}),
   });
   if (error) throw error;
+  return data;
 }

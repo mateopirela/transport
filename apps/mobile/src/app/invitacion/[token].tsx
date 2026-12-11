@@ -22,6 +22,7 @@ import {
   Group,
   groupInset,
   Loading,
+  LoadError,
   Notice,
   Screen,
   TextCell,
@@ -192,12 +193,40 @@ function InvitationDetails({ preview }: { preview: Preview }) {
 
 /** Signed in already: only a Coordinador without a company can use a coordinator link. */
 function CoordinatorInvitation({ token, preview }: { token: string; preview: Preview }) {
-  const { session, profile } = useSession();
+  const { session, profile, area } = useSession();
   if (!session) return <CoordinatorSignUp token={token} preview={preview} />;
   if (profile?.role === 'coordinator' && !profile.companyId) {
+    if (area === 'phone') return <PhoneFirst token={token} />;
     return <JoinCompany token={token} preview={preview} />;
   }
   return <WrongAccount preview={preview} message={copy.coordinatorWrongAccount} />;
+}
+
+/**
+ * D15-E4: joining needs the phone confirmed. The token is kept on the phone,
+ * so once it is confirmed the invitation opens again by itself. If it cannot
+ * be kept, the screen stays here with the link and offers to try again.
+ */
+function PhoneFirst({ token }: { token: string }) {
+  const { actions } = useSession();
+  const router = useRouter();
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    void actions.rememberInvitation(token).then((result) => {
+      if (result.ok) router.replace('/verify-phone');
+      else setError(mobileErrorCopy[result.error]);
+    });
+  }, [actions, router, token, attempt]);
+  return (
+    <Screen>
+      {error ? (
+        <LoadError message={error} onRetry={() => setAttempt((n) => n + 1)} />
+      ) : (
+        <Loading label={copy.loading} />
+      )}
+    </Screen>
+  );
 }
 
 function WrongAccount({ preview, message }: { preview: Preview; message: string }) {
@@ -231,7 +260,12 @@ function JoinCompany({ token, preview }: { token: string; preview: Preview }) {
         // guard does not move the new Coordinador: go to their step 4 (R3,
         // D43), the units of their business units with their documents.
         router.replace('/fleet');
-      } else setError(mobileErrorCopy[result.error]);
+      } else {
+        setError(mobileErrorCopy[result.error]);
+        // The platform started asking for it with the app open: the profile
+        // says so now, and this screen goes on to confirm it (PhoneFirst).
+        if (result.error === 'phoneNotConfirmed') await refreshProfile();
+      }
     } finally {
       setSubmitting(false);
     }

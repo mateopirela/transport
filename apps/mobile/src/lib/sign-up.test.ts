@@ -4,6 +4,7 @@ import {
   registerCompanyPayload,
   registrationSignUpSchema,
   signUpStepOfField,
+  validationMessages,
 } from '@transport/shared';
 import { describe, expect, it } from 'vitest';
 
@@ -19,6 +20,7 @@ import {
   signUpErrorField,
   signUpInput,
   signUpStepIndex,
+  validateSignUp,
   type SignUpFormValues,
 } from './sign-up';
 
@@ -40,6 +42,7 @@ const FILLED: SignUpFormValues = {
   fiscalPostalCode: '64000',
   fiscalMunicipality: 'Monterrey',
   fiscalState: 'Nuevo León',
+  address: ' Carretera a Laredo km 12, Apodaca ',
   acceptTerms: true,
 };
 
@@ -75,6 +78,22 @@ describe('the sign-up of the app (D42, R2)', () => {
       }),
     );
     expect(moral.ok ? {} : moral.errors).toHaveProperty('legalRepresentativeName');
+  });
+
+  it('asks for the address of the company too (D57), with the other errors', () => {
+    const parsed = validateSignUp(FILLED);
+    expect(parsed.ok && parsed.data.address).toBe('Carretera a Laredo km 12, Apodaca');
+    const missing = validateSignUp({ ...FILLED, address: '' });
+    expect(missing.ok ? [] : Object.keys(missing.errors)).toEqual(['address']);
+    const both = validateSignUp({ ...FILLED, address: 'Km 12', legalName: '' });
+    expect(both.ok ? [] : Object.keys(both.errors).sort()).toEqual(['address', 'legalName']);
+    expect(signUpStepOfField('address')).toBe('fiscal');
+  });
+
+  it('refuses an RFC whose check digit is wrong (D58), on its field', () => {
+    const parsed = validateSignUp({ ...FILLED, rfc: 'SAMJ800101AB5' });
+    expect(parsed.ok ? {} : parsed.errors).toEqual({ rfc: validationMessages.rfcCheckDigit });
+    expect(companyErrorField('rfcCheckDigit')).toBe('rfc');
   });
 
   it('lists every field once, step 1 first, in the order of the screen', () => {
@@ -138,6 +157,8 @@ describe('the sign-up of the app (D42, R2)', () => {
     });
     const form = companyFormValues(company);
     expect(form.fiscalInteriorNumber).toBe('');
+    // Saved by a version from before W4 (D57): empty, and it still registers.
+    expect(form.address).toBe('');
     // A company saved without business units comes back with none (D19-E1).
     expect(form.businessUnits).toEqual([]);
     expect(companyRegistrationSchema.parse(form)).toEqual({

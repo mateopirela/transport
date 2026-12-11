@@ -59,14 +59,18 @@ function ok({ error }: { error: unknown }): void {
   if (error) throw error;
 }
 
+/** A document as the app lists it: its review, who sent it and the QR of an INE (W4, D16-E4). */
+export type FleetDocument = SubmittedDocument &
+  Pick<Tables<'documents'>, 'ine_qr_url' | 'submitted_by'>;
+
 export interface CompanyContext {
   company: Pick<Tables<'companies'>, 'id' | 'type' | 'rfc' | 'legal_name'>;
   requirements: Requirement[];
-  documents: SubmittedDocument[];
+  documents: FleetDocument[];
 }
 
 const DOCUMENT_COLUMNS =
-  'id, requirement_id, owner_type, owner_id, status, review_notes, expires_at, created_at, archived_at, file_name';
+  'id, requirement_id, owner_type, owner_id, status, review_notes, expires_at, created_at, archived_at, file_name, ine_qr_url, submitted_by';
 
 /**
  * The carrier's company, the requirement catalog and its active documents:
@@ -80,7 +84,7 @@ export async function loadCompanyContext(
   const [company, requirements, documents] = await Promise.all([
     client.from('companies').select('id, type, rfc, legal_name').eq('id', companyId).single(),
     client.from('document_requirements').select('*').is('archived_at', null),
-    selectAll<SubmittedDocument>((from, to) =>
+    selectAll<FleetDocument>((from, to) =>
       client
         .from('documents')
         .select(DOCUMENT_COLUMNS)

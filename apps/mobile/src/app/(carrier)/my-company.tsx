@@ -7,12 +7,18 @@ import {
   FleetByUnitSection,
   InvitationsSection,
 } from '../../components/company-sections';
+import { CompanyAddressSection } from '../../components/company-address';
 import { Footnote, LoadError, Notice, Screen, Skeleton } from '../../components/ui';
-import { loadManagerCompany } from '../../lib/company-api';
+import { loadCompanyAddress, loadManagerCompany } from '../../lib/company-api';
 import { useCarrierData, type CarrierContext } from '../../lib/use-carrier';
 
-const loadCompany = ({ client, companyId }: CarrierContext) =>
-  loadManagerCompany(client, companyId);
+async function loadCompany({ client, companyId }: CarrierContext) {
+  const [company, address] = await Promise.all([
+    loadManagerCompany(client, companyId),
+    loadCompanyAddress(client, companyId),
+  ]);
+  return { company, address };
+}
 
 /**
  * "Más → Mi empresa" (G4, D19): the Gerente organizes business units,
@@ -34,7 +40,7 @@ export default function MyCompany() {
   } else if (state.status === 'error') {
     content = <LoadError onRetry={() => void reload()} />;
   } else if (carrier) {
-    const company = state.data;
+    const { company, address } = state.data;
     content = (
       <>
         <Footnote>{managerCompanyCopy.description}</Footnote>
@@ -50,6 +56,7 @@ export default function MyCompany() {
           company={company}
           onOpen={(id) => router.push({ pathname: '/operator/[id]', params: { id } })}
         />
+        <CompanyAddressSection carrier={carrier} company={address} onChanged={reload} />
         <InvitationsSection carrier={carrier} company={company} onChanged={reload} />
       </>
     );

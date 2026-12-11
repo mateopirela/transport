@@ -145,6 +145,15 @@ export function incidentPhotoCount(
   return paths.size;
 }
 
+/**
+ * Whether the next photo of `stage` is the "Foto de la carga" (D59): the
+ * first one of the pickup, counting the server's and the phone's. It needs
+ * the location before the camera opens; the rest keep it when there is one.
+ */
+export function isLoadPhotoNext(stage: EvidenceStage, taken: number): boolean {
+  return stage === 'pickup' && taken === 0;
+}
+
 /** Whether photos of a stage of a trip are still waiting on the phone. */
 export function hasPendingPhotos(
   pending: readonly QueuedPhoto[],

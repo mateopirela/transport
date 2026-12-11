@@ -2,6 +2,7 @@ import type {
   CarrierSignUpKind,
   CompanyRegistrationValues,
   MobileErrorKey,
+  PhoneVerificationError,
   RedeemableKind,
   RegistrationSignUpValues,
 } from '@transport/shared';
@@ -9,6 +10,7 @@ import {
   companyFromSignUp,
   PENDING_COMPANY_KEY,
   phoneAuthEmail,
+  phoneVerificationError,
   registerCompanyPayload,
   TERMS_VERSION,
 } from '@transport/shared';
@@ -68,6 +70,10 @@ export interface AuthBackend {
   clearPendingCompany(): PromiseLike<Outcome>;
   /** profiles.phone of the signed-in user (G2, "Completa tu teléfono"). */
   updatePhone(userId: string, phone: string): PromiseLike<Outcome>;
+  /** D15-E4: auth.updateUser({ phone }) texts a code to it; again sends another. */
+  sendPhoneCode(phone: string): PromiseLike<Outcome>;
+  /** D15-E4: auth.verifyOtp of type phone_change with the code of the SMS. */
+  verifyPhoneCode(phone: string, code: string): PromiseLike<Outcome>;
 }
 
 export interface PendingInvitationStore {
@@ -80,6 +86,20 @@ export type Result<T = void> = { ok: true; value: T } | { ok: false; error: Mobi
 
 const ok = <T>(value: T): Result<T> => ({ ok: true, value });
 const fail = (error: unknown): Result<never> => ({ ok: false, error: toErrorKey(error) });
+
+export type PhoneResult = { ok: true } | { ok: false; error: PhoneVerificationError };
+
+/** A phone step (D15-E4): its own errors, never a message of Supabase Auth. */
+async function phoneAction(action: () => PromiseLike<Outcome>): Promise<PhoneResult> {
+  try {
+    const { error } = await action();
+    return error
+      ? { ok: false, error: phoneVerificationError(error as { code?: string; status?: number }) }
+      : { ok: true };
+  } catch {
+    return { ok: false, error: 'generic' };
+  }
+}
 
 /** Runs an action so that a thrown error (e.g. SecureStore) becomes a handled result. */
 async function guarded<T>(action: () => Promise<Result<T>>): Promise<Result<T>> {
@@ -136,7 +156,7 @@ export function createAuthActions(
      * confirmed and there is a session (registerPendingCompany, company.tsx).
      */
     signUpCarrier(
-      values: RegistrationSignUpValues & { kind: CarrierSignUpKind },
+      values: RegistrationSignUpValues & { kind: CarrierSignUpKind; address: string },
     ): Promise<Result<SignUpOutcome>> {
       return guarded(async () => {
         // A previous, unfinished sign-up by link must not leak into this account.
@@ -151,7 +171,7 @@ export function createAuthActions(
             phone: values.phone,
             pending_company_kind: values.kind,
             terms_version: TERMS_VERSION,
-            [PENDING_COMPANY_KEY]: companyFromSignUp(values),
+            [PENDING_COMPANY_KEY]: { ...companyFromSignUp(values), address: values.address },
           },
         });
         if (error) return fail(error);
@@ -304,6 +324,16 @@ export function createAuthActions(
         const { error } = await backend.updatePhone(userId, phone);
         return error ? fail(error) : ok(undefined);
       });
+    },
+
+    /** Texts a code to the phone of the profile, or another one (D15-E4). */
+    sendPhoneCode(phone: string): Promise<PhoneResult> {
+      return phoneAction(() => backend.sendPhoneCode(phone));
+    },
+
+    /** Confirms the phone with the code of the SMS (D15-E4). */
+    verifyPhoneCode(phone: string, code: string): Promise<PhoneResult> {
+      return phoneAction(() => backend.verifyPhoneCode(phone, code));
     },
 
     /**

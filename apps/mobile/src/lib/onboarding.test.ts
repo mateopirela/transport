@@ -1,7 +1,7 @@
-import { currentOnboardingStep, type Requirement, type SubmittedDocument } from '@transport/shared';
+import { currentOnboardingStep, type Requirement } from '@transport/shared';
 import { describe, expect, it } from 'vitest';
 
-import type { CompanyContext } from './fleet-api';
+import type { CompanyContext, FleetDocument } from './fleet-api';
 import { carrierOnboarding, operatorOnboarding } from './onboarding';
 
 const COMPANY = '11111111-1111-4111-8111-111111111111';
@@ -41,7 +41,9 @@ function approved(code: string, ownerType: Requirement['owner_type'], ownerId: s
     created_at: '2026-11-01T00:00:00Z',
     archived_at: null,
     file_name: null,
-  } satisfies SubmittedDocument;
+    ine_qr_url: null,
+    submitted_by: null,
+  } satisfies FleetDocument;
 }
 
 const requirements = [
@@ -53,7 +55,7 @@ const requirements = [
   requirement('operator_selfie', 'operator'),
 ];
 
-function context(documents: SubmittedDocument[]): CompanyContext {
+function context(documents: FleetDocument[]): CompanyContext {
   return {
     company: { id: COMPANY, type: 'carrier', rfc: 'SAMJ800101AB4', legal_name: 'José Sánchez' },
     requirements,

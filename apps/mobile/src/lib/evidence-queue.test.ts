@@ -6,6 +6,7 @@ import {
   flushPhotos,
   hasPendingPhotos,
   incidentPhotoCount,
+  isLoadPhotoNext,
   isDuplicateUpload,
   isRetryableUploadError,
   MissingPhotoFileError,
@@ -279,5 +280,14 @@ describe('photos of an incident reported offline (F7)', () => {
     // Loaded with its id: the server's, plus the ones taken before (by its key), once each.
     expect(incidentPhotoCount(server, stored, { incidentId: INCIDENT, incidentKey: KEY })).toBe(3);
     expect(incidentPhotoCount(server, stored, { incidentId: INCIDENT, incidentKey: null })).toBe(2);
+  });
+});
+
+describe('isLoadPhotoNext (D59)', () => {
+  it('is only the first photo of the pickup', () => {
+    expect(isLoadPhotoNext('pickup', 0)).toBe(true);
+    expect(isLoadPhotoNext('pickup', 1)).toBe(false);
+    expect(isLoadPhotoNext('delivery', 0)).toBe(false);
+    expect(isLoadPhotoNext('incident', 0)).toBe(false);
   });
 });

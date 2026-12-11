@@ -1,4 +1,5 @@
 import type { Session } from '@supabase/supabase-js';
+import { parseAccountPhoneStatus } from '@transport/shared';
 import * as Linking from 'expo-linking';
 import {
   createContext,
@@ -45,16 +46,21 @@ interface ProfileState {
 /** Never rejects: any failure shows the "problem" screen with a retry. */
 async function loadProfile(client: Supabase, userId: string): Promise<ProfileState> {
   try {
-    const { data, error } = await client
-      .from('profiles')
-      .select(PROFILE_SELECT)
-      .eq('id', userId)
-      .eq(...PROFILE_TERMS_FILTER)
-      .maybeSingle();
+    const [{ data, error }, phone] = await Promise.all([
+      client
+        .from('profiles')
+        .select(PROFILE_SELECT)
+        .eq('id', userId)
+        .eq(...PROFILE_TERMS_FILTER)
+        .maybeSingle(),
+      // D15-E4: whether the phone has to be confirmed before anything else.
+      client.rpc('account_phone_status'),
+    ]);
+    const phoneStatus = phone.error ? null : parseAccountPhoneStatus(phone.data);
     return {
       userId,
-      profile: data ? toProfileDetails(data) : null,
-      error: Boolean(error) || !data,
+      profile: data && phoneStatus ? toProfileDetails(data, phoneStatus) : null,
+      error: Boolean(error) || !data || !phoneStatus,
     };
   } catch {
     return { userId, profile: null, error: true };

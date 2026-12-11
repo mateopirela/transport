@@ -33,6 +33,11 @@ tags: [carrier, sign-up]
     timeout: 15000
 - assertNotVisible: 'Principal'
 - takeScreenshot: 25-5-company-business-unit
+# W4 (D57): and so is the address she gave.
+- scrollUntilVisible:
+    element: 'Av. Constitución 100, Centro, 64000 Monterrey, Nuevo León'
+    centerElement: true
+- takeScreenshot: 25-6-company-address
 # Back to the tabs ("Mi empresa" is a stack screen with a back button); tap
 # again if the tabs are not there yet.
 - retry:

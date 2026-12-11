@@ -111,6 +111,15 @@ export default ({ config }: ConfigContext): ExpoConfig =>
           microphonePermission: false,
         },
       ],
+      // The QR on the back of the INE (W4, D16-E4): only reads the code, never records.
+      [
+        'expo-camera',
+        {
+          cameraPermission: permissionCopy.camera,
+          microphonePermission: false,
+          recordAudioAndroid: false,
+        },
+      ],
       // Trip status events keep where they happened (B21), and during an active
       // trip the location is shared in the background (B22, after the consent
       // screen). iOS: adds `location` to UIBackgroundModes and the "Always"

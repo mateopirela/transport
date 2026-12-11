@@ -121,7 +121,13 @@ $$;
 -- A unit whose body or axles are edited while a trip has not left: the trace
 -- drawn for the truck as it was goes. Touching the segments fires the trigger
 -- above, which compares the truck. On the road the route is not moved.
--- Locks: the unit (this update), then the route, as assign_trip does.
+-- Locks: the unit (this update), then the route, as assign_trip does. The
+-- trip's status needs no lock of its own: the departure takes the unit too,
+-- in the same transaction (trips_restore_vehicle_availability), so either it
+-- waits for this edit and leaves with the route already redrawn, or this edit
+-- waited for it and sees that the trip has left. The trip is not locked here:
+-- assign_trip takes it before the unit, and the two could deadlock
+-- (85_truck_route_concurrency).
 create function public.vehicles_redraw_truck_routes()
 returns trigger
 language plpgsql

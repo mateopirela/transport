@@ -59,6 +59,8 @@ export function DocumentUpload({
   const [done, setDone] = useState(false);
   // The page of the INE read from the photo of the back, until the document is sent.
   const [ineQrUrl, setIneQrUrl] = useState<string | null>(null);
+  // While a photo is being read the document waits: sent now, it would go without its QR.
+  const [readingQr, setReadingQr] = useState(false);
 
   async function upload(form: HTMLFormElement) {
     const data = new FormData(form);
@@ -138,13 +140,20 @@ export function DocumentUpload({
         <IneQrReader
           label={waveWWebCopy.ineQr.photoLabel}
           disabled={pending}
+          onReading={setReadingQr}
           onRead={(url) => {
             setIneQrUrl(url);
             return Promise.resolve(url ? { message: waveWWebCopy.ineQr.ready } : {});
           }}
         />
       )}
-      <Button type="submit" variant="secondary" size="sm" disabled={pending} loading={pending}>
+      <Button
+        type="submit"
+        variant="secondary"
+        size="sm"
+        disabled={pending || readingQr}
+        loading={pending}
+      >
         {pending ? c.uploading : replacing ? c.replace : c.upload}
       </Button>
     </form>

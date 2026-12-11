@@ -26,17 +26,25 @@ const ERRORS: Record<Exclude<IneQrScan['status'], 'found'> | 'invalid_image', st
 export function IneQrReader({
   label,
   onRead,
+  onReading,
   disabled,
 }: {
   label: string;
   /** The page of the INE, or null when another photo starts to be read. Returns what to say. */
   onRead: (url: string | null) => Promise<{ error?: string; message?: string }>;
+  /** Whether a photo is being read, for a form that must wait for it. */
+  onReading?: (reading: boolean) => void;
   disabled?: boolean;
 }) {
   const id = useId();
   const [reading, setReading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+
+  function mark(next: boolean) {
+    setReading(next);
+    onReading?.(next);
+  }
 
   async function read(file: File) {
     setError(null);
@@ -66,10 +74,10 @@ export function IneQrReader({
           onChange={(event) => {
             const file = event.currentTarget.files?.[0];
             if (!file) return;
-            setReading(true);
+            mark(true);
             read(file)
               .catch(() => setError(c.notFound))
-              .finally(() => setReading(false));
+              .finally(() => mark(false));
           }}
           className="py-2.5 file:mr-3 file:border-0 file:bg-transparent file:font-semibold file:text-accent-text"
         />

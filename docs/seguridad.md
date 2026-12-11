@@ -305,6 +305,17 @@ Todo lo demás sigue solo para el admin: documentos y su bucket, empresas, usuar
 
 **Publicación directa.** `publish_load` está cerrada para el cliente (`55000`, detalle estable `direct_publishing_closed`) mientras `loads.direct_publishing` esté apagado, que es como nace; solo un admin lo cambia, con bitácora. `request_brokered_draft` manda a la plataforma un borrador propio con las validaciones de `request_brokered_load`; un borrador no tiene ofertas ni lo ha leído ningún transportista, y el cambio a intermediada no se deshace. El margen sigue igual que en I6: ni el cliente ni el transportista lo reciben.
 
+## Ruta de camión con HERE (W5, D31-E3)
+
+Migración `20261212000000_truck_route.sql` y Edge Function `trip-route-path`. No hay tablas, roles ni políticas nuevas: las columnas nuevas de `trip_routes` (proveedor, camión y casetas de HERE) las lee quien ya leía la ruta (`trip_routes_select`) y las escriben solo las RPC.
+
+- **La llave (`HERE_API_KEY`)** solo existe como secreto de las Edge Functions. HERE la recibe en la URL, así que de una llamada a HERE no se registra ni la URL ni el mensaje del error (el de `fetch` trae la URL completa): solo el estado HTTP, el nombre del error o el código del aviso de HERE. Lo prueba `handler.test.ts` con un error que incluye la llave.
+- **Qué sale a HERE:** los puntos de la ruta y las medidas, el peso y los ejes del camión, y si la carga es peligrosa. Ni el viaje, ni la empresa, ni el operador.
+- **`request_trip_route_path`** conserva su autorización (Gerente, Coordinador de la unidad, operador del viaje o admin; `42501` para los demás, igual que un viaje que no existe) y ahora contesta también el tipo de unidad, los ejes y el peso de la carga, que esas cuentas ya leían.
+- **`store_trip_route_path_service`**, **`get_route_path_service`** y **`put_route_path_service`** siguen siendo solo del service role. Un trazo no puede decir que es de HERE sin el camión para el que se pidió, y uno de Google no puede traer casetas.
+- **Un trazo de auto no se sirve como de camión:** la llave de la caché lleva proveedor, perfil del camión (con el peso) y puntos, y la función descarta una fila cuyo proveedor no es el que pidió. Con un aviso crítico de HERE (una vía prohibida para ese camión) el trazo se descarta entero.
+- **La ruta no cambia con el camión en camino:** HERE solo reemplaza un trazo de Google antes de la salida, y se revisa otra vez al guardarlo, con el viaje bloqueado.
+
 ## Dependencias
 
 `pnpm audit` corre en CI (job `audit`) y falla con cualquier aviso alto o crítico que no esté en la lista revisada (`auditConfig.ignoreGhsas` en `pnpm-workspace.yaml`).

@@ -20,6 +20,9 @@ export const validationMessages = {
   rfcMoral: 'El RFC de una persona moral tiene 12 caracteres.',
   rfcFisica: 'El RFC de una persona física tiene 13 caracteres.',
   rfcDate: 'La fecha dentro del RFC no es válida.',
+  /** D58: some old RFCs do not satisfy it, hence the way out. */
+  rfcCheckDigit:
+    'El RFC no coincide con su dígito verificador. Revísalo en tu Constancia de Situación Fiscal; si es correcto, escríbenos.',
   rfcGeneric: 'No se aceptan RFC genéricos.',
   positiveNumber: 'Escribe una cantidad mayor a cero.',
   numberTooHigh: (max: number) => `El valor máximo es ${max.toLocaleString('es-MX')}.`,

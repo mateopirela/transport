@@ -55,7 +55,7 @@ const requirements = [
 
 function context(documents: SubmittedDocument[]): CompanyContext {
   return {
-    company: { id: COMPANY, type: 'carrier', rfc: 'SAMJ800101AB1', legal_name: 'José Sánchez' },
+    company: { id: COMPANY, type: 'carrier', rfc: 'SAMJ800101AB4', legal_name: 'José Sánchez' },
     requirements,
     documents,
   };

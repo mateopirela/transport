@@ -19,6 +19,9 @@ export const authErrors = {
   alreadyInCompany: 'Tu cuenta ya pertenece a una empresa.',
   phoneRequired: 'Tu cuenta no tiene teléfono. Completa tu teléfono para continuar.',
   rfcTaken: 'Ya hay una empresa registrada con ese RFC. Escríbenos si crees que es un error.',
+  rfcCheckDigit:
+    'El RFC no coincide con su dígito verificador. Revísalo en tu Constancia de Situación Fiscal; si es correcto, escríbenos.',
+  phoneNotConfirmed: 'Confirma tu teléfono antes de unirte a la empresa.',
   weakPassword: 'La contraseña es demasiado débil. Usa otra más segura.',
   samePassword: 'La nueva contraseña debe ser distinta de la anterior.',
   rateLimited: 'Hiciste demasiados intentos. Espera unos minutos y vuelve a intentarlo.',

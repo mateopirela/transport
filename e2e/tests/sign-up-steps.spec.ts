@@ -38,7 +38,7 @@ async function fillAccount(page: Page): Promise<void> {
 async function fillFiscalAsFisica(page: Page): Promise<void> {
   await page.getByLabel(f.personTypeFisica).check();
   await page.getByLabel(f.fiscalName).fill(person.fullName);
-  await page.getByLabel(f.rfc).fill('HEGL800101AB1');
+  await page.getByLabel(f.rfc).fill('HEGL800101AB4');
   await page.getByLabel(f.fiscalStreet).fill('Av. Constitución');
   await page.getByLabel(f.fiscalExteriorNumber).fill('400');
   await page.getByLabel(f.fiscalNeighborhood).fill('Centro');
@@ -103,7 +103,7 @@ test('the sign-up goes in two steps and back without losing anything', async ({ 
     await expect(page.getByLabel(f.passwordConfirmation)).toHaveValue(person.password);
     await page.getByRole('button', { name: c.next }).click();
     await expect(page.getByLabel(f.fiscalName)).toHaveValue(person.fullName);
-    await expect(page.getByLabel(f.rfc)).toHaveValue('HEGL800101AB1');
+    await expect(page.getByLabel(f.rfc)).toHaveValue('HEGL800101AB4');
   });
 });
 

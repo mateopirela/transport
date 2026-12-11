@@ -116,7 +116,7 @@ tags: [carrier, sign-up]
     file: subflows/fill-field.yaml
     env:
       LABEL: 'RFC'
-      TEXT: 'EIRR850312AB1'
+      TEXT: 'EIRR850312AB7'
 - pressKey: Enter
 - takeScreenshot: 24-4-step-2
 # Regresar keeps everything, and so does Siguiente again.
@@ -132,7 +132,7 @@ tags: [carrier, sign-up]
 - extendedWaitUntil:
     visible: 'Paso 2 de 5'
     timeout: 10000
-- assertVisible: 'EIRR850312AB1'
+- assertVisible: 'EIRR850312AB7'
 - runFlow:
     file: subflows/fill-field.yaml
     env:

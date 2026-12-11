@@ -1,4 +1,4 @@
-import { isValidRfc } from '@transport/shared';
+import { hasValidRfcCheckDigit, isValidRfc } from '@transport/shared';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -16,6 +16,7 @@ describe('testMoralRfc', () => {
       const rfc = testMoralRfc(n);
       expect(rfc).toHaveLength(12);
       expect(isValidRfc(rfc, 'moral')).toBe(true);
+      expect(hasValidRfcCheckDigit(rfc)).toBe(true);
     }
   });
 

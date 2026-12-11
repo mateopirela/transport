@@ -205,6 +205,9 @@ select set_eq(
     -- Identity and verification (B01, B03, B12, G2).
     'create_company', 'register_company', 'request_company_review', 'submit_document', 'review_document',
     'review_company', 'admin_list_users',
+    -- Identity (W1, 82_identity_base): the caller's own phone; the QR of an INE
+    -- by its uploader or the Gerente; the SAT lists, admins only.
+    'account_phone_status', 'attach_ine_qr', 'admin_company_sat_listings',
     -- Fleet (B04). The operator invitation codes were retired by G2.
     'set_vehicle_availability', 'clear_vehicle_availability',
     -- Invitations by link (G1b). invitation_preview is also granted to anon:
@@ -327,6 +330,8 @@ select set_eq(
     -- T5: the trip-route-path function stores the road trace.
     'store_trip_route_path_service',
     'get_route_path_service', 'put_route_path_service',
+    -- W1 (D58): the import-sat-lists Edge Function loads the lists of the SAT.
+    'begin_sat_list_import_service', 'add_sat_list_rows_service', 'finish_sat_list_import_service',
     -- G6's shared-document-url Edge Function.
     'authorize_shared_document_view_service',
     -- H3: a subscription row per carrier company (trigger) and the billing

@@ -27,6 +27,10 @@ Contraseña de todos: **`Demo1234`**
 
 **Segundo factor del admin (R5, D46):** `admin@demo.test` tiene un factor TOTP con la clave de prueba **`JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP`** (solo local; la usa `e2e/support/totp.ts`). Agrégala como clave manual a una app autenticadora (Google Authenticator, 1Password…) y escribe el código que muestra en `/segundo-factor`, después de la contraseña. `admin.nuevo@demo.test` no tiene factor: al entrar, la web le pide configurarlo. Cinco contraseñas o códigos equivocados seguidos bloquean la cuenta 15 minutos (`supabase db reset` lo limpia).
 
+**Código por SMS (W1, D15-E4):** nunca se manda un SMS en local. Los teléfonos de Ana, Jorge, Iván y Andrea, y `81 1000 0099` (que no es de nadie), se confirman con el código fijo **`123456`** (`[auth.sms.test_otp]` en `supabase/config.toml`); con cualquier otro número, Auth responde que no hay proveedor. El ajuste `auth.phone_verification` está apagado.
+
+**Listas del SAT (W1, D58):** la seed trae una carga inventada de cada lista; Fletes Tapatíos aparece como "Presunto" en la 69-B. Aceros del Norte, Alimentos de Occidente, Transportes Regios y José Sánchez tienen dirección de la empresa (D57); Empaques Plásticos Regios y Fletes Tapatíos, no.
+
 Arturo Cantú y Daniel Ortiz son operadores **sin cuenta** (para probar la invitación, D15).
 
 Enlaces de invitación demo de TRN (G2, token fijo, **solo local** y de un solo uso: `supabase db reset` los renueva):
@@ -54,7 +58,7 @@ Enlaces de invitación demo de TRN (G2, token fijo, **solo local** y de un solo 
 
 - **Modo manual:** sin PAC (`CFDI_PROVIDER` vacío) la plataforma no emite. El admin sube en **Flete** (`/admin/flete`, "Subir factura emitida") el XML y el PDF del CFDI de Fulmis al cliente; el transportista sube el suyo a Fulmis en **Cobranza** ("Subir CFDI", web y app). Cada XML se valida (emisor, receptor, total, MXN, UUID único) y un error dice cada regla que falló.
 - **Datos fiscales de Fulmis:** vacíos en la seed ("en proceso"); el admin los captura en **Ajustes** (`/admin/ajustes`). Sin RFC, los CFDI quedan "Sin validar" del lado de Fulmis.
-- **Para probar:** cualquier CFDI 4.0 timbrado sirve; los tests generan XML sintéticos con `syntheticCfdi` (`packages/shared/src/freight/cfdi-fixtures.ts`). Con el viaje pagado MTY → GDL de Ana ($40,000; $38,800 netos), el receptor del CFDI del cliente es `ADN150301KQ2` y el emisor del de Transportes Regios, `TRN120210LP5`.
+- **Para probar:** cualquier CFDI 4.0 timbrado sirve; los tests generan XML sintéticos con `syntheticCfdi` (`packages/shared/src/freight/cfdi-fixtures.ts`). Con el viaje pagado MTY → GDL de Ana ($40,000; $38,800 netos), el receptor del CFDI del cliente es `ADN150301KQ7` y el emisor del de Transportes Regios, `TRN120210LP4`.
 
 ### Cargas intermediadas (I6)
 
@@ -63,7 +67,7 @@ Enlaces de invitación demo de TRN (G2, token fijo, **solo local** y de un solo 
 ### Pago rápido (I4)
 
 - **Ajustes:** tarifa de **2.5 %** (`freight.quick_pay_fee_bps = 250`) y sin límite de exposición; el admin los cambia en **Flete** (`/admin/flete`, sección "Pago rápido"), donde también ve la exposición (lo aprobado que el cliente todavía no paga).
-- **Para probar:** el viaje MTY → GDL de hace cinco semanas ($40,000; **$38,800 netos**, "Retenido"). Jorge sube en **Cobranza** su CFDI a Fulmis (emisor `TRN120210LP5`, total `38800.00`) y aparece "Pedir pago rápido": tarifa de $970 y **recibe $37,830**. El admin lo encuentra en **Flete → Pago rápido**, lo aprueba (queda "Programado") y registra el SPEI de $37,830. Ana sigue debiendo $40,000 en **Cartera** y nunca ve el pago rápido.
+- **Para probar:** el viaje MTY → GDL de hace cinco semanas ($40,000; **$38,800 netos**, "Retenido"). Jorge sube en **Cobranza** su CFDI a Fulmis (emisor `TRN120210LP4`, total `38800.00`) y aparece "Pedir pago rápido": tarifa de $970 y **recibe $37,830**. El admin lo encuentra en **Flete → Pago rápido**, lo aprueba (queda "Programado") y registra el SPEI de $37,830. Ana sigue debiendo $40,000 en **Cartera** y nunca ve el pago rápido.
 - **Reglas:** solo con la entrega registrada, el CFDI del transportista y nada pagado aún al transportista; lo pide el Gerente o el Coordinador de la unidad de negocio; cada solicitud la aprueba o rechaza (con motivo) el admin.
 
 ### Recorrido por perfil (G9)

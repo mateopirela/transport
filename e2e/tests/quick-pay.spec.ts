@@ -52,7 +52,7 @@ test('the carrier asks for the quick pay, the admin approves and pays it, the cl
       mimeType: 'application/xml',
       buffer: Buffer.from(
         syntheticCfdi({
-          issuerRfc: 'TRN120210LP5',
+          issuerRfc: 'TRN120210LP4',
           receiverRfc: 'FUL201015AB1',
           total: '38800.00',
           uuid: randomUUID(),

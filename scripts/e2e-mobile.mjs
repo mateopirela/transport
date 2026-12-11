@@ -504,7 +504,7 @@ async function carrierCfdiForHeldTrip(status) {
   const body = new FormData();
   body.append('tripId', HELD_TRIP);
   const xml = syntheticCfdi({
-    issuerRfc: 'TRN120210LP5',
+    issuerRfc: 'TRN120210LP4',
     receiverRfc: FULMIS_RFC,
     total: '38800.00',
     uuid: crypto.randomUUID(),

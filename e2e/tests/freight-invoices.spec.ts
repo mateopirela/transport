@@ -14,8 +14,8 @@ import { ids } from '../support/demo';
 import { confirmDialog, SAMPLE_PDF, signInOnWeb } from '../support/web';
 
 // Freight invoices (I5, D37), with the seed's settled trip: Monterrey →
-// Guadalajara of Aceros del Norte (RFC ADN150301KQ2) with Transportes Regios
-// (TRN120210LP5), $40,000 ($38,800 net at 3 %), already paid on both sides.
+// Guadalajara of Aceros del Norte (RFC ADN150301KQ7) with Transportes Regios
+// (TRN120210LP4), $40,000 ($38,800 net at 3 %), already paid on both sides.
 // Without a PAC nor Fulmis' RFC (the defaults) everything runs in manual
 // mode: the admin uploads the CFDI issued elsewhere (an XML to the wrong
 // receiver is refused with the reason), Ana downloads it from Cartera and the
@@ -49,7 +49,7 @@ test('the admin uploads the client CFDI, the client downloads it and the carrier
       xmlFile(
         syntheticCfdi({
           issuerRfc: 'FUL201015AB1',
-          receiverRfc: 'EPR170620HT8',
+          receiverRfc: 'EPR170620HT4',
           total: '40000.00',
           uuid: clientUuid,
         }),
@@ -68,7 +68,7 @@ test('the admin uploads the client CFDI, the client downloads it and the carrier
       xmlFile(
         syntheticCfdi({
           issuerRfc: 'FUL201015AB1',
-          receiverRfc: 'ADN150301KQ2',
+          receiverRfc: 'ADN150301KQ7',
           total: '40000.00',
           uuid: clientUuid,
           issuedAt: '9999-12-31T23:59:59',
@@ -87,7 +87,7 @@ test('the admin uploads the client CFDI, the client downloads it and the carrier
       xmlFile(
         syntheticCfdi({
           issuerRfc: 'FUL201015AB1',
-          receiverRfc: 'ADN150301KQ2',
+          receiverRfc: 'ADN150301KQ7',
           total: '40000.00',
           uuid: clientUuid,
         }),
@@ -141,7 +141,7 @@ test('the admin uploads the client CFDI, the client downloads it and the carrier
     await form.getByLabel(f.carrier.xml, { exact: true }).setInputFiles(
       xmlFile(
         syntheticCfdi({
-          issuerRfc: 'TRN120210LP5',
+          issuerRfc: 'TRN120210LP4',
           receiverRfc: 'FUL201015AB1',
           total: '38800.00',
           uuid: carrierUuid,

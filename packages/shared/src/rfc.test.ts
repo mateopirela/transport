@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { hasValidRfcCheckDigit, isValidRfc, normalizeRfc, parseRfc } from './rfc';
+import { hasValidRfcCheckDigit, isValidRfc, normalizeRfc, parseRfc, rfcCheckDigit } from './rfc';
 
 describe('parseRfc', () => {
   it.each([
@@ -81,6 +81,13 @@ describe('hasValidRfcCheckDigit', () => {
     expect(hasValidRfcCheckDigit('ABC010101AC0')).toBe(false);
     expect(hasValidRfcCheckDigit('ABC010101AH0')).toBe(true);
     expect(hasValidRfcCheckDigit('ABC010101AHA')).toBe(false);
+  });
+
+  // Also in supabase/tests/database/82_identity_base.test.sql.
+  it('counts Ñ and &', () => {
+    expect(hasValidRfcCheckDigit('ÑA&040404CD9')).toBe(true);
+    expect(hasValidRfcCheckDigit('MUÑO800229ABA')).toBe(true);
+    expect(rfcCheckDigit('ÑA&040404CD0')).toBe('9');
   });
 
   it('is false for structurally invalid input', () => {

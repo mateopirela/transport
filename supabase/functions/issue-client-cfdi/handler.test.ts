@@ -55,7 +55,7 @@ function upload(pdf: boolean): Request {
   form.set('tripId', TRIP);
   form.set(
     'xml',
-    new File([syntheticCfdi({ issuerRfc: 'FUL201015AB1', receiverRfc: 'ADN150301KQ2' })], 'f.xml'),
+    new File([syntheticCfdi({ issuerRfc: 'FUL201015AB1', receiverRfc: 'ADN150301KQ7' })], 'f.xml'),
   );
   if (pdf) form.set('pdf', new File([new TextEncoder().encode('%PDF-1.4\n')], 'f.pdf'));
   return new Request('http://functions.test/issue-client-cfdi', {
@@ -80,7 +80,7 @@ Deno.test('with the manual provider the admin uploads the CFDI issued elsewhere'
   ] as Record<string, unknown>;
   assert.equal(record.p_direction, 'fulmis_to_client');
   assert.equal(record.p_provider, 'manual');
-  assert.equal(record.p_receiver_rfc, 'ADN150301KQ2');
+  assert.equal(record.p_receiver_rfc, 'ADN150301KQ7');
 });
 
 Deno.test('an admin without the second factor (aal1) cannot upload it (R5)', async () => {

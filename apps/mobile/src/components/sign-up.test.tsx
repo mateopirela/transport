@@ -119,7 +119,7 @@ async function fillStep2(root: ReactTestInstance) {
     ? authCopy.fields.fiscalName
     : authCopy.fields.legalName;
   await type(root, legalName, 'José Sánchez Méndez');
-  await type(root, mobileCompanyCopy.rfcLabel, 'SAMJ800101AB1');
+  await type(root, mobileCompanyCopy.rfcLabel, 'SAMJ800101AB4');
   await type(root, mobileCompanyCopy.streetLabel, 'Av. Constitución');
   await type(root, mobileCompanyCopy.exteriorNumberLabel, '100');
   await type(root, mobileCompanyCopy.neighborhoodLabel, 'Centro');
@@ -244,13 +244,13 @@ describe('sign-up step 2', () => {
     const root = await render(<SignUp />);
     await fillStep1(root);
     await press(button(bar(root), mobileAuthCopy.signUpNext));
-    await type(root, mobileCompanyCopy.rfcLabel, 'SAMJ800101AB1');
+    await type(root, mobileCompanyCopy.rfcLabel, 'SAMJ800101AB4');
     await press(button(bar(root), mobileAuthCopy.signUpBack));
     expect(hidden(input(root, mobileAuthCopy.passwordLabel))).toBe(false);
     expect(input(root, mobileAuthCopy.emailLabel).props.value).toBe('jose@camion.mx');
     expect(input(root, mobileAuthCopy.passwordLabel).props.value).toBe('camion2026');
     await press(button(bar(root), mobileAuthCopy.signUpNext));
-    expect(input(root, mobileCompanyCopy.rfcLabel).props.value).toBe('SAMJ800101AB1');
+    expect(input(root, mobileCompanyCopy.rfcLabel).props.value).toBe('SAMJ800101AB4');
   });
 
   it('reads "Nombre fiscal" without a legal representative for a persona física', async () => {
@@ -284,7 +284,7 @@ describe('sign-up step 2', () => {
     expect(signUpCarrier).not.toHaveBeenCalled();
     expect(texts(bar(root))).toEqual([mobileAuthCopy.signUpBack, mobileAuthCopy.signUpAction]);
     expect(texts(root)).toContain(legalCopy.acceptTerms.required);
-    expect(input(root, mobileCompanyCopy.rfcLabel).props.value).toBe('SAMJ800101AB1');
+    expect(input(root, mobileCompanyCopy.rfcLabel).props.value).toBe('SAMJ800101AB4');
   });
 
   it('sends the company of a persona física without a legal representative', async () => {
@@ -302,7 +302,7 @@ describe('sign-up step 2', () => {
     await press(byRole(root, 'checkbox')[0] as ReactTestInstance);
     await press(button(bar(root), mobileAuthCopy.signUpAction));
     const sent = signUpCarrier.mock.calls[0]?.[0] as Record<string, unknown>;
-    expect(sent).toMatchObject({ kind: 'carrier', personType: 'fisica', rfc: 'SAMJ800101AB1' });
+    expect(sent).toMatchObject({ kind: 'carrier', personType: 'fisica', rfc: 'SAMJ800101AB4' });
     expect(sent.legalRepresentativeName).toBeUndefined();
     expect(texts(root)).toContain(mobileAuthCopy.checkEmailTitle);
   });
@@ -313,7 +313,7 @@ describe('sign-up step 2', () => {
     await fillStep1(root);
     await press(button(bar(root), mobileAuthCopy.signUpNext));
     await fillStep2(root);
-    await type(root, mobileCompanyCopy.rfcLabel, 'TRN010101AB1');
+    await type(root, mobileCompanyCopy.rfcLabel, 'TRN010101AB3');
     await type(root, mobileCompanyCopy.legalRepresentativeLabel, 'José Sánchez');
     await pickState(root);
     await press(byRole(root, 'checkbox')[0] as ReactTestInstance);
@@ -331,7 +331,7 @@ describe('sign-up step 2', () => {
     expect(texts(root)).toContain(mobileErrorCopy.userAlreadyExists);
     expect(input(root, mobileAuthCopy.passwordLabel).props.value).toBe('camion2026');
     await press(button(bar(root), mobileAuthCopy.signUpNext));
-    expect(input(root, mobileCompanyCopy.rfcLabel).props.value).toBe('TRN010101AB1');
+    expect(input(root, mobileCompanyCopy.rfcLabel).props.value).toBe('TRN010101AB3');
   });
 });
 

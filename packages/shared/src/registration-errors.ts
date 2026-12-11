@@ -20,3 +20,16 @@ export function isRfcTakenError(
   if (!error || error.code !== '23505') return false;
   return error.details === RFC_TAKEN_DETAIL || (error.message ?? '').includes('companies_rfc_key');
 }
+
+/** What register_company puts in the detail of a wrong check digit (W1, D58). */
+export const RFC_CHECK_DIGIT_DETAIL = 'rfc_check_digit';
+
+/**
+ * Whether an error of `register_company` is the check digit of the RFC. The
+ * forms check it first (rfcField), so only an older build gets here.
+ */
+export function isRfcCheckDigitError(
+  error: { code?: string | null; details?: string | null } | null | undefined,
+): boolean {
+  return error?.code === '22023' && error.details === RFC_CHECK_DIGIT_DETAIL;
+}

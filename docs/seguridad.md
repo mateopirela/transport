@@ -77,6 +77,7 @@ Criterios: `search_path` fijo, `auth.uid()` obligatorio, validación explícita 
 | --- | --- | --- | --- |
 | `recommendations` | 30 llamadas por minuto | Usuario (`auth.uid()` del JWT) | `429` con `Retry-After`. La app ordena los candidatos con distancias estimadas, sin gastar Routes |
 | `dispatch-notifications` | 10 ejecuciones por minuto | Global | `429`. pg_cron vuelve a intentar al minuto siguiente |
+| `import-sat-lists` (W1) | 10 ejecuciones por hora | Global | `429`. pg_cron la llama dos veces al día, una por lista |
 | `shared-document-url` (G6) | 30 llamadas por minuto | Usuario (`auth.uid()` del JWT) | `429` con `Retry-After`. Cada llamada firma un documento del transportista y escribe la bitácora de consultas |
 
 Las RPC de cliente más costosas o abusables también tienen límite propio (F12), por usuario y por minuto:
@@ -238,6 +239,43 @@ Nada de esto era un permiso, así que no cambia ninguna política:
 - **Llaves de Google Maps** por plataforma, con sus APIs y restricciones: [release.md §3.7](release.md).
 - **App publicada.** Las builds anteriores a T3 no saben confirmar la ruta: en un viaje **nuevo** con corredor en el catálogo (hoy, Monterrey ↔ Guadalajara) su operador no podrá registrar la salida hasta instalar la build de T3. Conviene publicar esa build junto con la ola.
 - Edge Functions de Stripe en producción: dejarlas sin secretos (recomendado) o desmontarlas con un PR; los pasos están en [release.md §3.8](release.md).
+
+## Identidad (W1, D15-E4, D58, D16-E4, D57)
+
+Migración `20261210000000_identity_base.sql`, suite 82 y la matriz. No se relajó ninguna política ni RPC: `accept_coordinator_invitation`, `register_company` y `create_company` piden **más** que antes.
+
+### Teléfono confirmado por SMS (D15-E4)
+
+- **Quién dice que un teléfono está confirmado: Supabase Auth.** `profiles.phone_verified_at` es una copia que calculan dos triggers con `confirmed_phone_at` (interna): la fecha de `auth.users.phone_confirmed_at` mientras el teléfono confirmado sea el del perfil. Lo que alguien escriba en la columna se reemplaza, y ningún cliente tiene permiso de escribirla.
+- **Cambiar el teléfono** borra la confirmación. Volver al que Auth todavía tiene confirmado la recupera: Auth no manda otro código para un número que ya tiene, así que de otro modo la cuenta quedaría atrapada.
+- **El trigger sobre `auth.users` nunca hace fallar a Auth.** Lee la fila como JSON, sin depender de sus columnas, y un error termina en un aviso: el ingreso, el alta y la invitación de operadores siguen. `account_phone_status` vuelve a preguntarle a Auth, así que un aviso perdido no deja a nadie fuera.
+- **`account_phone_status()`** responde solo sobre quien llama. No hay forma de preguntar por el teléfono de otra cuenta; que un número ya esté confirmado por otra solo se sabe al pedir el código con sesión (`phone_exists` de Auth).
+- **Con `auth.phone_verification` apagado no cambia nada.** Prendido, unirse a una empresa como Coordinador exige el teléfono confirmado, porque Auth puede dar por confirmado cualquier correo. Era la única autorización apoyada en `email_confirmed_at`: la invitación de operador por correo (B04) se retiró en G2.
+- **El administrador no se detiene** en la confirmación (`phoneVerificationStep`): ya pasa el segundo factor (D46) y es el único que puede apagar el ajuste si el proveedor de SMS falla.
+
+Riesgos que quedan al apagar "Confirm email", para decidir con ellos a la vista:
+
+| Riesgo | Qué lo limita |
+| --- | --- |
+| Alguien se registra con el correo de otra persona. Quien controla ese correo puede pedir "¿Olvidaste tu contraseña?" y entrar a esa cuenta | El admin revisa la empresa antes de aprobarla (D10-E1); los avisos salen a ese correo |
+| Con el proveedor de teléfono prendido, Auth acepta entrar o registrarse con un SMS por su API, aunque ninguna pantalla lo ofrezca: quien controla la línea (SIM duplicada) entra a la cuenta | Una cuenta nueva por esa vía pasa por `handle_new_user` (mismo rol, teléfono obligatorio); el admin pide además `aal2` |
+| Abuso de SMS a números caros del extranjero | Permitir solo México en Twilio (Geo Permissions) o en `send-sms` (`+52` por defecto) y el límite `sms_sent` de Auth |
+
+### Edge Functions nuevas
+
+- **`send-sms`** (opcional, "Send SMS Hook"): solo acepta peticiones firmadas por Auth (Standard Webhooks, HMAC-SHA256, 5 minutos de tolerancia). Sin el secreto del hook o sin proveedor responde 503 y no manda nada. Ni el teléfono ni el código llegan a los logs.
+- **`import-sat-lists`**: la llama pg_cron con el secreto del despachador; 10 ejecuciones por hora. El SAT publica los archivos solo por `http`, así que alguien en la red podría alterarlos: por eso la lista **solo informa** al admin y no bloquea a nadie. Guarda RFC, situación y fecha, nunca nombres. Límite de 30 MB, sin redirecciones, y la dirección solo cambia con una variable del servidor.
+
+### RFC, listas del SAT, INE y dirección
+
+- **RFC:** `rfc_check_digit_ok` se exige al registrar, no con un `check` en la tabla: las empresas que ya existen no se tocan.
+- **`sat_list_imports` y `sat_listed_taxpayers`:** RLS activada, sin políticas ni permisos para nadie; se escriben con tres RPC del service role y se leen con `admin_company_sat_listings`, solo admin con `aal2`. Las filas de una carga a medias no se ven.
+- **`attach_ine_qr`:** quien subió el documento (mientras todavía pueda subirlo) o el Gerente de su empresa, solo en identificaciones oficiales en revisión, con el mismo error para un documento ajeno y uno que no existe. La dirección se revisa tres veces: la app con `new URL`, la RPC y un `check` de la tabla con `is_ine_url`, que acepta una sola forma anclada (`https://`, `ine.mx` o un subdominio, sin usuario ni puerto). El admin la abre en la página del INE; no aprueba nada.
+- **`companies.address`:** la leen los miembros de la empresa y el admin; la cambian el cliente y el Gerente, también si la empresa ya está aprobada. Los datos fiscales siguen congelados.
+
+### Pasos para Mateo
+
+Proveedor de SMS y ajuste: [release.md §3.9](release.md#39-sms-para-confirmar-el-teléfono-w1-d15-e4).
 
 ## Dependencias
 

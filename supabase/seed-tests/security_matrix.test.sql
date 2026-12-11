@@ -242,9 +242,9 @@ select tests.val('trip'), d.direction::public.freight_invoice_direction, d.cfdi_
        tests.val('trip') || '/' || d.direction || '/' || d.object || '.xml',
        tests.val('trip') || '/' || d.direction || '/' || d.object || '.pdf'
 from (values
-  ('fulmis_to_client', 'a2400000-0000-4000-8000-0000000000c1'::uuid, 'FUL201015AB1', 'ADN150301KQ2', 4200000::bigint,
+  ('fulmis_to_client', 'a2400000-0000-4000-8000-0000000000c1'::uuid, 'FUL201015AB1', 'ADN150301KQ7', 4200000::bigint,
    'a2400000-0000-4000-8000-0000000000c2'),
-  ('carrier_to_fulmis', 'a2400000-0000-4000-8000-0000000000c3'::uuid, 'TRN120210LP5', 'FUL201015AB1', 4074000::bigint,
+  ('carrier_to_fulmis', 'a2400000-0000-4000-8000-0000000000c3'::uuid, 'TRN120210LP4', 'FUL201015AB1', 4074000::bigint,
    'a2400000-0000-4000-8000-0000000000c4')
 ) as d(direction, cfdi_uuid, issuer, receiver, total, object);
 insert into storage.objects (bucket_id, name, owner_id, metadata)
@@ -271,6 +271,10 @@ insert into tests.ownership values
   -- T5: the detection's per-trip state, written by its trigger only.
   ('public.trip_route_watch', 'false'),
   ('public.route_path_cache', 'false'),
+  -- W1 (D58): the lists of the SAT, read by admins only, per company, through
+  -- admin_company_sat_listings.
+  ('public.sat_list_imports', 'false'),
+  ('public.sat_listed_taxpayers', 'false'),
   -- Novedades entered by the team (T6): read only through pipeline_changelog.
   ('public.changelog_entries', 'false'),
   -- Stripe events applied by the webhook (H3): admins only.
@@ -668,6 +672,8 @@ insert into tests.rpc_calls values
        null, 'Operador Invitado', 168, '81 2222 3333')) $$),
   ('create_invitation', $$ (select count(*) from public.create_invitation('operator_access_reset', '{}', tests.val('operator'))) $$),
   ('revoke_invitation', $$ public.revoke_invitation(tests.val('link_invitation')) $$),
+  ('attach_ine_qr', $$ public.attach_ine_qr(tests.val('pending_document'), 'https://ine.mx/b24') $$),
+  ('admin_company_sat_listings', $$ (select count(*) from public.admin_company_sat_listings(tests.val('carrier_company'))) $$),
   ('accept_coordinator_invitation', $$ public.accept_coordinator_invitation(rpad('b24coordinatorlink', 43, '0')) $$),
   ('rename_business_unit', $$ public.rename_business_unit(tests.val('corredor_unit'), 'Ajena') $$),
   ('archive_business_unit', $$ public.archive_business_unit(tests.val('regional_unit')) $$),
@@ -810,6 +816,8 @@ insert into tests.self_scoped values
   ('auth_role'), ('auth_company_id'), ('auth_shipper_company_id'), ('auth_fleet_company_id'), ('auth_operator_id'),
   ('is_admin'), ('is_company_approved'), ('has_location_consent'), ('create_company'), ('register_company'),
   ('request_company_review'),
+  -- W1: whether the caller's own phone is confirmed (82_identity_base).
+  ('account_phone_status'),
   ('auth_carrier_company_id'), ('auth_is_manager'), ('auth_business_unit_ids'), ('can_operate_unit'),
   ('coordinator_runs_document_owner'), ('conversation_business_unit_id'),
   ('create_load'), ('request_brokered_load'), ('record_location_consent'), ('revoke_location_consent'), ('register_push_token'),

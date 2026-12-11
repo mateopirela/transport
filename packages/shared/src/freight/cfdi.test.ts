@@ -277,7 +277,7 @@ describe('cfdiAmountCents', () => {
 
 describe('cfdiRfc and looksLikePdf', () => {
   it('normalizes and validates RFCs', () => {
-    expect(cfdiRfc('trn120210lp5')).toBe('TRN120210LP5');
+    expect(cfdiRfc('trn120210lp4')).toBe('TRN120210LP4');
     expect(cfdiRfc('SAMJ800417TD3')).toBe('SAMJ800417TD3');
     expect(cfdiRfc('TRN1202')).toBeNull();
     expect(cfdiRfc(undefined)).toBeNull();

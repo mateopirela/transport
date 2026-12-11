@@ -52,7 +52,7 @@ const carrier = {
   phone: '+528112345678',
   personType: 'fisica' as const,
   legalName: 'Ana Pérez Garza',
-  rfc: 'PEGA800101AB1',
+  rfc: 'PEGA800101AB8',
   fiscalStreet: 'Av. Constitución',
   fiscalExteriorNumber: '100',
   fiscalInteriorNumber: undefined,
@@ -68,7 +68,7 @@ const carrierCompany = {
   kind: 'owner_operator',
   personType: 'fisica',
   legalName: 'Ana Pérez Garza',
-  rfc: 'PEGA800101AB1',
+  rfc: 'PEGA800101AB8',
   fiscalStreet: 'Av. Constitución',
   fiscalExteriorNumber: '100',
   fiscalInteriorNumber: undefined,
@@ -140,7 +140,7 @@ describe('registerPendingCompany (D42)', () => {
     expect(await actions.registerPendingCompany(company)).toEqual({ ok: true, value: undefined });
     expect(vi.mocked(backend.registerCompany).mock.calls[0]?.[0]).toMatchObject({
       kind: 'owner_operator',
-      rfc: 'PEGA800101AB1',
+      rfc: 'PEGA800101AB8',
       legalRepresentativeName: null,
     });
     expect(backend.clearPendingCompany).toHaveBeenCalledTimes(1);
@@ -404,7 +404,7 @@ describe('registerCompany (G2)', () => {
     kind: 'owner_operator' as const,
     personType: 'fisica' as const,
     legalName: 'José Sánchez Medina',
-    rfc: 'SAMJ800101AB1',
+    rfc: 'SAMJ800101AB4',
     fiscalStreet: 'Av. Constitución',
     fiscalExteriorNumber: '100',
     fiscalNeighborhood: 'Centro',
@@ -422,7 +422,7 @@ describe('registerCompany (G2)', () => {
     expect(backend.registerCompany).toHaveBeenCalledWith(
       expect.objectContaining({
         kind: 'owner_operator',
-        rfc: 'SAMJ800101AB1',
+        rfc: 'SAMJ800101AB4',
         fiscalState: 'Nuevo León',
         fiscalInteriorNumber: null,
         legalRepresentativeName: null,

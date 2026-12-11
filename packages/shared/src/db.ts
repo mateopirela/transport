@@ -395,6 +395,7 @@ export interface Database {
       };
       companies: {
         Row: {
+          address: string | null;
           archived_at: string | null;
           commission_bps: number | null;
           contact_email: string | null;
@@ -422,6 +423,7 @@ export interface Database {
         };
         ComputedFields: never;
         Insert: {
+          address?: string | null;
           archived_at?: string | null;
           commission_bps?: number | null;
           contact_email?: string | null;
@@ -448,6 +450,7 @@ export interface Database {
           updated_at?: string;
         };
         Update: {
+          address?: string | null;
           archived_at?: string | null;
           commission_bps?: number | null;
           contact_email?: string | null;
@@ -897,6 +900,7 @@ export interface Database {
           expires_at: string | null;
           file_name: string | null;
           id: string;
+          ine_qr_url: string | null;
           mime_type: string | null;
           owner_id: string;
           owner_type: Database['public']['Enums']['document_owner_type'];
@@ -919,6 +923,7 @@ export interface Database {
           expires_at?: string | null;
           file_name?: string | null;
           id?: string;
+          ine_qr_url?: string | null;
           mime_type?: string | null;
           owner_id: string;
           owner_type: Database['public']['Enums']['document_owner_type'];
@@ -940,6 +945,7 @@ export interface Database {
           expires_at?: string | null;
           file_name?: string | null;
           id?: string;
+          ine_qr_url?: string | null;
           mime_type?: string | null;
           owner_id?: string;
           owner_type?: Database['public']['Enums']['document_owner_type'];
@@ -2366,6 +2372,7 @@ export interface Database {
           full_name: string | null;
           id: string;
           phone: string | null;
+          phone_verified_at: string | null;
           role: Database['public']['Enums']['user_role'];
           updated_at: string;
         };
@@ -2376,6 +2383,7 @@ export interface Database {
           full_name?: string | null;
           id: string;
           phone?: string | null;
+          phone_verified_at?: string | null;
           role: Database['public']['Enums']['user_role'];
           updated_at?: string;
         };
@@ -2385,6 +2393,7 @@ export interface Database {
           full_name?: string | null;
           id?: string;
           phone?: string | null;
+          phone_verified_at?: string | null;
           role?: Database['public']['Enums']['user_role'];
           updated_at?: string;
         };
@@ -2882,6 +2891,76 @@ export interface Database {
           polyline?: string;
         };
         Relationships: [];
+      };
+      sat_list_imports: {
+        Row: {
+          error: string | null;
+          finished_at: string | null;
+          id: string;
+          list: string;
+          list_date: string | null;
+          row_count: number;
+          skipped_count: number;
+          started_at: string;
+          status: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          error?: string | null;
+          finished_at?: string | null;
+          id?: string;
+          list: string;
+          list_date?: string | null;
+          row_count?: number;
+          skipped_count?: number;
+          started_at?: string;
+          status?: string;
+        };
+        Update: {
+          error?: string | null;
+          finished_at?: string | null;
+          id?: string;
+          list?: string;
+          list_date?: string | null;
+          row_count?: number;
+          skipped_count?: number;
+          started_at?: string;
+          status?: string;
+        };
+        Relationships: [];
+      };
+      sat_listed_taxpayers: {
+        Row: {
+          import_id: string;
+          list: string;
+          published_on: string | null;
+          rfc: string;
+          status: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          import_id: string;
+          list: string;
+          published_on?: string | null;
+          rfc: string;
+          status: string;
+        };
+        Update: {
+          import_id?: string;
+          list?: string;
+          published_on?: string | null;
+          rfc?: string;
+          status?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'sat_listed_taxpayers_import_id_fkey';
+            columns: ['import_id'];
+            isOneToOne: false;
+            referencedRelation: 'sat_list_imports';
+            referencedColumns: ['id'];
+          },
+        ];
       };
       share_links: {
         Row: {
@@ -4355,7 +4434,16 @@ export interface Database {
       accept_coordinator_invitation: { Args: { p_token: string }; Returns: string };
       accept_offer: { Args: { p_offer_id: string }; Returns: string };
       accept_terms: { Args: { p_ip?: unknown; p_terms_version: string }; Returns: string };
+      account_phone_status: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          phone: string;
+          required: boolean;
+          verified: boolean;
+        }[];
+      };
       acknowledge_trip_route: { Args: { p_trip_id: string }; Returns: string };
+      add_sat_list_rows_service: { Args: { p_import_id: string; p_rows: Json }; Returns: number };
       add_trip_document: {
         Args: {
           p_file_name: string;
@@ -4405,6 +4493,17 @@ export interface Database {
         }[];
       };
       admin_company_commission_bps: { Args: { p_company_id: string }; Returns: number };
+      admin_company_sat_listings: {
+        Args: { p_company_id: string };
+        Returns: {
+          imported_at: string;
+          list: string;
+          list_date: string;
+          listed: boolean;
+          published_on: string;
+          status: string;
+        }[];
+      };
       admin_create_offer: {
         Args: {
           p_accept?: boolean;
@@ -4717,6 +4816,7 @@ export interface Database {
         Args: { p_operator_id: string; p_trip_id: string; p_vehicle_id: string };
         Returns: undefined;
       };
+      attach_ine_qr: { Args: { p_document_id: string; p_url: string }; Returns: undefined };
       auth_attempt_decision: {
         Args: { p_kind: string; p_now?: string; p_user: string; p_valid: boolean };
         Returns: Json;
@@ -4737,6 +4837,7 @@ export interface Database {
         Returns: string;
       };
       backfill_document_shares: { Args: Record<PropertyKey, never>; Returns: number };
+      begin_sat_list_import_service: { Args: { p_list: string }; Returns: string };
       billing_apply_event_service: {
         Args: {
           p_cancel_at_period_end: boolean;
@@ -4988,6 +5089,7 @@ export interface Database {
         Args: { p_client_event_id?: string; p_notes?: string; p_trip_id: string };
         Returns: undefined;
       };
+      confirmed_phone_at: { Args: { p_phone: string; p_user_id: string }; Returns: string };
       consume_rate_limit: { Args: { p_bucket: string }; Returns: number };
       consume_service_rate_limit: {
         Args: { p_bucket: string; p_subject: string };
@@ -5079,6 +5181,15 @@ export interface Database {
       document_shares_lock: { Args: { p_carrier_company_id: string }; Returns: undefined };
       dwell_hour_band: { Args: { p_at: string }; Returns: string };
       expire_stale_loads: { Args: Record<PropertyKey, never>; Returns: number };
+      finish_sat_list_import_service: {
+        Args: {
+          p_error?: string;
+          p_import_id: string;
+          p_list_date?: string;
+          p_skipped_count?: number;
+        };
+        Returns: string;
+      };
       freight_carrier_invoice_blocker: { Args: { p_trip_id: string }; Returns: string };
       freight_commission_cents: {
         Args: { p_amount_cents: number; p_bps: number };
@@ -5208,6 +5319,7 @@ export interface Database {
       };
       invitation_token_hash: { Args: { p_token: string }; Returns: string };
       invoke_notification_dispatcher: { Args: Record<PropertyKey, never>; Returns: number };
+      invoke_sat_list_imports: { Args: Record<PropertyKey, never>; Returns: number };
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean };
       is_collection_notification: {
         Args: { p_type: Database['public']['Enums']['notification_type'] };
@@ -5215,6 +5327,7 @@ export interface Database {
       };
       is_company_approved: { Args: Record<PropertyKey, never>; Returns: boolean };
       is_conversation_participant: { Args: { p_conversation_id: string }; Returns: boolean };
+      is_ine_url: { Args: { p_url: string }; Returns: boolean };
       issue_operator_provisioning_ticket_service: {
         Args: { p_email: string; p_nonce: string };
         Returns: undefined;
@@ -5475,6 +5588,7 @@ export interface Database {
       };
       owner_operator_id: { Args: { p_company_id: string }; Returns: string };
       owner_operator_ready: { Args: { p_company_id: string }; Returns: boolean };
+      phone_verification_required: { Args: Record<PropertyKey, never>; Returns: boolean };
       pipeline_changelog: {
         Args: { p_limit?: number; p_offset?: number };
         Returns: {
@@ -5655,6 +5769,8 @@ export interface Database {
       revoke_location_consent: { Args: Record<PropertyKey, never>; Returns: number };
       revoke_share_link: { Args: { p_id: string }; Returns: undefined };
       revoke_user_sessions_service: { Args: { p_user_id: string }; Returns: number };
+      rfc_check_digit_ok: { Args: { p_rfc: string }; Returns: boolean };
+      rfc_date_ok: { Args: { p_rfc: string }; Returns: boolean };
       road_catalog: { Args: Record<PropertyKey, never>; Returns: Json };
       road_crosses_band: {
         Args: { p_enter: string; p_exit: string; p_from: number; p_to: number };

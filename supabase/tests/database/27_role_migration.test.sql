@@ -80,13 +80,13 @@ set local role authenticated;
 
 select tests.login('a2700000-0000-4000-8000-000000000002');
 select lives_ok(
-  $$ select public.create_company('Fletes Gerente SA de CV', 'FGE010101AB1') $$,
+  $$ select public.create_company('Fletes Gerente SA de CV', 'FGE010101AB9') $$,
   'a manager creates a company'
 );
 
 select tests.login('a2700000-0000-4000-8000-000000000004');
 select lives_ok(
-  $$ select public.create_company('Cliente Uno SA de CV', 'CUN010101AB1') $$,
+  $$ select public.create_company('Cliente Uno SA de CV', 'CUN010101ABA') $$,
   'a shipper creates a company'
 );
 

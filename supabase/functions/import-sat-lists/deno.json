@@ -1,0 +1,9 @@
+{
+  "imports": {
+    "../../../packages/shared/src/copy/brokered": "../../../packages/shared/src/copy/brokered.ts",
+    "../../../packages/shared/src/copy/identity": "../../../packages/shared/src/copy/identity.ts",
+    "../../../packages/shared/src/observability/logger": "../../../packages/shared/src/observability/logger.ts",
+    "../../../packages/shared/src/observability/redact": "../../../packages/shared/src/observability/redact.ts",
+    "../../../packages/shared/src/observability/sentry": "../../../packages/shared/src/observability/sentry.ts"
+  }
+}

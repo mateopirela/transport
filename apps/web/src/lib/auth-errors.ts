@@ -2,6 +2,7 @@ import {
   accessSecurityCopy,
   authErrors,
   isAccountLockedError,
+  isRfcCheckDigitError,
   isRfcTakenError,
   LOGIN_LOCKOUT,
   RFC_TAKEN_FIELD,
@@ -40,12 +41,14 @@ const MESSAGES: [RegExp, AuthErrorKey][] = [
   [/already belongs to a company/u, 'alreadyInCompany'],
   [/email not confirmed/u, 'emailNotConfirmed'],
   [/phone is required/u, 'phoneRequired'],
+  [/phone not confirmed/u, 'phoneNotConfirmed'],
 ];
 
 /** Copy key for an auth or RPC error. Unknown errors get the generic message. */
 export function authErrorKey(error: AuthLikeError): AuthErrorKey {
   // register_company's stable answer to a repeated RFC (S1, D50-5).
   if (isRfcTakenError(error)) return 'rfcTaken';
+  if (isRfcCheckDigitError(error)) return 'rfcCheckDigit';
   const code = error?.code;
   const key = code && Object.hasOwn(KEYS, code) ? KEYS[code] : undefined;
   if (key) return key;
@@ -73,6 +76,7 @@ const ERROR_FIELDS: Partial<Record<AuthErrorKey, string>> = {
   weakPassword: 'password',
   samePassword: 'password',
   rfcTaken: RFC_TAKEN_FIELD,
+  rfcCheckDigit: RFC_TAKEN_FIELD,
 };
 
 /** The field the error of a key belongs to, or null when it is about the whole form. */

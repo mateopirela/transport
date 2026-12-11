@@ -48,8 +48,8 @@ select tests.new_user('a0000000-0000-4000-8000-000000000007', '{"role":"operator
 select tests.new_user('a0000000-0000-4000-8000-000000000008', '{"role":"shipper"}');
 
 insert into public.companies (id, type, legal_name, rfc, contact_phone) values
-  ('c0000000-0000-4000-8000-00000000000a', 'shipper', 'Acme Envíos SA de CV', 'ACE010101AB1', '8110000000'),
-  ('c0000000-0000-4000-8000-00000000000b', 'carrier', 'Transportes Beta SA de CV', 'TBE020202CD2', '3330000000');
+  ('c0000000-0000-4000-8000-00000000000a', 'shipper', 'Acme Envíos SA de CV', 'ACE010101AB3', '8110000000'),
+  ('c0000000-0000-4000-8000-00000000000b', 'carrier', 'Transportes Beta SA de CV', 'TBE020202CDA', '3330000000');
 
 update public.profiles set company_id = 'c0000000-0000-4000-8000-00000000000a'
 where id in ('a0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000002');
@@ -118,7 +118,7 @@ select results_eq(
 
 -- companies: writes
 select throws_ok(
-  $$ insert into public.companies (type, legal_name, rfc) values ('shipper', 'X', 'XXX010101XX1') $$,
+  $$ insert into public.companies (type, legal_name, rfc) values ('shipper', 'X', 'XXX010101XX2') $$,
   '42501', null,
   'clients cannot insert companies directly'
 );
@@ -143,7 +143,7 @@ select throws_ok(
   'shipper cannot approve its own company'
 );
 select throws_ok(
-  $$ update public.companies set rfc = 'ZZZ010101ZZ1' where id = 'c0000000-0000-4000-8000-00000000000a' $$,
+  $$ update public.companies set rfc = 'ZZZ010101ZZ3' where id = 'c0000000-0000-4000-8000-00000000000a' $$,
   '42501', null,
   'shipper cannot change its company RFC'
 );
@@ -199,7 +199,7 @@ select throws_ok(
   'clients cannot delete profiles'
 );
 select throws_ok(
-  $$ select public.create_company('Otra SA', 'OTR010101AA1') $$,
+  $$ select public.create_company('Otra SA', 'OTR010101AA4') $$,
   '42501', null,
   'a user with a company cannot create a second one'
 );
@@ -299,7 +299,7 @@ select throws_ok(
   'not even an admin changes roles with a plain update'
 );
 select throws_ok(
-  $$ select public.create_company('Admin SA', 'ADM010101AA1') $$,
+  $$ select public.create_company('Admin SA', 'ADM010101AA2') $$,
   '42501', null,
   'an admin cannot create a company'
 );
@@ -316,17 +316,17 @@ select results_eq(
   'a user without company sees only their own profile'
 );
 select lives_ok(
-  $$ select public.create_company(' Nueva Carga SA de CV ', 'nca030303ef3', 'Nora', 'nora@nueva.mx', null) $$,
+  $$ select public.create_company(' Nueva Carga SA de CV ', 'nca030303ef7', 'Nora', 'nora@nueva.mx', null) $$,
   'a shipper without company creates one'
 );
 select results_eq(
   $$ select c.type::text, c.status::text, c.rfc, c.legal_name
      from public.companies c where c.id = public.auth_company_id() $$,
-  $$ values ('shipper', 'pending_review', 'NCA030303EF3', 'Nueva Carga SA de CV') $$,
+  $$ values ('shipper', 'pending_review', 'NCA030303EF7', 'Nueva Carga SA de CV') $$,
   'the new company follows the caller role, starts in review and is linked to the caller'
 );
 select throws_ok(
-  $$ select public.create_company('Segunda SA', 'SEG030303EF3') $$,
+  $$ select public.create_company('Segunda SA', 'SEG030303EF7') $$,
   '42501', null,
   'create_company cannot be called twice'
 );
@@ -345,7 +345,7 @@ select throws_ok(
   'an invalid RFC is rejected'
 );
 select throws_ok(
-  $$ select public.create_company('Duplicada SA', 'ACE010101AB1') $$,
+  $$ select public.create_company('Duplicada SA', 'ACE010101AB3') $$,
   '23505', null,
   'a duplicated RFC is rejected'
 );
@@ -360,7 +360,7 @@ set local role anon;
 select throws_ok($$ select * from public.companies $$, '42501', null, 'anon cannot read companies');
 select throws_ok($$ select * from public.profiles $$, '42501', null, 'anon cannot read profiles');
 select throws_ok(
-  $$ select public.create_company('Anon SA', 'ANO010101AA1') $$,
+  $$ select public.create_company('Anon SA', 'ANO010101AA5') $$,
   '42501', null,
   'anon cannot call create_company'
 );

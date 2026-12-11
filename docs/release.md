@@ -163,6 +163,31 @@ supabase functions delete stripe-webhook --project-ref <ref>
 
 Mientras no se decida, el costo de dejarlas es nulo: no reciben tráfico y no tienen secretos.
 
+### 3.9 SMS para confirmar el teléfono (W1, D15-E4)
+
+Mientras no se haga nada, todo sigue igual: el correo se confirma con código y nadie pide el teléfono. Para prenderlo, **en este orden**:
+
+1. Crear la cuenta en Twilio y un servicio de Verify (o un Messaging Service). En Twilio → _Geo Permissions_, dejar solo México.
+2. Supabase → Authentication → Sign In / Providers → **Phone**: prender el proveedor, poner las credenciales y dejar prendida la **confirmación del teléfono**. Apagada, Supabase da por confirmado cualquier número sin mandar un SMS.
+3. La plantilla del SMS, en español y sin enlaces: `{{ .Code }} es tu código de Transport. No lo compartas con nadie.`
+4. Esperar a que la web y la app con la pantalla del código estén publicadas (W3 y W4). Una versión anterior de la app no la tiene.
+5. Probar con una cuenta propia y prender **Confirmar el teléfono por SMS** en `/admin/ajustes` (`auth.phone_verification`).
+6. Apagar **Confirm email** en Authentication → Sign In / Providers → Email. Antes conviene leer los riesgos en [seguridad.md](seguridad.md#teléfono-confirmado-por-sms-d15-e4).
+
+Para regresar: prender "Confirm email" y apagar el ajuste.
+
+**Otro proveedor o WhatsApp (opcional).** La Edge Function `send-sms` se conecta en Authentication → Hooks → _Send SMS hook_, con la dirección `https://<ref>.supabase.co/functions/v1/send-sms`. Supabase genera el secreto, que va en los secretos de la función como `SEND_SMS_HOOK_SECRETS`, junto con las variables `TWILIO_*` de [.env.example](../.env.example). Sin ellas responde 503 y no manda nada. No hace falta para Twilio por SMS.
+
+### 3.10 Listas públicas del SAT (W1, D58)
+
+No hay nada que configurar: cada día a las 03:20 (México) pg_cron llama a `import-sat-lists`, una vez por lista, con los secretos de Vault del despachador de notificaciones (§3.1, paso 4). Para ver cómo salió:
+
+```sql
+select list, status, error, row_count, list_date, finished_at from public.sat_list_imports order by started_at desc limit 10;
+```
+
+Una carga con `failed` deja la lista como estaba. `download_failed`: el SAT no respondió (si se repite, puede que no atienda desde la región del proyecto). `format_changed`: cambió el archivo y hay que ajustar `supabase/functions/import-sat-lists/lists.ts`. Si solo cambió la dirección, basta con `SAT_69B_CSV_URL` o `SAT_NOT_LOCATED_CSV_URL` en los secretos. Para cargarlas sin esperar al día siguiente: `select public.invoke_sat_list_imports();`.
+
 ## 4. Liberar una versión
 
 Mientras rija D27 (sin staging), producción se actualiza sola:

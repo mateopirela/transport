@@ -88,9 +88,9 @@ describe('auth error keys', () => {
     expect(authErrorField(error)).toBe('rfc');
     expect(authErrorKeyField('rfcTaken')).toBe('rfc');
     expect(authErrorKeyField('generic')).toBeNull();
-    expect(authFailureState(error, { rfc: 'TNO850101AB1' })).toEqual({
+    expect(authFailureState(error, { rfc: 'TNO850101AB0' })).toEqual({
       fieldErrors: { rfc: authErrors.rfcTaken },
-      values: { rfc: 'TNO850101AB1' },
+      values: { rfc: 'TNO850101AB0' },
     });
   });
 
@@ -103,7 +103,7 @@ describe('auth error keys', () => {
 });
 
 describe('authFailureState (D42: the error on its field)', () => {
-  const entries = { email: 'ana@empresa.mx', password: 'carga2026', rfc: 'TNO850101AB1' };
+  const entries = { email: 'ana@empresa.mx', password: 'carga2026', rfc: 'TNO850101AB0' };
 
   it('puts a taken email, a taken phone and a weak password on their fields', () => {
     expect(authErrorField({ code: 'email_exists' })).toBe('email');
@@ -111,7 +111,7 @@ describe('authFailureState (D42: the error on its field)', () => {
     expect(authErrorField({ code: 'same_password' })).toBe('password');
     expect(authFailureState({ code: 'user_already_exists' }, entries)).toEqual({
       fieldErrors: { email: authErrors.emailTaken },
-      values: { email: 'ana@empresa.mx', rfc: 'TNO850101AB1' },
+      values: { email: 'ana@empresa.mx', rfc: 'TNO850101AB0' },
     });
   });
 
@@ -119,7 +119,7 @@ describe('authFailureState (D42: the error on its field)', () => {
     expect(authErrorField({ code: 'over_request_rate_limit' })).toBeNull();
     expect(authFailureState({ code: 'over_request_rate_limit' }, entries)).toEqual({
       error: authErrors.rateLimited,
-      values: { email: 'ana@empresa.mx', rfc: 'TNO850101AB1' },
+      values: { email: 'ana@empresa.mx', rfc: 'TNO850101AB0' },
     });
   });
 });

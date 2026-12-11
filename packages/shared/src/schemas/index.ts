@@ -4,6 +4,7 @@ export * from './chat';
 export * from './common';
 export * from './company';
 export * from './fleet';
+export * from './identity';
 export * from './load';
 export * from './offer';
 export * from './operator';

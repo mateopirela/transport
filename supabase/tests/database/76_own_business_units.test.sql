@@ -132,8 +132,8 @@ select tests.new_user('a7600000-0000-4000-8000-000000000009', 'shipper');
 
 insert into public.companies (id, type, legal_name, rfc, status) values
   ('c7600000-0000-4000-8000-000000000001', 'shipper', 'Envíos Uno SA de CV', 'EUN050505GH5', 'approved'),
-  ('c7600000-0000-4000-8000-000000000002', 'carrier', 'Fletes F SA de CV', 'FFF040404CD4', 'approved'),
-  ('c7600000-0000-4000-8000-000000000003', 'carrier', 'Fletes G SA de CV', 'FGG040404CD4', 'approved');
+  ('c7600000-0000-4000-8000-000000000002', 'carrier', 'Fletes F SA de CV', 'FFF040404CD1', 'approved'),
+  ('c7600000-0000-4000-8000-000000000003', 'carrier', 'Fletes G SA de CV', 'FGG040404CD2', 'approved');
 update public.profiles set company_id = 'c7600000-0000-4000-8000-000000000001'
 where id = 'a7600000-0000-4000-8000-000000000001';
 update public.profiles set company_id = 'c7600000-0000-4000-8000-000000000002'
@@ -288,11 +288,11 @@ select is(
 -- The triggers keep an internal unit alone and unnamed
 -- ---------------------------------------------------------------------------
 insert into public.companies (id, type, legal_name, rfc, status) values
-  ('c7600000-0000-4000-8000-000000000004', 'carrier', 'Fletes H SA de CV', 'FHH040404CD4', 'approved'),
+  ('c7600000-0000-4000-8000-000000000004', 'carrier', 'Fletes H SA de CV', 'FHH040404CD3', 'approved'),
   ('c7600000-0000-4000-8000-000000000005', 'carrier', 'Fletes I SA de CV', 'FII040404CD4', 'approved'),
-  ('c7600000-0000-4000-8000-000000000006', 'carrier', 'Fletes J SA de CV', 'FJJ040404CD4', 'approved'),
-  ('c7600000-0000-4000-8000-000000000007', 'carrier', 'Fletes K SA de CV', 'FKK040404CD4', 'approved'),
-  ('c7600000-0000-4000-8000-000000000008', 'carrier', 'Fletes L SA de CV', 'FLL040404CD4', 'approved');
+  ('c7600000-0000-4000-8000-000000000006', 'carrier', 'Fletes J SA de CV', 'FJJ040404CD5', 'approved'),
+  ('c7600000-0000-4000-8000-000000000007', 'carrier', 'Fletes K SA de CV', 'FKK040404CD6', 'approved'),
+  ('c7600000-0000-4000-8000-000000000008', 'carrier', 'Fletes L SA de CV', 'FLL040404CD7', 'approved');
 
 -- H: a second unit inserted without the RPC (the seed, the service role).
 insert into public.business_units (company_id, name) values ('c7600000-0000-4000-8000-000000000004', 'Bajío');
@@ -411,30 +411,30 @@ select is_empty(
 set local role authenticated;
 select tests.login('a7600000-0000-4000-8000-000000000006');
 select throws_ok(
-  $$ select public.register_company(tests.company_payload('carrier', 'RUA040404CD4', '["Norte", " norte "]')) $$,
+  $$ select public.register_company(tests.company_payload('carrier', 'RUA040404CD5', '["Norte", " norte "]')) $$,
   '22023', 'business unit names must be different', 'two units with the same name (case and spaces aside) are refused');
 select throws_ok(
-  $$ select public.register_company(tests.company_payload('carrier', 'RUA040404CD4', '["Norte", "  "]')) $$,
+  $$ select public.register_company(tests.company_payload('carrier', 'RUA040404CD5', '["Norte", "  "]')) $$,
   '22023', 'business unit name must be 1 to 80 characters', 'an empty name is refused');
 select throws_ok(
-  $$ select public.register_company(tests.company_payload('carrier', 'RUA040404CD4', '["Norte", 7]')) $$,
+  $$ select public.register_company(tests.company_payload('carrier', 'RUA040404CD5', '["Norte", 7]')) $$,
   '22023', 'business unit name must be 1 to 80 characters', 'a name is a text');
 select throws_ok(
-  $$ select public.register_company(tests.company_payload('carrier', 'RUA040404CD4', '"Norte"')) $$,
+  $$ select public.register_company(tests.company_payload('carrier', 'RUA040404CD5', '"Norte"')) $$,
   '22023', 'businessUnits must be a list of names', 'the units come as a list');
 select throws_ok(
-  $$ select public.register_company(tests.company_payload('carrier', 'RUA040404CD4',
+  $$ select public.register_company(tests.company_payload('carrier', 'RUA040404CD5',
        (select jsonb_agg('Unidad ' || n) from generate_series(1, 11) n))) $$,
   '22023', 'at most 10 business units can be registered at once', 'at most ten at once');
 reset role;
 select is(
-  (select count(*)::int from public.companies where rfc = 'RUA040404CD4'), 0,
+  (select count(*)::int from public.companies where rfc = 'RUA040404CD5'), 0,
   'a refused list registers nothing');
 
 set local role authenticated;
 select tests.login('a7600000-0000-4000-8000-000000000006');
 insert into tests.vals
-select 'r_carrier', public.register_company(tests.company_payload('carrier', 'RUA040404CD4', '["Norte", " Bajío "]'));
+select 'r_carrier', public.register_company(tests.company_payload('carrier', 'RUA040404CD5', '["Norte", " Bajío "]'));
 reset role;
 select is(tests.units(tests.val('r_carrier')), 'Bajío:false,Norte:false',
   'the Gerente registers the company with its two units, trimmed, and no internal unit is left');
@@ -445,7 +445,7 @@ select is(
 set local role authenticated;
 select tests.login('a7600000-0000-4000-8000-000000000007');
 insert into tests.vals
-select 'r_owner', public.register_company(tests.company_payload('owner_operator', 'RUB040404CD4', '["Mi camión"]'));
+select 'r_owner', public.register_company(tests.company_payload('owner_operator', 'RUB040404CD6', '["Mi camión"]'));
 reset role;
 select is(tests.units(tests.val('r_owner')), 'Mi camión:false', 'a hombre-camión registers his unit too');
 select is(
@@ -456,7 +456,7 @@ select is(
 set local role authenticated;
 select tests.login('a7600000-0000-4000-8000-000000000008');
 insert into tests.vals
-select 'r_plain', public.register_company(tests.company_payload('owner_operator', 'RUC040404CD4', '[]'));
+select 'r_plain', public.register_company(tests.company_payload('owner_operator', 'RUC040404CD7', '[]'));
 reset role;
 select is(tests.units(tests.val('r_plain')), 'Principal:true',
   'without units (or with an empty list) the company keeps the internal unit');
@@ -468,15 +468,15 @@ select is(
 set local role authenticated;
 select tests.login('a7600000-0000-4000-8000-000000000009');
 select throws_ok(
-  $$ select public.register_company(tests.company_payload('shipper', 'RUD040404CD4', '["Norte"]')) $$,
+  $$ select public.register_company(tests.company_payload('shipper', 'RUD040404CD8', '["Norte"]')) $$,
   '22023', 'only carrier companies have business units', 'a client company cannot register business units');
 select lives_ok(
-  $$ select public.register_company(tests.company_payload('shipper', 'RUD040404CD4', '[]')) $$,
+  $$ select public.register_company(tests.company_payload('shipper', 'RUD040404CD8', '[]')) $$,
   'an empty list is fine for a client');
 reset role;
 select is(
   (select count(*)::int from public.business_units b join public.companies c on c.id = b.company_id
-   where c.rfc = 'RUD040404CD4'),
+   where c.rfc = 'RUD040404CD8'),
   0, 'and the client company has no business unit');
 
 select * from finish();

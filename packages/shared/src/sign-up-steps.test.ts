@@ -128,7 +128,7 @@ describe('fiscalFieldsFor', () => {
 
 describe('personTypeOfRfc', () => {
   it('tells the person type by the RFC length', () => {
-    expect(personTypeOfRfc('TNO850101AB1')).toBe('moral');
-    expect(personTypeOfRfc('GAPJ800101AB1')).toBe('fisica');
+    expect(personTypeOfRfc('TNO850101AB0')).toBe('moral');
+    expect(personTypeOfRfc('GAPJ800101AB8')).toBe('fisica');
   });
 });

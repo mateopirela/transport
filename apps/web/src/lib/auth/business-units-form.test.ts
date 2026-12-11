@@ -20,7 +20,7 @@ const COMPANY = {
   kind: 'carrier',
   personType: 'moral',
   legalName: 'Transportes del Norte SA de CV',
-  rfc: 'TNO970701NN3',
+  rfc: 'TNO970701NN8',
   legalRepresentativeName: 'Ana Pérez',
   fiscalStreet: 'Av. Constitución',
   fiscalExteriorNumber: '100',

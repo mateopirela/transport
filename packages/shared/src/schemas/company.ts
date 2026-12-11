@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
+import { companyAddressCopy } from '../copy/identity';
 import { validationMessages as m } from '../copy/validation';
-import { parseRfc } from '../rfc';
+import { hasValidRfcCheckDigit, parseRfc } from '../rfc';
 import {
   emailField,
   enumField,
@@ -25,14 +26,75 @@ export type PersonType = (typeof PERSON_TYPES)[number];
 export const COMPANY_REGISTRATION_KINDS = ['shipper', 'carrier', 'owner_operator'] as const;
 export type CompanyRegistrationKind = (typeof COMPANY_REGISTRATION_KINDS)[number];
 
-/** Normalized RFC (uppercase, no spaces); structure and date validated. */
+/**
+ * Normalized RFC (uppercase, no spaces) to register a company with: its
+ * structure, date and check digit (D58). register_company asks again.
+ */
 export const rfcField = z.string({ error: m.rfcFormat }).transform((value, ctx) => {
   const result = parseRfc(value);
-  if (result.ok) return result.rfc;
-  const message = { format: m.rfcFormat, date: m.rfcDate, generic: m.rfcGeneric }[result.issue];
+  if (result.ok && hasValidRfcCheckDigit(result.rfc)) return result.rfc;
+  const message = result.ok
+    ? m.rfcCheckDigit
+    : { format: m.rfcFormat, date: m.rfcDate, generic: m.rfcGeneric }[result.issue];
   ctx.addIssue({ code: 'custom', message });
   return z.NEVER;
 });
+
+/** Limits of companies.address (companies_address_length). */
+export const COMPANY_ADDRESS_MIN = 10;
+export const COMPANY_ADDRESS_MAX = 300;
+
+/** The address of the company (D57), required: free text of 10 to 300 characters. */
+export const companyAddressField = z
+  .string({ error: m.required })
+  .trim()
+  .min(1, { error: m.required, abort: true })
+  .min(COMPANY_ADDRESS_MIN, { error: companyAddressCopy.tooShort })
+  .max(COMPANY_ADDRESS_MAX, { error: m.tooLong(COMPANY_ADDRESS_MAX) });
+
+/** Adding or changing the address of a company that exists ("Mi empresa", "Empresa"). */
+export const companyAddressSchema = z.object({ address: companyAddressField }, formError);
+export type CompanyAddressValues = z.output<typeof companyAddressSchema>;
+
+/** The parts of the fiscal address, as a form has them. */
+export type FiscalAddressParts = Partial<
+  Record<
+    | 'fiscalStreet'
+    | 'fiscalExteriorNumber'
+    | 'fiscalInteriorNumber'
+    | 'fiscalNeighborhood'
+    | 'fiscalPostalCode'
+    | 'fiscalMunicipality'
+    | 'fiscalState',
+    string | null | undefined
+  >
+>;
+
+/**
+ * "Igual que el domicilio fiscal" (D57): the fiscal address in one line, or
+ * null while a required part is missing. Cut at the limit of the column.
+ */
+export function addressFromFiscal(parts: FiscalAddressParts): string | null {
+  const text = (value: string | null | undefined) => value?.trim() ?? '';
+  const street = text(parts.fiscalStreet);
+  const exterior = text(parts.fiscalExteriorNumber);
+  const interior = text(parts.fiscalInteriorNumber);
+  const neighborhood = text(parts.fiscalNeighborhood);
+  const postalCode = text(parts.fiscalPostalCode);
+  const municipality = text(parts.fiscalMunicipality);
+  const state = text(parts.fiscalState);
+  if (!street || !exterior || !neighborhood || !postalCode || !municipality || !state) return null;
+  return [
+    `${street} ${exterior}`,
+    ...(interior ? [interior] : []),
+    neighborhood,
+    `${postalCode} ${municipality}`,
+    state,
+  ]
+    .join(', ')
+    .slice(0, COMPANY_ADDRESS_MAX)
+    .trim();
+}
 
 /** The RFC length must match the person type: 12 for moral, 13 for física. */
 export function checkRfcMatchesPersonType(
@@ -140,6 +202,16 @@ export const companyFiscalSchema = z
   }, onlyWhenValid);
 export type CompanyFiscalValues = z.output<typeof companyFiscalSchema>;
 
+const companyRegistrationFields = {
+  kind: enumField(COMPANY_REGISTRATION_KINDS),
+  ...companyFiscalFields,
+  contactName: requiredText(120),
+  contactEmail: emailField,
+  contactPhone: mxPhoneField,
+  /** D19-E1: the company's own business units, optional; carriers only. */
+  businessUnits: businessUnitNamesField,
+} as const;
+
 /**
  * Company registration (input of register_company): the kind, the fiscal
  * data and the contact. The web keeps it in the user metadata until the
@@ -148,13 +220,13 @@ export type CompanyFiscalValues = z.output<typeof companyFiscalSchema>;
 export const companyRegistrationSchema = z
   .object(
     {
-      kind: enumField(COMPANY_REGISTRATION_KINDS),
-      ...companyFiscalFields,
-      contactName: requiredText(120),
-      contactEmail: emailField,
-      contactPhone: mxPhoneField,
-      /** D19-E1: the company's own business units, optional; carriers only. */
-      businessUnits: businessUnitNamesField,
+      ...companyRegistrationFields,
+      /** D57, optional here: a form that does not ask for it yet still registers. */
+      address: z
+        .string({ error: m.invalidText })
+        .transform((value) => (value.trim() === '' ? undefined : value))
+        .pipe(companyAddressField.optional())
+        .optional(),
     },
     formError,
   )
@@ -167,9 +239,22 @@ export type CompanyRegistrationInput = z.input<typeof companyRegistrationSchema>
 export type CompanyRegistrationValues = z.output<typeof companyRegistrationSchema>;
 
 /**
+ * The same with the address required (D57): for the registration forms of the
+ * web (W3) and the app (W4). Its values fit registerCompanyPayload.
+ */
+export const companyRegistrationWithAddressSchema = z
+  .object({ ...companyRegistrationFields, address: companyAddressField }, formError)
+  .superRefine((values, ctx) => {
+    checkRfcMatchesPersonType(values, ctx);
+    checkLegalRepresentative(values, ctx);
+    checkBusinessUnitsKind(values, ctx);
+  }, onlyWhenValid);
+
+/**
  * The JSON payload of register_company (its keys are read in SQL).
  * `businessUnits` goes only when the company registers some (D19-E1): without
- * the key the company keeps its internal unit.
+ * the key the company keeps its internal unit. `address` (D57) goes only when
+ * the form has it.
  */
 export function registerCompanyPayload(values: CompanyRegistrationValues) {
   const businessUnits =
@@ -178,6 +263,7 @@ export function registerCompanyPayload(values: CompanyRegistrationValues) {
       : {};
   return {
     ...businessUnits,
+    ...(values.address ? { address: values.address } : {}),
     kind: values.kind,
     legalName: values.legalName,
     rfc: values.rfc,

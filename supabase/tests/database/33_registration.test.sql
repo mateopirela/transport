@@ -250,7 +250,7 @@ set local role authenticated;
 -- A shipper.
 select tests.login('a3100000-0000-4000-8000-000000000001');
 select throws_ok(
-  $$ select public.register_company(tests.payload('carrier', 'CSH010101AB1')) $$,
+  $$ select public.register_company(tests.payload('carrier', 'CSH010101AB4')) $$,
   '42501', 'role shipper cannot register a carrier company', 'a shipper cannot register a carrier company'
 );
 select throws_ok(
@@ -258,28 +258,28 @@ select throws_ok(
   '22023', 'invalid rfc', 'a generic RFC is refused'
 );
 select throws_ok(
-  $$ select public.register_company(tests.payload('shipper', 'ESH011301AB1')) $$,
+  $$ select public.register_company(tests.payload('shipper', 'ESH011301AB5')) $$,
   '22023', 'invalid rfc', 'an RFC with an impossible date is refused'
 );
 select throws_ok(
-  $$ select public.register_company(tests.payload('shipper', 'ESH010101AB1', '{"fiscalNeighborhood": " "}')) $$,
+  $$ select public.register_company(tests.payload('shipper', 'ESH010101AB2', '{"fiscalNeighborhood": " "}')) $$,
   '22023', 'the fiscal address is incomplete', 'the fiscal address is required'
 );
 select throws_ok(
-  $$ select public.register_company(tests.payload('shipper', 'ESH010101AB1', '{"fiscalPostalCode": "6400"}')) $$,
+  $$ select public.register_company(tests.payload('shipper', 'ESH010101AB2', '{"fiscalPostalCode": "6400"}')) $$,
   '22023', 'invalid fiscalPostalCode', 'the postal code has five digits'
 );
 select throws_ok(
-  $$ select public.register_company(tests.payload('shipper', 'ESH010101AB1', '{"fiscalState": "Texas"}')) $$,
+  $$ select public.register_company(tests.payload('shipper', 'ESH010101AB2', '{"fiscalState": "Texas"}')) $$,
   '23514', null, 'the state is one of the 32 federative entities'
 );
 select throws_ok(
-  $$ select public.register_company(tests.payload('shipper', 'ESH010101AB1', '{"legalRepresentativeName": null}')) $$,
+  $$ select public.register_company(tests.payload('shipper', 'ESH010101AB2', '{"legalRepresentativeName": null}')) $$,
   '22023', 'legalRepresentativeName is required for a persona moral',
   'a persona moral names its legal representative'
 );
 select throws_ok(
-  $$ select public.register_company(tests.payload('shipper', 'ESH010101AB1', '{"contactPhone": "12"}')) $$,
+  $$ select public.register_company(tests.payload('shipper', 'ESH010101AB2', '{"contactPhone": "12"}')) $$,
   '22023', 'invalid contactPhone', 'a contact phone, when given, must be a phone'
 );
 select throws_ok(
@@ -287,19 +287,19 @@ select throws_ok(
   '22023', 'p_payload must be an object', 'the payload is an object'
 );
 insert into tests.vals
-select 'shipper_company', public.register_company(tests.payload('shipper', 'ESH010101AB1'));
+select 'shipper_company', public.register_company(tests.payload('shipper', 'ESH010101AB2'));
 select results_eq(
   $$ select c.type::text, c.legal_name, c.rfc, c.status::text, c.contact_email, c.contact_phone,
             c.fiscal_street, c.fiscal_interior_number, c.fiscal_postal_code, c.fiscal_state,
             c.legal_representative_name, c.is_owner_operator
      from public.companies c where c.id = tests.val('shipper_company') $$,
-  $$ values ('shipper', 'Empresa ESH010101AB1', 'ESH010101AB1', 'pending_review', 'ana@empresa.mx', '+528112345678',
+  $$ values ('shipper', 'Empresa ESH010101AB2', 'ESH010101AB2', 'pending_review', 'ana@empresa.mx', '+528112345678',
              'Av. Constitución', 'Piso 2', '64000', 'Nuevo León', 'Ana Pérez', false) $$,
   'a shipper registers a shipper company in review with its fiscal data'
 );
 select is(public.auth_company_id(), tests.val('shipper_company'), 'the profile is linked to the company');
 select throws_ok(
-  $$ select public.register_company(tests.payload('shipper', 'ESH020202AB1')) $$,
+  $$ select public.register_company(tests.payload('shipper', 'ESH020202AB6')) $$,
   '42501', 'user already belongs to a company', 'register_company cannot be called twice'
 );
 select is(
@@ -310,15 +310,15 @@ select is(
 -- A carrier company.
 select tests.login('a3100000-0000-4000-8000-000000000002');
 select throws_ok(
-  $$ select public.register_company(tests.payload('shipper', 'MSH010101AB1')) $$,
+  $$ select public.register_company(tests.payload('shipper', 'MSH010101AB5')) $$,
   '42501', 'role manager cannot register a shipper company', 'a manager cannot register a shipper company'
 );
 select throws_ok(
-  $$ select public.register_company(tests.payload('carrier', 'ESH010101AB1')) $$,
+  $$ select public.register_company(tests.payload('carrier', 'ESH010101AB2')) $$,
   '23505', null, 'a taken RFC is refused'
 );
 insert into tests.vals
-select 'carrier_company', public.register_company(tests.payload('carrier', 'MCA010101AB1', '{"contactPhone": null, "contactName": null}'));
+select 'carrier_company', public.register_company(tests.payload('carrier', 'MCA010101AB9', '{"contactPhone": null, "contactName": null}'));
 select results_eq(
   $$ select c.type::text, c.is_owner_operator, c.contact_name, c.contact_phone,
             (select count(*) from public.business_units b where b.company_id = c.id and b.name = 'Principal'),
@@ -361,18 +361,18 @@ select throws_ok(
 );
 select tests.login('a3100000-0000-4000-8000-000000000005');
 select throws_ok(
-  $$ select public.register_company(tests.payload('carrier', 'OPE010101AB1')) $$,
+  $$ select public.register_company(tests.payload('carrier', 'OPE010101ABA')) $$,
   '42501', 'role operator cannot register a company', 'an operator cannot register a company'
 );
 select tests.login('a3100000-0000-4000-8000-000000000006');
 select throws_ok(
-  $$ select public.register_company(tests.payload('shipper', 'ADM010101AB1')) $$,
+  $$ select public.register_company(tests.payload('shipper', 'ADM010101AB0')) $$,
   '42501', 'role admin cannot register a company', 'an admin cannot register a company'
 );
 
 -- create_company (older builds) still works and leaves the fiscal data missing.
 select tests.login('a3100000-0000-4000-8000-000000000010');
-insert into tests.vals select 'legacy_company', public.create_company('Fletes Viejos SA de CV', 'FVI010101AB1');
+insert into tests.vals select 'legacy_company', public.create_company('Fletes Viejos SA de CV', 'FVI010101AB2');
 select is(
   public.company_missing_fields(tests.val('legacy_company')),
   array['fiscal_street', 'fiscal_exterior_number', 'fiscal_neighborhood', 'fiscal_postal_code',

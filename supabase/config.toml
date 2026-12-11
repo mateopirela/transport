@@ -282,19 +282,30 @@ content_path = "./supabase/templates/recovery.html"
 # subject = "Your password has been changed"
 # content_path = "./supabase/templates/password_changed_notification.html"
 
+# W1 (D15-E4): an account confirms its phone with a code (updateUser({ phone })
+# and verifyOtp of type phone_change). Local and CI only use the fixed codes of
+# test_otp below: no provider is configured, so no SMS is ever sent. The
+# platform asks for it only with the setting auth.phone_verification on. In
+# production Mateo configures the provider (docs/release.md).
 [auth.sms]
 # Allow/disallow new user signups via SMS to your project.
 enable_signup = false
 # If enabled, users need to confirm their phone number before signing in.
-enable_confirmations = false
+enable_confirmations = true
 # Template for sending OTP to users
 template = "Your code is {{ .Code }}"
 # Controls the minimum amount of time that must pass before sending another sms otp.
 max_frequency = "5s"
 
 # Use pre-defined map of phone number to OTP for testing.
-# [auth.sms.test_otp]
-# 4152127777 = "123456"
+[auth.sms.test_otp]
+# Made-up numbers of the demo seed (docs/demo-local.md): Ana Garza, Jorge
+# Villarreal, Iván Garza, Andrea Cavazos and one that no account has.
+528110000002 = "123456"
+528110000005 = "123456"
+528110000013 = "123456"
+528110000014 = "123456"
+528110000099 = "123456"
 
 # Configure logged in session timeouts.
 # [auth.sessions]
@@ -469,4 +480,16 @@ verify_jwt = false
 # STRIPE_WEBHOOK_SECRET over the raw body, is the credential; without the
 # Stripe secrets the handler answers 503 and touches nothing.
 [functions.stripe-webhook]
+verify_jwt = false
+
+# W1 (D58): pg_cron calls it once a day through pg_net with the
+# `x-dispatch-secret` header of the dispatcher, not with a user JWT. The
+# handler fails closed without a valid secret.
+[functions.import-sat-lists]
+verify_jwt = false
+
+# W1 (D15-E4): the optional "Send SMS Hook" of Supabase Auth, which signs the
+# request (Standard Webhooks) instead of sending a user JWT. Without its
+# secrets it answers 503 and sends nothing.
+[functions.send-sms]
 verify_jwt = false

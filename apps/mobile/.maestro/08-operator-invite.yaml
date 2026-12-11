@@ -119,9 +119,12 @@ tags: [operator, invitation]
 # simulator has no camera: the screen says so and lets him go on.
 - tapOn: 'Identificación oficial.*'
 - waitForAnimationToEnd
-- extendedWaitUntil:
-    visible: 'Tomar foto'
-    timeout: 10000
+- tapOn:
+    below: 'Fecha de vencimiento \(AAAA-MM-DD\)'
+- inputText: '2031-12-31'
+# The return key closes the keyboard, and the sheet settles back.
+- pressKey: Enter
+- waitForAnimationToEnd
 - tapOn: 'Tomar foto'
 - extendedWaitUntil:
     visible: 'Escanear QR del reverso'

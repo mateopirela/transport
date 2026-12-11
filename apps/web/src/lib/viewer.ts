@@ -1,7 +1,10 @@
 import type { createServerClient } from '@supabase/ssr';
 import {
+  parseAccountPhoneStatus,
+  phoneVerificationStep,
   sessionAuthTimes,
   TERMS_VERSION,
+  type PhoneVerificationStep,
   type SessionAuthTimes,
   type Database,
   type UserRole,
@@ -26,6 +29,8 @@ export interface ViewerDetails {
   } | null;
   /** Whether the account accepted the current version of the terms (I1). */
   termsAccepted: boolean;
+  /** What is left to do about the phone (D15-E4); `none` with the setting off. */
+  phoneStep: PhoneVerificationStep;
   /** `aal2` once the session confirmed the second factor (R5, D46). */
   aal: 'aal1' | 'aal2';
   /** The Auth session (the JWT's `session_id`), or null when the claim is missing. */
@@ -44,15 +49,22 @@ export async function loadViewer(supabase: Supabase): Promise<ViewerDetails | nu
   const userId = claims?.sub;
   if (error || !claims || !userId) return null;
 
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select(
-      'role, full_name, company:companies(id, legal_name, rfc, status, status_reason, is_owner_operator), terms_acceptances(terms_version)',
-    )
-    .eq('id', userId)
-    .eq('terms_acceptances.terms_version', TERMS_VERSION)
-    .maybeSingle();
+  const [{ data: profile }, phone] = await Promise.all([
+    supabase
+      .from('profiles')
+      .select(
+        'role, full_name, company:companies(id, legal_name, rfc, status, status_reason, is_owner_operator), terms_acceptances(terms_version)',
+      )
+      .eq('id', userId)
+      .eq('terms_acceptances.terms_version', TERMS_VERSION)
+      .maybeSingle(),
+    supabase.rpc('account_phone_status'),
+  ]);
   if (!profile) return null;
+  // A status that cannot be read asks for nothing: the screen is a step of
+  // the entry, not what authorizes (Postgres checks the phone where it does),
+  // and it must not lock every account out.
+  const phoneStatus = parseAccountPhoneStatus(phone.data);
 
   const { company } = profile;
   return {
@@ -68,6 +80,7 @@ export async function loadViewer(supabase: Supabase): Promise<ViewerDetails | nu
       isOwnerOperator: company.is_owner_operator,
     },
     termsAccepted: profile.terms_acceptances.length > 0,
+    phoneStep: phoneStatus ? phoneVerificationStep(phoneStatus, profile.role) : 'none',
     aal: claims.aal === 'aal2' ? 'aal2' : 'aal1',
     sessionId: typeof claims.session_id === 'string' ? claims.session_id : null,
     authTimes: sessionAuthTimes(claims.amr),

@@ -10,6 +10,7 @@ import {
   parseInvitationLink,
   SHARE_PATHS,
   TRIP_LINK_PATH,
+  type PhoneVerificationStep,
   type UserRole,
   type VerificationStatus,
 } from '@transport/shared';
@@ -29,6 +30,8 @@ export const paths = {
   completeCompany: '/completar-registro',
   /** A signed-in account accepts the current version of the terms (I1). */
   acceptTerms: '/aceptar-terminos',
+  /** A signed-in account confirms its phone with a code by SMS (W3, D15-E4). */
+  confirmPhone: '/confirmar-telefono',
   /** The admin's second factor (R5, D46): enroll an authenticator app or type its code. */
   secondFactor: '/segundo-factor',
   /** Invitation links (G1b, G2): /invitacion/<token>, open with or without a session. */
@@ -81,6 +84,8 @@ export const paths = {
   adminBrokered: '/admin/intermediadas',
   /** Logística (W2, D39-E1): the loads of the clients, to quote and negotiate. */
   logistics: LOGISTICS_PATH,
+  logisticsTrips: `${LOGISTICS_PATH}/viajes`,
+  logisticsNotifications: `${LOGISTICS_PATH}/notificaciones`,
   mobileOnly: '/solo-app',
   privacy: LEGAL_PATHS.privacy,
   terms: LEGAL_PATHS.terms,
@@ -116,6 +121,9 @@ export const negotiationPath = (loadId: string, negotiationId: string) =>
 
 /** Shipper trip tracking (B15). */
 export const tripPath = (tripId: string) => `/cliente/viajes/${tripId}`;
+
+/** Logística (W3, D39-E1): the prices of a brokered load, its offers and its trip. */
+export const logisticsLoadPath = (loadId: string) => `${LOGISTICS_PATH}/cargas/${loadId}`;
 
 /** Signed-in areas that share screens (chat attachments, notifications inbox, trip files). */
 export type WebArea = 'cliente' | 'transportista';
@@ -189,6 +197,12 @@ export type Viewer = {
    */
   termsAccepted?: boolean;
   /**
+   * What the account has to do about its phone before its panel (W3, D15-E4):
+   * type one (`capture`) or the code sent to it (`confirm`). `none` (or
+   * missing) while the setting is off and for the platform's staff.
+   */
+  phoneStep?: PhoneVerificationStep;
+  /**
    * Authenticator assurance level of the session (the verified JWT's `aal`):
    * `aal2` once the second factor was confirmed (R5, D46). The
    * platform's staff needs it for everything but /segundo-factor; a missing value counts as `aal1`.
@@ -244,6 +258,18 @@ export function secondFactorPath(next?: string | null): string {
   return next && next !== paths.home
     ? `${paths.secondFactor}?next=${encodeURIComponent(next)}`
     : paths.secondFactor;
+}
+
+/** Whether the viewer has to confirm the phone before anything else (D15-E4). */
+export function needsPhone(viewer: NonNullable<Viewer>): boolean {
+  return viewer.phoneStep === 'capture' || viewer.phoneStep === 'confirm';
+}
+
+/** /confirmar-telefono, back to `next` (a path the account asked for) afterwards. */
+export function confirmPhonePath(next?: string | null): string {
+  return next && next !== paths.home
+    ? `${paths.confirmPhone}?next=${encodeURIComponent(next)}`
+    : paths.confirmPhone;
 }
 
 /** Where a signed-in user lands. */
@@ -303,6 +329,13 @@ export function resolveRoute(pathname: string, viewer: Viewer): string | null {
   if (mustAcceptTerms) {
     return `${paths.acceptTerms}?next=${encodeURIComponent(pathname)}`;
   }
+
+  // D15-E4: then the phone, with the setting on. Postgres asks for it again
+  // where it authorizes something (accept_coordinator_invitation).
+  if (isUnder(pathname, paths.confirmPhone)) {
+    return needsPhone(viewer) ? null : homeFor(viewer);
+  }
+  if (needsPhone(viewer)) return confirmPhonePath(pathname);
 
   const home = homeFor(viewer);
   if (pathname === paths.home) return home;

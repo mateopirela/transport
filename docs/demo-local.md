@@ -28,7 +28,9 @@ Contraseña de todos: **`Demo1234`**
 
 **Segundo factor del admin (R5, D46):** `admin@demo.test` tiene un factor TOTP con la clave de prueba **`JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP`** (solo local; la usa `e2e/support/totp.ts`). Agrégala como clave manual a una app autenticadora (Google Authenticator, 1Password…) y escribe el código que muestra en `/segundo-factor`, después de la contraseña. `admin.nuevo@demo.test` no tiene factor: al entrar, la web le pide configurarlo. `logistica@demo.test` tiene el suyo, **`KRSXG5CTMVRXEZLUKRSXG5CTMVRXEZLU`** (también solo local). Cinco contraseñas o códigos equivocados seguidos bloquean la cuenta 15 minutos (`supabase db reset` lo limpia).
 
-**Código por SMS (W1, D15-E4):** nunca se manda un SMS en local. Los teléfonos de Ana, Jorge, Iván y Andrea, y `81 1000 0099` (que no es de nadie), se confirman con el código fijo **`123456`** (`[auth.sms.test_otp]` en `supabase/config.toml`); con cualquier otro número, Auth responde que no hay proveedor. El ajuste `auth.phone_verification` está apagado.
+**Código por SMS (W1, D15-E4):** nunca se manda un SMS en local. Los teléfonos de Ana, Jorge, Iván y Andrea, y `81 1000 0099` (que no es de nadie), se confirman con el código fijo **`123456`** (`[auth.sms.test_otp]` en `supabase/config.toml`); con cualquier otro número, Auth responde que no hay proveedor. El ajuste `auth.phone_verification` está apagado: para ver la pantalla del código, el admin lo prende en `/admin/ajustes` ("Teléfono") y entra Ana (web) o Andrea (app). Con otra cuenta, cambia el número por `81 1000 0099`. Al admin no se le pide.
+
+**QR de la INE (W3, W4, D16-E4):** en la web se lee desde una foto del reverso; `e2e/support/web.ts` trae una de prueba (`INE_QR_PHOTO`). En la app hace falta un teléfono: en el simulador, "Escanear QR del reverso" dice que no hay cámara.
 
 **Listas del SAT (W1, D58):** la seed trae una carga inventada de cada lista; Fletes Tapatíos aparece como "Presunto" en la 69-B. Aceros del Norte, Alimentos de Occidente, Transportes Regios y José Sánchez tienen dirección de la empresa (D57); Empaques Plásticos Regios y Fletes Tapatíos, no.
 
@@ -66,6 +68,11 @@ Enlaces de invitación demo de TRN (G2, token fijo, **solo local** y de un solo 
 - **Carga de aceptación:** Apodaca → Zapopan (torton) de Aceros del Norte (carga 26), mandada a la plataforma: **$12,000** al cliente y **$10,800** a los transportistas, ya aceptada por Ana y publicada. Ana la ve "Buscando transportista" a $12,000; los transportistas la ven "Publicada por Transport" a $10,800 (web y app "Cargas"). Cuando el admin acepta una oferta de $10,800 en `/admin/intermediadas`, el libro del flete muestra $1,200 de margen solo al admin.
 
 - **Toda carga de un cliente pasa por Logística (W2, D39-E1):** el formulario y los borradores dicen "Enviar a Transport". El borrador de Sofía sirve para probarlo. Para volver a ver "Publicar carga", un admin prende `loads.direct_publishing`; en local, `update public.platform_settings set value = 'true' where key = 'loads.direct_publishing';`.
+- **Recorrido de Logística (W3):** Sofía abre su borrador y toca "Enviar a Transport"; `logistica@demo.test` lo encuentra en `/logistica` y fija el precio al cliente y la tarifa; Sofía acepta el precio; José oferta; Logística responde la oferta y ve el viaje en `/logistica/viajes`. El admin puede hacer lo mismo en `/admin/intermediadas`. En `/admin/usuarios` da o quita el rol de Logística, solo a una cuenta sin empresa (por ejemplo, un cliente recién registrado).
+
+### Ruta de camión (W5)
+
+En local no hay `HERE_API_KEY` ni `GOOGLE_ROUTES_API_KEY`: la ruta asignada se dibuja con el trazo aproximado y avisa que no considera restricciones para camión. Con la llave de HERE en `supabase/functions/.env` y `supabase functions serve`, un viaje asignado que no haya salido muestra "Ruta para camión" y las casetas de HERE.
 
 ### Pago rápido (I4)
 

@@ -102,8 +102,6 @@ export const brokeredCopy = {
     title: 'Cargas de los clientes',
     description: 'Cada carga que un cliente envió, con su precio, la tarifa y su etapa.',
     empty: 'Todavía no hay cargas de clientes.',
-    comingSoon:
-      'Muy pronto podrás cotizar y responder ofertas desde aquí. Mientras tanto, lo hace el administrador.',
   },
   errors: {
     clientPrice: 'Escribe el precio al cliente.',

@@ -273,9 +273,16 @@ Riesgos que quedan al apagar "Confirm email", para decidir con ellos a la vista:
 - **`attach_ine_qr`:** quien subió el documento (mientras todavía pueda subirlo) o el Gerente de su empresa, solo en identificaciones oficiales en revisión, con el mismo error para un documento ajeno y uno que no existe. La dirección se revisa tres veces: la app con `new URL`, la RPC y un `check` de la tabla con `is_ine_url`, que acepta una sola forma anclada (`https://`, `ine.mx` o un subdominio, sin usuario ni puerto). El admin la abre en la página del INE; no aprueba nada.
 - **`companies.address`:** la leen los miembros de la empresa y el admin; la cambian el cliente y el Gerente, también si la empresa ya está aprobada. Los datos fiscales siguen congelados.
 
+### En la web y la app (W3, W4)
+
+- **La pantalla del teléfono no es una frontera de seguridad.** La web y la app (`lib/routing.ts` en las dos) piden el código antes del panel, pero quien llame a la API con su sesión no pasa por ellas. Lo que se exige en Postgres es lo que autoriza: `accept_coordinator_invitation`. Si la web no puede leer `account_phone_status`, deja pasar; la app muestra la pantalla de reintento.
+- **El QR de la INE se lee en el dispositivo:** en el navegador, desde una foto que no se sube, y en la app, con la cámara, sin guardar imagen. Al servidor solo llega la dirección, que `attach_ine_qr` valida otra vez.
+- **Ubicación de la foto de la carga (D59):** la pide la app antes de abrir la cámara. `add_trip_evidence` no cambió: sigue aceptando una foto sin ubicación, así que una versión anterior de la app puede mandarla sin ella.
+- **Rol de Logística:** los botones de `/admin/usuarios` llaman a `admin_set_logistics`; la RPC repite todas las comprobaciones.
+
 ### Pasos para Mateo
 
-Proveedor de SMS y ajuste: [release.md §3.9](release.md#39-sms-para-confirmar-el-teléfono-w1-d15-e4).
+Proveedor de SMS y ajuste: [release.md §3.9](release.md#39-sms-para-confirmar-el-teléfono-w1-d15-e4). La lista de la ola completa, en orden: [release.md §3.12](release.md#312-ola-w-los-pasos-de-mateo-en-orden).
 
 ## Logística (W2, D39-E1)
 

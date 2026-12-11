@@ -167,12 +167,14 @@ Mientras no se decida, el costo de dejarlas es nulo: no reciben tráfico y no ti
 
 Mientras no se haga nada, todo sigue igual: el correo se confirma con código y nadie pide el teléfono. Para prenderlo, **en este orden**:
 
-1. Crear la cuenta en Twilio y un servicio de Verify (o un Messaging Service). En Twilio → _Geo Permissions_, dejar solo México.
+1. Crear la cuenta en Twilio y un Messaging Service (o un servicio de Verify). En Twilio → _Geo Permissions_, dejar solo México.
 2. Supabase → Authentication → Sign In / Providers → **Phone**: prender el proveedor, poner las credenciales y dejar prendida la **confirmación del teléfono**. Apagada, Supabase da por confirmado cualquier número sin mandar un SMS.
-3. La plantilla del SMS, en español y sin enlaces: `{{ .Code }} es tu código de Transport. No lo compartas con nadie.`
-4. Esperar a que la web y la app con la pantalla del código estén publicadas (W3 y W4). Una versión anterior de la app no la tiene.
-5. Probar con una cuenta propia y prender **Confirmar el teléfono por SMS** en `/admin/ajustes` (`auth.phone_verification`).
-6. Apagar **Confirm email** en Authentication → Sign In / Providers → Email. Antes conviene leer los riesgos en [seguridad.md](seguridad.md#teléfono-confirmado-por-sms-d15-e4).
+3. En esa misma pantalla, el texto del SMS, en español y sin enlaces: `{{ .Code }} es tu código de Transport. No lo compartas con nadie.` Con Twilio Verify el texto sale de la plantilla del servicio de Verify, en Twilio.
+4. También ahí, la longitud del código en `6` (la pantalla pide exactamente 6 dígitos) y su vencimiento en `600` segundos. El valor inicial de Supabase es de 60 segundos, muy poco si el SMS tarda.
+5. Authentication → Rate Limits: el tope de SMS es de 30 por hora para todo el proyecto. Subirlo antes de prender el ajuste si ese día van a entrar más cuentas.
+6. Publicar un build de la app con la ola W (Actions → _Mobile release_). Una versión anterior no tiene la pantalla del código: entra sin confirmar el teléfono, y un Coordinador que se une por enlace desde ella recibe un error.
+7. Prender **Confirmar el teléfono por SMS** en `/admin/ajustes` (`auth.phone_verification`) y entrar enseguida con una cuenta propia que no sea de administrador (al admin no se le pide). Si el código no llega, apagar el ajuste.
+8. Apagar **Confirm email** en Authentication → Sign In / Providers → Email. Antes conviene leer los riesgos en [seguridad.md](seguridad.md#teléfono-confirmado-por-sms-d15-e4).
 
 Para regresar: prender "Confirm email" y apagar el ajuste.
 
@@ -180,12 +182,12 @@ Para regresar: prender "Confirm email" y apagar el ajuste.
 
 ### 3.9.1 Logística (W2, D39-E1)
 
-Desde este cambio el cliente ya no publica directo: toda carga llega a la plataforma y espera su precio. Mientras nadie tenga el rol de Logística, las atiende el administrador en `/admin/intermediadas`. Logística las atiende en `/logistica`.
+El cliente ya no publica directo: toda carga llega a la plataforma y espera su precio. Mientras nadie tenga el rol de Logística, las atiende el administrador en `/admin/intermediadas`. Logística las atiende en `/logistica`.
 
 1. JP crea una **cuenta aparte** de la de su empresa transportista (otro correo): se registra como cliente y no captura datos fiscales. Una cuenta con empresa no puede ser Logística.
 2. Un administrador le da el rol en `/admin/usuarios`, con "Dar rol de Logística". El mismo lugar sirve para quitarlo.
 3. JP entra a la web e inscribe su segundo factor.
-4. Para volver a abrir la publicación directa, el ajuste `loads.direct_publishing` (RPC `admin_set_platform_setting`).
+4. Para volver a abrir la publicación directa, el ajuste `loads.direct_publishing` (RPC `admin_set_platform_setting`; no tiene pantalla).
 
 ### 3.10 Listas públicas del SAT (W1, D58)
 
@@ -196,6 +198,30 @@ select list, status, error, row_count, list_date, finished_at from public.sat_li
 ```
 
 Una carga con `failed` deja la lista como estaba. `download_failed`: el SAT no respondió (si se repite, puede que no atienda desde la región del proyecto). `format_changed`: cambió el archivo y hay que ajustar `supabase/functions/import-sat-lists/lists.ts`. Si solo cambió la dirección, basta con `SAT_69B_CSV_URL` o `SAT_NOT_LOCATED_CSV_URL` en los secretos. Para cargarlas sin esperar al día siguiente: `select public.invoke_sat_list_imports();`.
+
+### 3.11 Ruta de camión con HERE (W5, D31-E3)
+
+Sin la llave, la ruta asignada sale de Google Routes (o del trazo aproximado) y la pantalla dice que no considera restricciones para camión.
+
+1. Crear una cuenta en [platform.here.com](https://platform.here.com), un proyecto con **HERE Routing v8** y una _API key_. El plan gratuito cubre unas 5,000 rutas al mes (dato del 2026-12-09: revisarlo al contratar).
+2. Revisar en el contrato si permite guardar el trazo con el viaje y 30 días en caché, que es lo que hace `trip-route-path`.
+3. Supabase → Edge Functions → Secrets: `HERE_API_KEY`. No va en Vercel ni en EAS, y no hace falta volver a desplegar.
+4. Comprobar: abrir un viaje asignado Monterrey ↔ Guadalajara que no haya salido. Debe decir "Ruta para camión" y mostrar las casetas de HERE junto a las del catálogo. Si sigue el trazo de Google, los registros de `trip-route-path` (Supabase → Edge Functions → Logs) dicen por qué falló HERE. Un trazo de Google se vuelve a pedir como máximo una vez por hora.
+5. Si las casetas de HERE y las del catálogo difieren mucho, `/admin/carreteras` las lista en "Casetas por revisar".
+
+### 3.12 Ola W: los pasos de Mateo, en orden
+
+Todo está desplegado y funciona sin estos pasos. Cada uno prende lo que dice la última columna. Los pasos 4 a 7 no dependen del SMS: si Twilio tarda, se pueden hacer antes.
+
+| # | Paso | Dónde | Mientras no se haga |
+| --- | --- | --- | --- |
+| 1 | Twilio (u otro proveedor de SMS) en Supabase Auth, con el texto del SMS sin enlaces, 6 dígitos y 600 segundos | [§3.9](#39-sms-para-confirmar-el-teléfono-w1-d15-e4), pasos 1 a 5 | Se confirma el correo |
+| 2 | Build nuevo de la app: trae la pantalla del código, el lector del QR de la INE (módulo nativo `expo-camera`) y la foto de la carga con ubicación | Actions → _Mobile release_ | Los teléfonos siguen con la versión anterior |
+| 3 | Prender `auth.phone_verification`, probar y apagar "Confirm email" | [§3.9](#39-sms-para-confirmar-el-teléfono-w1-d15-e4), pasos 7 y 8 | Se confirma el correo |
+| 4 | `HERE_API_KEY` en los secretos de Supabase | [§3.11](#311-ruta-de-camión-con-here-w5-d31-e3) | La ruta es la de auto, con su aviso |
+| 5 | Dar el rol de Logística a una cuenta de JP sin empresa; JP inscribe su segundo factor al entrar | [§3.9.1](#391-logística-w2-d39-e1) | El administrador cotiza cada carga en `/admin/intermediadas` |
+| 6 | Comprobar que la carga diaria de las listas del SAT llega desde producción | [§3.10](#310-listas-públicas-del-sat-w1-d58) | Si falla, el admin no ve avisos del SAT |
+| 7 | Decidir si se paga una validación del RFC con nombre y régimen (Facturama u otro). Hoy se revisan la forma, la fecha, el dígito verificador y las listas públicas; nada confirma que el RFC exista | Respuesta de Mateo | El admin lo compara con la Constancia de Situación Fiscal |
 
 ## 4. Liberar una versión
 

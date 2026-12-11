@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import {
   authCopy,
   companyAddressCopy,
@@ -49,6 +49,17 @@ export async function signInOnWeb(
   await expect(page).not.toHaveURL(/\/login/u);
   if (user === 'admin') await passSecondFactorOnWeb(page);
   if (user === 'logistica') await passSecondFactorOnWeb(page, DEMO_LOGISTICS_TOTP_KEY);
+}
+
+/**
+ * Waits until React has hydrated `field`. On a page just loaded, hydration sets
+ * the field back to its initial value: typing at that moment leaves both texts
+ * in it (wave-w-web.spec.ts failed on CI with "CortaBodega 14…").
+ */
+export async function waitForHydration(field: Locator): Promise<void> {
+  await expect
+    .poll(() => field.evaluate((node) => Object.keys(node).some((k) => k.startsWith('__react'))))
+    .toBe(true);
 }
 
 /**

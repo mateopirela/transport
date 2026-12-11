@@ -5,6 +5,8 @@ import {
   brokeredClientStage,
   brokeredMarginCents,
   brokeredQuoteProblem,
+  isDirectPublishingClosedError,
+  isDirectPublishingOpen,
 } from './brokered';
 import { brokeredCopy, PLATFORM_NAME } from './copy/brokered';
 import { notificationEmail, notificationWebPath } from './copy/notification-email';
@@ -81,6 +83,21 @@ describe('brokeredAdminStage', () => {
   });
 });
 
+describe('direct publishing (W2, D39-E1)', () => {
+  it('is open only with a real true', () => {
+    expect(isDirectPublishingOpen(true)).toBe(true);
+    for (const value of [false, null, undefined, 'true', 1, {}]) {
+      expect(isDirectPublishingOpen(value)).toBe(false);
+    }
+  });
+
+  it('recognizes the stable code of publish_load', () => {
+    expect(isDirectPublishingClosedError({ details: 'direct_publishing_closed' })).toBe(true);
+    expect(isDirectPublishingClosedError({ details: null })).toBe(false);
+    expect(isDirectPublishingClosedError(null)).toBe(false);
+  });
+});
+
 describe('brokered notifications', () => {
   it('tell the admins about a request, without amounts', () => {
     const content = notificationContent('brokered_load_requested', ROUTE);
@@ -89,6 +106,26 @@ describe('brokered notifications', () => {
     expect(notificationWebPath('admin', ROUTE, 'brokered_load_requested')).toBe(
       `/admin/intermediadas/${LOAD}`,
     );
+  });
+
+  it('tell the admins and Logística that the client accepted its price', () => {
+    const data = { ...ROUTE, amountCents: 1_200_000 };
+    expect(notificationContent('brokered_quote_approved', data)).toEqual({
+      title: 'El cliente aceptó el precio',
+      body: 'Aceptó su precio de $12,000.00 por la carga Apodaca → Zapopan. Ya está publicada a los transportistas.',
+    });
+    expect(notificationWebPath('admin', data, 'brokered_quote_approved')).toBe(
+      `/admin/intermediadas/${LOAD}`,
+    );
+    for (const type of [
+      'brokered_load_requested',
+      'brokered_quote_approved',
+      'offer_received',
+    ] as const) {
+      expect(notificationWebPath('logistics', { ...data, brokered: true }, type)).toBe(
+        '/logistica',
+      );
+    }
   });
 
   it('tell the client its price, and take it to its load', () => {

@@ -17,7 +17,7 @@ export const ONBOARDING_PROFILES = [
 ] as const;
 export type OnboardingProfile = (typeof ONBOARDING_PROFILES)[number];
 
-/** The profile of an account in the steps, or null for an admin (no sign-up). */
+/** The profile of an account in the steps, or null for the platform's staff (no sign-up). */
 export function onboardingProfileOf(
   role: UserRole,
   isOwnerOperator: boolean,
@@ -30,6 +30,7 @@ export function onboardingProfileOf(
     case 'manager':
       return isOwnerOperator ? 'owner_operator' : 'manager';
     case 'admin':
+    case 'logistics':
       return null;
   }
 }

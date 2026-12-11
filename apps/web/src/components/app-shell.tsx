@@ -1,4 +1,4 @@
-import { shellCopy, supportRoleLabel } from '@transport/shared';
+import { isPlatformStaff, shellCopy, supportRoleLabel } from '@transport/shared';
 import { cookies } from 'next/headers';
 
 import { ShellChrome, type ShellNavGroup, type ShellNavItem } from '@/components/app-shell-client';
@@ -23,7 +23,7 @@ const SHELL_CONTAINER = 'mx-auto w-full max-w-300 px-4 sm:px-6 lg:px-10';
  * (a top bar with a menu panel under 1024 px), and the page next to it.
  *
  * `cta` is the action of the area that lives in the navigation (the Cliente's
- * "Publicar carga"): an outlined link above the sections. `toolbar` holds the
+ * "Nueva carga"): an outlined link above the sections. `toolbar` holds the
  * controls that narrow every page of the area (the business unit picker), in
  * a strip over the page.
  */
@@ -44,9 +44,11 @@ export async function AppShell({
   children: React.ReactNode;
 }) {
   const theme = themeChoiceFromCookie((await cookies()).get(THEME_COOKIE)?.value);
-  // "Ayuda" (I2, D41): everyone but the admin, who is the support; without a
+  // "Ayuda" (I2, D41): everyone but the platform's staff, who are the support; without a
   // number it does not show, and it never takes the shell down.
-  const support = viewer.role === 'admin' ? null : await loadSupportSettings().catch(() => null);
+  const support = isPlatformStaff(viewer.role)
+    ? null
+    : await loadSupportSettings().catch(() => null);
   const help = support?.whatsapp
     ? {
         whatsapp: support.whatsapp,

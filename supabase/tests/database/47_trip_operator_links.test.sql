@@ -9,6 +9,8 @@
 -- revoked link fails like an unknown one.
 begin;
 create extension if not exists pgtap with schema extensions;
+-- This file publishes direct loads (W2, D39-E1: off by default).
+update public.platform_settings set value = 'true' where key = 'loads.direct_publishing';
 
 select plan(51);
 

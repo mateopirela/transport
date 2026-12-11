@@ -26,6 +26,9 @@ type SignedIn = NonNullable<Viewer>;
 
 /** An admin whose session passed the second factor (D46). */
 const admin: SignedIn = { role: 'admin', company: null, aal: 'aal2' };
+/** Logística (W2, D39-E1), with and without the second factor. */
+const logistics: SignedIn = { role: 'logistics', company: null, aal: 'aal2' };
+const logisticsAal1: SignedIn = { role: 'logistics', company: null, aal: 'aal1' };
 /** An admin who only typed the password. */
 const adminAal1: SignedIn = { role: 'admin', company: null, aal: 'aal1' };
 const approvedShipper: SignedIn = { role: 'shipper', company: { status: 'approved' } };
@@ -198,6 +201,8 @@ describe('homeFor', () => {
   it.each([
     [admin, paths.admin],
     [adminAal1, paths.secondFactor],
+    [logistics, paths.logistics],
+    [logisticsAal1, paths.secondFactor],
     [approvedShipper, paths.shipper],
     [pendingShipper, paths.review],
     [{ role: 'shipper', company: { status: 'suspended' } } as SignedIn, paths.review],
@@ -309,6 +314,33 @@ describe('resolveRoute', () => {
     ]) {
       expect(resolveRoute('/admin', viewer)).toBe(homeFor(viewer));
       expect(resolveRoute('/admin/usuarios', viewer)).not.toBeNull();
+    }
+  });
+
+  it('keeps Logística in its area, with the second factor (W2, D39-E1)', () => {
+    expect(needsSecondFactor(logisticsAal1)).toBe(true);
+    expect(resolveRoute(paths.logistics, logisticsAal1)).toBe('/segundo-factor?next=%2Flogistica');
+    expect(resolveRoute(paths.secondFactor, logisticsAal1)).toBeNull();
+    expect(resolveRoute(paths.secondFactor, logistics)).toBe(paths.logistics);
+    expect(resolveRoute(paths.logistics, { ...logistics, termsAccepted: false })).toBeNull();
+    for (const path of [
+      paths.admin,
+      paths.adminBrokered,
+      paths.adminUsers,
+      paths.adminSettings,
+      paths.shipper,
+      paths.carrier,
+      paths.review,
+      paths.completeCompany,
+      paths.home,
+      paths.signIn,
+    ]) {
+      expect(resolveRoute(path, logistics)).toBe(paths.logistics);
+    }
+    expect(resolveRoute(paths.logistics, null)).toBe('/login?next=%2Flogistica');
+    for (const viewer of [admin, approvedShipper, pendingShipper, manager, coordinator, operator]) {
+      expect(resolveRoute(paths.logistics, viewer)).toBe(homeFor(viewer));
+      expect(resolveRoute('/logistica/cargas/x', viewer)).toBe(homeFor(viewer));
     }
   });
 

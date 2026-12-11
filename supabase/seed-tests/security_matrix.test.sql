@@ -21,7 +21,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(38);
+select plan(40);
 
 create schema tests;
 grant usage on schema tests to anon, authenticated;
@@ -464,6 +464,17 @@ insert into tests.unit_ownership values
      end
   $$);
 
+-- Logística (W2, D39-E1): what is brokered, whoever its parties are. Tables
+-- without a rule here keep the one above, which gives an account without a
+-- company its own rows and the catalogs.
+create table tests.logistics_ownership (tbl text primary key, owned text not null);
+insert into tests.logistics_ownership values
+  ('public.loads', 't.brokered'),
+  ('public.load_client_prices', 'true'),
+  ('public.negotiations', 'exists (select 1 from public.loads l where l.id = t.load_id and l.brokered)'),
+  ('public.offers', 'exists (select 1 from public.loads l where l.id = t.load_id and l.brokered)'),
+  ('public.trips', 'exists (select 1 from public.loads l where l.id = t.load_id and l.brokered)');
+
 -- The business unit of a conversation, read as the database owner (the
 -- client helper answers only to the conversation's carrier staff).
 create function public.conversation_business_unit_id_as_owner(p_conversation_id uuid)
@@ -547,8 +558,10 @@ language plpgsql
 as $$
 declare
   v_coordinator boolean := exists (select 1 from public.profiles where id = p_uid and role = 'coordinator');
+  v_logistics boolean := exists (select 1 from public.profiles where id = p_uid and role = 'logistics');
   v_owned text := coalesce(
     (select owned from tests.unit_ownership where tbl = p_tbl and v_coordinator),
+    (select owned from tests.logistics_ownership where tbl = p_tbl and v_logistics),
     (select owned from tests.ownership where tbl = p_tbl)
   );
   v_company uuid := (select company_id from public.profiles where id = p_uid);
@@ -786,6 +799,9 @@ insert into tests.rpc_calls values
   ('admin_quote_brokered_load', $$ public.admin_quote_brokered_load('5eed0005-0000-4000-8000-000000000026',
        1200000, 1000000) $$),
   ('admin_brokered_loads', $$ (select count(*) from public.admin_brokered_loads()) $$),
+  -- Logística (W2): a client sends its own draft; only an admin gives the role.
+  ('request_brokered_draft', $$ public.request_brokered_draft(tests.val('draft_load'), 1000000) $$),
+  ('admin_set_logistics', $$ public.admin_set_logistics('5eed0001-0000-4000-8000-000000000015', false) $$),
   -- Quick pay (I4): the staff of the trip request it; the admins decide and
   -- read the exposure.
   ('request_quick_pay', $$ public.request_quick_pay(tests.val('trip'), 250) $$),
@@ -814,7 +830,7 @@ select ok(
 create table tests.self_scoped (fn text);
 insert into tests.self_scoped values
   ('auth_role'), ('auth_company_id'), ('auth_shipper_company_id'), ('auth_fleet_company_id'), ('auth_operator_id'),
-  ('is_admin'), ('is_company_approved'), ('has_location_consent'), ('create_company'), ('register_company'),
+  ('is_admin'), ('is_logistics'), ('is_company_approved'), ('has_location_consent'), ('create_company'), ('register_company'),
   ('request_company_review'),
   -- W1: whether the caller's own phone is confirmed (82_identity_base).
   ('account_phone_status'),
@@ -924,6 +940,14 @@ select is_empty($$ select * from tests.rpc_breaches('b2400000-0000-4000-8000-000
   'RPCs: an outsider operator cannot act on or read the seed''s rows');
 select is_empty($$ select * from tests.rpc_breaches('b2400000-0000-4000-8000-000000000004') $$,
   'RPCs: an operator without a company cannot act on or read the seed''s rows (nor take someone else''s invitation)');
+
+-- Logística (W2) calls every RPC on the seed's rows: it lists and quotes the
+-- brokered load, and nothing else answers it.
+select results_eq(
+  $$ select split_part(b, ' ', 1) from tests.rpc_breaches('5eed0001-0000-4000-8000-000000000015') b order by 1 $$,
+  $$ values ('admin_brokered_loads'), ('admin_quote_brokered_load'), ('load_is_brokered') $$,
+  'RPCs: logistics only reaches the brokered load of the seed'
+);
 
 -- The coordinator of another business unit of the same company (Héctor,
 -- "Regional Monterrey") on the rows of "Corredor MTY–GDL": unit CS53-01, trip T1

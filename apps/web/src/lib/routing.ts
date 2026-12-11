@@ -4,7 +4,9 @@
 // it can be unit-tested. Data access itself is enforced by RLS in Postgres;
 // this only decides which screens a user may open.
 import {
+  isPlatformStaff,
   LEGAL_PATHS,
+  LOGISTICS_PATH,
   parseInvitationLink,
   SHARE_PATHS,
   TRIP_LINK_PATH,
@@ -77,6 +79,8 @@ export const paths = {
   adminFreight: '/admin/flete',
   /** Brokered loads (I6): the client's price, the carriers' rate and Transport's negotiation. */
   adminBrokered: '/admin/intermediadas',
+  /** Logística (W2, D39-E1): the loads of the clients, to quote and negotiate. */
+  logistics: LOGISTICS_PATH,
   mobileOnly: '/solo-app',
   privacy: LEGAL_PATHS.privacy,
   terms: LEGAL_PATHS.terms,
@@ -181,13 +185,13 @@ export type Viewer = {
   /**
    * False when the account has not accepted the current version of the
    * terms (TERMS_VERSION, I1): every screen sends it to /aceptar-terminos
-   * first. Admins are never asked.
+   * first. The platform's staff (admin, Logística) is never asked.
    */
   termsAccepted?: boolean;
   /**
    * Authenticator assurance level of the session (the verified JWT's `aal`):
-   * `aal2` once the second factor was confirmed (R5, D46). An admin needs it
-   * for everything but /segundo-factor; a missing value counts as `aal1`.
+   * `aal2` once the second factor was confirmed (R5, D46). The
+   * platform's staff needs it for everything but /segundo-factor; a missing value counts as `aal1`.
    */
   aal?: 'aal1' | 'aal2';
 } | null;
@@ -220,6 +224,7 @@ const PUBLIC = [
 const HOME_ONLY = [
   paths.shipper,
   paths.carrier,
+  paths.logistics,
   paths.review,
   paths.completeCompany,
   paths.mobileOnly,
@@ -229,9 +234,9 @@ function isUnder(pathname: string, base: string): boolean {
   return pathname === base || pathname.startsWith(`${base}/`);
 }
 
-/** Whether the viewer is an admin who has not confirmed the second factor yet (D46). */
+/** Whether the viewer is staff of the platform (admin, Logística) without the second factor yet (D46). */
 export function needsSecondFactor(viewer: NonNullable<Viewer>): boolean {
-  return viewer.role === 'admin' && viewer.aal !== 'aal2';
+  return isPlatformStaff(viewer.role) && viewer.aal !== 'aal2';
 }
 
 /** /segundo-factor, back to `next` (a path the admin asked for) afterwards. */
@@ -247,6 +252,8 @@ export function homeFor(viewer: NonNullable<Viewer>): string {
     case 'admin':
       // D46: the panel only with the second factor; until then, its screen.
       return needsSecondFactor(viewer) ? paths.secondFactor : paths.admin;
+    case 'logistics':
+      return needsSecondFactor(viewer) ? paths.secondFactor : paths.logistics;
     case 'shipper':
       if (!viewer.company) return paths.completeCompany;
       return viewer.company.status === 'approved' ? paths.shipper : paths.review;
@@ -288,8 +295,8 @@ export function resolveRoute(pathname: string, viewer: Viewer): string | null {
   }
   if (needsSecondFactor(viewer)) return secondFactorPath(pathname);
 
-  // I1: the current terms come before anything else (admins excepted).
-  const mustAcceptTerms = viewer.termsAccepted === false && viewer.role !== 'admin';
+  // I1: the current terms come before anything else (the platform's staff excepted).
+  const mustAcceptTerms = viewer.termsAccepted === false && !isPlatformStaff(viewer.role);
   if (isUnder(pathname, paths.acceptTerms)) {
     return mustAcceptTerms ? null : homeFor(viewer);
   }

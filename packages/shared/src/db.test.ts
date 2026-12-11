@@ -14,6 +14,7 @@ describe('generated database types (B01)', () => {
       'coordinator',
       'operator',
       'admin',
+      'logistics',
     ]);
     expect(Constants.public.Enums.verification_status).toEqual([
       'pending_review',

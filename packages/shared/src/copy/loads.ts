@@ -4,11 +4,11 @@ export const loadsCopy = {
   nav: {
     home: 'Inicio',
     loads: 'Mis cargas',
-    newLoad: 'Publicar carga',
+    newLoad: 'Nueva carga',
   },
   home: {
-    description: 'Publica tus cargas y da seguimiento a cada una.',
-    cta: 'Publicar una carga',
+    description: 'Registra tus cargas y da seguimiento a cada una.',
+    cta: 'Nueva carga',
     seeLoads: 'Ver mis cargas',
   },
   list: {
@@ -16,7 +16,7 @@ export const loadsCopy = {
     description: 'Todas las cargas de tu empresa, de la más reciente a la más antigua.',
     all: 'Todas',
     empty: 'Todavía no hay cargas aquí.',
-    newLoad: 'Publicar carga',
+    newLoad: 'Nueva carga',
     open: 'Ver',
     columns: {
       route: 'Ruta',
@@ -27,7 +27,7 @@ export const loadsCopy = {
     },
   },
   form: {
-    newTitle: 'Publicar carga',
+    newTitle: 'Nueva carga',
     newDescription:
       'Describe tu carga. Puedes guardarla como borrador y publicarla después; los transportistas solo ven las cargas publicadas.',
     editTitle: 'Editar carga',
@@ -118,9 +118,9 @@ export const loadsCopy = {
   errors: {
     generic: 'No pudimos guardar los cambios. Intenta de nuevo.',
     notFound: 'No encontramos esta carga.',
-    notApproved: 'Tu empresa debe estar aprobada para publicar o modificar cargas publicadas.',
+    notApproved: 'Tu empresa debe estar aprobada para enviar, publicar o modificar cargas.',
     invalidStatus: 'La carga ya no se puede modificar en su estado actual.',
-    pickupEnded: 'La ventana de recolección ya terminó. Cambia las fechas antes de publicar.',
+    pickupEnded: 'La ventana de recolección ya terminó. Cambia las fechas e intenta de nuevo.',
     datesOutOfRange:
       'Las fechas de recolección y entrega deben estar entre ayer y un año a partir de hoy.',
     invalid: 'Algunos datos de la carga no son válidos. Revísalos e intenta de nuevo.',

@@ -22,10 +22,10 @@ describe('session limits (D46)', () => {
     expect(SESSION_LIMITS.default).toEqual({ maxAgeMs: 30 * DAY, idleMs: null });
   });
 
-  it('gives the short limits only to admins', () => {
+  it("gives the short limits only to the platform's staff", () => {
     for (const role of USER_ROLES) {
       expect(sessionLimitsFor(role)).toBe(
-        role === 'admin' ? SESSION_LIMITS.admin : SESSION_LIMITS.default,
+        role === 'admin' || role === 'logistics' ? SESSION_LIMITS.admin : SESSION_LIMITS.default,
       );
     }
   });

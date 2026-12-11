@@ -13,6 +13,7 @@
 import type { phoneVerificationCopy } from './copy/identity';
 import type { UserRole } from './enums';
 import { isE164Phone } from './phone';
+import { isPlatformStaff } from './roles';
 
 /** The key of the platform setting that turns it on (off by default). */
 export const PHONE_VERIFICATION_SETTING = 'auth.phone_verification';
@@ -42,15 +43,15 @@ export function parseAccountPhoneStatus(data: unknown): AccountPhoneStatus | nul
 export type PhoneVerificationStep = 'none' | 'capture' | 'confirm';
 
 /**
- * What the account has to do about its phone before its panel. An admin is
- * never held: the session already passed a second factor (D46), and only an
+ * What the account has to do about its phone before its panel. The platform's
+ * staff (admin, Logística) is never held: the session already passed a second factor (D46), and only an
  * admin can turn the setting off if the SMS provider fails.
  */
 export function phoneVerificationStep(
   status: AccountPhoneStatus,
   role: UserRole | null | undefined,
 ): PhoneVerificationStep {
-  if (!status.required || status.verified || role === 'admin') return 'none';
+  if (!status.required || status.verified || isPlatformStaff(role)) return 'none';
   return isE164Phone(status.phone) ? 'confirm' : 'capture';
 }
 

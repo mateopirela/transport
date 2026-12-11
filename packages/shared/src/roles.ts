@@ -17,6 +17,16 @@ export function isCarrierStaff(role: UserRole | null | undefined): role is Carri
   return role === 'manager' || role === 'coordinator';
 }
 
+/**
+ * True for the platform's own staff: the admin and Logística (D39-E1). They
+ * have no company, confirm the second factor for everything (D46), keep the
+ * short web session and are never asked for the terms or their phone. What
+ * each one may do is Postgres' (is_admin, is_logistics).
+ */
+export function isPlatformStaff(role: UserRole | null | undefined): role is 'admin' | 'logistics' {
+  return role === 'admin' || role === 'logistics';
+}
+
 /** True for the Gerente, who controls the whole carrier company. */
 export function isManager(role: UserRole | null | undefined): role is 'manager' {
   return role === 'manager';

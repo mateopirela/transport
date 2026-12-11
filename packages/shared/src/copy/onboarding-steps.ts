@@ -31,7 +31,7 @@ export const onboardingStepsCopy = {
   },
   /** D47: what the shipper tells about their loads is captured with each load. */
   shipperLoadsNote:
-    'Los datos de cada carga (tipo, peso, ruta y horarios) los capturas al publicarla.',
+    'Los datos de cada carga (tipo, peso, ruta y horarios) los capturas al registrarla.',
   /** The INE of step 3 is the company's; the operator's own is asked again (R3). */
   sameIdNote:
     'Puede ser la misma INE que subiste en el paso 3: aquí cuenta como tu identificación de operador.',

@@ -51,7 +51,7 @@ const brandFocus =
  * The sections of the area (§1.5), in groups: each a link with its icon and
  * its counter. The current one is told by its ground, its weight and its
  * icon in the accent, and by `aria-current`. No filled buttons here: the
- * action of the area (`cta`, "Publicar carga") is an outlined link above.
+ * action of the area (`cta`, "Nueva carga") is an outlined link above.
  */
 function ShellNav({
   groups,

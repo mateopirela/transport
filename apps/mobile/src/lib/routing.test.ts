@@ -86,6 +86,14 @@ describe('resolveArea', () => {
 });
 
 describe('each profile in its place (R5, D46)', () => {
+  it('sends Logística to "solo web" too (W2, D39-E1)', () => {
+    for (const termsAccepted of [true, false]) {
+      expect(resolveArea(signedIn(profile({ role: 'logistics', termsAccepted })))).toBe(
+        'unsupported',
+      );
+    }
+  });
+
   it('sends an admin to "solo web" whatever their company or terms', () => {
     for (const overrides of [
       {},

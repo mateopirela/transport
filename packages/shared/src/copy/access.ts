@@ -87,7 +87,7 @@ export const accountChecklistCopy = {
  */
 export const accountBlockCopy = {
   actions: {
-    publish_load: 'publicar cargas',
+    publish_load: 'enviar cargas',
     make_offer: 'hacer ofertas',
     recommendations: 'recibir cargas recomendadas',
     assign_trip: 'asignar viajes',

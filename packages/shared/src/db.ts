@@ -2374,6 +2374,7 @@ export interface Database {
           phone: string | null;
           phone_verified_at: string | null;
           role: Database['public']['Enums']['user_role'];
+          role_before_logistics: Database['public']['Enums']['user_role'] | null;
           updated_at: string;
         };
         ComputedFields: never;
@@ -2385,6 +2386,7 @@ export interface Database {
           phone?: string | null;
           phone_verified_at?: string | null;
           role: Database['public']['Enums']['user_role'];
+          role_before_logistics?: Database['public']['Enums']['user_role'] | null;
           updated_at?: string;
         };
         Update: {
@@ -2395,6 +2397,7 @@ export interface Database {
           phone?: string | null;
           phone_verified_at?: string | null;
           role?: Database['public']['Enums']['user_role'];
+          role_before_logistics?: Database['public']['Enums']['user_role'] | null;
           updated_at?: string;
         };
         Relationships: [
@@ -4607,6 +4610,7 @@ export interface Database {
         Args: { p_company_id: string; p_days: number };
         Returns: undefined;
       };
+      admin_set_logistics: { Args: { p_on: boolean; p_user_id: string }; Returns: undefined };
       admin_set_platform_setting: { Args: { p_key: string; p_value: Json }; Returns: undefined };
       admin_set_segment_toll: {
         Args: {
@@ -5164,6 +5168,7 @@ export interface Database {
       current_terms_version: { Args: Record<PropertyKey, never>; Returns: string };
       delete_push_tokens: { Args: { p_tokens: string[] }; Returns: number };
       device_time_ahead: { Args: { p_at: string }; Returns: boolean };
+      direct_publishing_open: { Args: Record<PropertyKey, never>; Returns: boolean };
       discard_orphan_operator_service: {
         Args: { p_email: string; p_nonce?: string };
         Returns: boolean;
@@ -5328,6 +5333,7 @@ export interface Database {
       is_company_approved: { Args: Record<PropertyKey, never>; Returns: boolean };
       is_conversation_participant: { Args: { p_conversation_id: string }; Returns: boolean };
       is_ine_url: { Args: { p_url: string }; Returns: boolean };
+      is_logistics: { Args: Record<PropertyKey, never>; Returns: boolean };
       issue_operator_provisioning_ticket_service: {
         Args: { p_email: string; p_nonce: string };
         Returns: undefined;
@@ -5473,6 +5479,10 @@ export interface Database {
       };
       normalize_mx_phone: { Args: { p_phone: string }; Returns: string };
       notify_admins: {
+        Args: { p_data: Json; p_type: Database['public']['Enums']['notification_type'] };
+        Returns: undefined;
+      };
+      notify_brokered_staff: {
         Args: { p_data: Json; p_type: Database['public']['Enums']['notification_type'] };
         Returns: undefined;
       };
@@ -5725,6 +5735,10 @@ export interface Database {
           p_trip_id: string;
         };
         Returns: string;
+      };
+      request_brokered_draft: {
+        Args: { p_load_id: string; p_target_price_cents?: number };
+        Returns: undefined;
       };
       request_brokered_load: {
         Args: { p_load: Json; p_target_price_cents?: number };
@@ -6336,7 +6350,8 @@ export interface Database {
         | 'company_approved'
         | 'company_rejected'
         | 'trip_route_deviation'
-        | 'trip_route_resumed';
+        | 'trip_route_resumed'
+        | 'brokered_quote_approved';
       offer_side: 'shipper' | 'carrier';
       offer_status: 'pending' | 'accepted' | 'rejected' | 'countered' | 'withdrawn' | 'expired';
       pipeline_status:
@@ -6426,7 +6441,7 @@ export interface Database {
         | 'torton'
         | 'rabon'
         | 'pickup_3_5t';
-      user_role: 'shipper' | 'manager' | 'coordinator' | 'operator' | 'admin';
+      user_role: 'shipper' | 'manager' | 'coordinator' | 'operator' | 'admin' | 'logistics';
       vehicle_kind: 'tractor' | 'rigid' | 'trailer';
       verification_status: 'pending_review' | 'approved' | 'rejected' | 'expired' | 'suspended';
     };
@@ -6664,6 +6679,7 @@ export const Constants = {
         'company_rejected',
         'trip_route_deviation',
         'trip_route_resumed',
+        'brokered_quote_approved',
       ],
       offer_side: ['shipper', 'carrier'],
       offer_status: ['pending', 'accepted', 'rejected', 'countered', 'withdrawn', 'expired'],
@@ -6760,7 +6776,7 @@ export const Constants = {
         'rabon',
         'pickup_3_5t',
       ],
-      user_role: ['shipper', 'manager', 'coordinator', 'operator', 'admin'],
+      user_role: ['shipper', 'manager', 'coordinator', 'operator', 'admin', 'logistics'],
       vehicle_kind: ['tractor', 'rigid', 'trailer'],
       verification_status: ['pending_review', 'approved', 'rejected', 'expired', 'suspended'],
     },

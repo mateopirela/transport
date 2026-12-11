@@ -178,6 +178,15 @@ Para regresar: prender "Confirm email" y apagar el ajuste.
 
 **Otro proveedor o WhatsApp (opcional).** La Edge Function `send-sms` se conecta en Authentication → Hooks → _Send SMS hook_, con la dirección `https://<ref>.supabase.co/functions/v1/send-sms`. Supabase genera el secreto, que va en los secretos de la función como `SEND_SMS_HOOK_SECRETS`, junto con las variables `TWILIO_*` de [.env.example](../.env.example). Sin ellas responde 503 y no manda nada. No hace falta para Twilio por SMS.
 
+### 3.9.1 Logística (W2, D39-E1)
+
+Desde este cambio el cliente ya no publica directo: toda carga llega a la plataforma y espera su precio. Mientras nadie tenga el rol de Logística, las atiende el administrador en `/admin/intermediadas`.
+
+1. JP crea una **cuenta aparte** de la de su empresa transportista (otro correo): se registra como cliente y no captura datos fiscales. Una cuenta con empresa no puede ser Logística.
+2. Un administrador le da el rol. El botón en `/admin/usuarios` llega con W3; mientras tanto, la RPC `admin_set_logistics` con la sesión del administrador.
+3. JP entra a la web e inscribe su segundo factor.
+4. Para volver a abrir la publicación directa, el ajuste `loads.direct_publishing` (RPC `admin_set_platform_setting`).
+
 ### 3.10 Listas públicas del SAT (W1, D58)
 
 No hay nada que configurar: cada día a las 03:20 (México) pg_cron llama a `import-sat-lists`, una vez por lista, con los secretos de Vault del despachador de notificaciones (§3.1, paso 4). Para ver cómo salió:

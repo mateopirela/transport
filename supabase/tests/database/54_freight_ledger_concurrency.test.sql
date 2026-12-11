@@ -116,6 +116,7 @@ returns void
 language sql
 as $$
   select extensions.dblink_exec('setup', $sql$
+    update public.platform_settings set value = 'false' where key = 'loads.direct_publishing';
     reset request.jwt.claims;
     alter table public.trip_events disable trigger trip_events_immutable;
     delete from public.trip_events
@@ -153,6 +154,9 @@ select tests.connect('s1');
 select tests.connect('s2');
 -- Leftovers of an interrupted run, if any.
 select tests.cleanup();
+-- These fixtures publish direct loads (W2, D39-E1: off by default); cleanup turns it off.
+select extensions.dblink_exec('setup',
+  $sql$ update public.platform_settings set value = 'true' where key = 'loads.direct_publishing' $sql$);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (committed): S shipper, M manager, Z admin; unit V; three trips

@@ -1,7 +1,7 @@
 // Brokered loads (I6, D39): the client sends its load to the platform,
 // Transport sets the client's price and publishes it to the carriers at a
 // lower rate. The carrier only reads "Publicada por Transport"; the client
-// only reads its price; the margin is the admin's only.
+// only reads its price; the margin is only for the admin and Logística (W2).
 
 /** The name the platform negotiates under (D25: "Transport" until there is one). */
 export const PLATFORM_NAME = 'Transport';
@@ -20,6 +20,14 @@ export const brokeredCopy = {
     targetPrice: 'Precio objetivo (MXN, opcional)',
     targetPriceHint: 'Sin IVA. Déjalo vacío para pedir cotización.',
     submit: `Enviar a ${PLATFORM_NAME}`,
+    submitting: 'Enviando…',
+    /** Every load goes through Logística (W2, D39-E1): there is no choice to make. */
+    formDescription: `Describe tu carga y envíala a ${PLATFORM_NAME}: te responde con tu precio y, cuando lo aceptas, la publica a los transportistas. También puedes guardarla como borrador.`,
+    /** The price of a draft: its target once it is sent. */
+    draftTargetPrice: 'Precio objetivo (MXN)',
+    draftTargetPriceHint: `Sin IVA. ${PLATFORM_NAME} lo toma en cuenta al cotizar.`,
+    draftPrice: `Escribe un precio para guardar el borrador. Para pedir cotización sin precio, envíala a ${PLATFORM_NAME}.`,
+    draftNotice: `Esta carga es un borrador. Envíala a ${PLATFORM_NAME} para recibir tu precio.`,
     toQuote: 'Por cotizar',
     stage: {
       requested: `Enviada a ${PLATFORM_NAME}`,
@@ -87,6 +95,16 @@ export const brokeredCopy = {
     back: 'Volver a cargas intermediadas',
     nav: 'Intermediadas',
   },
+  /** Logística (W2, D39-E1): the area of who quotes and negotiates for the platform. */
+  logistics: {
+    area: 'Logística',
+    nav: 'Cargas',
+    title: 'Cargas de los clientes',
+    description: 'Cada carga que un cliente envió, con su precio, la tarifa y su etapa.',
+    empty: 'Todavía no hay cargas de clientes.',
+    comingSoon:
+      'Muy pronto podrás cotizar y responder ofertas desde aquí. Mientras tanto, lo hace el administrador.',
+  },
   errors: {
     clientPrice: 'Escribe el precio al cliente.',
     carrierPrice: 'Escribe la tarifa al transportista.',
@@ -97,6 +115,8 @@ export const brokeredCopy = {
     clientApproved: 'El cliente ya aceptó su precio: solo puedes cambiar la tarifa.',
     notQuotable: 'Esta carga ya no admite cambios de precio.',
     noQuote: 'Esta carga no tiene una cotización por aceptar.',
+    directPublishingClosed: `Tu carga ya no se publica directo: envíala a ${PLATFORM_NAME} para recibir tu precio.`,
+    alreadySent: `Esta carga ya se envió a ${PLATFORM_NAME}.`,
     notEditable: `Las cargas gestionadas por ${PLATFORM_NAME} no se editan. Cancélala y envía una nueva.`,
     generic: 'No pudimos guardar el cambio. Intenta de nuevo.',
   },

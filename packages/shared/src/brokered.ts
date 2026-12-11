@@ -6,6 +6,26 @@
 import type { BrokeredQuoteStatus, LoadStatus } from './enums';
 import { MAX_AMOUNT_CENTS } from './money';
 
+/**
+ * The platform setting that lets a client publish its load directly to the
+ * carriers (W2, D39-E1). Off by default: every load goes through Logística
+ * (publish_load refuses with the detail DIRECT_PUBLISHING_CLOSED).
+ */
+export const DIRECT_PUBLISHING_SETTING = 'loads.direct_publishing';
+export const DIRECT_PUBLISHING_CLOSED = 'direct_publishing_closed';
+
+/** The setting's value, as PostgREST returns it: open only with a real `true`. */
+export function isDirectPublishingOpen(value: unknown): boolean {
+  return value === true;
+}
+
+/** Whether publish_load refused because the clients do not publish directly. */
+export function isDirectPublishingClosedError(
+  error: { details?: string | null } | null | undefined,
+): boolean {
+  return error?.details === DIRECT_PUBLISHING_CLOSED;
+}
+
 /** What is wrong with a quote, as admin_quote_brokered_load checks it. */
 export type BrokeredQuoteProblem = 'clientPrice' | 'carrierPrice' | 'carrierOverClient';
 

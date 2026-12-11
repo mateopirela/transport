@@ -43,7 +43,6 @@ test('the client sends a load to Transport, approves its price and the carriers 
     await ana.getByLabel(lf.description).fill('Perfiles de acero en tarimas');
     await ana.getByLabel(lf.weightKg).fill('12000');
     await ana.getByLabel(lf.unitType).selectOption('dry_van');
-    await ana.getByLabel(b.shipper.toggle).check();
     await ana.getByRole('button', { name: b.shipper.submit }).click();
     await expect(ana.getByText(loadsCopy.errors.datesOutOfRange)).toBeVisible();
     await expect(ana).toHaveURL(/\/cliente\/cargas\/nueva$/u);
@@ -65,7 +64,6 @@ test('the client sends a load to Transport, approves its price and the carriers 
     await ana.getByLabel(lf.description).fill('Perfiles de acero en tarimas');
     await ana.getByLabel(lf.weightKg).fill('12000');
     await ana.getByLabel(lf.unitType).selectOption('dry_van');
-    await ana.getByLabel(b.shipper.toggle).check();
     await ana.getByLabel(b.shipper.targetPrice).fill('11500');
     await ana.getByRole('button', { name: b.shipper.submit }).click();
     await expect(ana).toHaveURL(/\/cliente\/cargas\/[0-9a-f-]{36}$/u);

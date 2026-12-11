@@ -2,6 +2,7 @@
 // (instant feedback) and the server action (authoritative) validate the same
 // way, and it can be unit-tested.
 import {
+  brokeredCopy,
   loadFormSchema,
   mexicoCityDateTime,
   mexicoCityParts,
@@ -154,6 +155,37 @@ export function parseBrokeredLoadForm(
     success: true,
     data: parsed.data,
     targetPriceCents: target === '' ? null : parsed.data.proposedPriceCents,
+  };
+}
+
+/** The submit buttons of a new load (the form's `intent`). */
+export const DRAFT_INTENT = 'draft';
+
+/** What a new load's form asks for: to keep a draft, or to send it to the platform (I6). */
+export function newLoadIntent(
+  entries: Record<string, string>,
+  intent: string | null | undefined,
+): 'draft' | 'send' | 'publish' {
+  if (intent === DRAFT_INTENT) return 'draft';
+  return isBrokeredForm(entries) ? 'send' : 'publish';
+}
+
+/**
+ * A draft of a load that will go to the platform (W2, D39-E1): a stored load
+ * needs a price, so an empty target says how to go on without one.
+ */
+export function parseDraftForPlatform(
+  entries: Record<string, string>,
+  specialRequirements: readonly string[],
+): ParsedLoadForm {
+  const parsed = parseLoadForm(entries, specialRequirements);
+  if (parsed.success || (entries.price?.trim() ?? '') !== '') return parsed;
+  return {
+    success: false,
+    state: {
+      ...parsed.state,
+      fieldErrors: { ...parsed.state.fieldErrors, price: brokeredCopy.shipper.draftPrice },
+    },
   };
 }
 

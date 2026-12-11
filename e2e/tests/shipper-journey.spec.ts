@@ -17,6 +17,7 @@ import {
 import {
   assignTrip,
   counterOffer,
+  directPublishing,
   findTrip,
   makeOffer,
   pendingShipperOffer,
@@ -36,7 +37,9 @@ import {
 
 // Web journey of a new shipper (B26): sign-up → verification → publish →
 // negotiate → accept → follow the trip. The carrier and its operator answer
-// through the RPCs of the mobile app (support/actors.ts).
+// through the RPCs of the mobile app (support/actors.ts). It publishes the load
+// directly, which the admin has to open (W2, D39-E1; the path by default, every
+// load through Logística, is logistics.spec.ts).
 
 const f = authCopy.fields;
 const lf = loadsCopy.form;
@@ -87,6 +90,9 @@ async function approveCompany(page: Page, legalName: string) {
   await confirmDialog(page, adminPanelCopy.confirm.approveCompany.confirm);
   await expect(page.getByText(adminCopy.companyActions.done)).toBeVisible();
 }
+
+test.beforeAll(() => directPublishing(true));
+test.afterAll(() => directPublishing(false));
 
 test('a new shipper signs up, gets verified, contracts a carrier and follows the trip', async ({
   page,

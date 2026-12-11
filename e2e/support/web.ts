@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import { authCopy, legalCopy, offersCopy, secondFactorCopy } from '@transport/shared';
 
 import { DEMO_PASSWORD, users, type DemoUser } from './demo';
-import { DEMO_ADMIN_TOTP_KEY, unusedCode } from './totp';
+import { DEMO_ADMIN_TOTP_KEY, DEMO_LOGISTICS_TOTP_KEY, unusedCode } from './totp';
 
 const f = authCopy.fields;
 
@@ -24,7 +24,8 @@ export async function passSecondFactorOnWeb(
 /**
  * Signs in on the web app ("Correo o teléfono") and waits to leave the
  * sign-in page; with `next`, it lands there instead of the role's home. The
- * demo admin also passes the second factor (R5) with the seed's test key.
+ * demo admin (R5) and Logística (W2) also pass the second factor with the
+ * seed's test keys.
  */
 export async function signInOnWeb(
   page: Page,
@@ -41,6 +42,7 @@ export async function signInOnWeb(
   await page.getByRole('button', { name: authCopy.signIn.submit }).click();
   await expect(page).not.toHaveURL(/\/login/u);
   if (user === 'admin') await passSecondFactorOnWeb(page);
+  if (user === 'logistica') await passSecondFactorOnWeb(page, DEMO_LOGISTICS_TOTP_KEY);
 }
 
 /**

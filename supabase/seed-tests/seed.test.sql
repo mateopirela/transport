@@ -9,7 +9,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(50);
+select plan(51);
 
 create schema tests;
 grant usage on schema tests to authenticated;
@@ -28,6 +28,12 @@ grant execute on function tests.login(uuid) to authenticated;
 select is(
   (select count(*)::int from public.profiles where id::text like '5eed0001-%' and role = 'admin' and company_id is null),
   2, 'two admins without a company (R5: one of them still without a second factor)'
+);
+select is(
+  (select array[role::text, role_before_logistics::text, company_id::text] from public.profiles p
+   where p.id = '5eed0001-0000-4000-8000-000000000015'
+     and exists (select 1 from auth.mfa_factors f where f.user_id = p.id and f.status = 'verified')),
+  array['logistics', 'shipper', null], 'a logistics account without a company and with its second factor (W2)'
 );
 select is(
   (select count(*)::int from public.companies where id::text like '5eed0002-%' and type = 'shipper' and status = 'approved'),
@@ -130,18 +136,18 @@ select is(
      and email like '%@demo.test'
      and email_confirmed_at is not null
      and encrypted_password = extensions.crypt('Demo1234', encrypted_password)),
-  13, 'thirteen confirmed demo users with the documented password'
+  14, 'fourteen confirmed demo users with the documented password'
 );
 select is(
   (select count(*)::int from auth.identities where user_id::text like '5eed0001-%' and provider = 'email'),
-  14, 'every demo user has an email identity (needed to sign in; Iván''s is the synthetic one of his phone)'
+  15, 'every demo user has an email identity (needed to sign in; Iván''s is the synthetic one of his phone)'
 );
 select is(
-  (select string_agg(u.email || ':' || f.factor_type || ':' || f.status, ',')
+  (select string_agg(u.email || ':' || f.factor_type || ':' || f.status, ',' order by u.email)
    from auth.mfa_factors f join auth.users u on u.id = f.user_id
    where u.id::text like '5eed0001-%'),
-  'admin@demo.test:totp:verified',
-  'only the demo admin has a second factor (R5): the other admin enrolls one on the first sign-in'
+  'admin@demo.test:totp:verified,logistica@demo.test:totp:verified',
+  'only the demo admin (R5) and logistics (W2) have a second factor: the other admin enrolls one on the first sign-in'
 );
 
 -- ---------------------------------------------------------------------------

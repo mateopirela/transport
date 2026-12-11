@@ -1,8 +1,8 @@
-import type { UserRole, VerificationStatus } from '@transport/shared';
+import { isPlatformStaff, type UserRole, type VerificationStatus } from '@transport/shared';
 
 // Where a user may be, decided only from the session and their profile. The
 // server still enforces everything through RLS; this just keeps the UI on the
-// right screens (D06: shippers and admins use the web app).
+// right screens (D06: shippers and the platform's staff use the web app).
 
 export interface ProfileSnapshot {
   role: UserRole;
@@ -37,7 +37,11 @@ export function resolveArea(snapshot: SessionSnapshot): Area {
   const { profile, profileError } = snapshot;
   if (!profile) return profileError ? 'problem' : 'loading';
   // I1: the current terms first, for every account the app serves.
-  if (profile.termsAccepted === false && profile.role !== 'shipper' && profile.role !== 'admin') {
+  if (
+    profile.termsAccepted === false &&
+    profile.role !== 'shipper' &&
+    !isPlatformStaff(profile.role)
+  ) {
     return 'terms';
   }
 
@@ -52,6 +56,7 @@ export function resolveArea(snapshot: SessionSnapshot): Area {
       return profile.companyId ? 'operator' : 'join';
     case 'shipper':
     case 'admin':
+    case 'logistics':
       return 'unsupported';
   }
 }

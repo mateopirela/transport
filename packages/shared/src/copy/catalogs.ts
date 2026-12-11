@@ -32,6 +32,7 @@ export const userRoleLabels: Record<UserRole, string> = {
   coordinator: 'Coordinador',
   operator: 'Operador',
   admin: 'Administrador',
+  logistics: 'Logística',
 };
 
 export const invitationKindLabels: Record<InvitationKind, string> = {

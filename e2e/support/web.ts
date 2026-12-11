@@ -1,5 +1,11 @@
 import { expect, type Page } from '@playwright/test';
-import { authCopy, legalCopy, offersCopy, secondFactorCopy } from '@transport/shared';
+import {
+  authCopy,
+  companyAddressCopy,
+  legalCopy,
+  offersCopy,
+  secondFactorCopy,
+} from '@transport/shared';
 
 import { DEMO_PASSWORD, users, type DemoUser } from './demo';
 import { DEMO_ADMIN_TOTP_KEY, DEMO_LOGISTICS_TOTP_KEY, unusedCode } from './totp';
@@ -75,6 +81,28 @@ export const SAMPLE_PDF = {
     '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n',
   ),
 };
+
+/** The page of the INE in INE_QR_PHOTO: made up, of no credential. */
+export const INE_QR_URL = 'https://qr.ine.mx/0000000000/PRUEBA';
+
+/** A photo with the small QR of the back of an INE (D16-E4), which holds INE_QR_URL. */
+export const INE_QR_PHOTO = {
+  name: 'reverso.png',
+  mimeType: 'image/png',
+  buffer: Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAASgAAAEoAQAAAADDfFG0AAABNElEQVR42u3aS67CQAxE0dr/po0U2nb1D73hQ1yQ+LROJlZMuRMUf3kIhUKh/qfS+5GHSM96rqI2NUo3ng9XraJ2NWr6vD2FlK2iLkrZw8r6oj6p7NdQHoU6q3z19VtvozoVpuc1O35dRVh8ZoZeZxPUOzk1v2UwoDbVc5l9U8UpalWVmWM6y7OxjkNNqsKzqlnFFOqgckazJo4uKmpRraXcX9YUglpVpoDlp+qURG3KNpXTOTgNvCifanOGlXxoE+qkxsShnjzUDrUphe+aoj+FArWrms1kodqpilqV9W4Wc+ph1Dp/VTVlu6XrVYwfV3XVJ3/lauZYqo6a74o0VO2iUAelbtdMiKoz6qa8lPJcQN2UKhHC7lWi4nJ/yC6PSefeRnUqyKNUgToq/nmDQqG+UL0Aopx8HPIiDqYAAAAASUVORK5CYII=',
+    'base64',
+  ),
+};
+
+/**
+ * The address of the company in a registration form (D57), with "Igual que el
+ * domicilio fiscal": the fiscal address has to be typed before.
+ */
+export async function sameAddressAsFiscal(page: Page): Promise<void> {
+  await page.getByRole('button', { name: companyAddressCopy.sameAsFiscal }).click();
+  await expect(page.getByLabel(companyAddressCopy.label)).not.toHaveValue('');
+}
 
 /** Ticks the terms checkbox of a sign-up form (I1): no account is created without it. */
 export async function acceptTermsOnWeb(page: Page): Promise<void> {

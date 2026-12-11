@@ -2,14 +2,23 @@ import { expect, test, type Page } from '@playwright/test';
 import {
   authCopy,
   fleetCopy,
+  ineQrCopy,
   onboardingCopy,
   onboardingStepsCopy,
+  satListsCopy,
   vehicleKindLabels,
+  waveWWebCopy,
 } from '@transport/shared';
 
 import { hoursFromNow, testMoralRfc, toDateInput } from '../support/data';
 import { waitForConfirmationPath } from '../support/mailpit';
-import { acceptTermsOnWeb, signInOnWeb } from '../support/web';
+import {
+  acceptTermsOnWeb,
+  INE_QR_PHOTO,
+  INE_QR_URL,
+  sameAddressAsFiscal,
+  signInOnWeb,
+} from '../support/web';
 
 // Steps 3, 4 and 5 of the sign-up on the web (R3, D42–D44): a new
 // hombre-camión confirms his email and lands on step 3 (the common
@@ -19,6 +28,7 @@ import { acceptTermsOnWeb, signInOnWeb } from '../support/web';
 
 const f = authCopy.fields;
 const s = onboardingStepsCopy;
+const w = waveWWebCopy.ineQr;
 const run = Date.now();
 const owner = {
   fullName: 'Ramiro Pasos',
@@ -78,6 +88,7 @@ test('a hombre-camión goes through documents, his truck and his own, and verifi
     await page.getByLabel(f.fiscalPostalCode).fill('64000');
     await page.getByLabel(f.fiscalMunicipality).fill('Monterrey');
     await page.getByLabel(f.fiscalState).selectOption('Nuevo León');
+    await sameAddressAsFiscal(page);
     await acceptTermsOnWeb(page);
     await page.getByRole('button', { name: authCopy.signUp.submit }).click();
     await expect(page.getByRole('heading', { name: authCopy.checkEmail.title })).toBeVisible();
@@ -92,7 +103,15 @@ test('a hombre-camión goes through documents, his truck and his own, and verifi
       authCopy.signUp.steps.documents,
     );
     await expect(page.getByRole('heading', { name: s.titles.documents })).toBeVisible();
+    // D16-E4: the QR of the representative's INE, read from a photo of the back.
+    const ine = page.locator('form').filter({ has: page.getByLabel(w.photoLabel) });
+    await expect(ine).toHaveCount(1);
+    await ine.getByLabel(w.photoLabel).setInputFiles(SAMPLE_PNG);
+    await expect(ine.getByText(ineQrCopy.notFound)).toBeVisible();
+    await ine.getByLabel(w.photoLabel).setInputFiles(INE_QR_PHOTO);
+    await expect(ine.getByText(w.ready)).toBeVisible();
     await uploadAll(page);
+    await expect(page.getByText(ineQrCopy.saved)).toBeVisible();
     await page.getByRole('link', { name: s.next }).click();
   });
 
@@ -112,6 +131,11 @@ test('a hombre-camión goes through documents, his truck and his own, and verifi
     await expect(page.getByRole('heading', { name: s.groups.personal })).toBeVisible();
     await expect(page.getByText(s.selfieNote)).toBeVisible();
     await uploadAll(page);
+    // His own INE went without its QR: it can still be read while it waits.
+    const pending = page.getByTestId('ine-qr-pending');
+    await expect(pending).toHaveCount(1);
+    await pending.getByLabel(ineQrCopy.photo).setInputFiles(INE_QR_PHOTO);
+    await expect(pending.getByText(ineQrCopy.saved)).toBeVisible();
     await page.getByRole('link', { name: s.next }).click();
   });
 
@@ -143,6 +167,16 @@ test('a hombre-camión goes through documents, his truck and his own, and verifi
       identity.getByRole('img', {
         name: s.identity.imageAlt(s.identity.officialId, owner.fullName),
       }),
+    ).toBeVisible();
+    // The admin opens the page of the INE of both ids (D16-E4) and reads the
+    // lists of the SAT and the address (D58, D57).
+    const links = admin.getByRole('link', { name: ineQrCopy.open });
+    await expect(links).toHaveCount(2);
+    await expect(links.first()).toHaveAttribute('href', INE_QR_URL);
+    await expect(admin.getByText(ineQrCopy.missing)).toHaveCount(0);
+    await expect(admin.getByTestId('sat-lists')).toContainText(satListsCopy.notLoaded['69b']);
+    await expect(
+      admin.getByText('Av. Constitución 400, Centro, 64000 Monterrey, Nuevo León'),
     ).toBeVisible();
     await adminContext.close();
   });

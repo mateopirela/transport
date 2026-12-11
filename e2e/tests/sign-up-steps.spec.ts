@@ -1,10 +1,16 @@
 import { expect, test, type Page } from '@playwright/test';
-import { authCopy, invitationUrl, legalCopy, validationMessages } from '@transport/shared';
+import {
+  authCopy,
+  companyAddressCopy,
+  invitationUrl,
+  legalCopy,
+  validationMessages,
+} from '@transport/shared';
 
 import { signInAs } from '../support/actors';
 import { carrierName } from '../support/demo';
 import { baseURL } from '../support/env';
-import { acceptTermsOnWeb } from '../support/web';
+import { acceptTermsOnWeb, sameAddressAsFiscal } from '../support/web';
 
 // The sign-up in steps and the way in by invitation (R1, D42, D43):
 //   * step 1 is checked before step 2, "Regresar" loses nothing (not even
@@ -45,6 +51,7 @@ async function fillFiscalAsFisica(page: Page): Promise<void> {
   await page.getByLabel(f.fiscalPostalCode).fill('64000');
   await page.getByLabel(f.fiscalMunicipality).fill('Monterrey');
   await page.getByLabel(f.fiscalState).selectOption('Nuevo León');
+  await sameAddressAsFiscal(page);
 }
 
 const step2Title = () => ({ name: c.companySection, level: 3 }) as const;
@@ -104,6 +111,10 @@ test('the sign-up goes in two steps and back without losing anything', async ({ 
     await page.getByRole('button', { name: c.next }).click();
     await expect(page.getByLabel(f.fiscalName)).toHaveValue(person.fullName);
     await expect(page.getByLabel(f.rfc)).toHaveValue('HEGL800101AB4');
+    // D57: "Igual que el domicilio fiscal" wrote the address in one line.
+    await expect(page.getByLabel(companyAddressCopy.label)).toHaveValue(
+      'Av. Constitución 400, Centro, 64000 Monterrey, Nuevo León',
+    );
   });
 });
 

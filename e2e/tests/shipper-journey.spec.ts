@@ -31,6 +31,7 @@ import {
   acceptPendingOffer,
   acceptTermsOnWeb,
   confirmDialog,
+  sameAddressAsFiscal,
   SAMPLE_PDF,
   signInOnWeb,
 } from '../support/web';
@@ -118,6 +119,7 @@ test('a new shipper signs up, gets verified, contracts a carrier and follows the
     await page.getByLabel(f.fiscalPostalCode).fill('64000');
     await page.getByLabel(f.fiscalMunicipality).fill('Monterrey');
     await page.getByLabel(f.fiscalState).selectOption('Nuevo León');
+    await sameAddressAsFiscal(page);
     await acceptTermsOnWeb(page);
     await page.getByRole('button', { name: authCopy.signUp.submit }).click();
     // The screen's title is its h1 (U6), which Next's route announcer also reads out.

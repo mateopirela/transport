@@ -16,6 +16,7 @@ import {
 import { testMoralRfc } from '../support/data';
 import { supabaseSettings } from '../support/env';
 import { waitForEmailCode } from '../support/mailpit';
+import { sameAddressAsFiscal } from '../support/web';
 
 // S1 (plan-acceso.md): the base of the access without friction. The screens
 // that use it are the web's (S2) and the app's (S3); here the pieces are
@@ -178,6 +179,7 @@ test('an account created in the app confirms on the web, on any device, and a re
     await page.getByLabel(f.fiscalPostalCode).fill('64000');
     await page.getByLabel(f.fiscalMunicipality).fill('Monterrey');
     await page.getByLabel(f.fiscalState).selectOption('Nuevo León');
+    await sameAddressAsFiscal(page);
     await page.getByLabel(f.phone).fill('8155550142');
     await page.getByLabel(f.email).fill(email);
     // T2 (D19-E1): optional business units, one input each.

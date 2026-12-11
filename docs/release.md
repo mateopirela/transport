@@ -180,10 +180,10 @@ Para regresar: prender "Confirm email" y apagar el ajuste.
 
 ### 3.9.1 Logística (W2, D39-E1)
 
-Desde este cambio el cliente ya no publica directo: toda carga llega a la plataforma y espera su precio. Mientras nadie tenga el rol de Logística, las atiende el administrador en `/admin/intermediadas`.
+Desde este cambio el cliente ya no publica directo: toda carga llega a la plataforma y espera su precio. Mientras nadie tenga el rol de Logística, las atiende el administrador en `/admin/intermediadas`. Logística las atiende en `/logistica`.
 
 1. JP crea una **cuenta aparte** de la de su empresa transportista (otro correo): se registra como cliente y no captura datos fiscales. Una cuenta con empresa no puede ser Logística.
-2. Un administrador le da el rol. El botón en `/admin/usuarios` llega con W3; mientras tanto, la RPC `admin_set_logistics` con la sesión del administrador.
+2. Un administrador le da el rol en `/admin/usuarios`, con "Dar rol de Logística". El mismo lugar sirve para quitarlo.
 3. JP entra a la web e inscribe su segundo factor.
 4. Para volver a abrir la publicación directa, el ajuste `loads.direct_publishing` (RPC `admin_set_platform_setting`).
 

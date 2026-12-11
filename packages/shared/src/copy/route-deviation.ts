@@ -45,7 +45,8 @@ export const routeDeviationCopy = {
     road: 'Con trazo por carretera (km)',
     roadHint: 'Cuando HERE o Google Routes dibujó la ruta.',
     approximate: 'Con trazo aproximado (km)',
-    approximateHint: 'Sin trazo por carretera: la ruta une los extremos de los tramos con líneas rectas.',
+    approximateHint:
+      'Sin trazo por carretera: la ruta une los extremos de los tramos con líneas rectas.',
     save: 'Guardar',
     invalid: 'Escribe un número de 1 a 100, con un decimal como máximo.',
   },

@@ -186,9 +186,17 @@ async function fetchWithRetry(url, init, { retry }) {
   }
 }
 
-/** Reads and the password sign-in change nothing, so a retry cannot duplicate anything. */
+/**
+ * Reads and the password sign-in change nothing, and a setting set twice to
+ * the same value is the same, so a retry cannot duplicate anything. (After a
+ * flow of minutes the server has closed the connection the call would reuse.)
+ */
 function safeToRepeat(path, body) {
-  return body === undefined || path.startsWith('/auth/v1/token?grant_type=password');
+  return (
+    body === undefined ||
+    path.startsWith('/auth/v1/token?grant_type=password') ||
+    path === '/rest/v1/rpc/admin_set_platform_setting'
+  );
 }
 
 async function api(status, path, { token, body } = {}) {

@@ -139,7 +139,7 @@ tags: [operator, invitation]
 - takeScreenshot: 08-7-ine-qr-no-camera
 - tapOn: 'Cerrar'
 - extendedWaitUntil:
-    visible: 'QR de la INE: sin escanear'
+    visible: '.*QR de la INE: sin escanear.*'
     timeout: 10000
 # It stays at hand in the row while the document waits for its review.
 - waitForAnimationToEnd

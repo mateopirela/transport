@@ -3,7 +3,7 @@ import { Camera, CameraView } from 'expo-camera';
 import * as Device from 'expo-device';
 import { useEffect, useRef, useState } from 'react';
 import { AppState, Linking, Modal, Platform, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { attachIneQr, ineQrErrorMessage } from '../lib/ine-qr-api';
 import { readCode, type OtherCodes } from '../lib/ine-qr-scan';
@@ -36,13 +36,19 @@ export function IneQrScanner({
   onSaved: () => void;
 }) {
   const { box } = useTheme();
+  // Read out here: inside a Modal, SafeAreaView finds no insets on iOS.
+  const insets = useSafeAreaInsets();
+  const edges = {
+    paddingTop: insets.top + spacing.md,
+    paddingBottom: insets.bottom + spacing.sm,
+  };
   return (
     <Modal visible={documentId !== null} animationType="slide" onRequestClose={onClose}>
-      <SafeAreaView style={[box.page, styles.page]}>
+      <View style={[box.page, styles.page, edges]}>
         {documentId !== null ? (
           <Scanner client={client} documentId={documentId} onClose={onClose} onSaved={onSaved} />
         ) : null}
-      </SafeAreaView>
+      </View>
     </Modal>
   );
 }
@@ -154,7 +160,7 @@ function Scanner({
 }
 
 const styles = StyleSheet.create({
-  page: { padding: spacing.md, gap: spacing.md },
+  page: { paddingHorizontal: spacing.md, gap: spacing.md },
   camera: { flex: 1 },
   // The way out stays at the bottom, under the camera or the explanation.
   actions: { marginTop: 'auto', gap: spacing.sm },

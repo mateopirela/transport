@@ -133,3 +133,39 @@ W1 y W2 van en serie porque los dos agregan migraciones, tipos y copy compartido
 | `HERE_API_KEY` en los secretos de Supabase | HERE (cuenta gratuita) y Supabase |
 | Dar el rol de Logística a la cuenta de JP (una cuenta sin empresa; JP inscribe su segundo factor al entrar) | Admin → Usuarios |
 | Decidir si se contrata validación de RFC con nombre y régimen (Facturama u otro) | — |
+
+El orden, el detalle de cada paso y qué pasa mientras no se haga: [release.md §3.12](release.md#312-ola-w-los-pasos-de-mateo-en-orden).
+
+---
+
+## 3. Seguimiento consolidado (W6)
+
+Lo que W1–W5 dejaron anotado en sus PR (#138, #139, #140, #141 y #142), sin repetidos y sin lo que W6 cerró: la prueba inestable de la dirección de la empresa, el texto `brokeredCopy.logistics.comingSoon` que ya nadie usaba, `release.md`, `producto-v1.md`, `seguridad.md`, `demo-local.md` y Novedades.
+
+### Por probar con cosas reales
+
+Faltaban las cuentas o un teléfono para probarlo al construirlo:
+
+- **El QR de una INE de verdad**, con un teléfono y con una foto en la web. Todo se probó con códigos generados.
+- **Un SMS de verdad**, con el proveedor que se contrate. En local los códigos son fijos.
+- **HERE con una llave.** La petición y la respuesta salen de su especificación y se probaron simuladas.
+- **Las listas del SAT desde la región de producción.** Se probaron con los archivos reales, desde la Mac ([release.md §3.10](release.md#310-listas-públicas-del-sat-w1-d58)).
+
+### Decisiones pendientes
+
+- **Mateo:** si se paga la validación del RFC con nombre y régimen. Hoy nada confirma que el RFC exista.
+- **Mateo:** el admin no confirma su teléfono, aunque D15-E4 dice "cada cuenta". Se dejó así porque ya pasa el segundo factor y es el único que puede apagar el ajuste si falla el proveedor.
+- **Mateo:** como Logística, JP ve las ofertas de transportistas que compiten con su empresa. Se le pide una cuenta aparte, pero el sistema no sabe que las dos son suyas.
+- **JP:** si Logística debe poder cancelar una carga o un viaje intermediado y ver la línea de tiempo del viaje. Hoy eso es solo del admin.
+- **JP:** las alturas y las taras del catálogo de camiones (`packages/shared/src/roads/truck.ts`) son valores típicos, no los de su flota.
+- **JP o Mateo:** el panel de marca del acceso todavía dice "Publica tu carga. Compara ofertas. Sigue el viaje.", y el cliente ya no publica ni compara ofertas.
+
+### Mejoras para una ola siguiente
+
+- **Medidas reales de cada unidad** en Flota, para que la ruta de camión no use las típicas del tipo.
+- **Hora de salida en la petición a HERE.** Sin ella, las restricciones por horario podrían no considerarse.
+- **Teléfono de un operador sin correo.** Si lo cambia al confirmarlo, sigue entrando con el anterior; la pantalla lo avisa. Hace falta trabajo en el servidor.
+- **"Escríbenos" en el error del RFC de `/registro`** sale sin enlace, porque sin sesión no se puede leer el WhatsApp de soporte. En `/completar-registro` sí lo lleva.
+- **Pantalla para `loads.direct_publishing`.** Hoy se cambia por RPC.
+- **Next.js 16.4.1** tiene avisos de seguridad moderados, corregidos en 16.4.5. Va en su propio PR.
+- **Botón flotante de solicitudes.** En un teléfono tapa parte de "Guardar borrador".

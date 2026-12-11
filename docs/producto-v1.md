@@ -1,6 +1,6 @@
 # Especificación de producto: V1
 
-> Consolida el deck de JP, la reunión del 14 oct 2026, las respuestas de JP y Mateo del 16 oct 2026, los ajustes de la reunión del 3 dic 2026 (ola T, [plan-ajustes.md](plan-ajustes.md)) y las decisiones en [decisiones.md](decisiones.md). Las fuentes originales están en [fuentes/](fuentes/). Cómo se construye lo nuevo del 16 oct: [plan-v1.md §G](plan-v1.md).
+> Consolida el deck de JP, la reunión del 14 oct 2026, las respuestas de JP y Mateo del 16 oct 2026, los ajustes de la reunión del 3 dic 2026 (olas T y W, [plan-ajustes.md](plan-ajustes.md) y [plan-ola-w.md](plan-ola-w.md)) y las decisiones en [decisiones.md](decisiones.md). Las fuentes originales están en [fuentes/](fuentes/). Cómo se construye lo nuevo del 16 oct: [plan-v1.md §G](plan-v1.md).
 
 ## 1. Visión y problema
 
@@ -31,26 +31,32 @@
 | **Coordinador** (transportista) | Opera una o varias unidades de negocio: busca cargas, negocia, asigna y supervisa | App móvil y web (D06-E1) |
 | **Operador** | Conductor que ejecuta el viaje | App móvil (vista de operador) |
 | **Hombre-camión** | Transportista independiente: una sola cuenta con los perfiles de Gerente y Operador (D13) | App móvil y web |
+| **Logística** (JP, D39-E1) | Recibe las cargas de los clientes, les pone precio y negocia con los transportistas en nombre de la plataforma | Web |
 | **Admin** | Equipo interno: verifica, supervisa y resuelve | Web |
 
 - **Unidad de negocio** (grupo): conjunto de camiones y operadores de una empresa transportista, con uno o varios coordinadores asignados (D19). **Cada empresa registra las suyas** (D19-E1): el Gerente puede agregarlas al capturar los datos fiscales (opcional) y las administra en Mi Empresa. La empresa que no registra ninguna trabaja igual: la plataforma usa una unidad interna que ninguna pantalla nombra, y al registrar la primera, todo lo que tenía pasa a ella. Un camión y un operador pertenecen a una sola; un coordinador puede tener varias. "Unidad de negocio" solo aparece en **Flota** y en **Mi Empresa** (D19-E2): no hay selector en la barra ni columnas, filtros o campos de unidad de negocio en el inicio, las cargas, el historial, los viajes, la oferta, la asignación o la cobranza. Cada quien ve junto todo lo que opera (el Gerente, toda la empresa; el Coordinador, solo sus unidades) y la unidad de una oferta o de un viaje sale del camión.
-- Cada empresa (cliente o transportista) pasa por **verificación** antes de operar. Mientras está "en revisión" puede completar su perfil, pero no publicar cargas ni ofertar.
-- **Cómo entra cada quien:** Cliente, Gerente, Coordinador y hombre-camión, con correo y contraseña. El Operador, con **teléfono y contraseña** (D15-E1). La web y la app tienen un solo campo "Correo o teléfono".
+- Cada empresa (cliente o transportista) pasa por **verificación** antes de operar. Mientras está "en revisión" puede completar su perfil, pero no enviar cargas ni ofertar.
+- **Cómo entra cada quien:** Cliente, Gerente, Coordinador y hombre-camión, con correo y contraseña. El Operador, con **teléfono y contraseña** (D15-E1). La web y la app tienen un solo campo "Correo o teléfono". Logística no se registra: el admin le da el rol a una cuenta sin empresa, que entra con segundo factor.
+- **Teléfono confirmado por SMS (D15-E4):** cuando el admin prende el ajuste, cada cuenta escribe un código que le llega por SMS antes de entrar a su panel; las que ya existen, en su siguiente ingreso. Al admin no se le pide. Mientras no haya proveedor de SMS, se confirma el correo.
+- **RFC (D58):** solo empresas mexicanas. Al registrarse se revisan la forma, la fecha y el dígito verificador. Cada día se cargan las listas públicas del SAT (69-B y no localizados) y el admin ve si la empresa aparece; no la bloquea. Nada comprueba todavía que el RFC exista con ese nombre.
+- **Dirección de la empresa (D57):** además del domicilio fiscal, dónde opera. El registro la pide, con "Igual que el domicilio fiscal"; las empresas anteriores la agregan en "Empresa" o "Mi empresa".
+- **QR de la INE (D16-E4):** al subir la INE del titular o del operador se puede escanear el QR chico del reverso (con la cámara en la app, desde una foto en la web). Es opcional y le da al admin el enlace a la página del INE.
 - **Alta por pasos y acceso (2026-11-12):** el registro pasa a cinco pasos con progreso, se entra por invitación desde el login y el registro, el operador suma una selfie, ningún camión ni operador viaja sin sus documentos obligatorios aprobados y vigentes, y los admins entran con segundo factor (D42–D47, D10-E1, D15-E2, D16-E3). Se construye con [plan-registro.md](plan-registro.md); lo demás de esta especificación describe lo que ya está en `main`.
 
 ## 3. Funcionalidades V1 por perfil
 
 ### Cliente (web)
-- Registro de empresa: RFC y razón social, domicilio fiscal, representante legal (cuando se requiera) y documentos (D16). Usuario con nombre, correo, **teléfono** y contraseña. La cuenta queda en revisión.
-- Publicar carga con:
+- Registro de empresa: RFC y razón social, domicilio fiscal, dirección de la empresa, representante legal (cuando se requiera) y documentos (D16). Usuario con nombre, correo, **teléfono** y contraseña. La cuenta queda en revisión.
+- **Enviar una carga a Transport** (D39-E1: el cliente ya no publica directo a los transportistas), con:
   - origen y destino (autocompletado de Google)
   - ventana de recolección y ventana de entrega
   - mercancía, tipo de carga, peso y volumen
   - tipo de unidad requerida y requisitos especiales
-  - precio propuesto (MXN)
-- Editar o cancelar publicaciones mientras no estén contratadas.
-- Recibir ofertas, compararlas, contraofertar, aceptar o rechazar. Cada negociación tiene su chat con el coordinador.
-- Al aceptar: ver los **documentos compartidos** del transportista, de la unidad y del operador (solo lectura) y **dar de alta al transportista como proveedor** si lo necesita (D21).
+  - precio objetivo (MXN, opcional)
+- Guardar un borrador, editarlo y enviarlo después. Cancelar una carga enviada mientras no esté contratada.
+- Aceptar el precio que le manda Transport. La lista de cargas filtra por etapa de la cotización y el inicio muestra los precios por aceptar.
+- En las cargas que publicó directo antes de D39-E1 (o si el admin vuelve a abrir la publicación directa): recibir ofertas, contraofertar, aceptar o rechazar, con chat con el coordinador.
+- Cuando la carga tiene transportista: ver los **documentos compartidos** del transportista, de la unidad y del operador (solo lectura) y **dar de alta al transportista como proveedor** si lo necesita (D21).
 - Viajes activos e historial:
   - mapa en vivo
   - línea de tiempo de eventos
@@ -61,10 +67,10 @@
 - **Tiempo típico en tu sitio** (D32): en cada carga y viaje, cuánto tardan los camiones en cargar y descargar en sus propios sitios (espera + maniobra), medido con sus viajes anteriores.
 - **Compartir** una carga o el seguimiento de un viaje con un enlace público de solo lectura (D23). El seguimiento público muestra el mismo fin estimado de descarga que ve el cliente, solo la hora: sin decir en cuántos viajes se basa.
 - Reportar incidencias.
-- **Cargas intermediadas** (D39, D39-E1): toda carga del cliente se manda a Transport ("Enviar a Transport"), donde la atiende Logística o el administrador, con un precio objetivo opcional ("Por cotizar" si se deja vacío). Transport le envía **su precio**; la carga queda "Esperando tu aprobación" hasta que el cliente lo acepta, y entonces se publica a los transportistas. El cliente no edita esa carga ni ve las ofertas de los transportistas: ve su precio, cuando Transport consigue el transportista ("Tu carga tiene transportista") y el viaje como cualquier otro. Nunca ve la tarifa del transportista.
+- **Cómo avanza una carga** (D39, D39-E1): toda carga del cliente se manda a Transport ("Enviar a Transport"), donde la atiende Logística o el administrador, con un precio objetivo opcional ("Por cotizar" si se deja vacío). Transport le envía **su precio**; la carga queda "Esperando tu aprobación" hasta que el cliente lo acepta, y entonces se publica a los transportistas. El cliente no edita esa carga ni ve las ofertas de los transportistas: ve su precio, cuando Transport consigue el transportista ("Tu carga tiene transportista") y el viaje como cualquier otro. Nunca ve la tarifa del transportista.
 
 ### Gerente (app y web)
-- Registro de la empresa: RFC y razón social, Constancia de Situación Fiscal, representante legal (nombre e identificación) y domicilio fiscal; en el mismo formulario puede agregar sus **unidades de negocio** (opcional, D19-E1: "Puedes hacerlo después en Mi Empresa"). Usuario con nombre, correo, teléfono y contraseña.
+- Registro de la empresa: RFC y razón social, Constancia de Situación Fiscal, representante legal (nombre e identificación), domicilio fiscal y dirección de la empresa; en el mismo formulario puede agregar sus **unidades de negocio** (opcional, D19-E1: "Puedes hacerlo después en Mi Empresa"). Usuario con nombre, correo, teléfono y contraseña.
 - **Flota** (D52), en la web y en la app: los **camiones** ("Unidades"), los **operadores** y los **coordinadores** de la empresa, con un filtro por unidad de negocio cuando la empresa registró alguna. Desde ahí invita operadores y coordinadores (para invitar a un coordinador hace falta una unidad de negocio registrada).
 - **Mi empresa**:
   - unidades de negocio: crear, renombrar y archivar
@@ -83,7 +89,7 @@
 - Disponibilidad de sus unidades (dónde y desde cuándo queda libre cada una) y rutas habituales de la empresa.
 - **Cargas recomendadas**, incluido el modo **viaje de regreso**, y notificaciones de cargas nuevas cercanas a sus camiones disponibles y compatibles.
 - Búsqueda y filtro de cargas, con detalle de la carga (mapa y distancia en vacío).
-- **Ruta asignada** de cada carga (D31, D31-E1): la ruta es **obligatoria**, no una sugerencia. El detalle de la carga y el del viaje muestran un **mapa real** (Google Maps en la web y en Android; en iOS, Google Maps o Apple Maps) con el trazo de esa ruta, sus tramos ("Cuota" o "Libre") y kilómetros, y la etiqueta "Ruta obligatoria". En la web el trazo sigue la carretera cuando la llave de Google lo permite; si no, y en la app, une los puntos del catálogo con líneas rectas y lo dice ("Trazo aproximado"). Sin llave de mapas, cada pantalla muestra su alternativa (diagrama o vista esquemática). Al asignar el viaje, la ruta queda **guardada en el viaje**: es el corredor del catálogo por donde hay que ir, con las **casetas estimadas** para la clase del camión (por número de ejes) con su fuente y fecha, y los **avisos de tramos inseguros** a la hora en que pasaría el camión. Las recomendaciones muestran "Casetas ~$X" y el aviso, y puntúan el precio sin casetas. Lo que no tiene fuente dice "Sin dato".
+- **Ruta asignada** de cada carga (D31, D31-E1): la ruta es **obligatoria**, no una sugerencia. El detalle de la carga y el del viaje muestran un **mapa real** (Google Maps en la web y en Android; en iOS, Google Maps o Apple Maps) con el trazo de esa ruta, sus tramos ("Cuota" o "Libre") y kilómetros, y la etiqueta "Ruta obligatoria". El trazo lo pide el servidor: a HERE en modo camión, con las medidas, el peso y los ejes de la unidad (D31-E3); sin esa llave, a Google Routes; y sin ninguna, une los puntos del catálogo con líneas rectas ("Trazo aproximado"). Solo el de HERE dice "Ruta para camión", con las medidas típicas del tipo de unidad, y trae sus casetas por ejes junto a las del catálogo; los otros dos avisan que no consideran restricciones para camión. Sin llave de mapas, cada pantalla muestra su alternativa (diagrama o vista esquemática). Al asignar el viaje, la ruta queda **guardada en el viaje**: es el corredor del catálogo por donde hay que ir, con las **casetas estimadas** para la clase del camión (por número de ejes) con su fuente y fecha, y los **avisos de tramos inseguros** a la hora en que pasaría el camión. Las recomendaciones muestran "Casetas ~$X" y el aviso, y puntúan el precio sin casetas. Lo que no tiene fuente dice "Sin dato".
 - En sus rutas habituales, **tramos preferidos y tramos a evitar**: la ruta asignada los respeta.
 - **Tiempos de espera** (D32), medidos con los eventos de los viajes: "Espera típica en descarga" en los viajes de regreso (y la hora en que la unidad queda libre los usa), "Espera típica al cargar" en la ruta asignada de la carga y el **fin estimado de descarga** de cada viaje. Con menos de 5 viajes medidos se usan 4 h y se dice; las estadísticas con viajes de otras empresas solo se muestran si vienen de al menos 2.
 - **Carga de regreso** (D40): cuando el operador marca la llegada a descarga, o su ubicación queda a 50 km o menos del destino (lo que pase primero, una vez por viaje), la plataforma busca las cargas compatibles a 150 km o menos del destino para cuando la unidad queda libre (fin estimado de descarga). Si hay al menos una, avisa al Gerente y a los coordinadores de la unidad de negocio ("3 cargas cerca de Guadalajara para cuando la unidad CS53-01 quede libre"); nunca al operador. El viaje en curso muestra "Para el regreso" con las 3 mejores. Si la unidad ya tiene su siguiente viaje, no se avisa. Son las mismas recomendaciones por reglas (B08), no IA.
@@ -100,7 +106,8 @@
 ### Operador (app móvil)
 - Registro por enlace: nombre, teléfono y contraseña; correo opcional; identificación oficial y licencia de conducir vigente y adecuada al vehículo.
 - Notificación de viaje asignado y pantalla del viaje: origen, destino, ruta, instrucciones, contactos y documentos del viaje.
-- **Ruta obligatoria** (D31-E1): ve la "Ruta asignada" en el mapa, con sus tramos, y antes de salir la revisa y confirma ("Seguiré la ruta asignada"); sin esa confirmación no puede registrar la salida. "Abrir en Google Maps" abre la navegación con los puntos intermedios del corredor. Un viaje sin corredor en el catálogo no pide nada. La plataforma todavía no detecta desvíos.
+- **Ruta obligatoria** (D31-E1): ve la "Ruta asignada" en el mapa, con sus tramos, y antes de salir la revisa y confirma ("Seguiré la ruta asignada"); sin esa confirmación no puede registrar la salida. "Abrir en Google Maps" abre la navegación con los puntos intermedios del corredor y "Abrir en Waze", solo con el destino; ninguno considera restricciones para camión, y la pantalla lo dice. Un viaje sin corredor en el catálogo no pide nada.
+- **Alerta de desvío** (D31-E2): si el camión sale de la ruta asignada, y cuando vuelve, se avisa al operador, al Gerente y a los coordinadores de la unidad; al cliente no. No bloquea el viaje.
 - **Viaje por enlace** (D29): el enlace que le manda su coordinador (`https://<sitio>/viaje/<token>` o `transport://viaje/<token>`) abre la app en su viaje; sin sesión, le pide entrar con su teléfono y contraseña y después lo abre. Si no es el viaje en curso, lo ve como "Siguiente viaje" en solo lectura. Un enlace vencido, revocado o de otro operador dice "Este enlace ya no está disponible. Pide uno nuevo a tu coordinador." La página web del enlace no muestra datos del viaje: solo "Abrir en la app" y, si están configuradas, las tiendas.
 - Botones de estado:
   - salida
@@ -111,6 +118,7 @@
   - inicio de descarga, con **hora estimada de fin de descarga** (la sugerida sale de la descarga típica del sitio, D32; si no hay suficientes viajes medidos, 4 h)
   - fin de descarga
 - **Ubicación compartida en segundo plano**, con consentimiento explícito y solo durante viajes activos. La app le pide activar la **ubicación precisa** y el permiso **"Siempre"** (D17).
+- **Foto de la carga** (D59): la primera foto de la recolección la toma con la cámara al recibir la carga, con hora y ubicación; sin ubicación, la app no abre la cámara.
 - Evidencia de recolección y evidencia firmada de entrega (fotos con hora y ubicación, y quién recibe). Funciona sin señal y sube después.
 - Reportar incidencias (con fotos).
 - **"Reportar al coordinador"** (D28): el botón principal de su viaje abre el chat interno con su coordinador (y el Gerente), con mensajes rápidos ("Ya llegué a cargar", "Ya llegué a descargar", "Voy con retraso", "Estoy esperando turno", "Tengo un problema en carretera", "Todo en orden"), "Enviar foto" y "Enviar mi ubicación". Avisa por push. Sigue abierto si el viaje se cancela o termina (D20-E1).
@@ -122,15 +130,22 @@
 - Sube sus documentos fiscales, personales (identificación y licencia) y del camión.
 - Hace todo lo del Gerente y del Operador: buscar cargas, ofertar, aceptar viajes, compartir ubicación y subir evidencias. Como Gerente, lleva su propia Cobranza (D53). No paga suscripción (D24-E2).
 
+### Logística (web)
+- `/logistica`: las cargas que envían los clientes, por etapa. Les pone el **precio al cliente** y la **tarifa al transportista**; cuando el cliente acepta su precio, la carga se publica con la tarifa.
+- Responde las ofertas en nombre de Transport (aceptar, rechazar o contraofertar, nunca por encima del precio al cliente), sin chat.
+- Sigue el estado de los viajes de esas cargas, sin su detalle (posición, fotos, incidencias ni chats), y recibe los avisos de cada paso.
+- No ve cargas directas, documentos, usuarios, ajustes ni la bitácora. Entra con segundo factor.
+
 ### Admin (web)
-- Cola de verificación de empresas, documentos, unidades y operadores: aprobar o rechazar con motivo.
-- Usuarios: buscar, suspender y reactivar.
+- Cola de verificación de empresas, documentos, unidades y operadores: aprobar o rechazar con motivo. En una INE, "Abrir en el INE" si trae su QR; en una empresa, lo que dicen de su RFC las listas del SAT.
+- Usuarios: buscar, suspender, reactivar y dar o quitar el rol de Logística.
+- Ajustes: prender o apagar la confirmación del teléfono por SMS.
 - Supervisión de cargas y viajes, con asignación manual.
 - Incidencias: seguimiento y resolución.
 - Estadísticas básicas: cargas publicadas, ofertas, viajes, viajes de regreso logrados y km en vacío.
 - Bitácora de auditoría de acciones administrativas.
-- **Cargas intermediadas** (D39, `/admin/intermediadas`): fija el **precio al cliente** y la **tarifa al transportista** (menor o igual); una vez que el cliente acepta su precio, solo cambia la tarifa. Responde las ofertas de los transportistas **en nombre de Transport** (aceptar, rechazar o contraofertar, nunca por encima del precio al cliente). En el libro del flete, la carga intermediada no cobra comisión y su **margen** (precio al cliente − precio acordado con el transportista) solo lo ve el admin.
-- **Carreteras** (D31): tramos, casetas por clase de camión, inseguridad por tramo y franja horaria, y corredores; cada dato con su fuente y fecha, y la marca "estimado" o "verificado". Los cambios quedan en la bitácora.
+- **Cargas intermediadas** (D39, `/admin/intermediadas`), igual que Logística: fija el **precio al cliente** y la **tarifa al transportista** (menor o igual); una vez que el cliente acepta su precio, solo cambia la tarifa. Responde las ofertas de los transportistas **en nombre de Transport** (aceptar, rechazar o contraofertar, nunca por encima del precio al cliente). En el libro del flete, la carga intermediada no cobra comisión y su **margen** (precio al cliente − precio acordado con el transportista) solo lo ve el admin.
+- **Carreteras** (D31): tramos, casetas por clase de camión, inseguridad por tramo y franja horaria, y corredores; cada dato con su fuente y fecha, y la marca "estimado" o "verificado". "Casetas por revisar" lista las rutas cuyo total del catálogo difiere mucho del de HERE (D31-E3). Los cambios quedan en la bitácora.
 
 ### Transversal
 - Notificaciones push (móvil) y por email (web) cuando hay:
@@ -164,7 +179,7 @@
 
 ## 4. Fuera de la V1
 
-Hardware propio, pago del flete dentro de la plataforma y comisiones, emisión o validación de Carta Porte, predicción de disponibilidad con IA, comparación de fotos con IA, inglés, calificaciones y reputación, e integración con GPS de terceros o de flotas (D17). **No hay suscripción** (D24-E2): nadie paga por usar la plataforma y nada se bloquea por eso; las tablas y las funciones de Stripe de D30 siguen en el backend, apagadas ([release.md §3.8](release.md)). Los datos de la V1 (eventos con hora y fotos con metadatos) se guardan pensando en las funciones de IA.
+Hardware propio, pago del flete dentro de la plataforma y comisiones, emisión o validación de Carta Porte, predicción de disponibilidad con IA, comparación de fotos con IA, inglés, calificaciones y reputación, e integración con GPS de terceros o de flotas (D17). Tampoco hay convenio con el INE (leer los QR cifrados o consultar datos), consulta de existencia del RFC con un servicio de pago ni navegación paso a paso para camión dentro de la app. **No hay suscripción** (D24-E2): nadie paga por usar la plataforma y nada se bloquea por eso; las tablas y las funciones de Stripe de D30 siguen en el backend, apagadas ([release.md §3.8](release.md)). Los datos de la V1 (eventos con hora y fotos con metadatos) se guardan pensando en las funciones de IA.
 
 ## 5. Indicadores de éxito del piloto (MTY ↔ GDL)
 
@@ -179,6 +194,8 @@ Hardware propio, pago del flete dentro de la plataforma y comisiones, emisión o
 
 ✅ puede · 🔸 solo en sus unidades de negocio · 👁 solo lectura · — no
 
+Logística no está en la tabla: solo cotiza y negocia las cargas que envían los clientes y ve el estado de sus viajes (§3).
+
 | Acción | Cliente | Gerente | Coordinador | Operador | Admin |
 |---|---|---|---|---|---|
 | Registrar y editar la empresa y sus documentos | ✅ (la suya) | ✅ (la suya) | 👁 | — | ✅ |
@@ -189,7 +206,9 @@ Hardware propio, pago del flete dentro de la plataforma y comisiones, emisión o
 | Cambiar de unidad de negocio o dar de baja operadores | — | ✅ | — | — | — |
 | Disponibilidad de camiones | — | ✅ | 🔸 | — | — |
 | Ver cargas publicadas, recomendaciones | — | ✅ | 🔸 (con sus camiones) | — | ✅ |
-| Ofertar, contraofertar y chatear en negociaciones | ✅ | ✅ | 🔸 | — | 👁 |
+| Enviar cargas a Transport y aceptar su precio (D39-E1) | ✅ | — | — | — | — |
+| Cotizar las cargas enviadas y responder sus ofertas (D39-E1) | — | — | — | — | ✅ |
+| Ofertar, contraofertar y chatear en negociaciones (sin chat en las intermediadas) | ✅ (cargas directas) | ✅ | 🔸 | — | 👁 |
 | Chat del viaje con el cliente | ✅ | ✅ | 🔸 | — | 👁 |
 | Chat interno del viaje (D28) | — | ✅ | 🔸 | ✅ (su viaje actual) | 👁 |
 | Asignar camión y operador | — | ✅ | 🔸 | — | ✅ |
@@ -209,8 +228,9 @@ Hardware propio, pago del flete dentro de la plataforma y comisiones, emisión o
 
 ## 7. Glosario
 
-- **Carga:** necesidad de transporte publicada por un cliente.
-- **Negociación:** conversación entre un cliente y un transportista (una unidad de negocio) sobre una carga. Contiene ofertas y chat. La lista de las negociaciones de un transportista se llama "Historial" (D54).
+- **Carga:** necesidad de transporte de un cliente. Transport le pone precio y la publica a los transportistas.
+- **Logística:** quien recibe y cotiza las cargas de los clientes y negocia con los transportistas en nombre de Transport (D39-E1).
+- **Negociación:** conversación entre Transport (o el cliente, en una carga directa) y un transportista (una unidad de negocio) sobre una carga. Contiene ofertas y chat. La lista de las negociaciones de un transportista se llama "Historial" (D54).
 - **Oferta:** propuesta de precio y condiciones de una de las partes.
 - **Viaje:** carga contratada y en ejecución, con unidad y operador asignados.
 - **Unidad** (o camión): tractocamión, camión unitario o remolque de la flota.

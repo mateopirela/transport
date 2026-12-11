@@ -15,7 +15,7 @@ import { signInAsStaff } from '../support/actors';
 import { DEMO_PASSWORD } from '../support/demo';
 import { supabaseSettings } from '../support/env';
 import { waitForConfirmationPath } from '../support/mailpit';
-import { confirmDialog, signInOnWeb } from '../support/web';
+import { confirmDialog, signInOnWeb, waitForHydration } from '../support/web';
 
 // The web of wave W (W3, docs/plan-ola-w.md):
 //   * the admin turns on the phone by SMS in Ajustes, Ana confirms hers with
@@ -163,6 +163,7 @@ test('an approved company writes its address', async ({ page, browser }) => {
     await signInOnWeb(page, 'luis');
     await page.goto('/cliente/empresa');
     const form = page.getByTestId('company-address');
+    await waitForHydration(form.getByLabel(c.label));
     await form.getByLabel(c.label).fill('Corta');
     await form.getByRole('button', { name: c.save }).click();
     await expect(form.getByText(c.tooShort)).toBeVisible();
@@ -180,6 +181,7 @@ test('an approved company writes its address', async ({ page, browser }) => {
     await signInOnWeb(jorge, 'jorge');
     await jorge.goto('/transportista/empresa');
     const form = jorge.getByTestId('company-address');
+    await waitForHydration(form.getByLabel(c.label));
     await form.getByLabel(c.label).fill('');
     await form.getByRole('button', { name: c.save }).click();
     await expect(form.getByText(validationMessages.required)).toBeVisible();

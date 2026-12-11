@@ -27,6 +27,10 @@ Contraseña de todos: **`Demo1234`**
 
 **Segundo factor del admin (R5, D46):** `admin@demo.test` tiene un factor TOTP con la clave de prueba **`JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP`** (solo local; la usa `e2e/support/totp.ts`). Agrégala como clave manual a una app autenticadora (Google Authenticator, 1Password…) y escribe el código que muestra en `/segundo-factor`, después de la contraseña. `admin.nuevo@demo.test` no tiene factor: al entrar, la web le pide configurarlo. Cinco contraseñas o códigos equivocados seguidos bloquean la cuenta 15 minutos (`supabase db reset` lo limpia).
 
+**Código por SMS (W1, D15-E4):** nunca se manda un SMS en local. Los teléfonos de Ana, Jorge, Iván y Andrea, y `81 1000 0099` (que no es de nadie), se confirman con el código fijo **`123456`** (`[auth.sms.test_otp]` en `supabase/config.toml`); con cualquier otro número, Auth responde que no hay proveedor. El ajuste `auth.phone_verification` está apagado.
+
+**Listas del SAT (W1, D58):** la seed trae una carga inventada de cada lista; Fletes Tapatíos aparece como "Presunto" en la 69-B. Aceros del Norte, Alimentos de Occidente, Transportes Regios y José Sánchez tienen dirección de la empresa (D57); Empaques Plásticos Regios y Fletes Tapatíos, no.
+
 Arturo Cantú y Daniel Ortiz son operadores **sin cuenta** (para probar la invitación, D15).
 
 Enlaces de invitación demo de TRN (G2, token fijo, **solo local** y de un solo uso: `supabase db reset` los renueva):

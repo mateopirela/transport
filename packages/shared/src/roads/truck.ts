@@ -1,0 +1,200 @@
+// The truck a route is asked for (W5, D31-E3): the profile HERE Routing needs
+// (dimensions, weights and axles) from what the platform knows of a trip: its
+// unit's kind, body and axles, and the weight of its load. Pure, without
+// imports and free of Node and browser APIs: the Edge Function
+// `trip-route-path` uses it.
+//
+// The fleet does not record dimensions, tare or gross weight, so they come
+// from this catalog. They are those of the KIND of unit, not measured ones
+// (the screens say so). Widths, lengths and gross weights are the maximums of
+// NOM-012-SCT-2-2017 for road types ET and A (tables B-2 and C-2, 6.2.1.1 and
+// 6.2.1.2); the heights are the legal maximum (4.25 m) when the cargo may
+// reach it, and the usual one of the body otherwise. The tares are typical
+// figures of the industry, on the heavy side.
+
+/** What request_trip_route_path answers of the trip's truck and load. */
+export interface TripTruck {
+  /** vehicle_kind; null when the unit is unknown (a tractor-trailer). */
+  kind: string | null;
+  /** unit_type of the unit, or the one the load asks for (a tractor has none). */
+  unitType: string | null;
+  /** Axles of the combination, 2 to 9 (the number of its toll class). */
+  axles: number;
+  /** Weight of the load in kg; null when unknown (the maximum applies). */
+  cargoKg: number | null;
+  /** The load needs a hazardous materials permit. */
+  hazmat: boolean;
+}
+
+/** The vehicle of a HERE request: centimeters and kilograms. */
+export interface TruckProfile {
+  type: 'tractor' | 'straightTruck';
+  heightCm: number;
+  widthCm: number;
+  /** The whole combination, trailers included. */
+  lengthCm: number;
+  grossWeightKg: number;
+  /** The heaviest axle. */
+  weightPerAxleKg: number;
+  axles: number;
+  trailers: number;
+  hazmat: boolean;
+}
+
+interface BodySpec {
+  heightCm: number;
+  /** Tare of the whole unit (tractor and one trailer for a trailer body). */
+  tareKg: number;
+}
+
+interface RigidSpec extends BodySpec {
+  widthCm: number;
+  lengthCm: number;
+  maxGrossKg: number;
+}
+
+/** The bodies a tractor pulls, with the tare of the tractor and one trailer. */
+export const TRAILER_BODIES: ReadonlyMap<string, BodySpec> = new Map([
+  ['dry_van', { heightCm: 415, tareKg: 16_000 }],
+  ['refrigerated', { heightCm: 415, tareKg: 18_000 }],
+  ['flatbed', { heightCm: 425, tareKg: 15_500 }],
+  ['lowboy', { heightCm: 425, tareKg: 19_000 }],
+  ['hopper', { heightCm: 415, tareKg: 16_500 }],
+  ['tanker', { heightCm: 400, tareKg: 16_500 }],
+  ['container_chassis', { heightCm: 425, tareKg: 17_500 }],
+  ['cage', { heightCm: 425, tareKg: 16_500 }],
+  ['stake_bed', { heightCm: 425, tareKg: 16_000 }],
+]);
+/** A trailer whose body is unknown: the tallest and heaviest. */
+const UNKNOWN_BODY: BodySpec = { heightCm: 425, tareKg: 19_000 };
+
+const RABON: RigidSpec = {
+  heightCm: 400,
+  widthCm: 260,
+  lengthCm: 1_400,
+  tareKg: 8_000,
+  maxGrossKg: 19_000,
+};
+const TORTON: RigidSpec = {
+  heightCm: 425,
+  widthCm: 260,
+  lengthCm: 1_400,
+  tareKg: 11_000,
+  maxGrossKg: 27_500,
+};
+
+/** The trucks that carry the cargo themselves. */
+export const RIGID_TRUCKS: ReadonlyMap<string, RigidSpec> = new Map([
+  ['pickup_3_5t', { heightCm: 320, widthCm: 240, lengthCm: 800, tareKg: 3_500, maxGrossKg: 7_250 }],
+  ['rabon', RABON],
+  ['torton', TORTON],
+]);
+
+/** Gross weight a combination may have, by its axles (NOM-012, table B-2, ET and A). */
+const COMBINATION_MAX_GROSS_KG: ReadonlyMap<number, number> = new Map([
+  [3, 30_000],
+  [4, 38_500],
+  [5, 46_500],
+  [6, 54_000],
+  [7, 60_500],
+  [8, 63_000],
+  [9, 66_500],
+]);
+const MAX_GROSS_KG = 66_500;
+const WIDTH_CM = 260;
+/** Tractor and one trailer; tractor and two, or a truck with its trailer (NOM-012, table C-2). */
+const SINGLE_LENGTH_CM = 2_300;
+const DOUBLE_LENGTH_CM = 3_100;
+/** From this many axles the tractor pulls two trailers ("full"). */
+const DOUBLE_FROM_AXLES = 7;
+/** A further trailer and its dolly. */
+const FURTHER_TRAILER_TARE_KG = 9_000;
+/** What the steering axle takes at most; the others carry the rest. */
+const STEERING_AXLE_KG = 6_500;
+/** Weights go up to the next step, so trips with about the same load share a cached route. */
+export const WEIGHT_STEP_KG = 500;
+
+/**
+ * Gross weight of a truck with its load: its tare plus the load, up to the
+ * next WEIGHT_STEP_KG, or the maximum of its kind when the load's weight is
+ * unknown. A load heavier than the kind allows keeps its weight: the route is
+ * never asked for a lighter truck than the one that goes.
+ */
+function grossKg(tareKg: number, maxKg: number, cargoKg: number | null): number {
+  if (cargoKg === null || !Number.isFinite(cargoKg) || cargoKg <= 0) return maxKg;
+  const exact = tareKg + cargoKg;
+  const stepped = Math.ceil(exact / WEIGHT_STEP_KG) * WEIGHT_STEP_KG;
+  return exact <= maxKg ? Math.min(stepped, maxKg) : stepped;
+}
+
+/**
+ * The heaviest axle: an even share, or what the rest take once the steering
+ * axle has its maximum (a two-axle truck carries most of it on the rear one).
+ */
+function heaviestAxleKg(gross: number, axles: number): number {
+  return Math.ceil(Math.max(gross / axles, (gross - STEERING_AXLE_KG) / (axles - 1)));
+}
+
+/** The profile a route is asked with for a trip's truck and load. */
+export function truckProfile(truck: TripTruck): TruckProfile {
+  const axles = Math.min(
+    9,
+    Math.max(2, Math.round(Number.isFinite(truck.axles) ? truck.axles : 5)),
+  );
+  const named = RIGID_TRUCKS.get(truck.unitType ?? '');
+  // Two axles cannot be a tractor with its trailer.
+  if (named || truck.kind === 'rigid' || axles === 2) {
+    const base = named ?? (axles === 2 ? RABON : TORTON);
+    // More axles than the kind has: a truck with a trailer of its own.
+    const pulls = axles > 3;
+    const gross = grossKg(
+      base.tareKg + (pulls ? FURTHER_TRAILER_TARE_KG : 0),
+      pulls ? (COMBINATION_MAX_GROSS_KG.get(axles) ?? MAX_GROSS_KG) : base.maxGrossKg,
+      truck.cargoKg,
+    );
+    return {
+      type: 'straightTruck',
+      heightCm: base.heightCm,
+      widthCm: base.widthCm,
+      lengthCm: pulls ? DOUBLE_LENGTH_CM : base.lengthCm,
+      grossWeightKg: gross,
+      weightPerAxleKg: heaviestAxleKg(gross, axles),
+      axles,
+      trailers: pulls ? 1 : 0,
+      hazmat: truck.hazmat,
+    };
+  }
+  const body = TRAILER_BODIES.get(truck.unitType ?? '') ?? UNKNOWN_BODY;
+  const double = axles >= DOUBLE_FROM_AXLES;
+  const gross = grossKg(
+    body.tareKg + (double ? FURTHER_TRAILER_TARE_KG : 0),
+    COMBINATION_MAX_GROSS_KG.get(axles) ?? MAX_GROSS_KG,
+    truck.cargoKg,
+  );
+  return {
+    type: 'tractor',
+    heightCm: body.heightCm,
+    widthCm: WIDTH_CM,
+    lengthCm: double ? DOUBLE_LENGTH_CM : SINGLE_LENGTH_CM,
+    grossWeightKg: gross,
+    weightPerAxleKg: heaviestAxleKg(gross, axles),
+    axles,
+    trailers: double ? 2 : 1,
+    hazmat: truck.hazmat,
+  };
+}
+
+/** A profile as text, for the key of the cache: every field changes it. */
+export function truckProfileKey(p: TruckProfile): string {
+  return [
+    p.type,
+    `h${p.heightCm}`,
+    `w${p.widthCm}`,
+    `l${p.lengthCm}`,
+    `g${p.grossWeightKg}`,
+    `a${p.weightPerAxleKg}`,
+    `x${p.axles}`,
+    `t${p.trailers}`,
+    p.hazmat ? 'hazmat' : 'plain',
+  ].join(',');
+}

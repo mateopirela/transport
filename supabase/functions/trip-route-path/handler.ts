@@ -1,5 +1,6 @@
-// Edge Function `trip-route-path` (T5, D31-E2): draws the assigned route of a
-// trip by road with Google Routes, from the server, and stores it.
+// Edge Function `trip-route-path` (T5, D31-E2; W5, D31-E3): draws the
+// assigned route of a trip by road, for its truck, from the server, and
+// stores it.
 //
 //   POST { tripId } with the user's JWT → { source: 'road' | 'approximate' | 'unchanged' }
 //
@@ -8,23 +9,31 @@
 // 3. request_trip_route_path, with the user's JWT, decides: only who reads
 //    the trip's route (its Gerente, a Coordinador of its unit, its operator,
 //    an admin) gets an answer (a 404 for anyone else, the same as an unknown
-//    trip); nothing to do when the trace is already by road or was asked for
-//    in the last 10 minutes; otherwise the points the road must go through.
-// 4. Google Routes (Compute Routes, essentials: no traffic) with those points
-//    as `via` intermediates, then store_trip_route_path_service (service
-//    role) keeps the polyline, only if the route was not assigned again
+//    trip); nothing to do when the trace is already HERE's or was asked for
+//    just now; otherwise the points the road must go through, the trip's
+//    truck and who drew the trace it has.
+// 4. HERE Routing as a truck (./here.ts: dimensions, weight and axles, with
+//    the tolls for them); if it has no key, no route or fails, Google Routes
+//    (Compute Routes, essentials: a car, no traffic), unless the trace is
+//    already Google's. Both with the corridor's points as pass-through ones.
+// 5. store_trip_route_path_service (service role) keeps the polyline, who
+//    drew it and the tolls, only if the route was not assigned again
 //    meanwhile.
 //
-// Routes answers are cached for 30 days by the points they went through
-// (route_path_cache, keyed by routePathKey), so trips over the same road do
-// not pay for the same trace twice.
+// Answers are cached for 30 days (route_path_cache, keyed by routePathKey:
+// the provider, the truck's profile and the points), so trips of the same
+// kind of truck over the same road do not pay for the same trace twice, and
+// a car's route is never served as a truck's.
 //
-// Without GOOGLE_ROUTES_API_KEY, or when Routes fails, the trip keeps its
-// approximate trace (the ends of the segments joined) and the answer says so:
-// the screens and the detection work with it. The key never leaves the
-// server, and neither the points nor the polyline reach the logs.
+// Without HERE_API_KEY nor GOOGLE_ROUTES_API_KEY, or when both fail, the trip
+// keeps its approximate trace (the ends of the segments joined) and the
+// answer says so: the screens and the detection work with it. The keys never
+// leave the server, and neither they, the points nor the polyline reach the
+// logs.
 import { createLogger, type Logger } from '../../../packages/shared/src/observability/logger.ts';
 import { decodePolyline } from '../../../packages/shared/src/roads/route-path.ts';
+import { truckProfile, truckProfileKey } from '../../../packages/shared/src/roads/truck.ts';
+import { fetchHereRoute, parseTripTruck } from './here.ts';
 
 type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 
@@ -147,13 +156,38 @@ export async function fetchRoadPolyline(
 }
 
 /**
- * Cache key of a road trace: SHA-256 (hex) of its points rounded to 3
- * decimals (about 100 m), so the same corridor between the same places hits.
+ * Cache key of a road trace: SHA-256 (hex) of who draws it (`google`, or
+ * `here` with the profile of the truck, weight included) and its points
+ * rounded to 3 decimals (about 100 m), so the same corridor between the same
+ * places hits, and only for the same provider and truck.
  */
-export async function routePathKey(points: readonly Point[]): Promise<string> {
-  const text = points.map((p) => `${p.lat.toFixed(3)},${p.lng.toFixed(3)}`).join(';');
+export async function routePathKey(drawnBy: string, points: readonly Point[]): Promise<string> {
+  const at = points.map((p) => `${p.lat.toFixed(3)},${p.lng.toFixed(3)}`).join(';');
+  const text = `${drawnBy}|${at}`;
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** A road trace and who drew it. */
+interface Trace {
+  provider: 'here' | 'google';
+  /** Google's encoded polyline, precision 5. */
+  polyline: string;
+  /** HERE's tolls for the truck, in cents of MXN; null when there is no figure. */
+  tollsCents: number | null;
+  /** When the provider answered it. */
+  at: string;
+}
+
+/** A trace of the cache, only if the same provider drew it. */
+function cachedTrace(value: unknown, provider: Trace['provider']): Trace | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { polyline, provider: drawnBy, tollsCents, fetchedAt } = value as Record<string, unknown>;
+  if (typeof polyline !== 'string' || typeof fetchedAt !== 'string' || drawnBy !== provider) {
+    return null;
+  }
+  const tolls = provider === 'here' && typeof tollsCents === 'number' ? tollsCents : null;
+  return { provider, polyline, tollsCents: tolls, at: fetchedAt };
 }
 
 /** The id of the JWT's user, or null when Auth does not accept the token. */
@@ -271,60 +305,113 @@ export async function handleTripRoutePath(request: Request, deps: Dependencies):
         headers: serviceHeaders(serviceKey),
         body: JSON.stringify(args),
       });
-    const key = await routePathKey(points);
-    let polyline: string | null = null;
-    // A cache that fails (an error answer or no connection) costs a Routes
-    // call, nothing else.
-    try {
-      const cached = await service('get_route_path_service', { p_key: key });
-      if (cached.ok) {
-        const value: unknown = await cached.json().catch(() => null);
-        polyline = typeof value === 'string' ? value : null;
-      } else {
-        log.warn('route path cache read failed', { status: cached.status });
+    // Returns null when the provider has no trace to give.
+    const traced = async (
+      provider: Trace['provider'],
+      drawnBy: string,
+      draw: () => Promise<Pick<Trace, 'polyline' | 'tollsCents'> | null>,
+    ): Promise<Trace | null> => {
+      const key = await routePathKey(drawnBy, points);
+      // A cache that fails (an error answer or no connection) costs a call
+      // to the provider, nothing else.
+      try {
+        const cached = await service('get_route_path_service', { p_key: key });
+        if (cached.ok) {
+          const trace = cachedTrace(await cached.json().catch(() => null), provider);
+          if (trace) return trace;
+        } else {
+          log.warn('route path cache read failed', { status: cached.status });
+        }
+      } catch (error) {
+        log.warn('route path cache read failed', { error });
       }
-    } catch (error) {
-      log.warn('route path cache read failed', { error });
-    }
-    if (!polyline) {
-      const apiKey = deps.env('GOOGLE_ROUTES_API_KEY');
-      if (!apiKey) return json({ source: 'approximate' });
-      polyline = await fetchRoadPolyline(points, { apiKey, fetch: deps.fetch, log }).catch(
-        (error: unknown) => {
-          log.warn('routes request failed', { error });
-          return null;
-        },
-      );
-      if (!polyline) return json({ source: 'approximate' });
+      const drawn = await draw();
+      if (!drawn) return null;
       // Never in the way of storing the trip's trace.
       try {
-        const put = await service('put_route_path_service', { p_key: key, p_polyline: polyline });
+        const put = await service('put_route_path_service', {
+          p_key: key,
+          p_polyline: drawn.polyline,
+          p_provider: provider,
+          p_tolls_cents: drawn.tollsCents,
+        });
         if (!put.ok) log.warn('route path cache write failed', { status: put.status });
       } catch (error) {
         log.warn('route path cache write failed', { error });
       }
+      return { ...drawn, provider, at: new Date().toISOString() };
+    };
+
+    const origin = points[0];
+    const destination = points.at(-1);
+    const truck = parseTripTruck(row.truck);
+    const drawers: (() => Promise<Trace | null>)[] = [];
+    if (truck && origin && destination) {
+      const profile = truckProfile(truck);
+      const apiKey = deps.env('HERE_API_KEY');
+      drawers.push(() =>
+        traced('here', `here:${truckProfileKey(profile)}`, async () =>
+          apiKey
+            ? fetchHereRoute({ origin, destination, vias: intermediates(points) }, profile, {
+                apiKey,
+                fetch: deps.fetch,
+                log,
+              })
+            : null,
+        ),
+      );
+    }
+    // A trace of Google is only asked for again in case HERE replaces it.
+    const hasGoogle = row.provider === 'google';
+    if (!hasGoogle) {
+      const apiKey = deps.env('GOOGLE_ROUTES_API_KEY');
+      drawers.push(() =>
+        traced('google', 'google', async () => {
+          if (!apiKey) return null;
+          const polyline = await fetchRoadPolyline(points, {
+            apiKey,
+            fetch: deps.fetch,
+            log,
+          }).catch((error: unknown) => {
+            log.warn('routes request failed', { error });
+            return null;
+          });
+          return polyline ? { polyline, tollsCents: null } : null;
+        }),
+      );
     }
 
-    const stored = await service('store_trip_route_path_service', {
-      p_trip_id: tripId,
-      p_assigned_at: assignedAt,
-      p_polyline: polyline,
-    });
-    if (!stored.ok) {
-      const error = (await stored.json().catch(() => ({}))) as { code?: string };
-      // Routes answered a line that does not join the pickup and the delivery.
-      if (error.code === '22023') {
-        log.warn('routes answered a trace that does not fit the route');
-        return json({ source: 'approximate' });
-      }
-      log.error('store_trip_route_path_service failed', {
-        status: stored.status,
-        code: error.code,
+    for (const draw of drawers) {
+      const trace = await draw();
+      if (!trace) continue;
+      const here = trace.provider === 'here';
+      const stored = await service('store_trip_route_path_service', {
+        p_trip_id: tripId,
+        p_assigned_at: assignedAt,
+        p_polyline: trace.polyline,
+        p_provider: trace.provider,
+        p_truck: here ? row.truck : null,
+        p_tolls_cents: trace.tollsCents,
+        p_tolls_at: trace.tollsCents === null ? null : trace.at,
       });
-      return json({ error: 'upstream_error' }, 502);
+      if (stored.ok) {
+        // False: the trip was assigned again meanwhile; the next screen asks again.
+        return json({ source: (await stored.json()) === true ? 'road' : 'unchanged' });
+      }
+      const error = (await stored.json().catch(() => ({}))) as { code?: string };
+      if (error.code !== '22023') {
+        log.error('store_trip_route_path_service failed', {
+          status: stored.status,
+          code: error.code,
+        });
+        return json({ error: 'upstream_error' }, 502);
+      }
+      // A line that does not join the pickup and the delivery: the next provider.
+      log.warn('a provider answered a trace that does not fit the route', {
+        provider: trace.provider,
+      });
     }
-    // False: the trip was assigned again meanwhile; the next screen asks again.
-    return json({ source: (await stored.json()) === true ? 'road' : 'unchanged' });
+    return json({ source: hasGoogle ? 'unchanged' : 'approximate' });
   } catch (error) {
     log.error('trip-route-path failed', { error });
     return json({ error: 'upstream_error' }, 502);

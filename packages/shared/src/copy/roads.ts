@@ -2,7 +2,7 @@
 // to its trip and mandatory since T1 (D31-E1), the tolls and risk warnings,
 // the carrier's preferred and avoided segments, the axles of a unit and the
 // admin catalog.
-import { formatCalendarDate, formatMoney } from '../formatters';
+import { formatCalendarDate, formatDate, formatMoney } from '../formatters';
 import type {
   RoadDataStatus,
   RoadPreference,
@@ -137,9 +137,24 @@ export const roadsCopy = {
       'La ruta asignada está abajo, tramo por tramo. También puedes abrirla en Google Maps.',
     /** The key works but the road could not be traced: the points are joined by straight lines. */
     straightLines: 'Trazo aproximado: une los puntos de la ruta con líneas rectas.',
+    /** Waze takes only a destination: it does not follow the corridor. */
+    openWaze: 'Abrir en Waze',
+    openWazeHint: 'Va directo a la entrega, sin pasar por los puntos de la ruta.',
+    navigationNotForTrucks: 'Waze y Google Maps no consideran restricciones para camión.',
     origin: 'Origen',
     destination: 'Destino',
     waypoint: (city: string) => `Paso por ${city}`,
+  },
+  /** What the trace considers (W5, D31-E3): only HERE's is for a truck. */
+  truck: {
+    label: 'Ruta para camión',
+    profile:
+      'Usa las medidas y el peso del tipo de unidad, no los medidos en el camión. Sigue los señalamientos.',
+    unchecked:
+      'Esta ruta no considera restricciones para camión (altura, peso). Sigue los señalamientos.',
+    /** "Casetas según HERE: $1,120 · 10 dic 2026". */
+    tolls: (cents: number, at: string) =>
+      `Casetas según HERE: ${formatMoney(cents)} · ${formatDate(at)}`,
   },
   none: 'Sin ruta en el catálogo',
   noneHint: 'Todavía no tenemos tramos de carretera para este recorrido.',
@@ -196,6 +211,15 @@ export const roadsCopy = {
     title: 'Carreteras',
     description:
       'Tramos, casetas, inseguridad y corredores que usa la ruta asignada. Cada dato lleva su fuente y fecha; lo que no tiene fuente queda "Sin dato".',
+    /** The tolls HERE counted for the trips against the catalog's (W5). */
+    tollDifferences: {
+      title: 'Casetas por revisar',
+      body: 'El total del catálogo difiere mucho del que calcula HERE. Revisa las tarifas de los tramos.',
+      item: (corridor: string, reversed: boolean, tollClass: string) =>
+        `${corridor}${reversed ? ' (sentido inverso)' : ''} · ${tollClass}`,
+      amounts: (catalogCents: number, hereCents: number, at: string) =>
+        `Catálogo ${formatMoney(catalogCents)} · HERE ${formatMoney(hereCents)}, ${formatDate(at)}`,
+    },
     corridors: 'Corredores',
     segments: 'Tramos',
     tollsTitle: 'Casetas por clase',

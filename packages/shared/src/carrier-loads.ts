@@ -260,6 +260,19 @@ export function directionsUrl(
   return `https://www.google.com/maps/dir/?${params.toString()}`;
 }
 
+/**
+ * Waze with the navigation to a point (its universal link: no key, and
+ * without the app it opens the web). Waze takes neither an origin nor
+ * intermediate points, so it does not follow the assigned corridor.
+ */
+export function wazeUrl(destination: LatLng): string {
+  const params = new URLSearchParams({
+    ll: `${destination.lat.toFixed(5)},${destination.lng.toFixed(5)}`,
+    navigate: 'yes',
+  });
+  return `https://waze.com/ul?${params.toString()}`;
+}
+
 /** Statuses of a committed trip that has not started (F5). */
 const NOT_STARTED: ReadonlySet<TripStatus> = new Set(['pending_assignment', 'assigned']);
 

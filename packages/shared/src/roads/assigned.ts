@@ -13,7 +13,7 @@ import {
   type RoadDataStatus,
   type TollVehicleClass,
 } from './catalog';
-import { decodePolyline, type RoutePathSource } from './route-path';
+import { decodePolyline, type RoutePathProvider, type RoutePathSource } from './route-path';
 import type { SuggestedRoute } from './suggest';
 
 export interface AssignedRoutePlace extends LatLng {
@@ -39,6 +39,16 @@ export interface AssignedRouteSegment {
   dataStatus: RoadDataStatus | null;
 }
 
+/** The stored trace of a trip's route, pickup first (T5, W5). */
+export interface AssignedRoutePath {
+  source: RoutePathSource;
+  /** Who drew a road trace; null for an approximate one (D31-E3). */
+  provider: RoutePathProvider | null;
+  points: LatLng[];
+  /** The tolls HERE counted for the truck's axles and when; null when it gave none. */
+  tolls: { cents: number; at: string } | null;
+}
+
 export interface AssignedRoute {
   /**
    * `trip`: stored with the trip, mandatory. `catalog`: what the catalog
@@ -60,16 +70,16 @@ export interface AssignedRoute {
   /** When the operator confirmed it; null while they have not. */
   acknowledgedAt: string | null;
   /**
-   * The stored trace (T5), pickup first: by road when Google Routes drew it
-   * on the server, else the ends of the segments joined (`approximate`).
-   * Null for a catalog route or a row without one.
+   * The stored trace (T5): by road when the server drew it, else the ends of
+   * the segments joined (`approximate`). Null for a catalog route or a row
+   * without one.
    */
-  path: { source: RoutePathSource; points: LatLng[] } | null;
+  path: AssignedRoutePath | null;
 }
 
 /** Columns of `trip_routes` the screens read (everything but who confirmed). */
 export const TRIP_ROUTE_SELECT =
-  'trip_id, corridor_id, corridor_code, corridor_name, reversed, distance_km, toll_class, tolls_cents, tolls_missing, segments, assigned_at, acknowledged_at, path_source, path_polyline';
+  'trip_id, corridor_id, corridor_code, corridor_name, reversed, distance_km, toll_class, tolls_cents, tolls_missing, segments, assigned_at, acknowledged_at, path_source, path_provider, path_polyline, path_tolls_cents, path_tolls_at';
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -128,7 +138,13 @@ function storedPath(row: Record<string, unknown>): AssignedRoute['path'] {
   const polyline = str(row.path_polyline);
   if ((source !== 'road' && source !== 'approximate') || !polyline) return null;
   const points = decodePolyline(polyline);
-  return points && points.length > 1 ? { source, points } : null;
+  if (!points || points.length < 2) return null;
+  // A road trace without a known provider is never taken for a truck's.
+  const provider = source === 'road' ? (row.path_provider === 'here' ? 'here' : 'google') : null;
+  const cents = num(row.path_tolls_cents);
+  const at = str(row.path_tolls_at);
+  const tolls = provider === 'here' && cents !== null && at ? { cents, at } : null;
+  return { source, provider, points, tolls };
 }
 
 /**
@@ -233,13 +249,25 @@ export function assignedRoutePoints(route: Pick<AssignedRoute, 'segments'>): Lat
 
 /**
  * The road trace a map draws instead of joining the route's points: the
- * stored one when Google Routes drew it (T5). Null otherwise, and the screen
+ * stored one when the server drew it by road (T5). Null otherwise, and the screen
  * joins the points as before (and says the trace is approximate).
  */
 export function assignedRoadPath(
   route: Partial<Pick<AssignedRoute, 'path'>> | null | undefined,
 ): LatLng[] | null {
   return route?.path?.source === 'road' ? route.path.points : null;
+}
+
+/**
+ * Whether the trace was drawn for the truck (HERE; W5, D31-E3). Any other one
+ * (Google's, the approximate, the catalog's before the trip) does not
+ * consider the restrictions of a truck, and the screens say so. The screens
+ * also ask the server for the trace while it is not a truck's.
+ */
+export function isTruckRoute(
+  route: Partial<Pick<AssignedRoute, 'path'>> | null | undefined,
+): boolean {
+  return route?.path?.source === 'road' && route.path.provider === 'here';
 }
 
 /** Google Maps URLs take at most 9 waypoints (and the Directions API, 25). */

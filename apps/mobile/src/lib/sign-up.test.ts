@@ -32,7 +32,7 @@ const FILLED: SignUpFormValues = {
   passwordConfirmation: 'camion2026',
   personType: 'fisica',
   legalName: 'José Sánchez Méndez',
-  rfc: 'SAMJ800101AB1',
+  rfc: 'SAMJ800101AB4',
   legalRepresentativeName: 'Alguien más',
   fiscalStreet: 'Av. Constitución',
   fiscalExteriorNumber: '100',
@@ -58,7 +58,7 @@ describe('the sign-up of the app (D42, R2)', () => {
 
   it('never sends a legal representative for a persona física', () => {
     expect(signUpInput(FILLED).legalRepresentativeName).toBe('');
-    const moral = { ...FILLED, personType: 'moral' as const, rfc: 'TRN010101AB1' };
+    const moral = { ...FILLED, personType: 'moral' as const, rfc: 'TRN010101AB3' };
     expect(signUpInput(moral).legalRepresentativeName).toBe('Alguien más');
   });
 
@@ -70,7 +70,7 @@ describe('the sign-up of the app (D42, R2)', () => {
       signUpInput({
         ...FILLED,
         personType: 'moral',
-        rfc: 'TRN010101AB1',
+        rfc: 'TRN010101AB3',
         legalRepresentativeName: '',
       }),
     );
@@ -124,7 +124,7 @@ describe('the sign-up of the app (D42, R2)', () => {
       kind: 'carrier',
       personType: 'moral',
       legalName: 'Transportes Regios del Norte',
-      rfc: 'TRN010101AB1',
+      rfc: 'TRN010101AB3',
       fiscalStreet: 'Av. Constitución',
       fiscalExteriorNumber: '100',
       fiscalNeighborhood: 'Centro',
@@ -152,7 +152,7 @@ describe('the sign-up of the app (D42, R2)', () => {
       kind: 'carrier',
       personType: 'moral',
       legalName: 'Transportes Regios del Norte',
-      rfc: 'TRN010101AB1',
+      rfc: 'TRN010101AB3',
       fiscalStreet: 'Av. Constitución',
       fiscalExteriorNumber: '100',
       fiscalNeighborhood: 'Centro',

@@ -137,6 +137,15 @@ jobs:
           deno check --config supabase/functions/trip-route-path/deno.json supabase/functions/trip-route-path/index.ts
           deno test --config supabase/functions/trip-route-path/deno.json supabase/functions/trip-route-path/
 
+      # W1: the lists of the SAT (a small CSV, never the network) and the SMS
+      # hook of Auth (simulated provider; the signature is checked for real).
+      - name: Type-check and test the identity functions
+        run: |
+          for fn in import-sat-lists send-sms; do
+            deno check --config "supabase/functions/$fn/deno.json" "supabase/functions/$fn/index.ts"
+            deno test --config "supabase/functions/$fn/deno.json" "supabase/functions/$fn/"
+          done
+
       # H3: subscription with Stripe. Simulated Auth, PostgREST and Stripe API;
       # the webhook signature is checked by the real SDK (HMAC, no network).
       - name: Type-check and test the billing functions

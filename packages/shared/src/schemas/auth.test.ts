@@ -24,7 +24,7 @@ function issues(schema: z.ZodType, input: unknown): Record<string, string> {
 const FISCAL = {
   personType: 'moral',
   legalName: 'Transportes del Norte SA de CV',
-  rfc: 'tno-850101-ab1',
+  rfc: 'tno-850101-ab0',
   fiscalStreet: 'Av. Constitución',
   fiscalExteriorNumber: '400',
   fiscalInteriorNumber: '',
@@ -112,7 +112,7 @@ describe('registrationSignUpSchema (G2)', () => {
       fullName: 'Ana López',
       email: 'ana@empresa.mx',
       phone: '+528112345678',
-      rfc: 'TNO850101AB1',
+      rfc: 'TNO850101AB0',
       fiscalInteriorNumber: undefined,
       fiscalState: 'Nuevo León',
     });
@@ -190,7 +190,7 @@ describe('registrationSignUpSchema (G2)', () => {
     expect(registerCompanyPayload(company)).toEqual({
       kind: 'shipper',
       legalName: 'Transportes del Norte SA de CV',
-      rfc: 'TNO850101AB1',
+      rfc: 'TNO850101AB0',
       fiscalStreet: 'Av. Constitución',
       fiscalExteriorNumber: '400',
       fiscalInteriorNumber: null,

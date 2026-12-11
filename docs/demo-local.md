@@ -54,7 +54,7 @@ Enlaces de invitación demo de TRN (G2, token fijo, **solo local** y de un solo 
 
 - **Modo manual:** sin PAC (`CFDI_PROVIDER` vacío) la plataforma no emite. El admin sube en **Flete** (`/admin/flete`, "Subir factura emitida") el XML y el PDF del CFDI de Fulmis al cliente; el transportista sube el suyo a Fulmis en **Cobranza** ("Subir CFDI", web y app). Cada XML se valida (emisor, receptor, total, MXN, UUID único) y un error dice cada regla que falló.
 - **Datos fiscales de Fulmis:** vacíos en la seed ("en proceso"); el admin los captura en **Ajustes** (`/admin/ajustes`). Sin RFC, los CFDI quedan "Sin validar" del lado de Fulmis.
-- **Para probar:** cualquier CFDI 4.0 timbrado sirve; los tests generan XML sintéticos con `syntheticCfdi` (`packages/shared/src/freight/cfdi-fixtures.ts`). Con el viaje pagado MTY → GDL de Ana ($40,000; $38,800 netos), el receptor del CFDI del cliente es `ADN150301KQ2` y el emisor del de Transportes Regios, `TRN120210LP5`.
+- **Para probar:** cualquier CFDI 4.0 timbrado sirve; los tests generan XML sintéticos con `syntheticCfdi` (`packages/shared/src/freight/cfdi-fixtures.ts`). Con el viaje pagado MTY → GDL de Ana ($40,000; $38,800 netos), el receptor del CFDI del cliente es `ADN150301KQ7` y el emisor del de Transportes Regios, `TRN120210LP4`.
 
 ### Cargas intermediadas (I6)
 
@@ -63,7 +63,7 @@ Enlaces de invitación demo de TRN (G2, token fijo, **solo local** y de un solo 
 ### Pago rápido (I4)
 
 - **Ajustes:** tarifa de **2.5 %** (`freight.quick_pay_fee_bps = 250`) y sin límite de exposición; el admin los cambia en **Flete** (`/admin/flete`, sección "Pago rápido"), donde también ve la exposición (lo aprobado que el cliente todavía no paga).
-- **Para probar:** el viaje MTY → GDL de hace cinco semanas ($40,000; **$38,800 netos**, "Retenido"). Jorge sube en **Cobranza** su CFDI a Fulmis (emisor `TRN120210LP5`, total `38800.00`) y aparece "Pedir pago rápido": tarifa de $970 y **recibe $37,830**. El admin lo encuentra en **Flete → Pago rápido**, lo aprueba (queda "Programado") y registra el SPEI de $37,830. Ana sigue debiendo $40,000 en **Cartera** y nunca ve el pago rápido.
+- **Para probar:** el viaje MTY → GDL de hace cinco semanas ($40,000; **$38,800 netos**, "Retenido"). Jorge sube en **Cobranza** su CFDI a Fulmis (emisor `TRN120210LP4`, total `38800.00`) y aparece "Pedir pago rápido": tarifa de $970 y **recibe $37,830**. El admin lo encuentra en **Flete → Pago rápido**, lo aprueba (queda "Programado") y registra el SPEI de $37,830. Ana sigue debiendo $40,000 en **Cartera** y nunca ve el pago rápido.
 - **Reglas:** solo con la entrega registrada, el CFDI del transportista y nada pagado aún al transportista; lo pide el Gerente o el Coordinador de la unidad de negocio; cada solicitud la aprueba o rechaza (con motivo) el admin.
 
 ### Recorrido por perfil (G9)

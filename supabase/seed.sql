@@ -168,23 +168,23 @@ insert into public.companies (
   created_by, created_at
 )
 values
-  ('5eed0002-0000-4000-8000-000000000001', 'shipper', 'Aceros del Norte, S.A. de C.V.', 'ADN150301KQ2', 'approved',
+  ('5eed0002-0000-4000-8000-000000000001', 'shipper', 'Aceros del Norte, S.A. de C.V.', 'ADN150301KQ7', 'approved',
    'Ana Garza', 'ana.garza@demo.test', '+528110000002',
    'Av. Churubusco', '3900', null, 'Fierro', '64590', 'Monterrey', 'Nuevo León', 'Ana Garza Elizondo',
    '5eed0001-0000-4000-8000-000000000002', pg_temp.at('-60 days')),
-  ('5eed0002-0000-4000-8000-000000000002', 'shipper', 'Alimentos de Occidente, S.A. de C.V.', 'AOC160315MX4', 'approved',
+  ('5eed0002-0000-4000-8000-000000000002', 'shipper', 'Alimentos de Occidente, S.A. de C.V.', 'AOC160315MX2', 'approved',
    'Luis Ramírez', 'luis.ramirez@demo.test', '+523310000003',
    'Av. Lázaro Cárdenas', '2305', 'Piso 4', 'Las Torres', '44920', 'Guadalajara', 'Jalisco', 'Luis Ramírez Orozco',
    '5eed0001-0000-4000-8000-000000000003', pg_temp.at('-60 days')),
-  ('5eed0002-0000-4000-8000-000000000003', 'shipper', 'Empaques Plásticos Regios, S.A. de C.V.', 'EPR170620HT8', 'approved',
+  ('5eed0002-0000-4000-8000-000000000003', 'shipper', 'Empaques Plásticos Regios, S.A. de C.V.', 'EPR170620HT4', 'approved',
    'Sofía Treviño', 'sofia.trevino@demo.test', '+528110000004',
    'Carretera Miguel Alemán', 'Km 22', null, 'Parque Industrial Milenium', '66600', 'Apodaca', 'Nuevo León', 'Sofía Treviño Garza',
    '5eed0001-0000-4000-8000-000000000004', pg_temp.at('-60 days')),
-  ('5eed0002-0000-4000-8000-000000000004', 'carrier', 'Transportes Regios del Norte, S.A. de C.V.', 'TRN120210LP5', 'approved',
+  ('5eed0002-0000-4000-8000-000000000004', 'carrier', 'Transportes Regios del Norte, S.A. de C.V.', 'TRN120210LP4', 'approved',
    'Jorge Villarreal', 'jorge.villarreal@demo.test', '+528110000005',
    'Av. Ruiz Cortines', '1500', 'Nave 3', 'Mitras Norte', '64320', 'Monterrey', 'Nuevo León', 'Jorge Villarreal Cantú',
    '5eed0001-0000-4000-8000-000000000005', pg_temp.at('-60 days')),
-  ('5eed0002-0000-4000-8000-000000000005', 'carrier', 'Fletes Tapatíos, S.A. de C.V.', 'FTA140505RS6', 'approved',
+  ('5eed0002-0000-4000-8000-000000000005', 'carrier', 'Fletes Tapatíos, S.A. de C.V.', 'FTA140505RS7', 'approved',
    'Carmen Navarro', 'carmen.navarro@demo.test', '+523310000006',
    'Periférico Sur', '7800', null, 'Santa María Tequepexpan', '45601', 'San Pedro Tlaquepaque', 'Jalisco', 'Carmen Navarro Ruiz',
    '5eed0001-0000-4000-8000-000000000006', pg_temp.at('-60 days')),
@@ -200,6 +200,27 @@ values
 -- Empaques Plásticos Regios still "Plazo por definir".
 update public.companies set payment_terms_days = 30 where id = '5eed0002-0000-4000-8000-000000000001';
 update public.companies set payment_terms_days = 15 where id = '5eed0002-0000-4000-8000-000000000002';
+
+-- Where each company operates (W1, D57). Empaques Plásticos Regios and Fletes
+-- Tapatíos have not captured it yet.
+update public.companies set address = 'Av. Churubusco 3900, Fierro, 64590 Monterrey, Nuevo León'
+where id = '5eed0002-0000-4000-8000-000000000001';
+update public.companies set address = 'Bodega 14, Mercado de Abastos, 44530 Guadalajara, Jalisco'
+where id = '5eed0002-0000-4000-8000-000000000002';
+update public.companies set address = 'Patio de maniobras, Carretera a Laredo km 12, 66050 General Escobedo, Nuevo León'
+where id = '5eed0002-0000-4000-8000-000000000004';
+update public.companies set address = 'Calle Hidalgo 218, Centro, 66400 San Nicolás de los Garza, Nuevo León'
+where id = '5eed0002-0000-4000-8000-000000000006';
+
+-- The public lists of the SAT (W1, D58), as import-sat-lists leaves them. Made
+-- up: Fletes Tapatíos shows the admin's notice of the 69-B list.
+insert into public.sat_list_imports (id, list, status, list_date, row_count, started_at, finished_at) values
+  ('5eed0058-0000-4000-8000-000000000001', '69b', 'completed', (pg_temp.at('-20 days'))::date, 2, pg_temp.at('-6 hours'), pg_temp.at('-6 hours')),
+  ('5eed0058-0000-4000-8000-000000000002', 'not_located', 'completed', (pg_temp.at('-15 days'))::date, 1, pg_temp.at('-6 hours'), pg_temp.at('-6 hours'));
+insert into public.sat_listed_taxpayers (import_id, rfc, list, status, published_on) values
+  ('5eed0058-0000-4000-8000-000000000001', 'FTA140505RS7', '69b', 'presumed', (pg_temp.at('-90 days'))::date),
+  ('5eed0058-0000-4000-8000-000000000001', 'EJE010101AA0', '69b', 'definitive', (pg_temp.at('-2 years'))::date),
+  ('5eed0058-0000-4000-8000-000000000002', 'EJE020202AA0', 'not_located', 'not_located', (pg_temp.at('-3 years'))::date);
 
 update public.profiles p
 set company_id = v.company_id

@@ -24,6 +24,7 @@ export * from './errors';
 export * from './fleet';
 export * from './freight';
 export * from './freight-invoices';
+export * from './identity';
 export * from './internal-chat';
 export * from './legal';
 export * from './loads';

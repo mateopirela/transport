@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 
+import { companyAddressCopy } from '../copy/identity';
 import { validationMessages as m } from '../copy/validation';
 import { emailField, phoneField, placeSchema, timeWindowSchema } from './common';
 import {
   BUSINESS_UNIT_NAME_MAX,
   BUSINESS_UNITS_AT_REGISTRATION_MAX,
+  addressFromFiscal,
+  COMPANY_ADDRESS_MAX,
+  companyAddressSchema,
   companyFiscalSchema,
   companyRegistrationSchema,
+  companyRegistrationWithAddressSchema,
   registerCompanyPayload,
   rfcField,
 } from './company';
@@ -259,7 +264,7 @@ describe('companyRegistrationSchema (RFC and fiscal data)', () => {
     kind: 'carrier',
     personType: 'moral',
     legalName: 'Transportes del Norte, S.A. de C.V.',
-    rfc: 'tno 970701 nn3',
+    rfc: 'tno 970701 nn8',
     fiscalStreet: 'Av. Constitución',
     fiscalExteriorNumber: '400',
     fiscalNeighborhood: 'Centro',
@@ -274,7 +279,7 @@ describe('companyRegistrationSchema (RFC and fiscal data)', () => {
 
   it('accepts a persona moral with a 12-character RFC and normalizes it and the phone', () => {
     const values = companyRegistrationSchema.parse(base);
-    expect(values.rfc).toBe('TNO970701NN3');
+    expect(values.rfc).toBe('TNO970701NN8');
     expect(values.contactPhone).toBe('+528112345678');
     expect(values.fiscalInteriorNumber).toBeUndefined();
   });
@@ -373,7 +378,7 @@ describe('companyRegistrationSchema (RFC and fiscal data)', () => {
     expect('businessUnits' in payload({})).toBe(false);
     expect('businessUnits' in payload({ businessUnits: ['', ' '] })).toBe(false);
     expect('businessUnits' in payload({ kind: 'shipper', businessUnits: [] })).toBe(false);
-    expect(payload({}).rfc).toBe('TNO970701NN3');
+    expect(payload({}).rfc).toBe('TNO970701NN8');
   });
 
   it('reports only the RFC error when the RFC itself is malformed', () => {
@@ -396,8 +401,72 @@ describe('companyRegistrationSchema (RFC and fiscal data)', () => {
     ['TNO97070NN3', m.rfcFormat],
     ['TNO971301NN3', m.rfcDate],
     ['XAXX010101000', m.rfcGeneric],
+    ['TNO970701NN3', m.rfcCheckDigit],
   ])('reports why %s is invalid', (rfc, message) => {
     expect(issues(rfcField, rfc)).toEqual({ '': message });
+  });
+
+  it('takes the address of the company as optional, and sends it when there is one (D57)', () => {
+    const address = 'Av. Ruiz Cortines 1500, Monterrey';
+    expect(companyRegistrationSchema.parse(base).address).toBeUndefined();
+    expect(companyRegistrationSchema.parse({ ...base, address: ' ' }).address).toBeUndefined();
+    expect('address' in registerCompanyPayload(companyRegistrationSchema.parse(base))).toBe(false);
+    const values = companyRegistrationSchema.parse({ ...base, address: ` ${address} ` });
+    expect(registerCompanyPayload(values).address).toBe(address);
+    expect(issues(companyRegistrationSchema, { ...base, address: 'Corta' })).toEqual({
+      address: companyAddressCopy.tooShort,
+    });
+  });
+
+  it('and as required in the schema of the new forms', () => {
+    const address = 'Av. Ruiz Cortines 1500, Monterrey';
+    for (const missing of [undefined, '', '  ']) {
+      expect(issues(companyRegistrationWithAddressSchema, { ...base, address: missing })).toEqual({
+        address: m.required,
+      });
+    }
+    const values = companyRegistrationWithAddressSchema.parse({ ...base, address });
+    expect(registerCompanyPayload(values).address).toBe(address);
+    expect(
+      issues(companyRegistrationWithAddressSchema, { ...base, address, personType: 'fisica' }),
+    ).toEqual({ rfc: m.rfcFisica });
+  });
+});
+
+describe('the address of a company (D57)', () => {
+  it('has 10 to 300 characters', () => {
+    expect(companyAddressSchema.parse({ address: '  Calle 1, 23  ' })).toEqual({
+      address: 'Calle 1, 23',
+    });
+    expect(issues(companyAddressSchema, { address: 'x'.repeat(301) })).toEqual({
+      address: m.tooLong(COMPANY_ADDRESS_MAX),
+    });
+  });
+
+  it('is filled from the fiscal address once it is complete', () => {
+    const fiscal = {
+      fiscalStreet: ' Av. Constitución ',
+      fiscalExteriorNumber: '400',
+      fiscalInteriorNumber: '',
+      fiscalNeighborhood: 'Centro',
+      fiscalPostalCode: '64000',
+      fiscalMunicipality: 'Monterrey',
+      fiscalState: 'Nuevo León',
+    };
+    expect(addressFromFiscal(fiscal)).toBe(
+      'Av. Constitución 400, Centro, 64000 Monterrey, Nuevo León',
+    );
+    expect(addressFromFiscal({ ...fiscal, fiscalInteriorNumber: 'Piso 4' })).toBe(
+      'Av. Constitución 400, Piso 4, Centro, 64000 Monterrey, Nuevo León',
+    );
+    expect(addressFromFiscal({ ...fiscal, fiscalState: null })).toBeNull();
+    expect(addressFromFiscal({})).toBeNull();
+    const long = addressFromFiscal({
+      ...fiscal,
+      fiscalStreet: 'x'.repeat(200),
+      fiscalNeighborhood: 'y'.repeat(120),
+    });
+    expect(companyAddressSchema.safeParse({ address: long }).success).toBe(true);
   });
 });
 

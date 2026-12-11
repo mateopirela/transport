@@ -104,11 +104,11 @@ where id in ('a7000000-0000-4000-8000-000000000005', 'a7000000-0000-4000-8000-00
 -- The companies are registered through the RPC, as the apps do.
 set local role authenticated;
 select tests.login('a7000000-0000-4000-8000-000000000001');
-select public.register_company(tests.payload('shipper', 'ESU050505GH5'));
+select public.register_company(tests.payload('shipper', 'ESU050505GH2'));
 select tests.login('a7000000-0000-4000-8000-000000000002');
-select public.register_company(tests.payload('carrier', 'FSU040404CD4'));
+select public.register_company(tests.payload('carrier', 'FSU040404CD6'));
 select tests.login('a7000000-0000-4000-8000-000000000006');
-select public.register_company(tests.payload('carrier', 'TEQ030303EF3'));
+select public.register_company(tests.payload('carrier', 'TEQ030303EF6'));
 reset role;
 
 -- Definer: the ids are fixtures, whoever is signed in.
@@ -129,22 +129,22 @@ as $$ select id from public.business_units where company_id = tests.company(p_rf
 grant execute on all functions in schema tests to anon, authenticated;
 
 -- Carla coordinates the unit of Fletes S1; Omar drives for it.
-update public.profiles set company_id = tests.company('FSU040404CD4')
+update public.profiles set company_id = tests.company('FSU040404CD6')
 where id in ('a7000000-0000-4000-8000-000000000003', 'a7000000-0000-4000-8000-000000000004');
 insert into public.business_unit_coordinators (business_unit_id, company_id, profile_id)
-values (tests.unit('FSU040404CD4'), tests.company('FSU040404CD4'), 'a7000000-0000-4000-8000-000000000003');
+values (tests.unit('FSU040404CD6'), tests.company('FSU040404CD6'), 'a7000000-0000-4000-8000-000000000003');
 insert into public.operators (id, company_id, profile_id, full_name, phone) values
-  ('d7000000-0000-4000-8000-000000000004', tests.company('FSU040404CD4'), 'a7000000-0000-4000-8000-000000000004',
+  ('d7000000-0000-4000-8000-000000000004', tests.company('FSU040404CD6'), 'a7000000-0000-4000-8000-000000000004',
    'Omar Operador', '+528100000004'),
-  ('d7000000-0000-4000-8000-000000000009', tests.company('FSU040404CD4'), null, 'Pedro Sin Cuenta', '81 5555 0009'),
-  ('d7000000-0000-4000-8000-00000000000a', tests.company('FSU040404CD4'), null, 'Quique Sin Teléfono', null);
+  ('d7000000-0000-4000-8000-000000000009', tests.company('FSU040404CD6'), null, 'Pedro Sin Cuenta', '81 5555 0009'),
+  ('d7000000-0000-4000-8000-00000000000a', tests.company('FSU040404CD6'), null, 'Quique Sin Teléfono', null);
 
 -- The counts below are of this test's decisions only, whatever the database
 -- already holds (rolled back with the transaction).
 delete from public.notifications where type in ('company_approved', 'company_rejected');
 
-select tests.approve_documents(tests.company('FSU040404CD4'));
-select tests.approve_documents(tests.company('ESU050505GH5'));
+select tests.approve_documents(tests.company('FSU040404CD6'));
+select tests.approve_documents(tests.company('ESU050505GH2'));
 
 -- ---------------------------------------------------------------------------
 -- D51 · review_company notifies the company
@@ -159,11 +159,11 @@ select ok(
 set local role authenticated;
 select tests.login('a7000000-0000-4000-8000-000000000005');
 select throws_ok(
-  $$ select public.review_company(tests.company('TEQ030303EF3'), 'approve') $$,
+  $$ select public.review_company(tests.company('TEQ030303EF6'), 'approve') $$,
   '55000', null, 'a company without its documents is not approved'
 );
 select throws_ok(
-  $$ select public.review_company(tests.company('FSU040404CD4'), 'reject') $$,
+  $$ select public.review_company(tests.company('FSU040404CD6'), 'reject') $$,
   '22023', 'a rejection needs a reason', 'a rejection still needs its reason'
 );
 reset role;
@@ -176,18 +176,18 @@ select is(
 set local role authenticated;
 select tests.login('a7000000-0000-4000-8000-000000000002');
 select throws_ok(
-  $$ select public.review_company(tests.company('FSU040404CD4'), 'approve') $$,
+  $$ select public.review_company(tests.company('FSU040404CD6'), 'approve') $$,
   '42501', 'only admins can review companies', 'a manager cannot approve their own company'
 );
 select tests.login('a7000000-0000-4000-8000-000000000007');
 select throws_ok(
-  $$ select public.review_company(tests.company('FSU040404CD4'), 'approve') $$,
+  $$ select public.review_company(tests.company('FSU040404CD6'), 'approve') $$,
   '42501', 'only admins can review companies', 'an account without a company cannot review one'
 );
 select tests.logout();
 set local role anon;
 select throws_ok(
-  $$ select public.review_company(tests.company('FSU040404CD4'), 'approve') $$,
+  $$ select public.review_company(tests.company('FSU040404CD6'), 'approve') $$,
   '42501', null, 'anon cannot call review_company'
 );
 reset role;
@@ -196,14 +196,14 @@ reset role;
 set local role authenticated;
 select tests.login('a7000000-0000-4000-8000-000000000005');
 select is(
-  public.review_company(tests.company('FSU040404CD4'), 'reject', '  La constancia no coincide con el RFC.  '),
+  public.review_company(tests.company('FSU040404CD6'), 'reject', '  La constancia no coincide con el RFC.  '),
   'rejected'::public.verification_status, 'the admin rejects the carrier'
 );
 reset role;
 select results_eq(
   $$ select type, data from tests.notices('a7000000-0000-4000-8000-000000000002') $$,
   $$ values ('company_rejected', jsonb_build_object(
-       'companyId', tests.company('FSU040404CD4'), 'companyName', 'Empresa FSU040404CD4',
+       'companyId', tests.company('FSU040404CD6'), 'companyName', 'Empresa FSU040404CD6',
        'reason', 'La constancia no coincide con el RFC.')) $$,
   'the manager is told of the rejection, with the reason'
 );
@@ -229,34 +229,34 @@ select tests.login('a7000000-0000-4000-8000-000000000002');
 select public.request_company_review();
 select tests.login('a7000000-0000-4000-8000-000000000005');
 select is(
-  public.review_company(tests.company('FSU040404CD4'), 'approve'),
+  public.review_company(tests.company('FSU040404CD6'), 'approve'),
   'approved'::public.verification_status, 'the admin approves the carrier'
 );
 select is(
-  public.review_company(tests.company('ESU050505GH5'), 'approve', 'Todo en orden'),
+  public.review_company(tests.company('ESU050505GH2'), 'approve', 'Todo en orden'),
   'approved'::public.verification_status, 'the admin approves the shipper'
 );
 reset role;
 select results_eq(
   $$ select type, data from tests.notices('a7000000-0000-4000-8000-000000000002') $$,
   $$ values ('company_approved', jsonb_build_object(
-               'companyId', tests.company('FSU040404CD4'), 'companyName', 'Empresa FSU040404CD4')),
+               'companyId', tests.company('FSU040404CD6'), 'companyName', 'Empresa FSU040404CD6')),
             ('company_rejected', jsonb_build_object(
-               'companyId', tests.company('FSU040404CD4'), 'companyName', 'Empresa FSU040404CD4',
+               'companyId', tests.company('FSU040404CD6'), 'companyName', 'Empresa FSU040404CD6',
                'reason', 'La constancia no coincide con el RFC.')) $$,
   'the manager is told of the approval; an approval carries no reason'
 );
 select results_eq(
   $$ select type, data from tests.notices('a7000000-0000-4000-8000-000000000001') $$,
   $$ values ('company_approved', jsonb_build_object(
-       'companyId', tests.company('ESU050505GH5'), 'companyName', 'Empresa ESU050505GH5')) $$,
+       'companyId', tests.company('ESU050505GH2'), 'companyName', 'Empresa ESU050505GH2')) $$,
   'the shipper is told of the approval of their own company only, without the admin''s internal note'
 );
 
 -- A suspension has no notice (D51 covers the approval and the rejection).
 set local role authenticated;
 select tests.login('a7000000-0000-4000-8000-000000000005');
-select public.review_company(tests.company('ESU050505GH5'), 'suspend', 'Adeudo');
+select public.review_company(tests.company('ESU050505GH2'), 'suspend', 'Adeudo');
 reset role;
 select is(
   (select count(*)::int from tests.notices('a7000000-0000-4000-8000-000000000001')),
@@ -278,16 +278,16 @@ select is(
 reset role;
 
 -- An admin who belongs to the company they review is not told of their own decision.
-update public.profiles set role = 'manager', company_id = tests.company('TEQ030303EF3')
+update public.profiles set role = 'manager', company_id = tests.company('TEQ030303EF6')
 where id = 'a7000000-0000-4000-8000-000000000008';
-select tests.approve_documents(tests.company('TEQ030303EF3'));
+select tests.approve_documents(tests.company('TEQ030303EF6'));
 set local role authenticated;
 select tests.login('a7000000-0000-4000-8000-000000000005');
-select public.review_company(tests.company('TEQ030303EF3'), 'approve');
+select public.review_company(tests.company('TEQ030303EF6'), 'approve');
 reset role;
 select results_eq(
   $$ select n.user_id from public.notifications n
-     where n.type = 'company_approved' and n.data ->> 'companyId' = tests.company('TEQ030303EF3')::text
+     where n.type = 'company_approved' and n.data ->> 'companyId' = tests.company('TEQ030303EF6')::text
      order by n.user_id $$,
   $$ values ('a7000000-0000-4000-8000-000000000006'::uuid), ('a7000000-0000-4000-8000-000000000008'::uuid) $$,
   'every manager of the company is told'
@@ -317,12 +317,12 @@ grant execute on function tests.register_error(jsonb) to anon, authenticated;
 set local role authenticated;
 select tests.login('a7000000-0000-4000-8000-000000000007');
 select is(
-  tests.register_error(tests.payload('shipper', 'FSU040404CD4')),
+  tests.register_error(tests.payload('shipper', 'FSU040404CD6')),
   '23505|rfc already registered (companies_rfc_key)|rfc_taken',
   'a repeated RFC raises 23505 with the detail rfc_taken (and the constraint name older builds read)'
 );
 select is(
-  tests.register_error(tests.payload('shipper', 'fsu-040404 cd4')),
+  tests.register_error(tests.payload('shipper', 'fsu-040404 cd6')),
   '23505|rfc already registered (companies_rfc_key)|rfc_taken',
   'the RFC is compared as it is stored: without spaces or dashes, in upper case'
 );
@@ -331,18 +331,18 @@ select is(
   null, 'the account is left without a company: it can fix the RFC and try again'
 );
 select lives_ok(
-  $$ select public.register_company(tests.payload('shipper', 'NUE060606IJ6')) $$,
+  $$ select public.register_company(tests.payload('shipper', 'NUE060606IJ3')) $$,
   'with a free RFC the same account registers its company'
 );
 select throws_ok(
-  $$ select public.register_company(tests.payload('shipper', 'FSU040404CD4')) $$,
+  $$ select public.register_company(tests.payload('shipper', 'FSU040404CD6')) $$,
   '42501', 'user already belongs to a company',
   'an account with a company learns nothing about another RFC'
 );
 select tests.logout();
 set local role anon;
 select throws_ok(
-  $$ select public.register_company(tests.payload('shipper', 'FSU040404CD4')) $$,
+  $$ select public.register_company(tests.payload('shipper', 'FSU040404CD6')) $$,
   '42501', null, 'anon cannot ask whether an RFC is registered'
 );
 reset role;
@@ -376,9 +376,9 @@ set local role authenticated;
 select tests.login('a7000000-0000-4000-8000-000000000002');
 insert into tests.tokens
 select 'with_phone', token
-from public.create_invitation('operator', array[tests.unit('FSU040404CD4')], null, 'Nuevo Operador', 168, '81 2222 3333');
+from public.create_invitation('operator', array[tests.unit('FSU040404CD6')], null, 'Nuevo Operador', 168, '81 2222 3333');
 insert into tests.tokens
-select 'without_phone', token from public.create_invitation('operator', array[tests.unit('FSU040404CD4')], null, 'Otro Operador');
+select 'without_phone', token from public.create_invitation('operator', array[tests.unit('FSU040404CD6')], null, 'Otro Operador');
 insert into tests.tokens
 select 'row_phone', token from public.create_invitation('operator', '{}', 'd7000000-0000-4000-8000-000000000009');
 insert into tests.tokens
@@ -387,17 +387,17 @@ insert into tests.tokens
 select 'row_typed', token
 from public.create_invitation('operator', '{}', 'd7000000-0000-4000-8000-000000000009', null, 168, '+52 1 81 7777 8888');
 insert into tests.tokens
-select 'coordinator', token from public.create_invitation('coordinator', array[tests.unit('FSU040404CD4')], null, 'Coordinadora');
+select 'coordinator', token from public.create_invitation('coordinator', array[tests.unit('FSU040404CD6')], null, 'Coordinadora');
 insert into tests.tokens
 select 'blank_phone', token
-from public.create_invitation('operator', array[tests.unit('FSU040404CD4')], null, 'Sin Teléfono', 168, '   ');
+from public.create_invitation('operator', array[tests.unit('FSU040404CD6')], null, 'Sin Teléfono', 168, '   ');
 
 select throws_ok(
-  $$ select public.create_invitation('operator', array[tests.unit('FSU040404CD4')], null, 'Malo', 168, '12345') $$,
+  $$ select public.create_invitation('operator', array[tests.unit('FSU040404CD6')], null, 'Malo', 168, '12345') $$,
   '22023', 'invalid p_invitee_phone', 'a phone that is not one is refused'
 );
 select throws_ok(
-  $$ select public.create_invitation('coordinator', array[tests.unit('FSU040404CD4')], null, 'Coord', 168, '8122223333') $$,
+  $$ select public.create_invitation('coordinator', array[tests.unit('FSU040404CD6')], null, 'Coord', 168, '8122223333') $$,
   '22023', 'p_invitee_phone is only for operator invitations', 'a coordinator link carries no phone'
 );
 select throws_ok(
@@ -407,24 +407,24 @@ select throws_ok(
 -- The authorization of create_invitation is unchanged by the new parameter.
 select tests.login('a7000000-0000-4000-8000-000000000006');
 select throws_ok(
-  $$ select public.create_invitation('operator', array[tests.unit('FSU040404CD4')], null, 'Intruso', 168, '8122223333') $$,
+  $$ select public.create_invitation('operator', array[tests.unit('FSU040404CD6')], null, 'Intruso', 168, '8122223333') $$,
   '42501', 'business unit not found', 'another carrier cannot invite into this company, with or without a phone'
 );
 select tests.login('a7000000-0000-4000-8000-000000000001');
 select throws_ok(
-  $$ select public.create_invitation('operator', array[tests.unit('FSU040404CD4')], null, 'Intruso', 168, '8122223333') $$,
+  $$ select public.create_invitation('operator', array[tests.unit('FSU040404CD6')], null, 'Intruso', 168, '8122223333') $$,
   '42501', 'only the staff of a carrier company can invite', 'a shipper cannot invite'
 );
 select tests.login('a7000000-0000-4000-8000-000000000004');
 select throws_ok(
-  $$ select public.create_invitation('operator', array[tests.unit('FSU040404CD4')], null, 'Intruso', 168, '8122223333') $$,
+  $$ select public.create_invitation('operator', array[tests.unit('FSU040404CD6')], null, 'Intruso', 168, '8122223333') $$,
   '42501', null, 'an operator cannot invite'
 );
 reset role;
 
 select results_eq(
   $$ select i.invitee_name, i.invitee_phone from public.invitations i
-     where i.company_id = tests.company('FSU040404CD4') and i.revoked_at is null
+     where i.company_id = tests.company('FSU040404CD6') and i.revoked_at is null
      order by i.invitee_name $$,
   $$ values ('Coordinadora', null), ('Nuevo Operador', '+528122223333'), ('Otro Operador', null),
             ('Pedro Sin Cuenta', '+528177778888'), ('Quique Sin Teléfono', null), ('Sin Teléfono', null) $$,
@@ -499,7 +499,7 @@ reset role;
 set local role authenticated;
 select tests.login('a7000000-0000-4000-8000-000000000006');
 select is(
-  (select count(*)::int from public.invitations where company_id = tests.company('FSU040404CD4')),
+  (select count(*)::int from public.invitations where company_id = tests.company('FSU040404CD6')),
   0, 'another carrier reads no invitation (nor its phone) of this company'
 );
 reset role;

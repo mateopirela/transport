@@ -79,7 +79,7 @@ const SAVED = {
   kind: 'owner_operator',
   personType: 'fisica',
   legalName: 'José Sánchez Méndez',
-  rfc: 'SAMJ800101AB1',
+  rfc: 'SAMJ800101AB4',
   fiscalStreet: 'Av. Constitución',
   fiscalExteriorNumber: '100',
   fiscalNeighborhood: 'Centro',
@@ -99,7 +99,7 @@ describe('company setup (D42, R2)', () => {
     expect(registerPendingCompany).toHaveBeenCalledTimes(1);
     expect(registerPendingCompany.mock.calls[0]?.[0]).toMatchObject({
       kind: 'owner_operator',
-      rfc: 'SAMJ800101AB1',
+      rfc: 'SAMJ800101AB4',
     });
     expect(refreshProfile).toHaveBeenCalledTimes(1);
     const loading = root.findAll(
@@ -115,7 +115,7 @@ describe('company setup (D42, R2)', () => {
     const root = await render(<CompanySetup />);
     expect(refreshProfile).not.toHaveBeenCalled();
     expect(texts(root)).toContain(mobileErrorCopy.rfcTaken);
-    expect(input(root, mobileCompanyCopy.rfcLabel).props.value).toBe('SAMJ800101AB1');
+    expect(input(root, mobileCompanyCopy.rfcLabel).props.value).toBe('SAMJ800101AB4');
     expect(input(root, authCopy.fields.fiscalName).props.value).toBe('José Sánchez Méndez');
     expect(labels(root)).not.toContain(mobileCompanyCopy.legalRepresentativeLabel);
   });

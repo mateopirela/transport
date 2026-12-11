@@ -42,6 +42,13 @@ describe('a repeated RFC (S1, D50-5)', () => {
     );
   });
 
+  it('the check digit of the RFC and the phone that is not confirmed (W1)', () => {
+    expect(
+      toErrorKey({ code: '22023', message: 'invalid rfc check digit', details: 'rfc_check_digit' }),
+    ).toBe('rfcCheckDigit');
+    expect(toErrorKey({ code: '42501', message: 'phone not confirmed' })).toBe('phoneNotConfirmed');
+  });
+
   it('is still recognized from a database from before S1, and is not any unique violation', () => {
     expect(
       toErrorKey({

@@ -28,9 +28,10 @@ function isValidRfcDate(yy: number, mm: number, dd: number): boolean {
 }
 
 /**
- * Validates structure and embedded date. The check digit is intentionally not
- * enforced here (some older RFCs do not satisfy it and a false rejection would
- * block onboarding); use `hasValidRfcCheckDigit` as a hint for admin review.
+ * Validates structure and embedded date. The check digit is not enforced here
+ * (some older RFCs do not satisfy it, and companies from before W1 may carry
+ * one); registering an RFC asks for it too, in `rfcField` and in
+ * register_company (D58).
  */
 export function parseRfc(input: string): RfcResult {
   const rfc = normalizeRfc(input);
@@ -49,17 +50,23 @@ export function isValidRfc(input: string, kind?: RfcKind): boolean {
 
 const CHECK_DIGIT_ALPHABET = '0123456789ABCDEFGHIJKLMN&OPQRSTUVWXYZ Ñ';
 
-/** SAT check digit (módulo 11) of a structurally valid RFC. */
-export function hasValidRfcCheckDigit(input: string): boolean {
-  const result = parseRfc(input);
-  if (!result.ok) return false;
+/**
+ * The SAT check digit (módulo 11) of an RFC, computed from every character
+ * but the last. Mirrored by public.rfc_check_digit_ok.
+ */
+export function rfcCheckDigit(rfc: string): string {
   // Personas morales are padded to 13 characters with a leading space.
-  const padded = result.rfc.padStart(13, ' ');
+  const padded = rfc.padStart(13, ' ');
   let sum = 0;
   for (let i = 0; i < 12; i++) {
     sum += CHECK_DIGIT_ALPHABET.indexOf(padded.charAt(i)) * (13 - i);
   }
   const remainder = sum % 11;
-  const expected = remainder === 0 ? '0' : 11 - remainder === 10 ? 'A' : String(11 - remainder);
-  return padded.charAt(12) === expected;
+  return remainder === 0 ? '0' : remainder === 1 ? 'A' : String(11 - remainder);
+}
+
+/** Whether a structurally valid RFC carries its check digit. */
+export function hasValidRfcCheckDigit(input: string): boolean {
+  const result = parseRfc(input);
+  return result.ok && result.rfc.slice(-1) === rfcCheckDigit(result.rfc);
 }

@@ -242,6 +242,9 @@ export const mobileErrorCopy = {
   sessionsNotRevoked:
     'Guardamos tu contraseña nueva, pero no pudimos cerrar las sesiones abiertas. Pide a tu transportista un enlace nuevo para cerrarlas.',
   rfcTaken: 'Ya hay una empresa registrada con este RFC.',
+  rfcCheckDigit:
+    'El RFC no coincide con su dígito verificador. Revísalo en tu Constancia de Situación Fiscal; si es correcto, escríbenos.',
+  phoneNotConfirmed: 'Confirma tu teléfono antes de unirte a la empresa.',
   missingFiscalData: 'Faltan datos fiscales. Revisa el domicilio fiscal y el representante legal.',
   phoneInvalid: 'Escribe un teléfono válido de 10 dígitos.',
   unknown: 'Algo salió mal. Inténtalo de nuevo.',

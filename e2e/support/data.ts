@@ -1,20 +1,18 @@
 // Pure helpers of the end-to-end suite (tested in data.test.ts).
+import { rfcCheckDigit } from '@transport/shared';
 
 const ALNUM = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-const LAST = 'A0123456789';
 
 /**
- * A structurally valid RFC of a persona moral (3 letters + YYMMDD +
- * homoclave), different for each `n` in [0, 14256). The SAT check digit is not
- * enforced by the app (see parseRfc), so it is not computed here.
+ * An RFC of a persona moral (3 letters + YYMMDD + homoclave) with its check
+ * digit, which registering a company asks for (D58): different for each `n`
+ * in [0, 14256), by the day of the date and the two free characters.
  */
 export function testMoralRfc(n: number): string {
-  const i = Math.abs(Math.trunc(n)) % (36 * 36 * LAST.length);
-  const homoclave =
-    ALNUM.charAt(i % 36) +
-    ALNUM.charAt(Math.floor(i / 36) % 36) +
-    LAST.charAt(Math.floor(i / 1296));
-  return `PRU900101${homoclave}`;
+  const i = Math.abs(Math.trunc(n)) % (36 * 36 * 11);
+  const day = String(1 + Math.floor(i / 1296)).padStart(2, '0');
+  const base = `PRU9001${day}${ALNUM.charAt(i % 36)}${ALNUM.charAt(Math.floor(i / 36) % 36)}`;
+  return `${base}${rfcCheckDigit(`${base}0`)}`;
 }
 
 /**

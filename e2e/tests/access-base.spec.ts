@@ -36,7 +36,7 @@ const password = 'Prueba1234';
 const SUBJECT_CONFIRM = 'Confirma tu correo';
 const SUBJECT_RECOVER = 'Recupera tu contraseña';
 /** Transportes Regios del Norte (seed): an RFC that is already registered. */
-const TAKEN_RFC = 'TRN120210LP5';
+const TAKEN_RFC = 'TRN120210LP4';
 
 function anonClient(flowType: 'implicit' | 'pkce' = 'implicit') {
   const { url, anonKey } = supabaseSettings();

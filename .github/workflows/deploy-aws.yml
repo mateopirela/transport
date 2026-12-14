@@ -280,20 +280,25 @@ jobs:
           fi
           echo "url=$url" >> "$GITHUB_OUTPUT"
 
-      # Proves that the server compute and proxy.ts run on Amplify: the sign-in
-      # page renders, and a protected page without a session redirects to it
-      # (the proxy's optimistic redirect, apps/web/src/lib/routing.ts).
+      # Proves that the server compute and proxy.ts run on Amplify:
+      #   - /login renders (server compute);
+      #   - a path with no page redirects to /login?next=<path>. Only proxy.ts
+      #     does that (apps/web/src/lib/routing.ts sends any path that is not
+      #     public to sign-in); without the proxy the same path is a 404. A
+      #     protected page such as /cliente would not tell them apart: its
+      #     layout (requireAccess) redirects to the same URL by itself.
       - name: Smoke test
         env:
           URL: ${{ steps.amplify.outputs.url }}
         run: |
+          probe=/amplify-smoke-proxy-check
           check() {
             login=$(curl -s -o /dev/null -w '%{http_code}' "$URL/login")
-            redirect=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$URL/cliente")
-            echo "GET /login: $login; GET /cliente: $redirect"
+            redirect=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$URL$probe")
+            echo "GET /login: $login; GET $probe: $redirect"
             [ "$login" = 200 ] || return 1
             case "$redirect" in
-              30[78]\ *"/login"*) return 0 ;;
+              30[78]\ *"/login?next=%2Famplify-smoke-proxy-check") return 0 ;;
               *) return 1 ;;
             esac
           }

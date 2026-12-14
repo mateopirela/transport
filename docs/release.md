@@ -309,7 +309,7 @@ Qué hace el job `web` (en cada push a `main`, y en una ejecución manual solo s
 2. Compila con [scripts/amplify-web-build.sh](../scripts/amplify-web-build.sh) **antes** de tener credenciales de AWS: instala con `node_modules` plano (`nodeLinker=hoisted`, solo en ese comando; el adaptador no puede empaquetar los enlaces del almacén aislado de pnpm para el cómputo de `proxy.ts`), corre el adaptador de Next.js de Amplify (`@aws-amplifygen3/adapter-nextjs`, fijo en el lockfile) y revisa que `.amplify/deployment-manifest.json` traiga el cómputo del servidor y el de `proxy.ts`, en Node.js 24.
 3. Instala la AWS CLI v2 más reciente (la del runner puede no traer `amplifygen3`), asume el rol y comprueba que la cuenta sea 319698060311.
 4. `aws amplifygen3 deploy --prebuilt --app transport-web --env preview` desde `apps/web` (lee [apps/web/amplify.jsonc](../apps/web/amplify.jsonc)). La primera vez crea la app `transport-web`. Sube lo compilado, sin compilar del lado de Amplify, y espera a que termine.
-5. Prueba de humo contra la URL que imprime el despliegue: `/login` responde 200 y `/cliente` sin sesión redirige a `/login` (la redirección la hace `proxy.ts`). La URL queda en el resumen del job.
+5. Prueba de humo contra la URL que imprime el despliegue: `/login` responde 200 y una ruta sin página (`/amplify-smoke-proxy-check`) redirige a `/login?next=…`. Esa redirección solo la hace `proxy.ts`; sin él la ruta da 404 (con `/cliente` no se notaría, porque su layout redirige igual). La URL queda en el resumen del job.
 
 En los PR, CI corre `web (amplify build)`: el mismo script, sin credenciales ni despliegue.
 

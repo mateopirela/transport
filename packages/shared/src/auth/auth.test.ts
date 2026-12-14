@@ -351,6 +351,7 @@ describe('Cognito client', () => {
       AssociateSoftwareToken: { SecretCode: 'SECRET' },
       VerifySoftwareToken: { Status: 'SUCCESS' },
       SetUserMFAPreference: {},
+      GlobalSignOut: {},
     });
     expect(await client.startTotpEnrollment('token')).toEqual({ secret: 'SECRET' });
     await client.verifyTotpEnrollment('token', '123456');
@@ -358,6 +359,8 @@ describe('Cognito client', () => {
       'AssociateSoftwareToken',
       'VerifySoftwareToken',
       'SetUserMFAPreference',
+      // Sessions from before TOTP must not refresh into aal2 tokens.
+      'GlobalSignOut',
     ]);
     expect(calls[2]?.body).toEqual({
       AccessToken: 'token',
@@ -488,6 +491,50 @@ describe('session store', () => {
     });
     await expect(o.current()).rejects.toMatchObject({ code: 'network_error' });
     expect(offline.value).not.toBeNull();
+  });
+
+  it('keeps the session on a rate limit or a Cognito outage', async () => {
+    for (const [type, status] of [
+      ['TooManyRequestsException', 429],
+      ['InternalErrorException', 500],
+    ] as const) {
+      const storage = memory(stored(900));
+      const s = store(storage, {
+        refresh: async () => {
+          throw toCognitoAuthError(type, 'try later', status);
+        },
+      });
+      await expect(s.current()).rejects.toBeInstanceOf(CognitoAuthError);
+      expect(storage.value).not.toBeNull();
+    }
+  });
+
+  it('drops a refresh that finishes after a sign-out', async () => {
+    const storage = memory(stored(900));
+    let answer: (session: unknown) => void = () => undefined;
+    const s = store(storage, {
+      refresh: () => new Promise((resolve) => (answer = resolve)),
+      revoke: async () => undefined,
+    });
+    const pending = s.current();
+    await s.signOut();
+    answer(JSON.parse(stored(9_000)));
+    expect(await pending).toBeNull();
+    expect(storage.value).toBeNull();
+  });
+
+  it('drops a failed refresh that finishes after another account signs in', async () => {
+    const storage = memory(stored(900));
+    let fail: (error: unknown) => void = () => undefined;
+    const s = store(storage, {
+      refresh: () => new Promise((_resolve, reject) => (fail = reject)),
+    });
+    const pending = s.current();
+    const other = { ...JSON.parse(stored(9_000)), userId: '22222222-2222-4222-8222-222222222222' };
+    await s.save(other);
+    fail(toCognitoAuthError('NotAuthorizedException', 'revoked', 400));
+    expect(await pending).toMatchObject({ userId: other.userId });
+    expect(JSON.parse(storage.value ?? '{}')).toMatchObject({ userId: other.userId });
   });
 
   it('ignores a broken stored value', async () => {

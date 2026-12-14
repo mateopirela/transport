@@ -386,9 +386,13 @@ export function createCognitoClient(settings: CognitoSettings, fetchImpl: Cognit
     },
 
     /**
-     * TOTP enrollment, step 2: checks the first code and turns TOTP on, so
-     * every later sign-in asks for it and the tokens carry aal2 (the pre
-     * token trigger). The current tokens stay aal1 until refresh().
+     * TOTP enrollment, step 2: checks the first code, turns TOTP on and then
+     * signs the account out of every device (GlobalSignOut revokes all its
+     * refresh tokens). The pre token trigger gives aal2 to any token of an
+     * account with TOTP on, and a refresh does not ask for the code, so a
+     * refresh token issued before this point must not survive it: the person
+     * signs in again with the code and only that new session is aal2. The
+     * caller drops the local session after this resolves.
      */
     async verifyTotpEnrollment(accessToken: string, code: string, deviceName = 'Autenticador') {
       const answer = await call<{ Status?: string }>(
@@ -407,6 +411,7 @@ export function createCognitoClient(settings: CognitoSettings, fetchImpl: Cognit
         },
         'mfa',
       );
+      await call('GlobalSignOut', { AccessToken: accessToken });
     },
 
     /** Phone verification (D15-E4): Cognito texts a code to the new phone. */

@@ -3,7 +3,8 @@ import { CognitoAuthError, type CognitoClient, type CognitoSessionStore } from '
 import type { AuthBackend } from './auth';
 
 // The app's access flows on Amazon Cognito (AWS7, AUTH_BACKEND=cognito):
-// sign-in, registration, sign-out and the phone code. What is data and not
+// sign-in, sign-out and the phone code. Registration keeps going to
+// Supabase until the cutover. What is data and not
 // access (invitations, the company, the terms, profiles.phone) keeps going
 // to the database through `data` (Supabase today, PostgREST on AWS with
 // DATA_BACKEND=aws in AWS8).
@@ -58,21 +59,25 @@ export function createCognitoAuthBackend(deps: {
       }
     },
 
-    async signUp({ email, password, metadata }) {
-      const outcome = await attempt(() =>
-        cognito.signUp({ email, password, fullName: metadata.full_name, phone: metadata.phone }),
-      );
-      // Cognito emails a code; there is no session until it is confirmed.
-      return { ...outcome, hasSession: false };
-    },
+    // Registration stays on Supabase until the cutover (docs/release.md
+    // §7.6): the account, its metadata and the confirmation link work as
+    // today, and its first sign-in here moves it to Cognito (Migrate user)
+    // with the same uuid. Creating it in Cognito now would leave a second
+    // account that blocks that migration.
+    signUp: (input) => data.signUp(input),
+    exchangeCode: (code) => data.exchangeCode(code),
 
     async signOut() {
       await sessions.signOut();
+      // The confirmation link (exchangeCode) can leave a Supabase session on
+      // the device: drop it too.
+      try {
+        await data.signOut();
+      } catch {
+        // Nothing to drop, or offline: the Cognito session is already gone.
+      }
       return { error: null };
     },
-
-    // Cognito confirms with codes, not with links that bring a PKCE code back.
-    exchangeCode: async () => failure('unsupported', 'Links are not used with Cognito'),
 
     acceptCoordinatorInvitation: (token) => data.acceptCoordinatorInvitation(token),
     redeemInvitation: (body) => data.redeemInvitation(body),
@@ -80,8 +85,8 @@ export function createCognitoAuthBackend(deps: {
     acceptTerms: (version) => data.acceptTerms(version),
     updatePhone: (userId, phone) => data.updatePhone(userId, phone),
 
-    // Cognito keeps no free-form user metadata: nothing to clear.
-    clearPendingCompany: async () => ({ error: null }),
+    // The pending company lives in the Supabase account's metadata.
+    clearPendingCompany: () => data.clearPendingCompany(),
 
     sendPhoneCode: (phone) =>
       attempt(async () => cognito.sendPhoneCode(await accessToken(), phone)),

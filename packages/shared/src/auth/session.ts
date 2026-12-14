@@ -14,6 +14,18 @@ export interface SessionStorage {
 
 export type SessionListener = (session: CognitoSession | null) => void;
 
+/**
+ * Cognito errors that mean the refresh token is no longer valid (revoked,
+ * expired, or the account is gone or disabled). Anything else (rate limits,
+ * 5xx, network) keeps the session so the caller can retry.
+ */
+const SESSION_ENDED = new Set([
+  'NotAuthorizedException',
+  'UserNotFoundException',
+  'UserNotConfirmedException',
+  'PasswordResetRequiredException',
+]);
+
 /** Refresh this many seconds before the access token expires. */
 export const REFRESH_MARGIN_SECONDS = 60;
 
@@ -46,32 +58,45 @@ export function createCognitoSessionStore(options: {
   const now = options.now ?? (() => Math.floor(Date.now() / 1000));
   const listeners = new Set<SessionListener>();
   let refreshing: Promise<CognitoSession | null> | null = null;
+  // Bumped on every save and clear: a refresh that started before a newer
+  // write (sign-out, another account) drops its result instead of
+  // overwriting that write.
+  let generation = 0;
 
   const emit = (session: CognitoSession | null) => {
     for (const listener of listeners) listener(session);
   };
 
   async function save(session: CognitoSession): Promise<void> {
+    generation += 1;
     await storage.set(JSON.stringify(session));
     emit(session);
   }
 
   async function clear(): Promise<void> {
+    generation += 1;
     await storage.remove();
     emit(null);
   }
 
-  async function refresh(session: CognitoSession): Promise<CognitoSession | null> {
+  async function refresh(
+    session: CognitoSession,
+    /** The generation when `session` was read from storage. */
+    started: number,
+  ): Promise<CognitoSession | null> {
     // One refresh at a time: Cognito would accept both, but two writers race.
     refreshing ??= (async () => {
       try {
         const next = await client.refresh(session.refreshToken);
+        if (generation !== started) return parse(await storage.get());
         await save(next);
         return next;
       } catch (error) {
+        if (generation !== started) return parse(await storage.get());
         // A revoked or expired refresh token ends the session; a network
-        // error keeps it (the app may be offline) and the caller retries.
-        if (error instanceof CognitoAuthError && error.code !== 'network_error') {
+        // error, a rate limit or a Cognito outage keeps it and the caller
+        // retries.
+        if (error instanceof CognitoAuthError && SESSION_ENDED.has(error.cognitoType)) {
           await clear();
           return null;
         }
@@ -94,16 +119,18 @@ export function createCognitoSessionStore(options: {
 
     /** A session with a usable access token, refreshing it if needed; null when signed out. */
     async current(): Promise<CognitoSession | null> {
+      const read = generation;
       const session = parse(await storage.get());
       if (!session) return null;
       if (session.expiresAt - REFRESH_MARGIN_SECONDS > now()) return session;
-      return refresh(session);
+      return refresh(session, read);
     },
 
-    /** Refreshes now, e.g. after turning TOTP on so the token carries aal2. */
+    /** Refreshes now (the access token's claims are read again by the pre token trigger). */
     async refreshNow(): Promise<CognitoSession | null> {
+      const read = generation;
       const session = parse(await storage.get());
-      return session ? refresh(session) : null;
+      return session ? refresh(session, read) : null;
     },
 
     /**

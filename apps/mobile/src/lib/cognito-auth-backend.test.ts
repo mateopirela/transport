@@ -32,6 +32,10 @@ function setup(cognito: Partial<CognitoClient>, current: CognitoSession | null =
     registerCompany: vi.fn(async () => ({ error: null })),
     acceptTerms: vi.fn(async () => ({ error: null })),
     updatePhone: vi.fn(async () => ({ error: null })),
+    signUp: vi.fn(async () => ({ error: null, hasSession: false })),
+    exchangeCode: vi.fn(async () => ({ error: null })),
+    signOut: vi.fn(async () => ({ error: null })),
+    clearPendingCompany: vi.fn(async () => ({ error: null })),
   } as unknown as AuthBackend;
   const backend = createCognitoAuthBackend({
     cognito: cognito as CognitoClient,
@@ -84,32 +88,27 @@ describe('Cognito auth backend (app)', () => {
     });
   });
 
-  it('registers with a code and no session, without the metadata', async () => {
-    const signUp = vi.fn(async () => ({
-      confirmed: false,
-      delivery: { medium: 'EMAIL' as const, destination: 'a***' },
-    }));
-    const { backend } = setup({ signUp });
-    expect(
-      await backend.signUp({
-        email: 'ana@example.com',
-        password: 'secreta123',
-        redirectTo: 'transport://auth/callback',
-        metadata: METADATA,
-      }),
-    ).toEqual({ error: null, hasSession: false });
-    expect(signUp).toHaveBeenCalledWith({
+  it('keeps registration and its confirmation link on Supabase until the cutover', async () => {
+    const signUp = vi.fn();
+    const { backend, data } = setup({ signUp });
+    const input = {
       email: 'ana@example.com',
       password: 'secreta123',
-      fullName: 'Ana Peña',
-      phone: '+5218112345678',
-    });
+      redirectTo: 'transport://auth/callback',
+      metadata: METADATA,
+    };
+    expect(await backend.signUp(input)).toEqual({ error: null, hasSession: false });
+    expect(data.signUp).toHaveBeenCalledWith(input);
+    expect(signUp).not.toHaveBeenCalled();
+    expect(await backend.exchangeCode('code')).toEqual({ error: null });
+    expect(data.exchangeCode).toHaveBeenCalledWith('code');
   });
 
-  it('signs out through the session store', async () => {
-    const { backend, sessions } = setup({});
+  it('signs out of Cognito and drops any Supabase session left on the device', async () => {
+    const { backend, sessions, data } = setup({});
     expect(await backend.signOut()).toEqual({ error: null });
     expect(sessions.signOut).toHaveBeenCalled();
+    expect(data.signOut).toHaveBeenCalled();
   });
 
   it('sends and checks the phone code with the access token', async () => {
@@ -144,7 +143,7 @@ describe('Cognito auth backend (app)', () => {
     expect(data.updatePhone).toHaveBeenCalledWith('u', '+5218112345678');
     expect(data.redeemInvitation).toHaveBeenCalled();
     expect(await backend.clearPendingCompany()).toEqual({ error: null });
-    expect((await backend.exchangeCode('code')).error).toMatchObject({ code: 'unsupported' });
+    expect(data.clearPendingCompany).toHaveBeenCalled();
   });
 });
 

@@ -19,8 +19,13 @@ import { APP_USER_ID_ATTRIBUTE, APP_USER_ID_CLAIM, isUuid } from './claims.js';
  *     demands it (D46). The event does not say whether this sign-in passed
  *     the second factor, so the trigger asks Cognito for the account's MFA
  *     settings: with TOTP on, Cognito asks for the code on every sign-in
- *     (the pool keeps no remembered devices), so a token of that account
- *     always comes from a sign-in that passed it.
+ *     (the pool keeps no remembered devices), so a sign-in of that account
+ *     always passed it. A refresh (TokenGeneration_RefreshTokens) does not
+ *     ask for the code, so a refresh token issued before TOTP was turned on
+ *     would also get aal2: enrolling therefore ends with GlobalSignOut,
+ *     which revokes every earlier refresh token of the account
+ *     (verifyTotpEnrollment in packages/shared/src/auth/cognito.ts). Only
+ *     refresh tokens from a sign-in with the code are left.
  *
  * Any doubt fails closed: no valid id means no token, and a failed lookup
  * means `aal1`.

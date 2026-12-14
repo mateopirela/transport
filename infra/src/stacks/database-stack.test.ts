@@ -85,7 +85,7 @@ describe('DatabaseStack', () => {
     staging.template.hasResource('AWS::RDS::DBCluster', { DeletionPolicy: 'Snapshot' });
   });
 
-  it('preloads pg_cron and requires TLS', () => {
+  it('preloads pg_cron, requires TLS and never logs statement text', () => {
     staging.template.hasResourceProperties('AWS::RDS::DBClusterParameterGroup', {
       Family: 'aurora-postgresql17',
       Parameters: Match.objectLike({
@@ -93,6 +93,7 @@ describe('DatabaseStack', () => {
         'cron.database_name': 'postgres',
         'rds.force_ssl': '1',
         log_statement: 'none',
+        log_min_error_statement: 'panic',
       }),
     });
   });

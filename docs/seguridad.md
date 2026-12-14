@@ -376,6 +376,7 @@ pnpm audit --audit-level high
 La base de AWS ([infra/postgres/README.md](../infra/postgres/README.md)) usa las mismas migraciones y la misma suite pgTAP que Supabase; el job `db-aws` de CI las corre en un PostgreSQL sin Supabase. Lo que se revisó en el bloque:
 
 - Aurora está en subredes aisladas (sin ruta a internet), cifrado, con TLS obligatorio y sin acceso público. Su security group solo acepta 5432 desde la tarea de migraciones.
+- El log de PostgreSQL que va a CloudWatch registra conexiones y errores, pero nunca el texto de una sentencia (`log_statement = none` y `log_min_error_statement = panic`), porque puede llevar datos personales o tokens de invitación.
 - La contraseña del usuario maestro la genera y la rota RDS en Secrets Manager. La tarea la recibe como secreto de ECS y no aparece en el template, el log ni las variables. El rol de ejecución solo lee ese secreto, su repositorio de ECR y su grupo de logs (más `ecr:GetAuthorizationToken`, que no admite recurso).
 - `auth.uid()` lee el claim `app_user_id` cuando existe. En un token de Cognito (claim `token_use`) nunca usa `sub`, así que un token sin `app_user_id` no tiene usuario en vez de tener el equivocado.
 - `vault.secrets` rechaza toda fila: ningún secreto se guarda en la base. `net.http_post` no registra las peticiones y ningún rol de la API puede ejecutarla.

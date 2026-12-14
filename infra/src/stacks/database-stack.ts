@@ -138,10 +138,13 @@ export class DatabaseStack extends Stack {
         'cron.database_name': DATABASE_NAME,
         'rds.force_ssl': '1',
         // Connections and errors go to CloudWatch; statements never do (they
-        // can carry personal data).
+        // can carry personal data or invitation tokens as literals). Besides
+        // log_statement, log_min_error_statement must be raised to panic:
+        // its default (error) logs the text of every statement that fails.
         log_connections: '1',
         log_disconnections: '1',
         log_statement: 'none',
+        log_min_error_statement: 'panic',
       },
     });
 

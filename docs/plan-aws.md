@@ -45,7 +45,7 @@ Cifras contadas sobre el repo: las de la base, recorriendo las migraciones en or
 | Supabase Storage | **S3** (bucket privado, cifrado, sin acceso público) con URLs firmadas que emite una RPC/Lambda después de la misma autorización de hoy |
 | Supabase Realtime | **AppSync Events** (canales por conversación y por usuario) publicados desde Postgres vía `aws_lambda`, o sondeo donde baste |
 | Edge Functions (Deno) | **Lambda** (Node.js 24); el código es casi todo `fetch` y se porta con cambios menores. Las tareas de pg_cron siguen en la base y llaman a Lambda |
-| Vercel | **Amplify Hosting** (la documentación actual menciona soporte de Next.js 16.2+ con OpenNext; **por verificar** con 16.4 y el `proxy.ts` de la web) |
+| Vercel | **AWS Amplify** (la versión actual, CLI `aws amplifygen3`): soporta Next.js 16.2+ y `proxy.ts`. Amplify Hosting clásico, el único con recurso de CloudFormation, llega solo a Next.js 15. AWS4 comprobó la compilación de 16.4 con `proxy.ts` y la despliega a staging desde GitHub Actions ([release.md](release.md) §7.5) |
 | Google Maps / Routes / HERE | **Amazon Location Service**: mapas (incluido estilo para camión), lugares y autocompletado, y **rutas en modo camión con casetas** (datos de HERE). Cobertura de casetas en México **por verificar** en el corredor MTY–GDL |
 | Sentry | Se queda (o CloudWatch, opcional) |
 | GitHub Actions | Se queda: despliega con **AWS CDK** (TypeScript, carpeta `infra/`) usando OIDC, sin llaves de larga duración |
@@ -104,7 +104,7 @@ Cada fase es una ola con su plan, bloques y gate de Greptile, como las anteriore
 - **Contraseñas:** Cognito no importa los hashes de Supabase; con el trigger *Migrate user* cada usuario se migra al entrar. Quien no entre antes de apagar Supabase tendrá que restablecer su contraseña.
 - **Operar PostgREST:** es un servicio más (parches, escalado, monitoreo) que hoy da Supabase.
 - **Tiempo real:** AppSync Events no es igual a `postgres_changes`; el chat y los avisos se rediseñan.
-- **Amplify y Next.js 16.4:** soporte por confirmar en un despliegue de prueba (fase 1).
+- **Amplify y Next.js 16.4:** el adaptador de Amplify compila la web (16.4.1, con `proxy.ts` en su propio cómputo) solo con `node_modules` plano; con el almacén aislado de pnpm falla. AWS4 lo resolvió en el script de compilación y lo prueba en CI. Que corra bien en Amplify lo confirma la prueba de humo del primer despliegue a staging. Si Amplify dejara de servir, la alternativa es OpenNext en Lambda o la imagen `standalone` de Next.js en ECS Fargate.
 - **Casetas de Amazon Location en México:** por confirmar en el corredor.
 - **Costo:** Aurora Multi-AZ, Fargate y NAT pueden costar más que Supabase Pro para el volumen del piloto; se estima con la calculadora de AWS antes de AWS-2.
 
@@ -122,7 +122,7 @@ Cada fase es una ola con su plan, bloques y gate de Greptile, como las anteriore
 | AWS1 🔒 | Base de la infraestructura: paquete `infra/`, VPC, convención de stacks, `deploy-aws.yml` (OIDC, `cdk bootstrap` y `cdk deploy` a staging en cada merge; producción manual), `cdk-nag` | AWS0 |
 | AWS2 | Amazon Location: mapas (web y app), lugares y rutas de camión con casetas en `trip-route-path`; reemplaza Google y HERE con `MAPS_PROVIDER=aws` y deja el respaldo actual | AWS1 |
 | AWS3 | SMS por End User Messaging: proveedor del *Send SMS Hook* de Supabase (sirve desde ya) y configuración lista para Cognito. Hecho: `SEND_SMS_PROVIDER=aws`, stack `TransportSms` (solo México, usuario de solo envío, alarmas de gasto); pasos de Mateo en [release.md §7.4](release.md#74-sms-con-aws-end-user-messaging-aws3) | AWS1 |
-| AWS4 | Web en Amplify Hosting (staging), apuntando todavía a Supabase; verificar Next.js 16.4 y el middleware | AWS1 |
+| AWS4 | Web en Amplify Hosting (staging), apuntando todavía a Supabase; verificar Next.js 16.4 y el middleware. **Hecho con la CLI de Amplify, no con CDK** (no hay recurso de CloudFormation para la versión que soporta Next.js 16): ver [release.md](release.md) §7.5 | AWS1 |
 | AWS5 🔒 | Base de datos: Aurora/RDS PostgreSQL con PostGIS, pg_cron y `aws_lambda`; la capa de compatibilidad de §3.1 (`auth.users`, `auth.uid()`, `auth.role()`, `auth.jwt()`, `storage.objects`, roles `anon`/`authenticated`/`service_role`); las 98 migraciones y pgTAP corriendo sobre Postgres sin Supabase en CI | AWS1 |
 | AWS6 🔒 | Archivos en S3 con URLs firmadas tras la misma autorización de hoy; la web y la app eligen con `STORAGE_BACKEND` | AWS5 |
 | AWS7 🔒 | Cognito: grupo de usuarios, *Pre token generation*, *Migrate user* contra Supabase Auth, TOTP, SMS, bloqueo por intentos; capa de acceso en web y app con `AUTH_BACKEND` | AWS5 |

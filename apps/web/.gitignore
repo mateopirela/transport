@@ -1,2 +1,5 @@
 .next/
 next-env.d.ts
+
+# AWS Amplify (AWS4): build output of the Next.js adapter
+/.amplify/

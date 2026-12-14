@@ -5,6 +5,8 @@ dist/
 cdk.out/
 docs/
 .next/
+# AWS Amplify (AWS4): build output of the Next.js adapter
+.amplify/
 next-env.d.ts
 # Expo: generated native projects and caches (see apps/mobile/.gitignore)
 apps/mobile/ios/

@@ -1,0 +1,20 @@
+// AWS Amplify app of the web (AWS4, docs/plan-aws.md §8 and docs/release.md §7).
+//
+// deploy-aws.yml builds the app in GitHub Actions with
+// scripts/amplify-web-build.sh and uploads .amplify/ with
+// `aws amplifygen3 deploy --prebuilt` to the staging account only. The
+// install and build below are what that script runs; they are also what an
+// Amplify server-side build would run, which this repository does not use
+// (no Git connection: a merge deploys through deploy-aws.yml).
+//
+// Environment variables are not kept here: NEXT_PUBLIC_* values come from the
+// GitHub environment at build time (Amplify docs: amplify.jsonc never holds
+// variables or secrets).
+{
+  "name": "transport-web",
+  "deploy": {
+    "install": "cd ../.. && pnpm install --frozen-lockfile --config.nodeLinker=hoisted",
+    "build": "pnpm exec adapter-nextjs",
+    "output_directory": ".amplify"
+  }
+}

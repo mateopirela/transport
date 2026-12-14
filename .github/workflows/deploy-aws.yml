@@ -141,3 +141,175 @@ jobs:
         run: |
           pnpm exec cdk deploy --all --require-approval never --strict \
             --progress events -c stage="$STAGE"
+
+  # AWS4 (docs/plan-aws.md §8, docs/release.md §7.5): the web app on AWS
+  # Amplify, in the staging account only. A test deployment with no traffic:
+  # the domain and Vercel do not change, and a manual production run skips
+  # this job. Classic Amplify Hosting (AWS::Amplify::App, the only Amplify
+  # resource CDK has) supports Next.js up to 15, so the app uses the current
+  # AWS Amplify and its CLI (`aws amplifygen3`), which supports Next.js 16.2+
+  # and proxy.ts. Its app and environments have no CloudFormation resource.
+  web:
+    name: web on Amplify (staging)
+    if: github.event_name == 'push' || inputs.environment == 'staging'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: staging
+    concurrency:
+      group: deploy-aws-web-staging
+      cancel-in-progress: false
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+      AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+      AWS_AMPLIFY_TELEMETRY: '0'
+      # Amplify app (apps/web/amplify.jsonc) and the environment it deploys to.
+      AMPLIFY_APP: transport-web
+      AMPLIFY_ENV: preview
+    steps:
+      - name: Check the environment variables
+        env:
+          AWS_DEPLOY_ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+        run: |
+          if [ -z "$AWS_DEPLOY_ROLE_ARN" ] || [ -z "$AWS_ACCOUNT_ID" ]; then
+            echo "::error::Set AWS_DEPLOY_ROLE_ARN and AWS_ACCOUNT_ID in the 'staging' environment (docs/release.md §7)."
+            exit 1
+          fi
+          case "$AWS_DEPLOY_ROLE_ARN" in
+            "arn:aws:iam::$AWS_ACCOUNT_ID:role/"*) ;;
+            *)
+              echo "::error::AWS_DEPLOY_ROLE_ARN is not a role of account $AWS_ACCOUNT_ID."
+              exit 1
+              ;;
+          esac
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      # Only the public Supabase settings reach this build (URL and anon key,
+      # the same values every browser already gets). They are inlined into
+      # the JavaScript, so a secret key here would be published: refuse one.
+      - name: Check the public Supabase settings
+        env:
+          SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+        run: |
+          key=$SUPABASE_ANON_KEY
+          case "$key" in
+            sb_secret_*)
+              echo "::error::NEXT_PUBLIC_SUPABASE_ANON_KEY is a secret key. Use the anon (publishable) key."
+              exit 1
+              ;;
+          esac
+          if [ -z "$key" ]; then
+            echo "::notice::NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY are not set in the staging environment: the web deploys with its 'not configured' notice."
+            exit 0
+          fi
+          role=$(node -e '
+            const part = (process.argv[1].split(".")[1] || "");
+            try {
+              const claims = JSON.parse(Buffer.from(part, "base64url").toString("utf8"));
+              console.log(claims.role || "");
+            } catch { console.log(""); }
+          ' "$key")
+          if [ "$role" = "service_role" ]; then
+            echo "::error::NEXT_PUBLIC_SUPABASE_ANON_KEY is the service role key. Use the anon (publishable) key."
+            exit 1
+          fi
+
+      # Built before any AWS credentials exist in the job.
+      - name: Build for Amplify
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          NEXT_PUBLIC_SENTRY_ENVIRONMENT: aws-staging
+        run: sh scripts/amplify-web-build.sh
+
+      # `aws amplifygen3` ships in recent AWS CLI v2 releases only; the one in
+      # the runner image can be older. Installed outside the checkout.
+      - name: Install the latest AWS CLI v2
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSfo awscliv2.zip https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip
+          unzip -q awscliv2.zip
+          sudo ./aws/install --update
+          aws --version
+          aws amplifygen3 help > /dev/null
+
+      - name: Assume the deploy role (OIDC)
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: transport-web-${{ github.run_id }}
+          role-duration-seconds: 3600
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Check the AWS account
+        run: |
+          account=$(aws sts get-caller-identity --query Account --output text)
+          if [ "$account" != "$AWS_ACCOUNT_ID" ]; then
+            echo "::error::The credentials belong to account $account, not to $AWS_ACCOUNT_ID (staging)."
+            exit 1
+          fi
+          if [ "$account" != "319698060311" ]; then
+            echo "::error::The web deploys only to transport-staging (319698060311), not to $account."
+            exit 1
+          fi
+
+      # Uploads apps/web/.amplify without a server-side build. The first run
+      # creates the app (named in amplify.jsonc) and its environments. The
+      # command waits for the deployment and fails if it fails.
+      - name: Deploy to Amplify
+        id: amplify
+        working-directory: apps/web
+        run: |
+          set -o pipefail
+          aws amplifygen3 deploy --prebuilt --app "$AMPLIFY_APP" --env "$AMPLIFY_ENV" \
+            2>&1 | tee "$RUNNER_TEMP/amplify-deploy.log"
+          url=$(grep -Eo 'Visit: +https://[^ ]+' "$RUNNER_TEMP/amplify-deploy.log" \
+            | tail -1 | sed -E 's/^Visit: +//; s#/*$##')
+          if [ -z "$url" ]; then
+            echo "::error::The deploy output has no 'Visit:' URL."
+            exit 1
+          fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      # Proves that the server compute and proxy.ts run on Amplify:
+      #   - /login renders (server compute);
+      #   - a path with no page redirects to /login?next=<path>. Only proxy.ts
+      #     does that (apps/web/src/lib/routing.ts sends any path that is not
+      #     public to sign-in); without the proxy the same path is a 404. A
+      #     protected page such as /cliente would not tell them apart: its
+      #     layout (requireAccess) redirects to the same URL by itself.
+      - name: Smoke test
+        env:
+          URL: ${{ steps.amplify.outputs.url }}
+        run: |
+          probe=/amplify-smoke-proxy-check
+          check() {
+            login=$(curl -s -o /dev/null -w '%{http_code}' "$URL/login")
+            redirect=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$URL$probe")
+            echo "GET /login: $login; GET $probe: $redirect"
+            [ "$login" = 200 ] || return 1
+            case "$redirect" in
+              30[78]\ *"/login?next=%2Famplify-smoke-proxy-check") return 0 ;;
+              *) return 1 ;;
+            esac
+          }
+          # A new URL can take up to a minute to reach every edge location.
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            if check; then
+              echo "### Web on Amplify (staging)" >> "$GITHUB_STEP_SUMMARY"
+              echo "Test deployment without traffic: $URL" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::$URL did not pass the smoke test. Read the logs: aws amplifygen3 logs get --app $AMPLIFY_APP -e $AMPLIFY_ENV"
+          exit 1

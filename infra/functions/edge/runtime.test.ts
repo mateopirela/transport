@@ -1,0 +1,237 @@
+import type { LambdaFunctionURLEvent } from 'aws-lambda';
+import { describe, expect, it, vi } from 'vitest';
+import { handleDispatch } from '../../../supabase/functions/dispatch-notifications/handler.ts';
+import {
+  CORS_HEADERS,
+  handleRecommendations,
+} from '../../../supabase/functions/recommendations/handler.ts';
+import {
+  createLambdaHandler,
+  DISPATCH_SECRET_HEADER,
+  isCronEvent,
+  mergeEnv,
+  requestFromUrlEvent,
+  urlResultFromResponse,
+  type CronResult,
+  type EdgeHandler,
+  type FetchLike,
+  type UrlResult,
+} from './runtime.ts';
+
+function urlEvent(overrides: Partial<LambdaFunctionURLEvent> = {}): LambdaFunctionURLEvent {
+  return {
+    version: '2.0',
+    routeKey: '$default',
+    rawPath: '/',
+    rawQueryString: '',
+    headers: { 'content-type': 'application/json' },
+    isBase64Encoded: false,
+    body: '{}',
+    requestContext: {
+      accountId: 'anonymous',
+      apiId: 'abc',
+      domainName: 'abc.lambda-url.us-east-1.on.aws',
+      domainPrefix: 'abc',
+      http: {
+        method: 'POST',
+        path: '/',
+        protocol: 'HTTP/1.1',
+        sourceIp: '203.0.113.1',
+        userAgent: 'test',
+      },
+      requestId: 'req',
+      routeKey: '$default',
+      stage: '$default',
+      time: '14/Dec/2026:00:00:00 +0000',
+      timeEpoch: 0,
+    },
+    ...overrides,
+  };
+}
+
+const quiet = () => undefined;
+
+function harness(
+  handler: EdgeHandler,
+  kind: 'url' | 'invoke',
+  secrets: Record<string, string> = {},
+  fetchImpl: FetchLike = () => Promise.reject(new Error('no network in tests')),
+) {
+  return createLambdaHandler(handler, {
+    name: 'test-function',
+    kind,
+    errorHeaders: CORS_HEADERS,
+    loadSecrets: () => Promise.resolve(secrets),
+    plainEnv: { AWS_REGION: 'us-east-1', LOG_LEVEL: 'error' },
+    fetch: fetchImpl,
+    sink: quiet,
+  });
+}
+
+describe('mergeEnv', () => {
+  it('prefers the secret, treats empty values as missing and never overrides the runtime', () => {
+    const env = mergeEnv(
+      {
+        SUPABASE_URL: 'https://db.test',
+        EMPTY: '',
+        AWS_REGION: 'eu-west-1',
+        AWS_SESSION_TOKEN: 'x',
+      },
+      { SUPABASE_URL: 'https://plain.test', EMPTY: '', AWS_REGION: 'us-east-1', LOG_LEVEL: 'info' },
+    );
+    expect(env('SUPABASE_URL')).toBe('https://db.test');
+    expect(env('EMPTY')).toBeUndefined();
+    expect(env('AWS_REGION')).toBe('us-east-1');
+    expect(env('AWS_SESSION_TOKEN')).toBeUndefined();
+    expect(env('LOG_LEVEL')).toBe('info');
+    expect(env('MISSING')).toBeUndefined();
+  });
+
+  it('lets a secret set the AWS_* names the handlers read (Location, SMS)', () => {
+    const env = mergeEnv({ AWS_LOCATION_API_KEY: 'v1.public.key' }, {});
+    expect(env('AWS_LOCATION_API_KEY')).toBe('v1.public.key');
+  });
+});
+
+describe('requestFromUrlEvent', () => {
+  it('keeps method, path, query, headers, cookies and a base64 body', async () => {
+    const request = requestFromUrlEvent(
+      urlEvent({
+        rawPath: '/x',
+        rawQueryString: 'a=1&b=2',
+        headers: { authorization: 'Bearer t', 'content-type': 'text/plain' },
+        cookies: ['a=1', 'b=2'],
+        body: Buffer.from('hola').toString('base64'),
+        isBase64Encoded: true,
+      }),
+    );
+    expect(request.method).toBe('POST');
+    expect(request.url).toBe('https://abc.lambda-url.us-east-1.on.aws/x?a=1&b=2');
+    expect(request.headers.get('authorization')).toBe('Bearer t');
+    expect(request.headers.get('cookie')).toBe('a=1; b=2');
+    expect(await request.text()).toBe('hola');
+  });
+
+  it('drops the body of a GET', () => {
+    const event = urlEvent({ body: 'ignored' });
+    event.requestContext.http.method = 'GET';
+    expect(requestFromUrlEvent(event).body).toBeNull();
+  });
+});
+
+describe('urlResultFromResponse', () => {
+  it('returns JSON as text and binary bodies in base64, cookies apart', async () => {
+    const json = await urlResultFromResponse(
+      new Response('{"ok":true}', {
+        status: 201,
+        headers: { 'Content-Type': 'application/json', 'Set-Cookie': 'a=1' },
+      }),
+    );
+    expect(json).toMatchObject({ statusCode: 201, body: '{"ok":true}', isBase64Encoded: false });
+    expect(json.cookies).toEqual(['a=1']);
+    expect(json.headers?.['set-cookie']).toBeUndefined();
+
+    const binary = await urlResultFromResponse(
+      new Response(new Uint8Array([0, 255]), { headers: { 'Content-Type': 'application/pdf' } }),
+    );
+    expect(binary).toMatchObject({ body: 'AP8=', isBase64Encoded: true });
+  });
+});
+
+describe('isCronEvent', () => {
+  it('accepts only { body: {…} }', () => {
+    expect(isCronEvent({ body: {} })).toBe(true);
+    expect(isCronEvent({ body: { list: '69b' } })).toBe(true);
+    expect(isCronEvent({ body: [] })).toBe(false);
+    expect(isCronEvent({ body: {}, extra: 1 })).toBe(false);
+    expect(isCronEvent(urlEvent())).toBe(false);
+    expect(isCronEvent(null)).toBe(false);
+  });
+});
+
+describe('createLambdaHandler', () => {
+  it('refuses a cron event on a URL function and a URL event on a cron function', async () => {
+    const handler = vi.fn<EdgeHandler>(() => Promise.resolve(new Response('{}')));
+    const url = harness(handler, 'url');
+    expect(await url({ body: {} })).toMatchObject({ statusCode: 400 });
+    const cron = harness(handler, 'invoke', { NOTIFICATIONS_DISPATCH_SECRET: 's' });
+    await expect(cron(urlEvent())).rejects.toThrow('unexpected event');
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it('answers an unexpected exception with the JSON 500 of observe() and the CORS headers', async () => {
+    const run = harness(() => Promise.reject(new Error('boom')), 'url');
+    const result = (await run(urlEvent())) as UrlResult;
+    expect(result.statusCode).toBe(500);
+    expect(result.headers?.['access-control-allow-origin']).toBe('*');
+    expect(JSON.parse(result.body ?? '')).toMatchObject({ error: 'internal_error' });
+    expect(result.headers?.['x-request-id']).toMatch(/^[\w-]{8,64}$/u);
+  });
+
+  it('never sends the dispatch secret header to a URL function', async () => {
+    let seen: string | null = 'unset';
+    const run = harness(
+      (request) => {
+        seen = request.headers.get(DISPATCH_SECRET_HEADER);
+        return Promise.resolve(new Response('{}'));
+      },
+      'url',
+      { NOTIFICATIONS_DISPATCH_SECRET: 's' },
+    );
+    await run(urlEvent());
+    expect(seen).toBeNull();
+  });
+});
+
+// The real handlers through the adapter: the same files Supabase runs.
+describe('real handlers on the adapter', () => {
+  it('recommendations: CORS preflight, 401 without a token', async () => {
+    const run = harness(handleRecommendations, 'url', {
+      SUPABASE_URL: 'https://db.test',
+      SUPABASE_ANON_KEY: 'anon',
+    });
+    const preflight = urlEvent({ body: undefined });
+    preflight.requestContext.http.method = 'OPTIONS';
+    const options = (await run(preflight)) as UrlResult;
+    expect(options.statusCode).toBe(204);
+    expect(options.headers?.['access-control-allow-origin']).toBe('*');
+
+    const anonymous = (await run(urlEvent())) as UrlResult;
+    expect(anonymous.statusCode).toBe(401);
+  });
+
+  it('dispatch-notifications: not configured without its secrets', async () => {
+    const run = harness(handleDispatch, 'invoke');
+    expect(await run({ body: {} })).toEqual({
+      statusCode: 503,
+      body: { error: 'not_configured' },
+    });
+  });
+
+  it('dispatch-notifications: a cron event runs a dispatch with the service key', async () => {
+    const calls: { url: string; apikey: string | null }[] = [];
+    const fetchFake: FetchLike = (input, init) => {
+      calls.push({ url: input, apikey: new Headers(init.headers).get('apikey') });
+      const body = input.endsWith('/consume_service_rate_limit') ? 0 : [];
+      return Promise.resolve(new Response(JSON.stringify(body)));
+    };
+    const run = harness(
+      handleDispatch,
+      'invoke',
+      {
+        NOTIFICATIONS_DISPATCH_SECRET: 'generated-secret',
+        SUPABASE_URL: 'https://db.test',
+        SUPABASE_SERVICE_ROLE_KEY: 'service-key',
+      },
+      fetchFake,
+    );
+    const result = (await run({ body: {} })) as CronResult;
+    expect(result.statusCode).toBe(200);
+    expect(result.body).toMatchObject({ claimed: 0 });
+    expect(calls.map((call) => call.url)).toEqual([
+      'https://db.test/rest/v1/rpc/consume_service_rate_limit',
+      'https://db.test/rest/v1/rpc/claim_notifications',
+    ]);
+    expect(calls.every((call) => call.apikey === 'service-key')).toBe(true);
+  });
+});

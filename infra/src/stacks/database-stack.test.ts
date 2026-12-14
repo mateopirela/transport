@@ -113,9 +113,21 @@ describe('DatabaseStack', () => {
     });
     const [dbGroupId, dbGroup] = Object.entries(groups)[0] as [string, Resource];
     expect(dbGroup.Properties.SecurityGroupIngress).toBeUndefined();
-    expect(dbGroup.Properties.SecurityGroupEgress).toEqual([
-      expect.objectContaining({ CidrIp: '255.255.255.255/32' }),
-    ]);
+    // The only way out: HTTPS to the VPC endpoints, for aws_lambda (AWS9).
+    expect(dbGroup.Properties.SecurityGroupEgress).toBeUndefined();
+    const egress = Object.values(
+      staging.template.findResources('AWS::EC2::SecurityGroupEgress'),
+    ) as Resource[];
+    expect(egress).toHaveLength(1);
+    expect(egress[0]?.Properties).toMatchObject({
+      GroupId: { 'Fn::GetAtt': [dbGroupId, 'GroupId'] },
+      IpProtocol: 'tcp',
+      FromPort: 443,
+      ToPort: 443,
+      DestinationSecurityGroupId: {
+        'Fn::ImportValue': expect.stringMatching(/EndpointSecurityGroup/),
+      },
+    });
 
     const ingress = Object.values(
       staging.template.findResources('AWS::EC2::SecurityGroupIngress'),
@@ -182,9 +194,18 @@ describe('DatabaseStack', () => {
   });
 
   it('lets the migration task read only its own secrets, image and log group', () => {
-    const policy = only(staging.template, 'AWS::IAM::Policy').Properties.PolicyDocument as {
-      Statement: { Action: string | string[]; Resource: unknown }[];
-    };
+    const policies = (
+      Object.values(staging.template.findResources('AWS::IAM::Policy')) as Resource[]
+    )
+      .map(
+        (p) =>
+          p.Properties.PolicyDocument as {
+            Statement: { Action: string | string[]; Resource: unknown }[];
+          },
+      )
+      .filter((doc) => !JSON.stringify(doc).includes('lambda:InvokeFunction'));
+    expect(policies).toHaveLength(1);
+    const policy = policies[0] as (typeof policies)[number];
     for (const statement of policy.Statement) {
       const actions = ([] as string[]).concat(statement.Action);
       if (statement.Resource === '*') expect(actions).toEqual(['ecr:GetAuthorizationToken']);
@@ -197,6 +218,42 @@ describe('DatabaseStack', () => {
       { 'Fn::GetAtt': [expect.stringMatching(/^Cluster/), 'MasterUserSecret.SecretArn'] },
       { Ref: expect.stringMatching(/^AuthenticatorSecret/) },
     ]);
+  });
+
+  it('lets Aurora invoke only the cron functions with aws_lambda (AWS9)', () => {
+    const cluster = only(staging.template, 'AWS::RDS::DBCluster');
+    expect(cluster.Properties.AssociatedRoles).toEqual([
+      {
+        FeatureName: 'Lambda',
+        RoleArn: { 'Fn::GetAtt': [expect.stringMatching(/^LambdaInvokeRole/), 'Arn'] },
+      },
+    ]);
+    const lambdaPolicies = (
+      Object.values(staging.template.findResources('AWS::IAM::Policy')) as Resource[]
+    )
+      .map(
+        (p) =>
+          p.Properties.PolicyDocument as { Statement: { Action: unknown; Resource: unknown }[] },
+      )
+      .filter((doc) => JSON.stringify(doc).includes('lambda:InvokeFunction'));
+    expect(lambdaPolicies).toHaveLength(1);
+    expect(lambdaPolicies[0]?.Statement).toHaveLength(1);
+    expect(lambdaPolicies[0]?.Statement[0]?.Action).toBe('lambda:InvokeFunction');
+    expect(JSON.stringify(lambdaPolicies[0]?.Statement[0]?.Resource)).toContain(
+      ':function:transport-cron-*',
+    );
+    const roles = Object.values(
+      staging.template.findResources('AWS::IAM::Role', {
+        Properties: { Description: Match.stringLikeRegexp('aws_lambda') },
+      }),
+    ) as Resource[];
+    expect(roles).toHaveLength(1);
+    expect(JSON.stringify(roles[0]?.Properties.AssumeRolePolicyDocument)).toContain(
+      'rds.amazonaws.com',
+    );
+    expect(JSON.stringify(roles[0]?.Properties.AssumeRolePolicyDocument)).toContain(
+      'aws:SourceAccount',
+    );
   });
 
   it('builds the migration image from the schema files only', () => {

@@ -1,0 +1,31 @@
+// Wiring of an Edge Function handler on Lambda (AWS9): the real Secrets
+// Manager client and process.env. The entries in ./entries call this; the
+// logic is in runtime.ts and secrets.ts (tested without AWS).
+
+import { SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
+import { EDGE_FUNCTIONS } from './catalog.ts';
+import { createLambdaHandler, type EdgeHandler } from './runtime.ts';
+import { createSecretsLoader, secretArnsFrom, secretsManagerReader } from './secrets.ts';
+
+export function edgeLambda(
+  name: string,
+  handler: EdgeHandler,
+  errorHeaders?: Record<string, string>,
+): ReturnType<typeof createLambdaHandler> {
+  const spec = EDGE_FUNCTIONS.find((candidate) => candidate.name === name);
+  if (!spec) throw new Error(`${name} is not in EDGE_FUNCTIONS`);
+  const region = process.env.AWS_REGION ?? 'us-east-1';
+  const loadSecrets = createSecretsLoader(
+    secretArnsFrom(process.env.FUNCTION_SECRET_ARNS),
+    secretsManagerReader(new SecretsManagerClient({ region })),
+    // console.warn: one JSON line in CloudWatch, like the structured logger.
+    (msg, fields) => console.warn(JSON.stringify({ level: 'warn', service: name, msg, ...fields })),
+  );
+  return createLambdaHandler(handler, {
+    name,
+    kind: spec.kind,
+    errorHeaders,
+    loadSecrets,
+    plainEnv: process.env,
+  });
+}

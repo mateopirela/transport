@@ -1,0 +1,162 @@
+import { Template } from 'aws-cdk-lib/assertions';
+import { describe, expect, it } from 'vitest';
+import { buildApp } from '../app.js';
+import { resolveStageConfig, type Stage } from '../config.js';
+import { testApp, validationViolations } from '../test-utils.js';
+import { CRON_FUNCTION_PREFIX, EDGE_FUNCTIONS } from '../../functions/edge/catalog.ts';
+import { FunctionsStack, functionsStacks } from './functions-stack.js';
+
+function build(stage: Stage) {
+  const app = testApp();
+  const { stacks } = buildApp(app, resolveStageConfig(stage), { functionsStacks });
+  const stack = stacks.find((s) => s instanceof FunctionsStack);
+  if (!(stack instanceof FunctionsStack)) throw new Error('no functions stack');
+  return { app, stack, template: Template.fromStack(stack) };
+}
+
+interface Resource {
+  Properties: Record<string, unknown>;
+}
+interface Statement {
+  Effect: string;
+  Action: string | string[];
+  Resource: unknown;
+  Principal?: unknown;
+  Condition?: unknown;
+}
+
+const resources = (template: Template, type: string) =>
+  Object.values(template.findResources(type)) as Resource[];
+const actionsOf = (statement: Statement) =>
+  Array.isArray(statement.Action) ? statement.Action : [statement.Action];
+
+describe('FunctionsStack', () => {
+  const staging = build('staging');
+  const production = build('production');
+  const cronNames = EDGE_FUNCTIONS.filter((f) => f.kind === 'invoke').map((f) => f.name);
+  const urlNames = EDGE_FUNCTIONS.filter((f) => f.kind === 'url').map((f) => f.name);
+
+  it('synthesizes with no cdk-nag findings in both stages', () => {
+    for (const { app } of [staging, production]) {
+      app.synth();
+      expect(validationViolations(app)).toEqual([]);
+    }
+  });
+
+  it('creates one Node.js function on ARM per ported Edge Function, outside the VPC', () => {
+    const functions = resources(staging.template, 'AWS::Lambda::Function');
+    expect(functions).toHaveLength(EDGE_FUNCTIONS.length);
+    for (const fn of functions) {
+      expect(fn.Properties.Runtime).toBe('nodejs26.x');
+      expect(fn.Properties.Architectures).toEqual(['arm64']);
+      expect(fn.Properties.VpcConfig).toBeUndefined();
+      const variables = (fn.Properties.Environment as { Variables: Record<string, unknown> })
+        .Variables;
+      // Only references to the secrets; never a value.
+      expect(Object.keys(variables).sort()).toEqual([
+        'FUNCTION_SECRET_ARNS',
+        'LOG_LEVEL',
+        'NODE_OPTIONS',
+      ]);
+    }
+  });
+
+  it('names the cron functions transport-cron-* and gives them no URL and no retries', () => {
+    const named = resources(staging.template, 'AWS::Lambda::Function')
+      .map((fn) => fn.Properties.FunctionName)
+      .filter((name) => name !== undefined);
+    expect(named.sort()).toEqual(cronNames.map((name) => `${CRON_FUNCTION_PREFIX}${name}`).sort());
+    expect(Object.keys(staging.stack.urls).sort()).toEqual([...urlNames].sort());
+    const configs = resources(staging.template, 'AWS::Lambda::EventInvokeConfig');
+    expect(configs).toHaveLength(cronNames.length);
+    for (const config of configs) {
+      expect(config.Properties.MaximumRetryAttempts).toBe(0);
+    }
+  });
+
+  it('gives each browser-facing function a URL whose caller the handler checks', () => {
+    const urls = resources(staging.template, 'AWS::Lambda::Url');
+    expect(urls).toHaveLength(urlNames.length);
+    for (const url of urls) {
+      expect(url.Properties.AuthType).toBe('NONE');
+      // The handler answers CORS itself (as on Supabase).
+      expect(url.Properties.Cors).toBeUndefined();
+    }
+  });
+
+  it('lets each role write its logs and read its secrets, and nothing else', () => {
+    const allowed = new Set([
+      'logs:CreateLogStream',
+      'logs:PutLogEvents',
+      'secretsmanager:GetSecretValue',
+      'secretsmanager:DescribeSecret',
+    ]);
+    const policies = resources(staging.template, 'AWS::IAM::Policy');
+    expect(policies.length).toBeGreaterThanOrEqual(EDGE_FUNCTIONS.length);
+    for (const policy of policies) {
+      const statements = (policy.Properties.PolicyDocument as { Statement: Statement[] }).Statement;
+      for (const statement of statements) {
+        expect(statement.Effect).toBe('Allow');
+        for (const action of actionsOf(statement)) expect(allowed).toContain(action);
+        expect(statement.Resource).not.toBe('*');
+      }
+    }
+    for (const role of resources(staging.template, 'AWS::IAM::Role')) {
+      expect(role.Properties.ManagedPolicyArns).toBeUndefined();
+    }
+  });
+
+  it('keeps no secret value in the template', () => {
+    const secrets = resources(staging.template, 'AWS::SecretsManager::Secret');
+    expect(secrets).toHaveLength(EDGE_FUNCTIONS.length + 1);
+    for (const secret of secrets) {
+      const value = secret.Properties.SecretString;
+      if (value !== undefined) {
+        for (const v of Object.values(JSON.parse(value as string) as Record<string, string>)) {
+          expect(v).toBe('');
+        }
+      } else {
+        const generate = secret.Properties.GenerateSecretString as { GenerateStringKey: string };
+        expect(generate.GenerateStringKey).toBe('NOTIFICATIONS_DISPATCH_SECRET');
+      }
+    }
+  });
+
+  it('opens a Lambda endpoint that only invokes the cron functions of this account', () => {
+    const endpoints = resources(staging.template, 'AWS::EC2::VPCEndpoint');
+    expect(endpoints).toHaveLength(1);
+    const [endpoint] = endpoints;
+    expect(endpoint?.Properties.VpcEndpointType).toBe('Interface');
+    expect(endpoint?.Properties.PrivateDnsEnabled).toBe(true);
+    expect(JSON.stringify(endpoint?.Properties.ServiceName)).toContain('lambda');
+    const statements = (endpoint?.Properties.PolicyDocument as { Statement: Statement[] })
+      .Statement;
+    expect(statements).toHaveLength(1);
+    const [statement] = statements;
+    expect(statement?.Action).toBe('lambda:InvokeFunction');
+    expect(JSON.stringify(statement?.Resource)).toContain(`:function:${CRON_FUNCTION_PREFIX}*`);
+    expect(JSON.stringify(statement?.Condition)).toContain('aws:PrincipalAccount');
+    // One AZ in staging, two in production (like the endpoints of AWS1).
+    expect((endpoint?.Properties.SubnetIds as unknown[]).length).toBe(1);
+    const [productionEndpoint] = resources(production.template, 'AWS::EC2::VPCEndpoint');
+    expect((productionEndpoint?.Properties.SubnetIds as unknown[]).length).toBe(2);
+  });
+
+  it('publishes the URLs and the data API secret in SSM', () => {
+    const names = resources(staging.template, 'AWS::SSM::Parameter').map((p) => p.Properties.Name);
+    expect(names.sort()).toEqual(
+      [
+        '/transport/functions/data-api-secret-arn',
+        ...urlNames.map((name) => `/transport/functions/${name}/url`),
+      ].sort(),
+    );
+  });
+
+  it('keeps logs and secrets of production when the stack goes away', () => {
+    for (const type of ['AWS::Logs::LogGroup', 'AWS::SecretsManager::Secret']) {
+      for (const resource of Object.values(production.template.findResources(type))) {
+        expect((resource as { DeletionPolicy?: string }).DeletionPolicy).toBe('Retain');
+      }
+    }
+  });
+});

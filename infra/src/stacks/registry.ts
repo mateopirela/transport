@@ -35,5 +35,6 @@ export { authStacks } from './auth-stack.js';
 export { apiStacks } from './api-stack.js';
 
 // AWS9 · Lambda functions
+export { functionsStacks } from './functions-stack.js';
 
 // AWS10 · Realtime with AppSync Events

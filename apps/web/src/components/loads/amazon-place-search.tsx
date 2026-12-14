@@ -8,6 +8,7 @@ import {
   MIN_QUERY_LENGTH,
   autocompletePlaces,
   getPlace,
+  isPermanentPlacesError,
   type PlaceSuggestion,
 } from '@/lib/maps/amazon-places';
 import { amazonLocationRegion } from '@/lib/maps/provider';
@@ -24,7 +25,7 @@ const DEBOUNCE_MS = 250;
  * types and asks GetPlace for the one picked. Like Google's widget, typing
  * again discards the picked place, so what is saved always matches a
  * suggestion the person chose. `onFailure` turns the field into the preset
- * cities when the service does not answer (a wrong key, no quota).
+ * cities when the service does not answer (a wrong key, no quota, an outage).
  */
 export function AmazonPlaceSearch({
   id,
@@ -60,11 +61,13 @@ export function AmazonPlaceSearch({
           setSuggestions(found);
           setActive(-1);
         })
-        .catch((error: unknown) => {
+        .catch(() => {
           if (controller.signal.aborted) return;
-          // A 4xx means the key or its restrictions: use the presets, as with Google.
-          if (error instanceof Error && /\(4\d\d\)/u.test(error.message)) onFailure();
+          // Any failure to suggest (a refused key, a 5xx, no network) leaves the
+          // person without a way to enter an address: use the presets, as
+          // Google's widget does on `gmp-error`.
           setSuggestions([]);
+          onFailure();
         })
         .finally(() => {
           if (!controller.signal.aborted) setSearching(false);
@@ -86,8 +89,12 @@ export function AmazonPlaceSearch({
       const fields = await getPlace(suggestion.id, { key: apiKey, region });
       const place = placeFromAmazon(fields);
       if (request === latest.current) onSelect(place, place ? null : c.placeIncomplete);
-    } catch {
-      if (request === latest.current) onSelect(null, c.placeError);
+    } catch (error: unknown) {
+      if (request !== latest.current) return;
+      onSelect(null, c.placeError);
+      // A refused GetPlace (the key allows Autocomplete but not details) fails
+      // every pick: use the presets. A transient error lets the person pick again.
+      if (isPermanentPlacesError(error)) onFailure();
     }
   }
 

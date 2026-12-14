@@ -2,7 +2,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { placeFromAmazon } from '@/lib/loads/places';
 
-import { autocompletePlaces, getPlace } from './amazon-places';
+import {
+  PlacesRequestError,
+  autocompletePlaces,
+  getPlace,
+  isPermanentPlacesError,
+} from './amazon-places';
 
 const options = { key: 'web-key', region: 'us-east-1' };
 const ok = (body: unknown) =>
@@ -102,6 +107,29 @@ describe('getPlace', () => {
       lat: 25.6866,
       lng: -100.3161,
     });
+  });
+
+  it('fails with a permanent error when the key refuses details', async () => {
+    stubFetch(() => new Response('{}', { status: 403 }));
+    const error: unknown = await getPlace('p1', options).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(PlacesRequestError);
+    expect(isPermanentPlacesError(error)).toBe(true);
+  });
+
+  it('fails with a transient error on a 5xx, so the person can pick again', async () => {
+    stubFetch(() => new Response('{}', { status: 503 }));
+    const error: unknown = await getPlace('p1', options).catch((e: unknown) => e);
+    expect(isPermanentPlacesError(error)).toBe(false);
+  });
+});
+
+describe('isPermanentPlacesError', () => {
+  it('is true only for a refused request, not for throttling, 5xx or the network', () => {
+    expect(isPermanentPlacesError(new PlacesRequestError('GetPlace', 403))).toBe(true);
+    expect(isPermanentPlacesError(new PlacesRequestError('GetPlace', 400))).toBe(true);
+    expect(isPermanentPlacesError(new PlacesRequestError('GetPlace', 429))).toBe(false);
+    expect(isPermanentPlacesError(new PlacesRequestError('Autocomplete', 500))).toBe(false);
+    expect(isPermanentPlacesError(new TypeError('Failed to fetch'))).toBe(false);
   });
 });
 

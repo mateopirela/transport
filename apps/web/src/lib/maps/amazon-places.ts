@@ -22,6 +22,31 @@ interface Options {
   signal?: AbortSignal;
 }
 
+/** A request to Places that the service answered with an error status. */
+export class PlacesRequestError extends Error {
+  constructor(
+    readonly operation: 'Autocomplete' | 'GetPlace',
+    readonly status: number,
+  ) {
+    super(`${operation} failed (${status})`);
+    this.name = 'PlacesRequestError';
+  }
+}
+
+/**
+ * True when retrying cannot help: the key, its restrictions or the request
+ * were refused (a 4xx other than throttling). The field then uses the preset
+ * cities, as it does when Google's widget fails.
+ */
+export function isPermanentPlacesError(error: unknown): boolean {
+  return (
+    error instanceof PlacesRequestError &&
+    error.status >= 400 &&
+    error.status < 500 &&
+    error.status !== 429
+  );
+}
+
 /** Fewer characters than this ask for nothing (each request is billed). */
 export const MIN_QUERY_LENGTH = 3;
 /** Autocomplete takes at most 200 characters. */
@@ -53,7 +78,7 @@ export async function autocompletePlaces(
       signal,
     },
   );
-  if (!response.ok) throw new Error(`Autocomplete failed (${response.status})`);
+  if (!response.ok) throw new PlacesRequestError('Autocomplete', response.status);
   const body = (await response.json()) as unknown;
   const items = isObject(body) && Array.isArray(body.ResultItems) ? body.ResultItems : [];
   return items.filter(isObject).flatMap((item) => {
@@ -74,7 +99,7 @@ export async function getPlace(
     `${amazonPlacesBase(region)}/place/${encodeURIComponent(id)}?${params}`,
     { method: 'GET', signal },
   );
-  if (!response.ok) throw new Error(`GetPlace failed (${response.status})`);
+  if (!response.ok) throw new PlacesRequestError('GetPlace', response.status);
   const body = (await response.json()) as unknown;
   if (!isObject(body)) return { id };
   const address = isObject(body.Address) ? body.Address : {};

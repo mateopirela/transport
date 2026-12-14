@@ -7,8 +7,13 @@ Description: >-
 Parameters:
   GitHubRepository:
     Type: String
-    Default: mateopirela/transport
-    Description: owner/name of the repository allowed to assume the deploy role.
+    # The repository uses immutable OIDC subject claims (GET
+    # /repos/mateopirela/transport/actions/oidc/customization/sub returns
+    # use_immutable_subject: true), so the token's sub is
+    # repo:<owner>@<owner id>/<name>@<repo id>:environment:<env>. The ids
+    # do not change if the repository or its owner is renamed.
+    Default: mateopirela@131885138/transport@1420122836
+    Description: owner@ownerId/name@repoId of the repository allowed to assume the deploy role (immutable OIDC subject).
   GitHubEnvironment:
     Type: String
     AllowedValues: [staging, production]

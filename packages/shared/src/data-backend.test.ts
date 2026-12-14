@@ -134,6 +134,7 @@ describe('routeAwsDataClient', () => {
       auth: {
         owner: name,
         getSession: () => Promise.resolve({ data: { session: { access_token: name } } }),
+        onAuthStateChange: () => `${name}:onAuthStateChange`,
         signUp() {
           return `${this.owner}:signUp`;
         },
@@ -153,6 +154,8 @@ describe('routeAwsDataClient', () => {
     expect(client.functions.owner).toBe('supabase');
     expect(client.channel('t')).toBe('supabase:channel:t');
     expect(client.auth.signUp()).toBe('supabase:signUp');
+    // Session events never come from a Supabase session left on the device.
+    expect(client.auth.onAuthStateChange()).toBe('aws:onAuthStateChange');
   });
 
   it('answers getSession with the Cognito access token, or none', async () => {

@@ -114,9 +114,13 @@ export function awsDataSession(accessToken: string | null): AwsDataSession | nul
  *   - `auth`, `storage`, `functions` and realtime go to `supabase` (the
  *     Supabase client of the same user), so registration, password recovery,
  *     the buckets that did not move and the Edge Functions keep working;
- *   - `auth.getSession()` alone answers with the Cognito access token and its
+ *   - `auth.getSession()` answers with the Cognito access token and its
  *     platform user (`awsDataSession`), so the S3 signer (AWS6) and the
- *     offline queues of the app use the token PostgREST accepts.
+ *     offline queues of the app use the token PostgREST accepts;
+ *   - `auth.onAuthStateChange()` stays on `aws`, whose auth never holds a
+ *     session: Cognito says who is signed in, and a Supabase session left
+ *     on the device (another user) must not trigger the cleanups that
+ *     listen to it (the app deletes another user's unsent points there).
  *
  * Without `supabase` those parts stay on `aws` (they answer 404).
  */
@@ -126,6 +130,8 @@ export function routeAwsDataClient<T extends object>(
 ): T {
   const fallback = (options.supabase ?? aws) as Record<PropertyKey, unknown>;
   const fallbackAuth = fallback.auth as object;
+  const awsAuth = (aws as Record<PropertyKey, unknown>).auth as Record<PropertyKey, unknown>;
+  const onAuthStateChange = (awsAuth.onAuthStateChange as () => unknown).bind(awsAuth);
   const getSession = async () => ({
     data: { session: awsDataSession(await options.accessToken()) },
     error: null,
@@ -133,6 +139,7 @@ export function routeAwsDataClient<T extends object>(
   const auth = new Proxy(fallbackAuth, {
     get(target, prop) {
       if (prop === 'getSession') return getSession;
+      if (prop === 'onAuthStateChange') return onAuthStateChange;
       const value: unknown = Reflect.get(target, prop, target);
       return typeof value === 'function' ? (value as () => unknown).bind(target) : value;
     },

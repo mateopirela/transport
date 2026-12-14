@@ -261,7 +261,7 @@ Si un despliegue falla a la mitad (p. ej. migraciones aplicadas pero falló la w
 - Antes del primer viaje real: aviso de privacidad y términos **revisados por un abogado** (hoy son borradores: `packages/shared/src/copy/legal.ts`, `draft: true`), empresa de JP aprobada por el Admin y sus documentos al día.
 - **Soporte por WhatsApp (I2, D41):** el número de soporte (el WhatsApp Business de JP) **no es una variable de entorno ni va en el repo**: es el ajuste `support.whatsapp` de `platform_settings`. Después de desplegar, el Admin lo captura en la web, **Admin → Ajustes** (`/admin/ajustes`), junto con el horario opcional (`support.hours`). Mientras esté vacío, "Ayuda" no aparece en la app ni en la web; cada cambio queda en la bitácora.
 
-## 7. AWS (D60, AWS1, AWS4, AWS6, AWS7)
+## 7. AWS (D60, AWS1, AWS4, AWS6, AWS7, AWS8)
 
 La migración a AWS ([plan-aws.md](plan-aws.md)) se prepara en paralelo. Producción sigue en Supabase y Vercel hasta el corte que aprueba Mateo; nada de esta sección cambia lo que ven los usuarios.
 
@@ -422,3 +422,34 @@ Cuando exista el dominio de Amplify (AWS4) o el propio, se agrega a `WEB_REFERER
 El stack `TransportStorage` crea un bucket privado de S3 para los archivos, la Lambda que firma las URL y un secreto con los datos del API de datos. La Lambda no decide permisos: le pregunta a Postgres (RPC `storage_object_access`) con el token del usuario. Mientras el secreto tenga el valor inicial, responde 503 y nada cambia. La web y la app siguen en Supabase Storage salvo que se ponga `STORAGE_BACKEND=aws` (variables en [.env.example](../.env.example)).
 
 Pasos para probarlo en staging y la advertencia de no llenarlo con el Supabase de producción: [infra/functions/storage-signer/README.md](../infra/functions/storage-signer/README.md).
+
+### 7.8 Datos con PostgREST (AWS8)
+
+El stack `TransportApi` ([api-stack.ts](../infra/src/stacks/api-stack.ts)) corre PostgREST v16.8 (la imagen oficial con las CA de RDS, [infra/postgrest/Dockerfile](../infra/postgrest/Dockerfile)) en ECS Fargate, en las subredes aisladas, conectado a Aurora (AWS5) con el rol `authenticator`. Delante tiene un balanceador interno y CloudFront, que da el HTTPS (no hay dominio propio para ponerle certificado al balanceador) y llega al balanceador por un *VPC origin*: el balanceador no tiene IP pública y solo acepta el security group que CloudFront crea para ese origen. Una función de CloudFront traduce `/rest/v1/*` (lo que pide `supabase-js`) a las rutas de PostgREST y responde 404 a todo lo demás.
+
+Nadie lo usa mientras la web y la app no tengan `DATA_BACKEND=aws` con `AUTH_BACKEND=cognito` (variables en [.env.example](../.env.example)). Producción sigue en Supabase.
+
+Cómo valida el token: PostgREST verifica firma y vencimiento con el JWKS del grupo de usuarios de Cognito. Ese JWKS lo copia a un secreto un recurso personalizado (Lambda fuera de la VPC, solo acepta un issuer de Cognito de la región) en cada creación o cambio del stack. El rol de base sale del claim `role` (`PGRST_JWT_ROLE_CLAIM_KEY=$.role`); sin token, `anon`. Antes de cada petición corre `auth.check_request()` ([compat/07_postgrest.sql](../infra/postgres/compat/07_postgrest.sql)), que rechaza con 401 lo que no sea un token de acceso de la plataforma (`token_use = access`, `role = authenticated`, `app_user_id` uuid): el token de ID, uno que pida `service_role` o uno sin usuario.
+
+Orden del despliegue en [deploy-aws.yml](../.github/workflows/deploy-aws.yml):
+
+1. `cdk deploy TransportDatabase` (y la red).
+2. La tarea de migraciones, que además le pone a `authenticator` la contraseña de su secreto (`AuthenticatorSecret…`). Va antes que PostgREST porque PostgREST se cierra si la base rechaza la contraseña, en vez de reintentar. En staging agrega las dos cuentas de la prueba de humo ([smoke/fixtures.sql](../infra/postgres/smoke/fixtures.sql)).
+3. `cdk deploy --all`.
+4. Reinicio del servicio: PostgREST no deja abierta la conexión `LISTEN` (para que la base de staging pueda pausarse), así que recarga el esquema solo al arrancar.
+5. Solo en staging, [infra/postgrest/smoke.sh](../infra/postgrest/smoke.sh): crea (si faltan) dos usuarios de Cognito con los uuid de esas cuentas, les pone una contraseña nueva al azar, entra con cada uno y revisa que cada quien lea solo su perfil, que sin token no se lea ninguno, y que se rechacen el token de ID, una firma alterada, una ruta fuera de `/rest/v1` y HTTP sin TLS.
+
+La URL queda en el parámetro `/transport/api/url` y en la salida `ApiUrl`. Es la `DATA_URL` de las apps, sin `/rest/v1`.
+
+Para probarlo en una web local: `AUTH_BACKEND=cognito`, `COGNITO_REGION`, `COGNITO_WEB_CLIENT_ID`, `DATA_BACKEND=aws` y `DATA_URL=<ApiUrl>`, y entrar con una cuenta que ya exista en la base de AWS. La base de staging está vacía salvo las cuentas de la prueba de humo; la copia de datos es de AWS11.
+
+Si falla:
+
+| Qué falla | Qué hacer |
+| --- | --- |
+| El servicio no se estabiliza y CloudFormation hace rollback | Log de ECS `TransportApi-PostgrestLogs…`. `password authentication failed` quiere decir que la tarea de migraciones no corrió o no puso la contraseña. |
+| `JwksSyncResource` falla | Log de la Lambda `JwksSync`: el issuer de `/transport/auth/issuer` no es de Cognito o el JWKS no respondió. |
+| `LoadBalancerFromCloudFront` falla porque no hay security group | El grupo `CloudFront-VPCOrigins-Service-SG` aparece cuando termina de crearse el VPC origin. Volver a correr el despliegue. |
+| La prueba de humo da 401 a los usuarios | Revisar que el JWKS del secreto sea el del grupo actual (si se reemplazó el grupo, el recurso personalizado lo vuelve a copiar en el siguiente despliegue). |
+
+Costo en staging, aproximado y por verificar con la calculadora: balanceador unos US$16 al mes más LCU, una tarea de 0.25 vCPU y 0.5 GB unos US$9, CloudFront por uso. Para no tener la escritora de Aurora encendida todo el mes, PostgREST cierra las conexiones inactivas a los 30 segundos y no mantiene `LISTEN`; el balanceador revisa `/live`, que no toca la base.

@@ -55,7 +55,16 @@ describe('DatabaseStack', () => {
         expect((instance as Resource).Properties.PubliclyAccessible).toBe(false);
         expect((instance as Resource).Properties.DBInstanceClass).toBe('db.serverless');
       }
-      template.resourceCountIs('AWS::SecretsManager::Secret', 0);
+      // Only the generated password of authenticator (AWS8): RDS keeps the
+      // master secret itself.
+      template.resourceCountIs('AWS::SecretsManager::Secret', 1);
+      template.hasResourceProperties('AWS::SecretsManager::Secret', {
+        GenerateSecretString: Match.objectLike({
+          SecretStringTemplate: JSON.stringify({ username: 'authenticator' }),
+          GenerateStringKey: 'password',
+          ExcludePunctuation: true,
+        }),
+      });
     }
   });
 
@@ -141,10 +150,14 @@ describe('DatabaseStack', () => {
       PGUSER: 'postgres',
       PGSSLMODE: 'verify-full',
       PGSSLROOTCERT: '/etc/ssl/rds/global-bundle.pem',
+      STAGE: 'staging',
     });
     expect(Object.keys(env).sort()).toEqual(
-      ['PGDATABASE', 'PGHOST', 'PGPORT', 'PGSSLMODE', 'PGSSLROOTCERT', 'PGUSER'].sort(),
+      ['PGDATABASE', 'PGHOST', 'PGPORT', 'PGSSLMODE', 'PGSSLROOTCERT', 'PGUSER', 'STAGE'].sort(),
     );
+    const prodTask = only(production.template, 'AWS::ECS::TaskDefinition').Properties;
+    const prodEnv = (prodTask.ContainerDefinitions as typeof containers)[0]?.Environment ?? [];
+    expect(prodEnv).toContainEqual({ Name: 'STAGE', Value: 'production' });
     expect(container.Secrets).toEqual([
       {
         Name: 'PGPASSWORD',
@@ -158,11 +171,17 @@ describe('DatabaseStack', () => {
           ],
         },
       },
+      {
+        Name: 'AUTHENTICATOR_PASSWORD',
+        ValueFrom: {
+          'Fn::Join': ['', [{ Ref: expect.stringMatching(/^AuthenticatorSecret/) }, ':password::']],
+        },
+      },
     ]);
     expect(container.LogConfiguration.LogDriver).toBe('awslogs');
   });
 
-  it('lets the migration task read only its own secret, image and log group', () => {
+  it('lets the migration task read only its own secrets, image and log group', () => {
     const policy = only(staging.template, 'AWS::IAM::Policy').Properties.PolicyDocument as {
       Statement: { Action: string | string[]; Resource: unknown }[];
     };
@@ -171,12 +190,13 @@ describe('DatabaseStack', () => {
       if (statement.Resource === '*') expect(actions).toEqual(['ecr:GetAuthorizationToken']);
       for (const action of actions) expect(action).not.toMatch(/\*/);
     }
-    const secretStatement = policy.Statement.find((s) =>
+    const secretResources = policy.Statement.filter((s) =>
       ([] as string[]).concat(s.Action).includes('secretsmanager:GetSecretValue'),
-    );
-    expect(secretStatement?.Resource).toEqual({
-      'Fn::GetAtt': [expect.stringMatching(/^Cluster/), 'MasterUserSecret.SecretArn'],
-    });
+    ).flatMap((s) => ([] as unknown[]).concat(s.Resource));
+    expect(secretResources).toEqual([
+      { 'Fn::GetAtt': [expect.stringMatching(/^Cluster/), 'MasterUserSecret.SecretArn'] },
+      { Ref: expect.stringMatching(/^AuthenticatorSecret/) },
+    ]);
   });
 
   it('builds the migration image from the schema files only', () => {
@@ -191,7 +211,14 @@ describe('DatabaseStack', () => {
     expect(readdirSync(join(dir, 'infra'))).toEqual(['postgres']);
     expect(readdirSync(join(dir, 'supabase'))).toEqual(['migrations']);
     expect(readdirSync(join(dir, 'infra/postgres')).sort()).toEqual(
-      ['compat', 'migrate-task.sh', 'migrate.sh', 'migrator.Dockerfile', 'rewrites'].sort(),
+      [
+        'compat',
+        'migrate-task.sh',
+        'migrate.sh',
+        'migrator.Dockerfile',
+        'rewrites',
+        'smoke',
+      ].sort(),
     );
     const migrations = readdirSync(join(dir, 'supabase/migrations'));
     expect(migrations.length).toBe(readdirSync(join(REPO_ROOT, 'supabase/migrations')).length);

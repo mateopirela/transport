@@ -2,6 +2,8 @@ import { createServerClient } from '@supabase/ssr';
 import type { Database } from '@transport/shared';
 import { NextResponse, type NextRequest } from 'next/server';
 
+import { COGNITO_COOKIES, joinSession } from './lib/auth/cognito-cookies';
+import { createAwsDataClient, webDataConfig } from './lib/data-backend';
 import { supabaseEnv } from './lib/env';
 import { resolveRoute } from './lib/routing';
 import {
@@ -27,9 +29,37 @@ export async function proxy(request: NextRequest) {
   let target: string | null = null;
   const { pathname } = request.nextUrl;
   const now = Date.now();
-
   const env = supabaseEnv();
-  if (env) {
+
+  const data = webDataConfig();
+  if (data.backend === 'aws') {
+    // PostgREST on AWS (AWS8): the Cognito session of the httpOnly cookies.
+    // The proxy only reads it; refreshing belongs to Server Actions and
+    // Route Handlers (lib/auth/cognito.ts). With an expired access token
+    // and a refresh token, the page decides (requireAccess refreshes for
+    // its own render), so no optimistic redirect is made here.
+    const stored = cognitoStoredSession(request);
+    if (stored?.fresh) {
+      viewer = await loadViewer(createAwsDataClient(data.url, async () => stored.accessToken));
+      const end =
+        viewer && viewerSessionEnd(viewer, request.cookies.get(ACTIVITY_COOKIE)?.value, now);
+      if (end) {
+        viewer = null;
+        response.cookies.delete(COGNITO_COOKIES.session);
+        response.cookies.delete(COGNITO_COOKIES.refresh);
+        response.cookies.delete(ACTIVITY_COOKIE);
+        if (resolveRoute(pathname, null)) target = signInAfterSessionEnd(end, pathname);
+      } else if (viewer?.sessionId && tracksActivity(viewer.role)) {
+        response.cookies.set(
+          ACTIVITY_COOKIE,
+          activityCookieValue(viewer.sessionId, now),
+          activityCookieOptions(request.nextUrl.protocol === 'https:'),
+        );
+      }
+    } else if (stored) {
+      return response;
+    }
+  } else if (env) {
     const supabase = createServerClient<Database>(env.url, env.anonKey, {
       cookies: {
         getAll: () => request.cookies.getAll(),
@@ -74,6 +104,27 @@ export async function proxy(request: NextRequest) {
     if (value) redirect.headers.set(key, value);
   }
   return redirect;
+}
+
+/** The Cognito session in the request's cookies, and whether its access token is still usable. */
+function cognitoStoredSession(
+  request: NextRequest,
+): { accessToken: string; fresh: boolean } | null {
+  const json = joinSession(
+    request.cookies.get(COGNITO_COOKIES.session)?.value,
+    request.cookies.get(COGNITO_COOKIES.refresh)?.value,
+  );
+  if (!json) return null;
+  try {
+    const { accessToken, expiresAt } = JSON.parse(json) as {
+      accessToken?: unknown;
+      expiresAt?: unknown;
+    };
+    if (typeof accessToken !== 'string' || typeof expiresAt !== 'number') return null;
+    return { accessToken, fresh: expiresAt - 30 > Math.floor(Date.now() / 1000) };
+  } catch {
+    return null;
+  }
 }
 
 export const config = {

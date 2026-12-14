@@ -10,9 +10,11 @@ Las 98 migraciones de `supabase/migrations` y la suite pgTAP corren en PostgreSQ
 | `rewrites/*.sed`                         | Cambios puntuales a una migración que usa algo que solo existe en Supabase. Hoy hay uno: quitar `create extension pg_net`                     |
 | `migrate.sh`                             | Aplica la capa y las migraciones pendientes, cada archivo en su transacción, y los registra en `supabase_migrations`                          |
 | `Dockerfile`                             | PostgreSQL 17 con PostGIS, pg_cron y pgTAP, para CI y para probar en local                                                                    |
+| `tests/postgrest.test.sql`               | pgTAP de `auth.check_request()` (AWS8)                                                                                                        |
+| `smoke/fixtures.sql`                     | Las dos cuentas de la prueba de humo de PostgREST; solo en staging (`SMOKE_FIXTURES=1`, `migrate-task.sh` lo rechaza en otro entorno)         |
 | `tests/compat.test.sql`                  | pgTAP de la capa misma: `auth.uid()` con tokens de Supabase y de Cognito, roles sin login, `vault` vacío, `net.http_post` cerrado a la API    |
 | `test.sh`                                | Levanta ese contenedor, aplica todo y corre `tests/` y la suite pgTAP de Supabase tres veces (base vacía, seed + `seed-tests`, base con seed) |
-| `migrator.Dockerfile`, `migrate-task.sh` | La imagen de la tarea de ECS que aplica las migraciones a Aurora                                                                              |
+| `migrator.Dockerfile`, `migrate-task.sh` | La imagen de la tarea de ECS que aplica las migraciones a Aurora. Después le pone a `authenticator` la contraseña de su secreto (AWS8)        |
 | `run-migration-task.sh`                  | Lo corre `deploy-aws.yml` después de `cdk deploy`: lanza la tarea, espera, imprime el log y falla si la tarea falla                           |
 
 ```sh
@@ -33,6 +35,7 @@ Solo necesita Docker. El contenedor no publica puertos y se borra al terminar (`
 | `04_vault.sql`              | `vault.secrets` y `vault.decrypted_secrets`                                                                                        | Siempre vacías: la tabla rechaza toda fila. Los secretos van en Secrets Manager (AWS9)                                                                                                         |
 | `05_net.sql`                | `net.http_post` de pg_net                                                                                                          | Misma firma. En Aurora, con `aws_lambda` y una fila en `net.lambda_target`, invoca esa Lambda en modo `Event`; si no, no hace nada. No guarda la petición (los encabezados llevan secretos)    |
 | `06_default_privileges.sql` | Lo que crea `postgres` en `public` se concede a los roles de la API                                                                | Igual. La migración `20261019000000_security_hardening` luego lo quita para tablas y secuencias                                                                                                |
+| `07_postgrest.sql`          | (Nada: el PostgREST de Supabase acepta sus propios tokens)                                                                         | `auth.check_request()`, el `db-pre-request` de PostgREST en AWS (AWS8): solo pasan tokens de acceso de Cognito con `role = authenticated` y `app_user_id`; sin token, `anon`                   |
 
 Los archivos de `compat/` no se editan después de aplicarse: `migrate.sh` guarda su checksum y se detiene si uno cambió. Un cambio va en un archivo nuevo (`07_…`), porque volver a correr uno viejo podría deshacer lo que cambió una migración (`06` concede lo que la migración de B24 revoca).
 

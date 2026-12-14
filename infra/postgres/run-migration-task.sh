@@ -8,6 +8,10 @@
 # infra/postgres/migrator.Dockerfile) inside the VPC, waits for it, prints its
 # log and fails if the task failed. The log holds file names and PostgreSQL
 # messages, never the password (it is injected from Secrets Manager).
+#
+# SMOKE_FIXTURES=1 (deploy-aws.yml, staging only) asks the task to add the two
+# accounts of the PostgREST smoke test (smoke/fixtures.sql, AWS8); the task
+# refuses it unless its own STAGE is staging.
 set -euo pipefail
 
 stack=${DATABASE_STACK:-TransportDatabase}
@@ -30,8 +34,14 @@ for value in "$cluster" "$task_definition" "$log_group" "$subnets" "$security_gr
   fi
 done
 
+overrides=()
+if [ "${SMOKE_FIXTURES:-0}" = "1" ]; then
+  overrides=(--overrides '{"containerOverrides":[{"name":"migrate","environment":[{"name":"SMOKE_FIXTURES","value":"1"}]}]}')
+fi
+
 echo "Starting the migration task in $cluster"
 task_arn=$(aws ecs run-task --region "$region" \
+  "${overrides[@]}" \
   --cluster "$cluster" \
   --task-definition "$task_definition" \
   --launch-type FARGATE \

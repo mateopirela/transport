@@ -45,7 +45,12 @@ export const DATABASE_PARAMETERS = {
   secretArn: '/transport/database/master-secret-arn',
   securityGroupId: '/transport/database/security-group-id',
   clusterArn: '/transport/database/cluster-arn',
+  /** Secret with the password of the role authenticator (AWS8, PostgREST). */
+  authenticatorSecretArn: '/transport/database/authenticator-secret-arn',
 } as const;
+
+/** The login of PostgREST (infra/postgres/compat/00_roles.sql, AWS8). */
+export const AUTHENTICATOR_USERNAME = 'authenticator';
 
 export interface DatabaseSettings {
   /** Aurora Serverless v2 capacity range, in ACUs. 0 lets the writer pause. */
@@ -114,6 +119,8 @@ export class DatabaseStack extends Stack {
   readonly cluster: rds.DatabaseCluster;
   readonly securityGroup: ec2.SecurityGroup;
   readonly masterSecret: secretsmanager.ISecret;
+  /** Password of the role authenticator; the migration task sets it (AWS8). */
+  readonly authenticatorSecret: secretsmanager.Secret;
   readonly migrationTask: ecs.FargateTaskDefinition;
   readonly migrationSecurityGroup: ec2.SecurityGroup;
 
@@ -210,6 +217,25 @@ export class DatabaseStack extends Stack {
       cfnCluster.attrMasterUserSecretSecretArn,
     );
 
+    // The login of PostgREST (AWS8). compat/00_roles.sql creates the role
+    // without login; the migration task (migrate-task.sh) gives it this
+    // password on every run. Letters and digits only, so it never needs
+    // quoting in a connection string.
+    this.authenticatorSecret = new secretsmanager.Secret(this, 'AuthenticatorSecret', {
+      description: 'Password of the PostgreSQL role authenticator, the login of PostgREST (AWS8)',
+      generateSecretString: {
+        secretStringTemplate: JSON.stringify({ username: AUTHENTICATOR_USERNAME }),
+        generateStringKey: 'password',
+        passwordLength: 40,
+        excludePunctuation: true,
+        includeSpace: false,
+      },
+      removalPolicy:
+        settings.removalPolicy === RemovalPolicy.RETAIN
+          ? RemovalPolicy.RETAIN
+          : RemovalPolicy.DESTROY,
+    });
+
     // ---------------------------------------------------------------------
     // Migration task
     // ---------------------------------------------------------------------
@@ -264,6 +290,7 @@ export class DatabaseStack extends Stack {
           '!infra/postgres/migrate-task.sh',
           '!infra/postgres/compat',
           '!infra/postgres/rewrites',
+          '!infra/postgres/smoke',
           '!supabase',
           'supabase/*',
           '!supabase/migrations',
@@ -280,9 +307,12 @@ export class DatabaseStack extends Stack {
         PGUSER: MASTER_USERNAME,
         PGSSLMODE: 'verify-full',
         PGSSLROOTCERT: '/etc/ssl/rds/global-bundle.pem',
+        // migrate-task.sh adds the smoke test accounts only in staging.
+        STAGE: config.stage,
       },
       secrets: {
         PGPASSWORD: ecs.Secret.fromSecretsManager(this.masterSecret, 'password'),
+        AUTHENTICATOR_PASSWORD: ecs.Secret.fromSecretsManager(this.authenticatorSecret, 'password'),
       },
     });
 
@@ -296,6 +326,7 @@ export class DatabaseStack extends Stack {
       secretArn: this.masterSecret.secretArn,
       securityGroupId: this.securityGroup.securityGroupId,
       clusterArn: this.cluster.clusterArn,
+      authenticatorSecretArn: this.authenticatorSecret.secretArn,
     };
     for (const [key, value] of Object.entries(parameters)) {
       new ssm.StringParameter(this, `Parameter${key[0]?.toUpperCase()}${key.slice(1)}`, {
@@ -322,14 +353,19 @@ export class DatabaseStack extends Stack {
       {
         id: 'AwsSolutions::AwsSolutions-ECS2',
         reason:
-          'The environment holds only connection settings (host, port, database, user, TLS mode and CA path), none of them secret. The password is injected from Secrets Manager.',
+          'The environment holds only connection settings (host, port, database, user, TLS mode and CA path) and the stage, none of them secret. The passwords are injected from Secrets Manager.',
       },
       {
         id: 'AwsSolutions::AwsSolutions-IAM5[Resource::*]',
         reason:
-          'CDK grants the execution role ecr:GetAuthorizationToken, which only exists with Resource "*" (the ECR API has no resource for it). Every other action is scoped to the image repository, the log group and the database secret.',
+          'CDK grants the execution role ecr:GetAuthorizationToken, which only exists with Resource "*" (the ECR API has no resource for it). Every other action is scoped to the image repository, the log group and the database secrets.',
       },
     );
+    Validations.of(this.authenticatorSecret).acknowledge({
+      id: 'AwsSolutions::AwsSolutions-SMG4',
+      reason:
+        'Rotating it needs PostgREST to restart with the new password at the same moment; for now it changes by replacing the secret and redeploying (migrate-task.sh sets the role password on every run). Automatic rotation is a follow-up of AWS8.',
+    });
   }
 }
 

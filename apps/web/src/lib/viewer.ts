@@ -11,6 +11,8 @@ import {
   type VerificationStatus,
 } from '@transport/shared';
 
+import { awsViewerClaims } from './data-backend';
+
 export type Supabase = ReturnType<typeof createServerClient<Database>>;
 
 /** The signed-in user with their profile and company, as RLS lets them see it. */
@@ -42,9 +44,15 @@ export interface ViewerDetails {
 /**
  * Loads the current user. `getClaims` verifies the JWT (never trust the
  * cookie's session as-is on the server); the profile comes through RLS.
+ * A client for PostgREST on AWS (DATA_BACKEND=aws, AWS8) brings the claims
+ * of its Cognito access token instead, which PostgREST verifies when the
+ * profile is read with it.
  */
 export async function loadViewer(supabase: Supabase): Promise<ViewerDetails | null> {
-  const { data, error } = await supabase.auth.getClaims();
+  const fromAws = awsViewerClaims(supabase);
+  const { data, error } = fromAws
+    ? { data: { claims: await fromAws() }, error: null }
+    : await supabase.auth.getClaims();
   const claims = data?.claims;
   const userId = claims?.sub;
   if (error || !claims || !userId) return null;

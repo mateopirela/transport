@@ -1,7 +1,14 @@
 import { createClient, processLock, type SupabaseClient } from '@supabase/supabase-js';
-import type { Database } from '@transport/shared';
+import {
+  AWS_DATA_PLACEHOLDER_KEY,
+  createAwsDataFetch,
+  resolveDataConfig,
+  routeAwsDataClient,
+  type Database,
+} from '@transport/shared';
 import { AppState, Platform } from 'react-native';
 
+import { cognitoSessions } from './auth-backend-select';
 import { readMobileEnv } from './env';
 import { sessionStorage } from './secure-store';
 
@@ -18,11 +25,19 @@ export const envResult = readMobileEnv(
 
 export type Supabase = SupabaseClient<Database>;
 
-function createSupabase(): Supabase | null {
-  if (!envResult.ok) {
-    console.warn(`[config] ${envResult.problems.join('; ')}`);
-    return null;
-  }
+// DATA_BACKEND of the app (AWS8): PostgREST on AWS with the Cognito access
+// token, only in a build with EXPO_PUBLIC_AUTH_BACKEND=cognito. Anything
+// else keeps Supabase.
+const dataConfig = resolveDataConfig(
+  process.env.EXPO_PUBLIC_DATA_BACKEND,
+  process.env.EXPO_PUBLIC_DATA_URL,
+);
+
+/** True when the data goes to PostgREST on AWS (supabase.auth is then unused). */
+export const usesAwsData = dataConfig.backend === 'aws' && cognitoSessions !== null;
+
+function createSupabaseClient(): Supabase | null {
+  if (!envResult.ok) return null;
   return createClient<Database>(envResult.env.supabaseUrl, envResult.env.supabaseAnonKey, {
     auth: {
       storage: sessionStorage,
@@ -36,12 +51,37 @@ function createSupabase(): Supabase | null {
   });
 }
 
+function createSupabase(): Supabase | null {
+  if (dataConfig.backend === 'aws' && cognitoSessions) {
+    const sessions = cognitoSessions;
+    // A failed refresh (offline) reads as signed out for that request.
+    const accessToken = async () =>
+      (await sessions.current().catch(() => null))?.accessToken ?? null;
+    const aws = createClient<Database>(dataConfig.url, AWS_DATA_PLACEHOLDER_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+      global: { fetch: createAwsDataFetch({ url: dataConfig.url, accessToken }) },
+    });
+    // Supabase Auth, the buckets that did not move and the Edge Functions
+    // stay on Supabase; getSession() gives the Cognito token (S3 signer and
+    // the offline queues).
+    return routeAwsDataClient(aws, { accessToken, supabase: createSupabaseClient() });
+  }
+  if (dataConfig.backend === 'aws') {
+    console.warn('[config] EXPO_PUBLIC_DATA_BACKEND=aws needs EXPO_PUBLIC_AUTH_BACKEND=cognito');
+  }
+  if (!envResult.ok) {
+    console.warn(`[config] ${envResult.problems.join('; ')}`);
+    return null;
+  }
+  return createSupabaseClient();
+}
+
 /** Null when the public configuration is missing (the app shows a notice). */
 export const supabase = createSupabase();
 
 // Refresh tokens only while the app is in the foreground (Supabase guidance
 // for React Native: timers do not run reliably in the background).
-if (supabase && Platform.OS !== 'web') {
+if (supabase && !usesAwsData && Platform.OS !== 'web') {
   const { auth } = supabase;
   AppState.addEventListener('change', (state) => {
     if (state === 'active') void auth.startAutoRefresh();

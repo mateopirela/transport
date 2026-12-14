@@ -42,9 +42,13 @@ test('Cliente: signs in with Cognito and reads her trip from Aurora', async ({ p
   await expect(page.getByRole('heading', { name: sharedDocumentsCopy.client.title })).toBeVisible();
   await shot(page, 'aws-3-cliente-viaje');
 
-  // Luis's load is not hers: RLS returns no row, so the page is a 404.
-  const other = await page.goto(`/cliente/cargas/${ids.returnLoad}`);
-  expect(other?.status()).toBe(404);
+  // Luis's load is not hers: no row comes back, so the page shows the not
+  // found screen. The status is 200, not 404: the route has a loading.tsx,
+  // so the response is already streaming when notFound() runs (the first
+  // rehearsal on AWS checked the status and failed on that).
+  await page.goto(`/cliente/cargas/${ids.returnLoad}`);
+  await expect(page.getByText('This page could not be found.')).toBeVisible();
+  await expect(page.getByText('Alimentos de Occidente')).toHaveCount(0);
 });
 
 test('Gerente: the whole company and Cobranza', async ({ page }) => {

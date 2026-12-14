@@ -1,0 +1,231 @@
+import { Match, Template } from 'aws-cdk-lib/assertions';
+import { describe, expect, it } from 'vitest';
+import { buildApp } from '../app.js';
+import { resolveStageConfig, type Stage } from '../config.js';
+import { testApp, validationViolations } from '../test-utils.js';
+import {
+  API_PARAMETERS,
+  ApiStack,
+  POSTGREST_ADMIN_PORT,
+  POSTGREST_PORT,
+  REST_PATH_FUNCTION,
+  apiStacks,
+} from './api-stack.js';
+import { authStacks } from './auth-stack.js';
+import { databaseStacks } from './database-stack.js';
+import { smsStacks } from './sms-stack.js';
+
+function build(stage: Stage) {
+  const app = testApp();
+  const { stacks } = buildApp(app, resolveStageConfig(stage), {
+    apiStacks,
+    authStacks,
+    databaseStacks,
+    smsStacks,
+  });
+  const stack = stacks.find((s) => s instanceof ApiStack);
+  if (!(stack instanceof ApiStack)) throw new Error('no api stack');
+  return { app, stack, template: Template.fromStack(stack) };
+}
+
+interface Resource {
+  Properties: Record<string, unknown>;
+  DependsOn?: string[];
+}
+const all = (template: Template, type: string) =>
+  Object.entries(template.findResources(type)) as [string, Resource][];
+const only = (template: Template, type: string): Resource => {
+  const found = all(template, type);
+  expect(found).toHaveLength(1);
+  return (found[0] as [string, Resource])[1];
+};
+
+interface Container {
+  Environment: { Name: string; Value: unknown }[];
+  Secrets: { Name: string; ValueFrom: unknown }[];
+  ReadonlyRootFilesystem: boolean;
+  User: string;
+}
+
+describe('ApiStack', () => {
+  const staging = build('staging');
+  const production = build('production');
+
+  it('synthesizes with no cdk-nag findings', () => {
+    for (const { app } of [staging, production]) {
+      expect(() => app.synth()).not.toThrow();
+      expect(validationViolations(app)).toEqual([]);
+    }
+  });
+
+  it('deploys after the database and Cognito, whose SSM parameters it reads', () => {
+    staging.app.synth();
+    expect(staging.stack.dependencies.map((s) => s.stackName).sort()).toEqual(
+      expect.arrayContaining(['TransportAuth', 'TransportDatabase']),
+    );
+  });
+
+  it('runs the official PostgREST image as uid 1000 with a read-only filesystem', () => {
+    const task = only(staging.template, 'AWS::ECS::TaskDefinition').Properties;
+    const container = (task.ContainerDefinitions as Container[])[0] as Container;
+    expect(container.ReadonlyRootFilesystem).toBe(true);
+    expect(container.User).toBe('1000');
+  });
+
+  it('configures PostgREST for Cognito access tokens and the authenticator role', () => {
+    const task = only(staging.template, 'AWS::ECS::TaskDefinition').Properties;
+    const container = (task.ContainerDefinitions as Container[])[0] as Container;
+    const env = Object.fromEntries(container.Environment.map((e) => [e.Name, e.Value]));
+    expect(env).toMatchObject({
+      PGUSER: 'authenticator',
+      PGDATABASE: 'postgres',
+      PGSSLMODE: 'verify-full',
+      PGSSLROOTCERT: '/etc/ssl/rds/global-bundle.pem',
+      PGRST_DB_ANON_ROLE: 'anon',
+      PGRST_DB_SCHEMAS: 'public',
+      PGRST_JWT_ROLE_CLAIM_KEY: '$.role',
+      PGRST_DB_PRE_REQUEST: 'auth.check_request',
+      PGRST_OPENAPI_MODE: 'disabled',
+      PGRST_DB_CHANNEL_ENABLED: 'false',
+      PGRST_DB_MAX_ROWS: '1000',
+      PGRST_ADMIN_SERVER_PORT: String(POSTGREST_ADMIN_PORT),
+    });
+    // Neither the password nor the keys are plain variables.
+    expect(Object.keys(env)).not.toContain('PGPASSWORD');
+    expect(Object.keys(env)).not.toContain('PGRST_JWT_SECRET');
+    expect(JSON.stringify(env)).not.toMatch(/password=|:\/\/[^@]*@/u);
+    expect(container.Secrets.map((s) => s.Name).sort()).toEqual(['PGPASSWORD', 'PGRST_JWT_SECRET']);
+  });
+
+  it('keeps the tasks in the isolated subnets, without public IPs, rolling back failed deployments', () => {
+    for (const [{ template }, count] of [
+      [staging, 1],
+      [production, 2],
+    ] as const) {
+      template.hasResourceProperties('AWS::ECS::Service', {
+        LaunchType: 'FARGATE',
+        DesiredCount: count,
+        NetworkConfiguration: {
+          AwsvpcConfiguration: Match.objectLike({ AssignPublicIp: 'DISABLED' }),
+        },
+        DeploymentConfiguration: Match.objectLike({
+          DeploymentCircuitBreaker: { Enable: true, Rollback: true },
+          MinimumHealthyPercent: 100,
+        }),
+        EnableExecuteCommand: false,
+      });
+    }
+  });
+
+  it('puts an internal load balancer behind CloudFront only', () => {
+    staging.template.hasResourceProperties('AWS::ElasticLoadBalancingV2::LoadBalancer', {
+      Scheme: 'internal',
+      LoadBalancerAttributes: Match.arrayWith([
+        { Key: 'routing.http.drop_invalid_header_fields.enabled', Value: 'true' },
+      ]),
+    });
+    // The only way in: CloudFront's VPC origin security group, on port 80.
+    const albGroups = all(staging.template, 'AWS::EC2::SecurityGroup').filter(([id]) =>
+      id.startsWith('LoadBalancerSecurityGroup'),
+    );
+    expect(albGroups).toHaveLength(1);
+    const [albGroupId, albGroup] = albGroups[0] as [string, Resource];
+    expect(albGroup.Properties.SecurityGroupIngress).toBeUndefined();
+    const ingress = all(staging.template, 'AWS::EC2::SecurityGroupIngress')
+      .map(([, r]) => r.Properties)
+      .filter((p) => JSON.stringify(p.GroupId).includes(albGroupId));
+    expect(ingress).toHaveLength(1);
+    expect(ingress[0]).toMatchObject({
+      IpProtocol: 'tcp',
+      FromPort: 80,
+      ToPort: 80,
+      SourceSecurityGroupId: { 'Fn::GetAtt': [expect.stringMatching(/^VpcOriginSecurityGroup/), 'SecurityGroups.0.GroupId'] },
+    });
+    for (const p of all(staging.template, 'AWS::EC2::SecurityGroupIngress').map(([, r]) => r.Properties)) {
+      expect(p).not.toHaveProperty('CidrIp');
+      expect(p).not.toHaveProperty('CidrIpv6');
+    }
+    staging.template.hasResourceProperties('AWS::ElasticLoadBalancingV2::TargetGroup', {
+      Port: POSTGREST_PORT,
+      TargetType: 'ip',
+      HealthCheckPath: '/live',
+      HealthCheckPort: String(POSTGREST_ADMIN_PORT),
+    });
+  });
+
+  it('lets PostgREST reach the database of AWS5 on 5432', () => {
+    staging.template.hasResourceProperties('AWS::EC2::SecurityGroupIngress', {
+      IpProtocol: 'tcp',
+      FromPort: 5432,
+      ToPort: 5432,
+      GroupId: { Ref: Match.stringLikeRegexp('^SsmParameterValue.*database.*security') },
+      SourceSecurityGroupId: { 'Fn::GetAtt': [Match.stringLikeRegexp('^TaskSecurityGroup'), 'GroupId'] },
+    });
+  });
+
+  it('serves HTTPS only through CloudFront, never caching an answer', () => {
+    staging.template.hasResourceProperties('AWS::CloudFront::Distribution', {
+      DistributionConfig: Match.objectLike({
+        DefaultCacheBehavior: Match.objectLike({
+          ViewerProtocolPolicy: 'https-only',
+          // Managed CachingDisabled and AllViewerExceptHostHeader.
+          CachePolicyId: '4135ea2d-6df8-44a3-9df3-4b5a84be39ad',
+          OriginRequestPolicyId: 'b689b0a8-53d0-40ab-baf2-68738e2966ac',
+          AllowedMethods: ['GET', 'HEAD', 'OPTIONS', 'PUT', 'PATCH', 'POST', 'DELETE'],
+          FunctionAssociations: [Match.objectLike({ EventType: 'viewer-request' })],
+        }),
+      }),
+    });
+    staging.template.resourceCountIs('AWS::CloudFront::VpcOrigin', 1);
+  });
+
+  it('maps /rest/v1 of supabase-js to PostgREST and nothing else', () => {
+    const handler = new Function(`${REST_PATH_FUNCTION}; return handler;`)() as (event: {
+      request: { uri: string };
+    }) => { uri?: string; statusCode?: number };
+    const run = (uri: string) => handler({ request: { uri } });
+    expect(run('/rest/v1/profiles')).toMatchObject({ uri: '/profiles' });
+    expect(run('/rest/v1/rpc/account_phone_status')).toMatchObject({ uri: '/rpc/account_phone_status' });
+    expect(run('/rest/v1')).toMatchObject({ uri: '/' });
+    expect(run('/rest/v1/')).toMatchObject({ uri: '/' });
+    expect(run('/profiles')).toMatchObject({ statusCode: 404 });
+    expect(run('/rest/v10/profiles')).toMatchObject({ statusCode: 404 });
+    expect(run('/auth/v1/user')).toMatchObject({ statusCode: 404 });
+    expect(run('/')).toMatchObject({ statusCode: 404 });
+  });
+
+  it('copies the JWKS of the user pool into its own secret, with write access to that secret only', () => {
+    staging.template.hasResourceProperties('Custom::CognitoJwks', {
+      Issuer: { Ref: Match.stringLikeRegexp('^SsmParameterValue.*auth.*issuer') },
+      SecretArn: { Ref: Match.stringLikeRegexp('^JwksSecret') },
+    });
+    const policies = all(staging.template, 'AWS::IAM::Policy').filter(([id]) => id.startsWith('JwksSyncRole'));
+    expect(policies).toHaveLength(1);
+    const statements = (policies[0]?.[1].Properties.PolicyDocument as {
+      Statement: { Action: string | string[]; Resource: unknown }[];
+    }).Statement;
+    const secretStatements = statements.filter((s) =>
+      ([] as string[]).concat(s.Action).some((a) => a.startsWith('secretsmanager:')),
+    );
+    expect(secretStatements.length).toBeGreaterThan(0);
+    for (const s of secretStatements) {
+      expect(s.Resource).toEqual({ Ref: expect.stringMatching(/^JwksSecret/) });
+      expect(([] as string[]).concat(s.Action)).not.toContain('secretsmanager:GetSecretValue');
+    }
+    // The service starts only once the keys are in the secret.
+    const service = only(staging.template, 'AWS::ECS::Service');
+    expect(service.DependsOn?.some((d) => d.startsWith('JwksSyncResource'))).toBe(true);
+  });
+
+  it('publishes the base URL for the apps and the outputs of the deploy workflow', () => {
+    staging.template.hasResourceProperties('AWS::SSM::Parameter', { Name: API_PARAMETERS.url });
+    for (const output of ['ApiUrl', 'ClusterName', 'ServiceName']) staging.template.hasOutput(output, {});
+  });
+
+  it('protects production from deletion', () => {
+    expect(production.stack.terminationProtection).toBe(true);
+    production.template.hasResourceProperties('AWS::ElasticLoadBalancingV2::LoadBalancer', {
+      LoadBalancerAttributes: Match.arrayWith([{ Key: 'deletion_protection.enabled', Value: 'true' }]),
+    });
+  });
+});

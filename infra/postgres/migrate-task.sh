@@ -4,6 +4,15 @@
 # plain values and PGPASSWORD from the cluster's Secrets Manager secret; none
 # of them is printed.
 #
+# After the migrations (AWS8):
+#   - AUTHENTICATOR_PASSWORD (from its own Secrets Manager secret) becomes
+#     the password of the role authenticator, the login of PostgREST. It is
+#     set again on every run, so the role always matches the secret. psql
+#     reads it with \getenv: it is never on a command line or in the log,
+#     and the cluster logs no statements (database-stack.ts).
+#   - SMOKE_FIXTURES=1 (set by run-migration-task.sh in staging only, with
+#     STAGE=staging) adds the two accounts of the PostgREST smoke test.
+#
 # In staging the Aurora Serverless v2 writer may be paused (scaled to zero):
 # the first connection wakes it up, which takes some seconds, so wait for it
 # before migrating.
@@ -26,4 +35,22 @@ until psql -X -At -c 'select 1' >/dev/null 2>&1; do
   sleep 10
 done
 
-exec sh "$(dirname "$0")/migrate.sh"
+here=$(dirname "$0")
+sh "$here/migrate.sh"
+
+if [ -n "${AUTHENTICATOR_PASSWORD:-}" ]; then
+  echo "authenticator: login for PostgREST"
+  psql -X -q -v ON_ERROR_STOP=1 <<'SQL'
+\getenv authenticator_password AUTHENTICATOR_PASSWORD
+alter role authenticator with login connection limit 40 password :'authenticator_password';
+SQL
+fi
+
+if [ "${SMOKE_FIXTURES:-0}" = "1" ]; then
+  if [ "${STAGE:-}" != "staging" ]; then
+    echo "SMOKE_FIXTURES is only for staging (STAGE=${STAGE:-unset})." >&2
+    exit 1
+  fi
+  echo "smoke: test accounts of the PostgREST smoke test"
+  psql -X -q -v ON_ERROR_STOP=1 -1 -f "$here/smoke/fixtures.sql"
+fi

@@ -13,6 +13,7 @@ RUN chmod 0644 /etc/ssl/rds/global-bundle.pem
 COPY infra/postgres/migrate.sh infra/postgres/migrate-task.sh /app/infra/postgres/
 COPY infra/postgres/compat/ /app/infra/postgres/compat/
 COPY infra/postgres/rewrites/ /app/infra/postgres/rewrites/
+COPY infra/postgres/smoke/ /app/infra/postgres/smoke/
 COPY supabase/migrations/ /app/supabase/migrations/
 
 # Never run as root; the image needs no write access outside /tmp.

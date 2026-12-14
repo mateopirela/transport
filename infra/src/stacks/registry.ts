@@ -32,6 +32,7 @@ export { storageStacks } from './storage-stack.js';
 export { authStacks } from './auth-stack.js';
 
 // AWS8 · PostgREST on Fargate
+export { apiStacks } from './api-stack.js';
 
 // AWS9 · Lambda functions
 

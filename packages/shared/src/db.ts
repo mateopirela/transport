@@ -5676,6 +5676,7 @@ export interface Database {
         Returns: number;
       };
       rate_limit_policy: { Args: { p_bucket: string }; Returns: Record<string, unknown> };
+      realtime_channel_allowed: { Args: { p_channel?: string }; Returns: boolean };
       record_freight_invoice_service: {
         Args: {
           p_cfdi_uuid: string;

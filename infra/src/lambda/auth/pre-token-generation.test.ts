@@ -100,6 +100,37 @@ describe('pre token generation', () => {
     error.mockRestore();
   });
 
+  it('adds the email and phone only when Cognito verified them (AWS12)', async () => {
+    const handler = createPreTokenHandler(async () => []);
+    const verified = await handler(
+      event({
+        sub: COGNITO_SUB,
+        email: 'Ana@Example.com',
+        email_verified: 'true',
+        phone_number: '+528112345678',
+        phone_number_verified: 'true',
+      }),
+    );
+    expect(access(verified)).toMatchObject({
+      app_email: 'ana@example.com',
+      app_phone: '+528112345678',
+    });
+    const unverified = await handler(
+      event({
+        sub: COGNITO_SUB,
+        email: 'ana@example.com',
+        email_verified: 'false',
+        phone_number: '+528112345678',
+      }),
+    );
+    expect(access(unverified)).not.toHaveProperty('app_email');
+    expect(access(unverified)).not.toHaveProperty('app_phone');
+    // Never in the ID token, which the PostgREST check refuses anyway.
+    expect(
+      verified.response.claimsAndScopeOverrideDetails?.idTokenGeneration?.claimsToAddOrOverride,
+    ).toEqual({ app_user_id: COGNITO_SUB });
+  });
+
   it('never issues the role of the platform or a token without a user', async () => {
     const handler = createPreTokenHandler(async () => []);
     const result = await handler(event({ sub: COGNITO_SUB, 'custom:role': 'admin' }));

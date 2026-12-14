@@ -2,7 +2,13 @@ import {
   AdminGetUserCommand,
   CognitoIdentityProviderClient,
 } from '@aws-sdk/client-cognito-identity-provider';
-import { APP_USER_ID_ATTRIBUTE, APP_USER_ID_CLAIM, isUuid } from './claims.js';
+import {
+  APP_EMAIL_CLAIM,
+  APP_PHONE_CLAIM,
+  APP_USER_ID_ATTRIBUTE,
+  APP_USER_ID_CLAIM,
+  isUuid,
+} from './claims.js';
 
 /**
  * Pre token generation trigger, event version 2 (AWS7, docs/plan-aws.md §3.1).
@@ -27,6 +33,11 @@ import { APP_USER_ID_ATTRIBUTE, APP_USER_ID_CLAIM, isUuid } from './claims.js';
  *     token issued before TOTP was turned on cannot be told apart: refreshed
  *     tokens are always `aal1`, and the staff sign in again with the code
  *     when their access token (1 hour) expires.
+ *   - `app_email` and `app_phone` (AWS12): the account's email and phone,
+ *     each only when Cognito verified it. public.cognito_sync_account
+ *     (infra/postgres/compat/08_cognito_accounts.sql) writes them into
+ *     auth.users, so Postgres learns of a new account and of a confirmed
+ *     phone from claims Cognito signed, never from what the app sends.
  *
  * Any doubt fails closed: no valid id means no token, and a failed lookup
  * means `aal1`.
@@ -67,6 +78,22 @@ export function platformUserId(attributes: Record<string, string>): string {
   return id.toLowerCase();
 }
 
+const E164 = /^\+[1-9]\d{7,14}$/u;
+
+/** The email and phone Cognito verified, as claims of the access token (AWS12). */
+export function verifiedContact(attributes: Record<string, string>): Record<string, string> {
+  const claims: Record<string, string> = {};
+  const email = attributes.email?.trim().toLowerCase();
+  if (attributes.email_verified === 'true' && email && /^[^\s@]+@[^\s@]+$/u.test(email)) {
+    claims[APP_EMAIL_CLAIM] = email;
+  }
+  const phone = attributes.phone_number?.trim();
+  if (attributes.phone_number_verified === 'true' && phone && E164.test(phone)) {
+    claims[APP_PHONE_CLAIM] = phone;
+  }
+  return claims;
+}
+
 /**
  * Token sources that come from a sign-in where Cognito asked for the TOTP
  * code of an account that has it on. Refreshes, new-password challenges and
@@ -95,7 +122,12 @@ export function createPreTokenHandler(lookupMfa: MfaSettingsLookup) {
       claimsAndScopeOverrideDetails: {
         idTokenGeneration: { claimsToAddOrOverride: { [APP_USER_ID_CLAIM]: appUserId } },
         accessTokenGeneration: {
-          claimsToAddOrOverride: { role: 'authenticated', [APP_USER_ID_CLAIM]: appUserId, aal },
+          claimsToAddOrOverride: {
+            role: 'authenticated',
+            [APP_USER_ID_CLAIM]: appUserId,
+            aal,
+            ...verifiedContact(event.request.userAttributes),
+          },
         },
       },
     };

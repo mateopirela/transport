@@ -8,7 +8,7 @@ Con `aws` se mueven `chat`, `evidence` y `trip-documents` (`AWS_STORAGE_BUCKETS`
 
 ## Cómo funciona
 
-1. El cliente llama a la function URL de esta Lambda con su token de sesión: `{ action: 'upload' | 'confirm' | 'download', bucket, path, … }`.
+1. El cliente llama a esta Lambda con su token de sesión, por `<DATA_URL>/functions/v1/storage-signer` (CloudFront y AWS WAF, AWS15; la function URL directa responde 403 porque le falta el secreto de origen que agrega CloudFront, ver [../edge/README.md](../edge/README.md)): `{ action: 'upload' | 'confirm' | 'download', bucket, path, … }`.
 2. La Lambda llama a la RPC `storage_object_access` en el API de datos (PostgREST) **con el token del usuario**. PostgREST verifica el token y la RPC corre las políticas RLS de `storage.objects` como ese usuario: un `select` para leer y un `insert` que siempre se deshace para subir. Son las mismas políticas que aplica hoy Supabase Storage.
 3. Solo si la respuesta es `allowed` la Lambda firma:
    - subida: `PUT` de 5 minutos. La firma cubre el tipo, el tamaño exacto, `If-None-Match: *` (nunca reemplaza un archivo) y el id de quien sube (metadato `owner`);
@@ -43,7 +43,7 @@ El stack se despliega solo a staging en cada merge. La Lambda responde 503 (`not
 
    La Lambda lo vuelve a leer cada 5 minutos.
 
-3. Web: `NEXT_PUBLIC_STORAGE_BACKEND=aws` y `NEXT_PUBLIC_STORAGE_SIGNER_URL=<URL>` (salida `SignerUrl` del stack o parámetro `/transport/storage/signer-url`). App: `EXPO_PUBLIC_STORAGE_BACKEND` y `EXPO_PUBLIC_STORAGE_SIGNER_URL`. Sin las dos, o con una URL que no sea https, se queda en Supabase.
+3. Web: `NEXT_PUBLIC_STORAGE_BACKEND=aws` y `NEXT_PUBLIC_STORAGE_SIGNER_URL=<DATA_URL>/functions/v1/storage-signer` (`DATA_URL` es el parámetro `/transport/api/url`; desde AWS15 la function URL de `/transport/storage/signer-url` solo es el origen de CloudFront y responde 403 si se llama directo). App: `EXPO_PUBLIC_STORAGE_BACKEND` y `EXPO_PUBLIC_STORAGE_SIGNER_URL`. Sin las dos, o con una URL que no sea https, se queda en Supabase.
 4. Para subir desde el navegador, el origen de la web tiene que estar en `webOrigins` de `storage-stack.ts` (CORS de la function URL y del bucket). Staging solo tiene `localhost`: falta la URL de Amplify, que todavía cambia.
 
 ## Por verificar en staging

@@ -41,8 +41,9 @@ export async function createClient(): Promise<Supabase | null> {
   if (data.backend === 'aws') {
     const access = await cognitoAccess();
     if (!access) return null;
-    // Data to PostgREST on AWS with the Cognito access token; Supabase Auth,
-    // the buckets that did not move and the Edge Functions stay on Supabase.
+    // Data and the Edge Functions (Lambda, AWS15) to AWS with the Cognito
+    // access token; Supabase Auth and the buckets that did not move stay on
+    // Supabase.
     return createAwsDataClient(
       data.url,
       async () => {

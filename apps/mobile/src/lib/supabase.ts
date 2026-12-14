@@ -64,9 +64,9 @@ function createSupabase(): Supabase | null {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
       global: { fetch: createAwsDataFetch({ url: dataConfig.url, accessToken }) },
     });
-    // Supabase Auth, the buckets that did not move and the Edge Functions
-    // stay on Supabase; getSession() gives the Cognito token (S3 signer and
-    // the offline queues).
+    // Supabase Auth and the buckets that did not move stay on Supabase; the
+    // Edge Functions go to the Lambdas at DATA_URL/functions/v1 (AWS15);
+    // getSession() gives the Cognito token (S3 signer and the offline queues).
     return routeAwsDataClient(aws, { accessToken, supabase: createSupabaseClient() });
   }
   if (dataConfig.backend === 'aws') {

@@ -6,6 +6,7 @@ import {
   CustomResource,
   Duration,
   RemovalPolicy,
+  SecretValue,
   Stack,
   type StackProps,
   Validations,
@@ -22,6 +23,7 @@ import { NodejsFunction, OutputFormat } from 'aws-cdk-lib/aws-lambda-nodejs';
 import * as logs from 'aws-cdk-lib/aws-logs';
 import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager';
 import * as ssm from 'aws-cdk-lib/aws-ssm';
+import type * as wafv2 from 'aws-cdk-lib/aws-wafv2';
 import * as cr from 'aws-cdk-lib/custom-resources';
 import type { Construct } from 'constructs';
 import type { Stage, StageConfig } from '../config.js';
@@ -32,6 +34,15 @@ import {
   DATABASE_PARAMETERS,
   DATABASE_PORT,
 } from './database-stack.js';
+import { ORIGIN_SECRET_HEADER, ORIGIN_SECRET_NAME } from '../../functions/edge/origin.ts';
+import {
+  createWebAcl,
+  EDGE_PROTECTION_SETTINGS,
+  FUNCTION_ROUTES,
+  FUNCTIONS_PATH,
+  functionUrlDomain,
+  VIEWER_IP_FUNCTION,
+} from './edge-protection.js';
 import type { NetworkStack } from './network-stack.js';
 import type { StackFactory } from './types.js';
 
@@ -175,6 +186,8 @@ export class ApiStack extends Stack {
   readonly service: ecs.FargateService;
   readonly loadBalancer: elbv2.ApplicationLoadBalancer;
   readonly distribution: cloudfront.Distribution;
+  /** AWS15: AWS WAF in front of the distribution. */
+  readonly webAcl: wafv2.CfnWebACL;
   readonly jwksSecret: secretsmanager.Secret;
   readonly taskSecurityGroup: ec2.SecurityGroup;
 
@@ -391,8 +404,55 @@ export class ApiStack extends Stack {
       comment: 'Maps /rest/v1/* of supabase-js to PostgREST (AWS8)',
     });
 
+    // AWS15: AWS WAF (rate limits and managed rules, edge-protection.ts).
+    this.webAcl = createWebAcl(
+      this,
+      'WebAcl',
+      config.stage,
+      EDGE_PROTECTION_SETTINGS[config.stage],
+    );
+
+    // AWS15: `/functions/v1/<name>` of supabase-js to each function URL
+    // (AWS9 and the storage signer of AWS6). The URLs come from SSM; each
+    // origin gets the secret its function checks (infra/functions/edge/origin.ts),
+    // resolved by CloudFormation from Secrets Manager at deploy time (a
+    // dynamic reference: the value is never in the template).
+    const viewerIp = new cloudfront.Function(this, 'ViewerIp', {
+      code: cloudfront.FunctionCode.fromInline(VIEWER_IP_FUNCTION),
+      runtime: cloudfront.FunctionRuntime.JS_2_0,
+      comment: 'Passes the viewer address to the Lambda functions (AWS15)',
+    });
+    const functionBehaviors: Record<string, cloudfront.BehaviorOptions> = {};
+    for (const route of FUNCTION_ROUTES) {
+      const originSecretArn = param(route.originSecretParameter);
+      functionBehaviors[`${FUNCTIONS_PATH}${route.name}`] = {
+        origin: new origins.HttpOrigin(functionUrlDomain(param(route.urlParameter)), {
+          protocolPolicy: cloudfront.OriginProtocolPolicy.HTTPS_ONLY,
+          originSslProtocols: [cloudfront.OriginSslPolicy.TLS_V1_2],
+          readTimeout: Duration.seconds(route.readTimeoutSeconds),
+          customHeaders: {
+            [ORIGIN_SECRET_HEADER]: SecretValue.secretsManager(originSecretArn, {
+              jsonField: ORIGIN_SECRET_NAME,
+            }).unsafeUnwrap(),
+          },
+        }),
+        viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.HTTPS_ONLY,
+        allowedMethods: cloudfront.AllowedMethods.ALLOW_ALL,
+        cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
+        // A function URL needs its own Host header (CloudFront Developer
+        // Guide, managed origin request policies).
+        originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
+        compress: true,
+        functionAssociations: [
+          { function: viewerIp, eventType: cloudfront.FunctionEventType.VIEWER_REQUEST },
+        ],
+      };
+    }
+
     this.distribution = new cloudfront.Distribution(this, 'Distribution', {
-      comment: `Transport data API, PostgREST (AWS8, ${config.stage})`,
+      comment: `Transport data API, PostgREST and functions (AWS8, AWS15, ${config.stage})`,
+      webAclId: this.webAcl.attrArn,
+      additionalBehaviors: functionBehaviors,
       priceClass: cloudfront.PriceClass.PRICE_CLASS_100,
       httpVersion: cloudfront.HttpVersion.HTTP2_AND_3,
       defaultBehavior: {
@@ -488,11 +548,6 @@ export class ApiStack extends Stack {
           'No geographic restriction: operators may travel or roam, and Supabase serves the same API without one today. Every request needs a valid Cognito token beyond anon grants.',
       },
       {
-        id: 'AwsSolutions::AwsSolutions-CFR2',
-        reason:
-          'No AWS WAF yet (fixed monthly cost for a pilot API): RLS authorizes every row and PostgREST caps rows per request. A rate-limiting web ACL is a follow-up of AWS8 before the cutover.',
-      },
-      {
         id: 'AwsSolutions::AwsSolutions-CFR3',
         reason:
           'Request URLs carry personal data in the filters of supabase-js, so they are not kept in access logs. CloudFront publishes request and error metrics.',
@@ -548,7 +603,13 @@ function describeVpcOriginGroup(vpcId: string): cr.AwsSdkCall {
 }
 
 /** Stacks whose SSM parameters this one reads: they deploy first. */
-const UPSTREAM_STACKS = ['TransportDatabase', 'TransportAuth'] as const;
+const UPSTREAM_STACKS = [
+  'TransportDatabase',
+  'TransportAuth',
+  // AWS15: the function URLs and their origin secrets.
+  'TransportFunctions',
+  'TransportStorage',
+] as const;
 
 /** AWS8 · PostgREST on Fargate. */
 export const apiStacks: StackFactory = (scope, { config, env, network }) => {

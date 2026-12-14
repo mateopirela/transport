@@ -108,7 +108,8 @@ describe('FunctionsStack', () => {
 
   it('keeps no secret value in the template', () => {
     const secrets = resources(staging.template, 'AWS::SecretsManager::Secret');
-    expect(secrets).toHaveLength(EDGE_FUNCTIONS.length + 1);
+    // One per function, the data API and the origin secret of AWS15.
+    expect(secrets).toHaveLength(EDGE_FUNCTIONS.length + 2);
     for (const secret of secrets) {
       const value = secret.Properties.SecretString;
       if (value !== undefined) {
@@ -117,7 +118,9 @@ describe('FunctionsStack', () => {
         }
       } else {
         const generate = secret.Properties.GenerateSecretString as { GenerateStringKey: string };
-        expect(generate.GenerateStringKey).toBe('NOTIFICATIONS_DISPATCH_SECRET');
+        expect(['NOTIFICATIONS_DISPATCH_SECRET', 'EDGE_ORIGIN_SECRET']).toContain(
+          generate.GenerateStringKey,
+        );
       }
     }
   });
@@ -150,9 +153,43 @@ describe('FunctionsStack', () => {
     expect(names.sort()).toEqual(
       [
         '/transport/functions/data-api-secret-arn',
+        '/transport/functions/origin-secret-arn',
         ...urlNames.map((name) => `/transport/functions/${name}/url`),
       ].sort(),
     );
+  });
+
+  it('gives the origin secret of AWS15 to the URL functions only, last in their secret list', () => {
+    const originId = Object.keys(
+      staging.template.findResources('AWS::SecretsManager::Secret'),
+    ).find((id) => id.startsWith('OriginSecret'));
+    expect(originId).toBeDefined();
+    const functions = resources(staging.template, 'AWS::Lambda::Function');
+    let withOrigin = 0;
+    for (const fn of functions) {
+      const arns = JSON.stringify(
+        (fn.Properties.Environment as { Variables: Record<string, unknown> }).Variables
+          .FUNCTION_SECRET_ARNS,
+      );
+      const cron = typeof fn.Properties.FunctionName === 'string';
+      if (cron) {
+        expect(arns).not.toContain(originId);
+      } else {
+        expect(arns).toContain(originId);
+        // The origin secret is the last reference of the list.
+        expect(arns.lastIndexOf('{"Ref":')).toBe(arns.indexOf(`{"Ref":"${originId}"}`));
+        withOrigin += 1;
+      }
+    }
+    expect(withOrigin).toBe(urlNames.length);
+  });
+
+  it('reserves no concurrency while the account keeps its limit of 10 (AWS15)', () => {
+    for (const { template } of [staging, production]) {
+      for (const fn of resources(template, 'AWS::Lambda::Function')) {
+        expect(fn.Properties.ReservedConcurrentExecutions).toBeUndefined();
+      }
+    }
   });
 
   it('keeps logs and secrets of production when the stack goes away', () => {

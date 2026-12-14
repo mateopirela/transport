@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 
-import { createBrowserSupabase } from '@/lib/supabase/browser';
+import { browserFunctionsCaller } from '@/lib/functions/browser';
 
 /**
  * Asks, once per screen, for the road trace of a trip whose assigned route is
@@ -16,12 +16,14 @@ import { createBrowserSupabase } from '@/lib/supabase/browser';
 export function RoutePathRequest({ tripId }: { tripId: string }) {
   const router = useRouter();
   useEffect(() => {
-    const supabase = createBrowserSupabase();
-    if (!supabase) return;
     let cancelled = false;
-    void supabase.functions
-      .invoke<{ source?: string }>('trip-route-path', { body: { tripId } })
-      .then(({ data }) => {
+    // Supabase, or the Lambda behind CloudFront when data is on AWS (AWS15).
+    void browserFunctionsCaller()
+      .then((supabase) =>
+        supabase?.functions.invoke<{ source?: string }>('trip-route-path', { body: { tripId } }),
+      )
+      .then((result) => {
+        const data = result?.data;
         if (!cancelled && data?.source === 'road') router.refresh();
       })
       .catch(() => undefined);

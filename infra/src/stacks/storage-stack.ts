@@ -17,7 +17,9 @@ import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager';
 import * as ssm from 'aws-cdk-lib/aws-ssm';
 import type { Construct } from 'constructs';
 import type { Stage, StageConfig } from '../config.js';
+import { ORIGIN_SECRET_NAME } from '../../functions/edge/origin.ts';
 import { BUCKETS } from '../../functions/storage-signer/core.js';
+import { reserveConcurrency } from './concurrency.js';
 import type { StackFactory } from './types.js';
 
 /**
@@ -69,6 +71,8 @@ export const STORAGE_PARAMETERS = {
   bucketName: '/transport/storage/bucket-name',
   signerUrl: '/transport/storage/signer-url',
   dataApiSecretArn: '/transport/storage/data-api-secret-arn',
+  /** AWS15: the secret CloudFront sends to the signer (api-stack.ts). */
+  originSecretArn: '/transport/storage/origin-secret-arn',
 } as const;
 
 const FUNCTIONS_DIR = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..', 'functions');
@@ -105,6 +109,7 @@ export class StorageStack extends Stack {
   readonly signer: nodejs.NodejsFunction;
   readonly signerUrl: lambda.FunctionUrl;
   readonly dataApiSecret: secretsmanager.Secret;
+  readonly originSecret: secretsmanager.Secret;
 
   constructor(scope: Construct, id: string, props: StorageStackProps) {
     super(scope, id, props);
@@ -176,6 +181,27 @@ export class StorageStack extends Stack {
         'The values are keys issued by the data API (Supabase today, PostgREST in AWS8); they are rotated there and stored here by hand. Secrets Manager cannot rotate them.',
     });
 
+    // AWS15: CloudFront adds this value to every request it forwards to the
+    // signer (api-stack.ts); the signer refuses requests without it, so the
+    // only way in is CloudFront and AWS WAF. Generated; nobody needs it.
+    this.originSecret = new secretsmanager.Secret(this, 'SignerOriginSecret', {
+      description:
+        'Shared by the data API CloudFront distribution and the storage signer URL: requests without it are refused (AWS15). Generated.',
+      generateSecretString: {
+        secretStringTemplate: JSON.stringify({}),
+        generateStringKey: ORIGIN_SECRET_NAME,
+        passwordLength: 48,
+        excludePunctuation: true,
+        includeSpace: false,
+      },
+      removalPolicy: production ? RemovalPolicy.RETAIN : RemovalPolicy.DESTROY,
+    });
+    Validations.of(this.originSecret).acknowledge({
+      id: 'AwsSolutions-SMG4',
+      reason:
+        'CloudFormation copies the value into the distribution origin headers when the API stack deploys; a rotation would break the signer until that redeploy. Rotating both together is a follow-up of AWS15.',
+    });
+
     const logGroup = new logs.LogGroup(this, 'SignerLogs', {
       retention: settings.logRetention,
       removalPolicy: production ? RemovalPolicy.RETAIN : RemovalPolicy.DESTROY,
@@ -188,6 +214,7 @@ export class StorageStack extends Stack {
     });
     logGroup.grantWrite(role);
     this.dataApiSecret.grantRead(role);
+    this.originSecret.grantRead(role);
     const folders = BUCKETS.map((bucket) => this.bucket.arnForObjects(`${bucket}/*`));
     role.addToPolicy(
       new iam.PolicyStatement({
@@ -230,6 +257,7 @@ export class StorageStack extends Stack {
       environment: {
         FILES_BUCKET: this.bucket.bucketName,
         DATA_API_SECRET_ARN: this.dataApiSecret.secretArn,
+        ORIGIN_SECRET_ARN: this.originSecret.secretArn,
         NODE_OPTIONS: '--enable-source-maps',
       },
       projectRoot: REPO_ROOT,
@@ -245,8 +273,13 @@ export class StorageStack extends Stack {
       },
     });
 
+    reserveConcurrency(this.signer, 'storage-signer', config.stage);
+
     // No IAM auth on the URL: browsers and the app call it with the user's
-    // session token, which PostgREST verifies for every request.
+    // session token, which PostgREST verifies for every request. AWS15: they
+    // call it through the data API's CloudFront distribution and AWS WAF
+    // (`<DATA_URL>/functions/v1/storage-signer`); a direct call has no origin
+    // secret and gets 403.
     this.signerUrl = this.signer.addFunctionUrl({
       authType: lambda.FunctionUrlAuthType.NONE,
       cors: {
@@ -265,6 +298,11 @@ export class StorageStack extends Stack {
         this.dataApiSecret.secretArn,
         'Secret with the data API of the storage signer (AWS6)',
       ],
+      [
+        'originSecretArn',
+        this.originSecret.secretArn,
+        'Secret that CloudFront sends to the storage signer (AWS15)',
+      ],
     ];
     for (const [key, value, description] of parameters) {
       new ssm.StringParameter(this, `Param${key[0]?.toUpperCase()}${key.slice(1)}`, {
@@ -275,7 +313,8 @@ export class StorageStack extends Stack {
     }
     new CfnOutput(this, 'SignerUrl', {
       value: this.signerUrl.url,
-      description: 'STORAGE_SIGNER_URL of the web and the app',
+      description:
+        'Function URL of the storage signer, the origin of <DATA_URL>/functions/v1/storage-signer (AWS15), which is the STORAGE_SIGNER_URL of the web and the app',
     });
   }
 }

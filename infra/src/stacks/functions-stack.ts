@@ -24,6 +24,8 @@ import {
   EDGE_FUNCTIONS,
   type EdgeFunctionSpec,
 } from '../../functions/edge/catalog.ts';
+import { ORIGIN_SECRET_NAME } from '../../functions/edge/origin.ts';
+import { reserveConcurrency } from './concurrency.js';
 import { databaseFunctionArnPattern } from './database-stack.js';
 import type { NetworkStack } from './network-stack.js';
 import type { StackFactory } from './types.js';
@@ -44,6 +46,8 @@ export const FUNCTIONS_SETTINGS: Record<Stage, FunctionsSettings> = {
 /** SSM parameters for the web, the app and AWS11. */
 export const FUNCTIONS_PARAMETERS = {
   dataApiSecretArn: '/transport/functions/data-api-secret-arn',
+  /** AWS15: the secret CloudFront sends to the functions (api-stack.ts). */
+  originSecretArn: '/transport/functions/origin-secret-arn',
   /** `/transport/functions/<name>/url` for each function with a URL. */
   urlPrefix: '/transport/functions',
 } as const;
@@ -87,7 +91,10 @@ export interface FunctionsStackProps extends StackProps {
  *   provider, the SAT, maps) and the data API, and there is no NAT Gateway.
  * - Browser-facing functions get a function URL without IAM auth, like the
  *   Edge Functions: each handler checks its caller (user token, invitation
- *   token) exactly as on Supabase, and answers CORS itself.
+ *   token) exactly as on Supabase, and answers CORS itself. AWS15 puts them
+ *   behind the data API's CloudFront distribution and AWS WAF
+ *   (`<DATA_URL>/functions/v1/<name>`): runtime.ts refuses requests without
+ *   the origin secret CloudFront adds, generated here.
  * - The two cron functions get no URL. Aurora invokes them with aws_lambda
  *   (supabase/migrations/20261216000000_lambda_cron_invocations.sql) through
  *   the Lambda interface endpoint created here; IAM is the credential (the
@@ -105,6 +112,7 @@ export class FunctionsStack extends Stack {
   readonly functions: Readonly<Record<string, nodejs.NodejsFunction>>;
   readonly urls: Readonly<Record<string, lambda.FunctionUrl>>;
   readonly dataApiSecret: secretsmanager.Secret;
+  readonly originSecret: secretsmanager.Secret;
   readonly lambdaEndpoint: ec2.InterfaceVpcEndpoint;
 
   constructor(scope: Construct, id: string, props: FunctionsStackProps) {
@@ -129,10 +137,38 @@ export class FunctionsStack extends Stack {
         'The values are keys issued by the data API (Supabase today, PostgREST in AWS8); they are rotated there and stored here by hand. Secrets Manager cannot rotate them.',
     });
 
+    // AWS15: the value CloudFront adds to every request it forwards to a
+    // function URL (origin custom header, api-stack.ts). runtime.ts refuses
+    // URL requests without it, so the only way in is CloudFront and AWS WAF.
+    // Generated here; nobody needs to know it.
+    this.originSecret = new secretsmanager.Secret(this, 'OriginSecret', {
+      description:
+        'Shared by the data API CloudFront distribution and the Lambda function URLs: requests without it are refused (AWS15). Generated.',
+      generateSecretString: {
+        secretStringTemplate: JSON.stringify({}),
+        generateStringKey: ORIGIN_SECRET_NAME,
+        passwordLength: 48,
+        excludePunctuation: true,
+        includeSpace: false,
+      },
+      removalPolicy: secretRemoval,
+    });
+    Validations.of(this.originSecret).acknowledge({
+      id: 'AwsSolutions-SMG4',
+      reason:
+        'CloudFormation copies the value into the distribution origin headers when the API stack deploys; a rotation would break every function until that redeploy. Rotating both together is a follow-up of AWS15.',
+    });
+    new ssm.StringParameter(this, 'OriginSecretArnParameter', {
+      parameterName: FUNCTIONS_PARAMETERS.originSecretArn,
+      stringValue: this.originSecret.secretArn,
+      description: 'Secret that CloudFront sends to the Lambda function URLs (AWS15)',
+    });
+
     const functions: Record<string, nodejs.NodejsFunction> = {};
     const urls: Record<string, lambda.FunctionUrl> = {};
     for (const spec of EDGE_FUNCTIONS) {
       const fn = this.edgeFunction(spec, settings, secretRemoval);
+      reserveConcurrency(fn, spec.name, config.stage);
       functions[spec.name] = fn;
       if (spec.kind === 'url') {
         const url = fn.addFunctionUrl({ authType: lambda.FunctionUrlAuthType.NONE });
@@ -239,6 +275,7 @@ export class FunctionsStack extends Stack {
     logGroup.grantWrite(role);
     this.dataApiSecret.grantRead(role);
     ownSecret.grantRead(role);
+    if (!cron) this.originSecret.grantRead(role);
 
     const fn = new nodejs.NodejsFunction(this, id, {
       description: `Edge Function ${spec.name} on Lambda (AWS9)`,
@@ -255,7 +292,13 @@ export class FunctionsStack extends Stack {
       logGroup,
       loggingFormat: lambda.LoggingFormat.TEXT,
       environment: {
-        FUNCTION_SECRET_ARNS: `${this.dataApiSecret.secretArn},${ownSecret.secretArn}`,
+        // Later secrets win (secrets.ts): the origin secret goes last, so a
+        // value typed into the function's own secret never replaces it.
+        FUNCTION_SECRET_ARNS: [
+          this.dataApiSecret.secretArn,
+          ownSecret.secretArn,
+          ...(cron ? [] : [this.originSecret.secretArn]),
+        ].join(','),
         LOG_LEVEL: 'info',
         NODE_OPTIONS: '--enable-source-maps',
       },

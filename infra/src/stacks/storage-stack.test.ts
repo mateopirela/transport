@@ -183,6 +183,8 @@ describe('StorageStack', () => {
         Variables: Match.objectLike({
           FILES_BUCKET: Match.anyValue(),
           DATA_API_SECRET_ARN: Match.anyValue(),
+          // AWS15: requests without the CloudFront origin secret get 403.
+          ORIGIN_SECRET_ARN: { Ref: Match.stringLikeRegexp('^SignerOriginSecret') },
         }),
       },
     });
@@ -190,6 +192,9 @@ describe('StorageStack', () => {
     expect(env).not.toMatch(/serviceRoleKey|anonKey|eyJ/u);
     template.hasResourceProperties('AWS::SecretsManager::Secret', {
       GenerateSecretString: Match.objectLike({ GenerateStringKey: 'serviceRoleKey' }),
+    });
+    template.hasResourceProperties('AWS::SecretsManager::Secret', {
+      GenerateSecretString: Match.objectLike({ GenerateStringKey: 'EDGE_ORIGIN_SECRET' }),
     });
     // Only the function URL may invoke the function without IAM.
     template.hasResourceProperties('AWS::Lambda::Permission', {

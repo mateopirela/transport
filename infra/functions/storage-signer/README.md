@@ -23,7 +23,7 @@ Un solo bucket de S3 guarda los cinco buckets de Supabase como carpetas: `docume
 | `aws.ts`                                                   | URLs firmadas, `HeadObject` y la lectura del secreto (`aws.test.ts` firma sin red y revisa los encabezados firmados)    |
 | `handler.ts`                                               | Entrada de la Lambda                                                                                                    |
 | `packages/shared/src/file-storage.ts`                      | El cliente de la web y la app: con `supabase` llama a Supabase Storage igual que antes; con `aws` habla con esta Lambda |
-| `supabase/migrations/20261215000000_s3_storage_access.sql` | Las dos RPC (pgTAP en `87_s3_storage_access`)                                                                           |
+| `supabase/migrations/20261215000100_s3_storage_access.sql` | Las dos RPC (pgTAP en `87_s3_storage_access`)                                                                           |
 | `infra/src/stacks/storage-stack.ts`                        | Stack `TransportStorage`                                                                                                |
 
 ## Pasos para Mateo

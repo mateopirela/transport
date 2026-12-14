@@ -34,12 +34,8 @@ export function encodeSignupMetadata(metadata: SignupMetadata): string {
   return JSON.stringify(rest).slice(0, SIGNUP_METADATA_MAX_LENGTH);
 }
 
-/** The metadata of custom:signup in an ID token, or {} when there is none or it is broken. */
-export function signupMetadataFromIdToken(
-  idToken: string | null | undefined,
-): Record<string, unknown> {
-  if (!idToken) return {};
-  const value = decodeJwtPayload(idToken)?.[SIGNUP_ATTRIBUTE];
+/** The metadata of a custom:signup value, or {} when there is none or it is broken. */
+export function parseSignupMetadata(value: unknown): Record<string, unknown> {
   if (typeof value !== 'string') return {};
   try {
     const parsed: unknown = JSON.parse(value);
@@ -49,6 +45,14 @@ export function signupMetadataFromIdToken(
   } catch {
     return {};
   }
+}
+
+/** The metadata of custom:signup in an ID token, or {} when there is none or it is broken. */
+export function signupMetadataFromIdToken(
+  idToken: string | null | undefined,
+): Record<string, unknown> {
+  if (!idToken) return {};
+  return parseSignupMetadata(decodeJwtPayload(idToken)?.[SIGNUP_ATTRIBUTE]);
 }
 
 /** The metadata without the pending company, once it is registered. */

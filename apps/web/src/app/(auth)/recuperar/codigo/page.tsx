@@ -15,7 +15,8 @@ export const metadata: Metadata = { title: c.title };
 
 /**
  * AWS12 (Cognito): the code of the recovery email and the new password. The
- * email it went to waits in an httpOnly cookie set by /recuperar.
+ * email it went to waits in an httpOnly cookie set by /recuperar, with
+ * whether Cognito sent the code by SMS (an account with a confirmed phone).
  */
 export default async function RecoveryCodePage() {
   const pending = decodePending((await cookies()).get(COGNITO_COOKIES.recovery)?.value);
@@ -32,7 +33,11 @@ export default async function RecoveryCodePage() {
         </Link>
       }
     >
-      {pending ? <RecoveryCodeForm /> : <Notice tone="info">{c.noPending}</Notice>}
+      {pending ? (
+        <RecoveryCodeForm bySms={pending.bySms} />
+      ) : (
+        <Notice tone="info">{c.noPending}</Notice>
+      )}
     </AuthCard>
   );
 }

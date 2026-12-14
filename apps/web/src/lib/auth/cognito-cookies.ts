@@ -82,26 +82,39 @@ export function decodeChallenge(
   }
 }
 
-/** The pending sign-up or recovery cookie: an email and an optional `next` path. */
-export function encodePending(email: string, next?: string | null, destination?: string | null) {
+/**
+ * The pending sign-up or recovery cookie: an email, an optional `next` path,
+ * the masked destination the code went to and whether it went by SMS.
+ */
+export function encodePending(
+  email: string,
+  next?: string | null,
+  destination?: string | null,
+  bySms = false,
+) {
   return JSON.stringify({
     email,
     ...(next ? { next } : {}),
     ...(destination ? { destination } : {}),
+    ...(bySms ? { sms: true } : {}),
   });
 }
 
-export function decodePending(
-  value: string | undefined,
-): { email: string; next: string | null; destination: string | null } | null {
+export function decodePending(value: string | undefined): {
+  email: string;
+  next: string | null;
+  destination: string | null;
+  bySms: boolean;
+} | null {
   if (!value) return null;
   try {
-    const { email, next, destination } = JSON.parse(value) as Record<string, unknown>;
+    const { email, next, destination, sms } = JSON.parse(value) as Record<string, unknown>;
     if (typeof email !== 'string' || email === '') return null;
     return {
       email,
       next: typeof next === 'string' ? next : null,
       destination: typeof destination === 'string' ? destination : null,
+      bySms: sms === true,
     };
   } catch {
     return null;

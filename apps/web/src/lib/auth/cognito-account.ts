@@ -1,16 +1,20 @@
 import 'server-only';
 
 import {
+  parseSignupMetadata,
   pendingCompanyOf,
+  SIGNUP_ATTRIBUTE,
   signupMetadataFromIdToken,
   syncCognitoAccount,
   withoutPendingCompany,
   type CognitoClient,
   type CognitoSession,
+  type CompanyRegistrationValues,
 } from '@transport/shared';
 
 import type { AuthErrorKey } from '../auth-errors';
 import { createAwsDataClient, webDataConfig } from '../data-backend';
+import { cognitoAccess } from './cognito';
 import { registerCompany } from './company';
 
 // After a Cognito sign-in with the data on AWS (AWS12): Postgres learns of
@@ -58,4 +62,31 @@ export async function afterCognitoSignIn(
       client.updateSignupMetadata(session.accessToken, withoutPendingCompany(metadata)),
   });
   return result.error ? { status: 'company_failed', error: result.error } : { status: 'ok' };
+}
+
+/**
+ * The company saved at sign-up in custom:signup, for /completar-registro
+ * with Cognito (AWS12), and how to drop it once registered. The cookies do
+ * not keep the ID token, so the attribute is read with GetUser. Null when
+ * there is no session or nothing is pending; `clear` is then a no-op.
+ */
+export async function cognitoPendingCompany(): Promise<{
+  company: CompanyRegistrationValues | null;
+  clear: () => Promise<void>;
+}> {
+  const none = { company: null, clear: async () => undefined };
+  const access = await cognitoAccess();
+  if (!access) return none;
+  const session = await access.sessions.current().catch(() => null);
+  if (!session) return none;
+  const user = await access.client.getUser(session.accessToken).catch(() => null);
+  if (!user) return none;
+  const metadata = parseSignupMetadata(user.attributes[SIGNUP_ATTRIBUTE]);
+  const company = pendingCompanyOf(metadata);
+  if (!company) return none;
+  return {
+    company,
+    clear: () =>
+      access.client.updateSignupMetadata(session.accessToken, withoutPendingCompany(metadata)),
+  };
 }

@@ -48,6 +48,9 @@ export const authCopy = {
     currentPassword: 'Contraseña actual',
     emailCode: 'Código del correo',
     emailCodeHint: 'Son 6 dígitos. Si no llega en unos minutos, revisa tu carpeta de spam.',
+    /** AWS12: a recovery code Cognito sent by SMS to the account's confirmed phone. */
+    smsCode: 'Código del SMS',
+    smsCodeHint: 'Son 6 dígitos. Si no llega en unos minutos, pide otro código.',
     /** The button next to every password field (D42); `aria-pressed` says whether it is shown. */
     showPassword: 'Mostrar contraseña',
     personType: 'Tipo de persona',

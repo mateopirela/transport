@@ -109,11 +109,19 @@ describe('pending sign-up and recovery cookies (AWS12)', () => {
       email: 'ana@example.com',
       next: '/invitacion/abc',
       destination: 'a***@e***',
+      bySms: false,
+    });
+    expect(decodePending(encodePending('ana@example.com', null, '+52***45', true))).toEqual({
+      email: 'ana@example.com',
+      next: null,
+      destination: '+52***45',
+      bySms: true,
     });
     expect(decodePending(encodePending('ana@example.com'))).toEqual({
       email: 'ana@example.com',
       next: null,
       destination: null,
+      bySms: false,
     });
   });
 

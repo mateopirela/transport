@@ -47,7 +47,7 @@ import {
   signOutCognito,
   webAuthBackend,
 } from './cognito';
-import { afterCognitoSignIn } from './cognito-account';
+import { afterCognitoSignIn, cognitoPendingCompany } from './cognito-account';
 import {
   requestCognitoPasswordReset,
   resumeCognitoSignUp,
@@ -303,7 +303,13 @@ export async function completeCompany(_prev: FormState, formData: FormData): Pro
   const supabase = await createClient();
   if (!supabase) return notConfigured;
 
-  const { error } = await registerCompany(supabase, parsed.data);
+  // With Cognito (AWS12) the saved company is dropped from custom:signup.
+  const pending = cognitoAccountFlows() ? await cognitoPendingCompany() : null;
+  const { error } = await registerCompany(
+    supabase,
+    parsed.data,
+    pending ? { clearPending: pending.clear } : {},
+  );
   if (error) {
     // A repeated RFC goes on its field (D50-5); the rest, on the whole form.
     const field = authErrorKeyField(error);

@@ -99,7 +99,7 @@ export async function requestCognitoPasswordReset(email: string): Promise<FormSt
   }
   (await cookies()).set(
     COGNITO_COOKIES.recovery,
-    encodePending(email, null, shownDestination(delivery, email)),
+    encodePending(email, null, shownDestination(delivery, email), delivery?.medium === 'SMS'),
     cookieOptions(RECOVERY_MAX_AGE_SECONDS, secure()),
   );
   redirect(paths.recoveryCode);

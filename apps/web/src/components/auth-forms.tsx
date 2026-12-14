@@ -738,12 +738,12 @@ export function ResetPasswordForm({ askCurrent = false }: { askCurrent?: boolean
 }
 
 /** The 6 digits of an email code (AWS12): the phone keyboard and the code to paste. */
-function EmailCodeField({ state }: { state: FormState }) {
+function EmailCodeField({ state, bySms = false }: { state: FormState; bySms?: boolean }) {
   return (
     <Field
       name="code"
-      label={f.emailCode}
-      hint={f.emailCodeHint}
+      label={bySms ? f.smsCode : f.emailCode}
+      hint={bySms ? f.smsCodeHint : f.emailCodeHint}
       state={state}
       inputMode="numeric"
       autoComplete="one-time-code"
@@ -774,14 +774,17 @@ export function SignUpCodeForm() {
   );
 }
 
-/** /recuperar/codigo: the recovery code and the new password. */
-export function RecoveryCodeForm() {
+/**
+ * /recuperar/codigo: the recovery code and the new password. Cognito sends
+ * the code by SMS to an account with a confirmed phone (`bySms`).
+ */
+export function RecoveryCodeForm({ bySms = false }: { bySms?: boolean }) {
   const c = authCopy.recoveryCode;
   return (
     <ActionForm action={confirmCognitoPasswordReset} submit={c.submit} pending={c.pending}>
       {(state) => (
         <>
-          <EmailCodeField state={state} />
+          <EmailCodeField state={state} bySms={bySms} />
           <Field
             name="password"
             type="password"

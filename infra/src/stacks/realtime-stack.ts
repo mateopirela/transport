@@ -38,7 +38,7 @@ export const REALTIME_PARAMETERS = {
   realtimeDomain: '/transport/realtime/realtime-domain',
 } as const;
 
-/** The channel namespaces; the channels inside are in the migration 20261216000000_realtime_signals. */
+/** The channel namespaces; the channels inside are in the migration 20261217000000_realtime_signals. */
 export const CHANNEL_NAMESPACES = ['chat', 'user', 'refresh'] as const;
 
 /** The publisher's name: Postgres invokes it by ARN (database-stack.ts gives the cluster that right). */

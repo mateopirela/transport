@@ -44,7 +44,7 @@ Las migraciones deben correr con el rol `postgres` (la de B24 dice `for role pos
 ### Lo que no se pudo dejar igual
 
 - `create extension pg_net`: no existe fuera de Supabase. `rewrites/20261017090000_notification_dispatch.sql.sed` quita esa línea y `05_net.sql` da la función. `migrate.sh` falla si el sed deja de cambiar su migración.
-- Publicación `supabase_realtime`: la crean las migraciones y existe, pero en AWS nadie la lee. AWS10 pone en sus seis tablas triggers que mandan avisos a AppSync Events con `aws_lambda` (migración `20261216000000_realtime_signals`). En el contenedor de CI PostgreSQL avisa que `wal_level` no basta para publicar cambios; es esperado.
+- Publicación `supabase_realtime`: la crean las migraciones y existe, pero en AWS nadie la lee. AWS10 pone en sus seis tablas triggers que mandan avisos a AppSync Events con `aws_lambda` (migración `20261217000000_realtime_signals`). En el contenedor de CI PostgreSQL avisa que `wal_level` no basta para publicar cambios; es esperado.
 - Ninguna prueba pgTAP depende de Supabase de forma legítima: las 92 de `tests/database` y las 4 de `seed-tests` pasan sin cambios. En CI el usuario `postgres` es superusuario, igual que en el Supabase local; en Aurora no lo es (es `rds_superuser`), y eso solo se prueba al desplegar a staging.
 
 ## Aurora (`infra/src/stacks/database-stack.ts`)

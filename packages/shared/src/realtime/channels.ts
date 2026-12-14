@@ -2,7 +2,7 @@
 //
 // With DATA_BACKEND=aws there is no Supabase Realtime: an AppSync Events API
 // (infra/src/stacks/realtime-stack.ts) carries signals that Postgres sends at
-// each change (supabase/migrations/20261216000000_realtime_signals.sql).
+// each change (supabase/migrations/20261217000000_realtime_signals.sql).
 // A signal says "rows of this table changed" and nothing else: the client
 // reloads what it shows through PostgREST, where RLS decides every row.
 //

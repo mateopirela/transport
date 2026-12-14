@@ -10,7 +10,7 @@
 // PostgREST verifies the token (signature, expiry, JWKS of the user pool) and
 // auth.check_request() refuses anything that is not a platform access token;
 // the function answers with the caller's RLS policies
-// (supabase/migrations/20261216000000_realtime_signals.sql). Only a literal
+// (supabase/migrations/20261217000000_realtime_signals.sql). Only a literal
 // `true` authorizes. Anything else (an error, a timeout, a 401) denies.
 //
 // Publishing is never authorized here: only the publisher Lambda publishes,

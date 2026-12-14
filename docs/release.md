@@ -476,7 +476,7 @@ El stack `TransportRealtime` ([realtime-stack.ts](../infra/src/stacks/realtime-s
 
 Cómo funciona:
 
-1. Después de cada cambio en `messages`, `message_reads`, `notifications`, `offers`, `pipeline_requests` o `pipeline_steps`, un trigger (`app_realtime.signal`, migración `20261216000000_realtime_signals`) manda los canales de la fila a la Lambda `transport-<entorno>-db-realtime-publisher` con `aws_lambda`, de forma asíncrona. Si la invocación falla, el cambio se guarda igual. El trigger no es diferido (uno diferido rompe `TRUNCATE` y `ALTER TABLE` en la misma transacción); como la invocación pasa por Lambda y AppSync, el commit casi siempre llega antes, y los clientes esperan un momento antes de volver a leer.
+1. Después de cada cambio en `messages`, `message_reads`, `notifications`, `offers`, `pipeline_requests` o `pipeline_steps`, un trigger (`app_realtime.signal`, migración `20261217000000_realtime_signals`) manda los canales de la fila a la Lambda `transport-<entorno>-db-realtime-publisher` con `aws_lambda`, de forma asíncrona. Si la invocación falla, el cambio se guarda igual. El trigger no es diferido (uno diferido rompe `TRUNCATE` y `ALTER TABLE` en la misma transacción); como la invocación pasa por Lambda y AppSync, el commit casi siempre llega antes, y los clientes esperan un momento antes de volver a leer.
 2. La Lambda publica en cada canal un aviso `{"table": "..."}`, firmado con su rol (es lo único que puede publicar). El aviso no lleva datos de la fila.
 3. La web y la app, suscritas al canal, vuelven a leer lo que muestran por PostgREST, donde RLS decide qué ven.
 

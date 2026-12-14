@@ -26,6 +26,9 @@ export const authErrors = {
   samePassword: 'La nueva contraseña debe ser distinta de la anterior.',
   rateLimited: 'Hiciste demasiados intentos. Espera unos minutos y vuelve a intentarlo.',
   linkInvalid: 'El enlace no es válido o ya venció. Solicita uno nuevo.',
+  /** AWS7: an account moved to Cognito with a password below the current policy. */
+  passwordResetRequired:
+    'Por seguridad, crea una contraseña nueva. Usa "¿Olvidaste tu contraseña?" para recibir un código.',
   notConfigured: 'El servicio de cuentas no está configurado en este entorno.',
   generic: 'Algo salió mal. Inténtalo de nuevo en unos minutos.',
 } as const;

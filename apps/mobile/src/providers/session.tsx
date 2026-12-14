@@ -12,7 +12,7 @@ import {
 } from 'react';
 
 import { createAuthActions, type AuthActions } from '../lib/auth';
-import { createSupabaseAuthBackend } from '../lib/auth-backend';
+import { createAuthBackend } from '../lib/auth-backend-select';
 import {
   PROFILE_SELECT,
   PROFILE_TERMS_FILTER,
@@ -157,7 +157,7 @@ export function SessionProvider({
   }, [area, userId, easProjectId, pushSession]);
 
   const actions = useMemo<AuthActions>(() => {
-    const auth = createAuthActions(createSupabaseAuthBackend(client), pendingInvitation, {
+    const auth = createAuthActions(createAuthBackend(client), pendingInvitation, {
       redirectTo: Linking.createURL('/auth/callback'),
     });
     return {

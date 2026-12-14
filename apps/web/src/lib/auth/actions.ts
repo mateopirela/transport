@@ -30,6 +30,7 @@ import { businessUnitRefill, businessUnitRows, withBusinessUnits } from './busin
 import {
   confirmPhonePath,
   coordinatorWelcomePath,
+  secondFactorPath,
   homeFor,
   invitationPath,
   invitationPathFromLink,
@@ -39,6 +40,7 @@ import {
 } from '../routing';
 import { createClient } from '../supabase/server';
 import { loadViewer, type Supabase } from '../viewer';
+import { signInWithCognito, signOutCognito, webAuthBackend } from './cognito';
 import {
   completeCompanyPath,
   PENDING_COMPANY_KEY,
@@ -69,6 +71,7 @@ export async function signIn(_prev: FormState, formData: FormData): Promise<Form
   const entries = formEntries(formData);
   const parsed = signInSchema.safeParse(entries);
   if (!parsed.success) return invalidForm(parsed.error, entries);
+  if (webAuthBackend() === 'cognito') return signInCognito(parsed.data, entries);
   const supabase = await createClient();
   if (!supabase) return notConfigured;
 
@@ -87,6 +90,25 @@ export async function signIn(_prev: FormState, formData: FormData): Promise<Form
   }
   await redirectHome(supabase);
   return {};
+}
+
+/**
+ * AUTH_BACKEND=cognito (AWS7): the same form against Cognito. The data of
+ * the session (viewer, pending company) comes with PostgREST in AWS8
+ * (DATA_BACKEND=aws), so this goes to `next` or the root, whose redirects
+ * then pick the panel.
+ */
+async function signInCognito(
+  credentials: { email: string; password: string },
+  entries: Record<string, string>,
+): Promise<FormState> {
+  const outcome = await signInWithCognito(credentials.email, credentials.password);
+  const next = safeNextPath(entries.next);
+  if (outcome.status === 'error') {
+    return { error: authErrorMessage(outcome.error), values: refillValues(entries) };
+  }
+  if (outcome.status === 'totp_required') redirect(secondFactorPath(next));
+  redirect(next ?? '/');
 }
 
 /** The errors of the account and fiscal data together with the address's, all at once. */
@@ -326,6 +348,10 @@ export async function acceptTerms(_prev: FormState, formData: FormData): Promise
 }
 
 export async function signOut(): Promise<void> {
+  if (webAuthBackend() === 'cognito') {
+    await signOutCognito();
+    redirect(paths.signIn);
+  }
   const supabase = await createClient();
   await supabase?.auth.signOut();
   redirect(paths.signIn);

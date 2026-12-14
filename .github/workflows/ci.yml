@@ -123,6 +123,23 @@ jobs:
       - name: Build for Amplify
         run: sh scripts/amplify-web-build.sh
 
+  # Database without Supabase (AWS5): plain PostgreSQL 17 with PostGIS,
+  # pg_cron and pgTAP (infra/postgres/Dockerfile), the compatibility layer of
+  # infra/postgres/compat and every migration, then the whole pgTAP suite on
+  # the empty database, the demo seed with supabase/seed-tests, and the suite
+  # again on the seeded database. The same files Aurora gets (deploy-aws.yml).
+  db-aws:
+    name: db-aws (postgres without supabase)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Apply compatibility layer and migrations, run pgTAP
+        run: sh infra/postgres/test.sh
+
   # Mobile app (B17): bundles the Expo app for iOS and Android so a broken
   # import, route or config plugin fails the PR, not the next native build.
   mobile:

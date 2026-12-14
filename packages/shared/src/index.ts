@@ -20,6 +20,7 @@ export * from './dwell';
 export * from './enums';
 export * from './evidence';
 export * from './fleet';
+export * from './file-storage';
 export * from './formatters';
 export * from './freight';
 export * from './geo';

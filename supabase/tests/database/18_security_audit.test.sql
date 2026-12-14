@@ -6,7 +6,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(39);
+select plan(40);
 
 -- ---------------------------------------------------------------------------
 -- Table privileges
@@ -352,9 +352,18 @@ select set_eq(
     -- P1: the pipeline agents move a change request through its state machine (72_pipeline).
     'pipeline_transition',
     -- P5: recovery closes a stuck request only if it did not move (74_pipeline_jobs).
-    'pipeline_recovery_close'
+    'pipeline_recovery_close',
+    -- AWS6: the storage-signer Lambda registers a file it found in S3 (87_s3_storage_access).
+    'storage_register_object_service'
   ],
   'service-role-only security definer functions are the reviewed triggers and Edge Function RPCs'
+);
+-- AWS6: the S3 signer asks Postgres with the user's token; the answer must
+-- come from the RLS policies of storage.objects, so it never runs elevated.
+select ok(
+  not (select p.prosecdef from pg_proc p where p.oid = 'public.storage_object_access(text, text, text)'::regprocedure)
+  and not has_function_privilege('anon', 'public.storage_object_access(text, text, text)', 'execute'),
+  'storage_object_access runs as the caller (RLS decides) and anon cannot call it'
 );
 -- R5 (D46): Supabase Auth runs exactly the two lock hooks (66_auth_hardening);
 -- no API role does (they are not in the lists above).

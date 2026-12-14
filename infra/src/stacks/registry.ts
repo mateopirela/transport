@@ -26,6 +26,7 @@ export { smsStacks } from './sms-stack.js';
 export { databaseStacks } from './database-stack.js';
 
 // AWS6 · Files in S3
+export { storageStacks } from './storage-stack.js';
 
 // AWS7 · Cognito
 

@@ -128,7 +128,8 @@ restore() {
   dir=$1
   stage=$2
   shift 2
-  docker run --rm --network "$network" -v "$work/$dir:/dump:ro" \
+  # As this user: the dump folder is 0700 (dump-source.sh), as on the runner.
+  docker run --rm --network "$network" --user "$(id -u):$(id -g)" -v "$work/$dir:/dump:ro" \
     -e PGHOST="$db" -e PGUSER=postgres -e PGPASSWORD=postgres -e PGDATABASE=postgres \
     -e PGSSLMODE=disable -e STAGE="$stage" -e COPY_BUCKET=local -e COPY_PREFIX=runs/test \
     -e LOCAL_DUMP_DIR=/dump "$@" "$restore_image"

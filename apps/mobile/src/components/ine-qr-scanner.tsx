@@ -1,4 +1,4 @@
-import { appIneQrCopy as copy, ineQrCopy } from '@transport/shared';
+import { appIneQrCopy, csfQrCopy, ineQrCopy, type DocumentQrKind } from '@transport/shared';
 import { Camera, CameraView } from 'expo-camera';
 import * as Device from 'expo-device';
 import { useEffect, useRef, useState } from 'react';
@@ -16,20 +16,30 @@ const NO_CAMERA = Platform.OS === 'ios' && !Device.isDevice;
 
 type Access = 'checking' | 'granted' | 'denied' | 'no_camera';
 
+/** What changes between the QR of the INE and the one of the constancia (X1). */
+const KIND_COPY = {
+  ine: { title: appIneQrCopy.title, aim: appIneQrCopy.aim, notMatching: ineQrCopy.notIne },
+  csf: { title: csfQrCopy.title, aim: csfQrCopy.aim, notMatching: csfQrCopy.notMatching },
+} satisfies Record<DocumentQrKind, Record<string, string>>;
+const copy = appIneQrCopy;
+
 /**
  * "QR de la INE" (D16-E4): the camera over the whole screen until it reads
  * the small QR on the back, which is saved at once on the document. Any other
  * code (the two big encrypted ones, another QR) is left alone, and after a
  * moment the person is told which one to aim at. Without a camera or its
- * permission it says so: the QR is optional.
+ * permission it says so: the QR is optional. With `kind` = 'csf' it reads the
+ * QR of a constancia instead (X1), which must open a page of the SAT.
  */
 export function IneQrScanner({
   client,
   documentId,
+  kind = 'ine',
   onClose,
   onSaved,
 }: {
   client: Supabase;
+  kind?: DocumentQrKind;
   /** The official id the QR goes to; null keeps the scanner closed. */
   documentId: string | null;
   onClose: () => void;
@@ -46,7 +56,13 @@ export function IneQrScanner({
     <Modal visible={documentId !== null} animationType="slide" onRequestClose={onClose}>
       <View style={[box.page, styles.page, edges]}>
         {documentId !== null ? (
-          <Scanner client={client} documentId={documentId} onClose={onClose} onSaved={onSaved} />
+          <Scanner
+            client={client}
+            documentId={documentId}
+            kind={kind}
+            onClose={onClose}
+            onSaved={onSaved}
+          />
         ) : null}
       </View>
     </Modal>
@@ -56,11 +72,13 @@ export function IneQrScanner({
 function Scanner({
   client,
   documentId,
+  kind,
   onClose,
   onSaved,
 }: {
   client: Supabase;
   documentId: string;
+  kind: DocumentQrKind;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -99,7 +117,7 @@ function Scanner({
 
   async function onCode(data: string) {
     if (done.current) return;
-    const read = readCode(other.current, data, Date.now());
+    const read = readCode(other.current, data, Date.now(), kind);
     other.current = read.other;
     if (read.url === null) {
       if (read.hint) setHint(true);
@@ -110,10 +128,10 @@ function Scanner({
     setError(null);
     setSaving(true);
     try {
-      await attachIneQr(client, documentId, read.url);
+      await attachIneQr(client, documentId, read.url, kind);
       onSaved();
     } catch (e) {
-      setError(ineQrErrorMessage(e));
+      setError(ineQrErrorMessage(e, kind));
     } finally {
       setSaving(false);
     }
@@ -127,7 +145,10 @@ function Scanner({
 
   return (
     <>
-      <LargeTitle title={copy.title} subtitle={access === 'granted' ? copy.aim : undefined} />
+      <LargeTitle
+        title={KIND_COPY[kind].title}
+        subtitle={access === 'granted' ? KIND_COPY[kind].aim : undefined}
+      />
       {access === 'no_camera' ? (
         <Empty title={copy.noCamera} body={copy.noCameraHint} />
       ) : access === 'denied' ? (
@@ -147,7 +168,9 @@ function Scanner({
       )}
       {error ? <Notice tone="danger">{error}</Notice> : null}
       {saving ? <Notice tone="info">{copy.saving}</Notice> : null}
-      {hint && !saving && !error ? <Notice tone="warning">{ineQrCopy.notIne}</Notice> : null}
+      {hint && !saving && !error ? (
+        <Notice tone="warning">{KIND_COPY[kind].notMatching}</Notice>
+      ) : null}
       <View style={styles.actions}>
         {access === 'denied' ? (
           <Button label={copy.openSettings} onPress={() => void Linking.openSettings()} />

@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
   authCopy,
+  csfQrCopy,
+  documentSignalsCopy,
   fleetCopy,
   ineQrCopy,
   onboardingCopy,
@@ -14,6 +16,8 @@ import { hoursFromNow, testMoralRfc, toDateInput } from '../support/data';
 import { waitForConfirmationPath } from '../support/mailpit';
 import {
   acceptTermsOnWeb,
+  CSF_QR_PHOTO,
+  CSF_QR_URL,
   INE_QR_PHOTO,
   INE_QR_URL,
   sameAddressAsFiscal,
@@ -110,6 +114,13 @@ test('a hombre-camión goes through documents, his truck and his own, and verifi
     await expect(ine.getByText(ineQrCopy.notFound)).toBeVisible();
     await ine.getByLabel(w.photoLabel).setInputFiles(INE_QR_PHOTO);
     await expect(ine.getByText(w.ready)).toBeVisible();
+    // X1: the QR of the constancia, read from a picture of it.
+    const csf = page.locator('form').filter({ has: page.getByLabel(csfQrCopy.photoLabel) });
+    await expect(csf).toHaveCount(1);
+    await csf.getByLabel(csfQrCopy.photoLabel).setInputFiles(INE_QR_PHOTO);
+    await expect(csf.getByText(csfQrCopy.notMatching)).toBeVisible();
+    await csf.getByLabel(csfQrCopy.photoLabel).setInputFiles(CSF_QR_PHOTO);
+    await expect(csf.getByText(csfQrCopy.ready)).toBeVisible();
     await uploadAll(page);
     await expect(page.getByText(ineQrCopy.saved)).toBeVisible();
     await page.getByRole('link', { name: s.next }).click();
@@ -174,6 +185,26 @@ test('a hombre-camión goes through documents, his truck and his own, and verifi
     await expect(links).toHaveCount(2);
     await expect(links.first()).toHaveAttribute('href', INE_QR_URL);
     await expect(admin.getByText(ineQrCopy.missing)).toHaveCount(0);
+    // X1: the constancia opens in the SAT, and its signals compare the QR with
+    // what the admin copies from it: the company's RFC is not the one in the QR.
+    await expect(admin.getByRole('link', { name: csfQrCopy.open })).toHaveAttribute(
+      'href',
+      CSF_QR_URL,
+    );
+    const signals = admin.getByTestId('csf-signals');
+    await signals.getByText(documentSignalsCopy.title).click();
+    await expect(signals.getByText(documentSignalsCopy.reasons.csf_qr_rfc_mismatch)).toBeVisible();
+    await signals.getByLabel(documentSignalsCopy.fields.rfc).fill('SAT970701NN3');
+    await signals.getByLabel(documentSignalsCopy.fields.idCif).fill('00000000000');
+    await expect(signals.getByText(documentSignalsCopy.summary.ok)).toBeVisible();
+    // An INE: the CURP and the clave de elector of different people.
+    const ineSignals = admin.getByTestId('ine-signals').first();
+    await ineSignals.getByText(documentSignalsCopy.title).click();
+    await ineSignals.getByLabel(documentSignalsCopy.fields.curp).fill('GODE561231HDFRRN00');
+    await ineSignals.getByLabel(documentSignalsCopy.fields.claveElector).fill('GMDZEN56010119M400');
+    await expect(
+      ineSignals.getByText(documentSignalsCopy.reasons.ine_birthdate_mismatch),
+    ).toBeVisible();
     await expect(admin.getByTestId('sat-lists')).toContainText(satListsCopy.notListed['69b']);
     await expect(
       admin.getByText('Av. Constitución 400, Centro, 64000 Monterrey, Nuevo León'),

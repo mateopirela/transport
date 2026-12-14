@@ -1,42 +1,60 @@
 'use client';
 
-import { ineQrCopy, waveWWebCopy } from '@transport/shared';
+import { csfQrCopy, ineQrCopy, waveWWebCopy, type DocumentQrKind } from '@transport/shared';
 import { useId, useState } from 'react';
 
 import { ErrorText, Field, fieldHelpId } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import type { IneQrScan } from '@/lib/ine-qr/scan';
-import { attachIneQr } from '@/lib/verification/ine-qr-action';
+import { attachDocumentQr } from '@/lib/verification/ine-qr-action';
 
-const c = ineQrCopy;
 const w = waveWWebCopy.ineQr;
 
-const ERRORS: Record<Exclude<IneQrScan['status'], 'found'> | 'invalid_image', string> = {
-  not_ine: c.notIne,
-  not_found: c.notFound,
-  invalid_image: w.invalidImage,
-};
+/** What the reader says for each QR: the INE's (D16-E4) or the constancia's (X1). */
+const COPY = {
+  ine: {
+    hint: ineQrCopy.hint,
+    reading: ineQrCopy.reading,
+    photo: ineQrCopy.photo,
+    scanAgain: ineQrCopy.scanAgain,
+    saved: ineQrCopy.saved,
+    notMatching: ineQrCopy.notIne,
+    notFound: ineQrCopy.notFound,
+  },
+  csf: {
+    hint: csfQrCopy.hint,
+    reading: csfQrCopy.reading,
+    photo: csfQrCopy.photo,
+    scanAgain: csfQrCopy.scanAgain,
+    saved: csfQrCopy.saved,
+    notMatching: csfQrCopy.notMatching,
+    notFound: csfQrCopy.notFound,
+  },
+} satisfies Record<DocumentQrKind, Record<string, string>>;
 
 /**
- * Reads the small QR on the back of the INE from a photo (W3, D16-E4), for
- * who does not use the app. The photo is read in the browser and never
- * uploaded; only the address of the INE it holds goes on, and Postgres checks
- * it again.
+ * Reads the QR of a document from a photo (W3, D16-E4; the constancia's in
+ * X1), for who does not use the app: the small QR on the back of the INE or
+ * the one of the constancia. The photo is read in the browser and never
+ * uploaded; only the address it holds goes on, and Postgres checks it again.
  */
 export function IneQrReader({
+  kind = 'ine',
   label,
   onRead,
   onReading,
   disabled,
 }: {
+  kind?: DocumentQrKind;
   label: string;
-  /** The page of the INE, or null when another photo starts to be read. Returns what to say. */
+  /** The page read, or null when another photo starts to be read. Returns what to say. */
   onRead: (url: string | null) => Promise<{ error?: string; message?: string }>;
   /** Whether a photo is being read, for a form that must wait for it. */
   onReading?: (reading: boolean) => void;
   disabled?: boolean;
 }) {
   const id = useId();
+  const c = COPY[kind];
   const [reading, setReading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -52,9 +70,14 @@ export function IneQrReader({
     await onRead(null);
     // The decoder loads only when somebody reads a QR.
     const { readIneQrPhoto } = await import('@/lib/ine-qr/photo');
-    const scan = await readIneQrPhoto(file);
+    const scan = await readIneQrPhoto(file, kind);
     if (scan.status !== 'found') {
-      setError(ERRORS[scan.status]);
+      const errors: Record<Exclude<IneQrScan['status'], 'found'> | 'invalid_image', string> = {
+        not_ine: c.notMatching,
+        not_found: c.notFound,
+        invalid_image: w.invalidImage,
+      };
+      setError(errors[scan.status]);
       return;
     }
     const result = await onRead(scan.url);
@@ -91,18 +114,29 @@ export function IneQrReader({
 }
 
 /**
- * The QR of an official id that is already uploaded and waits for the admin:
- * reading it saves it on the document. Once reviewed it cannot change.
+ * The QR of a document that is already uploaded and waits for the admin: an
+ * official id (the INE's) or a constancia (the SAT's). Reading it saves it on
+ * the document. Once reviewed it cannot change.
  */
-export function PendingIneQr({ documentId, scanned }: { documentId: string; scanned: boolean }) {
+export function PendingIneQr({
+  kind = 'ine',
+  documentId,
+  scanned,
+}: {
+  kind?: DocumentQrKind;
+  documentId: string;
+  scanned: boolean;
+}) {
+  const c = COPY[kind];
   return (
-    <div className="space-y-2 border-t pt-3" data-testid="ine-qr-pending">
+    <div className="space-y-2 border-t pt-3" data-testid={`${kind}-qr-pending`}>
       {scanned && <p className="text-subhead text-text">{c.saved}</p>}
       <IneQrReader
+        kind={kind}
         label={scanned ? c.scanAgain : c.photo}
         onRead={async (url) => {
           if (url === null) return {};
-          const { error } = await attachIneQr(documentId, url);
+          const { error } = await attachDocumentQr(kind, documentId, url);
           // Saved: the page comes back with the document's QR and says it above.
           return error ? { error } : {};
         }}

@@ -27,7 +27,7 @@ import { carrierOperatorPath, carrierUnitPath, paths } from '../routing';
 import { getViewer } from '../session';
 import { createClient } from '../supabase/server';
 import { onboardingErrorMessage } from '../verification/errors';
-import { ineQrUrlOf, saveIneQr } from '../verification/ine-qr';
+import { documentQrOf, saveDocumentQr } from '../verification/ine-qr';
 import { SAVED_CITY_ID } from './availability';
 import { FLEET_FLASH_PARAM, operatorSchemaInput, vehicleSchemaInput } from './fleet-forms';
 
@@ -401,8 +401,8 @@ export async function registerFleetDocument(input: unknown): Promise<{ error?: s
   });
   if (error) return { error: fleetErrorText(error.message) ?? onboardingErrorMessage(error) };
   // As for the company's documents: the id counts without its QR (D16-E4).
-  const ineQrUrl = ineQrUrlOf(input);
-  if (ineQrUrl) await saveIneQr(supabase, documentId, ineQrUrl);
+  const qr = documentQrOf(input);
+  if (qr) await saveDocumentQr(supabase, qr.kind, documentId, qr.url);
   revalidatePath(paths.carrier, 'layout');
   return {};
 }

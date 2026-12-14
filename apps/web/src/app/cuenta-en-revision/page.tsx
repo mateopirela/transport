@@ -52,7 +52,7 @@ import { verificationStatusTone } from '@/lib/status-tones';
 import { paths } from '@/lib/routing';
 import { requireAccess } from '@/lib/session';
 import { createClient } from '@/lib/supabase/server';
-import { canReadIneQr } from '@/lib/verification/document';
+import { documentQrScanned, readableDocumentQr } from '@/lib/verification/document';
 import { fiscalPartsOf } from '@/lib/verification/fiscal';
 import type { Progress } from '@/lib/verification/queries';
 import { loadCompanyVerification } from '@/lib/verification/queries';
@@ -65,16 +65,17 @@ export const metadata: Metadata = { title: c.pending_review.title };
 
 /**
  * Upload controls of a requirement list: only missing, rejected or expired
- * documents need one. An official id in review may still get the QR of the
- * INE (D16-E4).
+ * documents need one. An official id or a constancia in review may still
+ * get its QR (D16-E4, X1).
  */
 function uploads(
   companyId: string,
   owner: { type: 'company' | 'vehicle' | 'operator'; id: string },
 ) {
-  return ({ requirement, document, state }: Progress[number]) =>
-    document && canReadIneQr(requirement.code, document) ? (
-      <PendingIneQr documentId={document.id} scanned={Boolean(document.ine_qr_url)} />
+  return ({ requirement, document, state }: Progress[number]) => {
+    const qr = readableDocumentQr(requirement.code, document);
+    return document && qr ? (
+      <PendingIneQr kind={qr} documentId={document.id} scanned={documentQrScanned(qr, document)} />
     ) : state === 'missing' || state === 'rejected' || state === 'expired' ? (
       <DocumentUpload
         companyId={companyId}
@@ -86,6 +87,7 @@ function uploads(
         replacing={state !== 'missing'}
       />
     ) : null;
+  };
 }
 
 /**

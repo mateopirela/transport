@@ -6,7 +6,7 @@ import { RequirementList } from '@/components/verification';
 import type { FleetProgress } from '@/lib/carrier/fleet';
 import { registerFleetDocument } from '@/lib/carrier/fleet-actions';
 import { carrierDocumentFilePath } from '@/lib/routing';
-import { canReadIneQr } from '@/lib/verification/document';
+import { documentQrScanned, readableDocumentQr } from '@/lib/verification/document';
 
 const c = carrierWebCopy.fleet.documents;
 
@@ -40,8 +40,8 @@ export function FleetDocuments({
               {c.file}
             </a>
           )}
-          {document && canReadIneQr(requirement.code, document) && (
-            <PendingIneQr documentId={document.id} scanned={Boolean(document.ine_qr_url)} />
+          {document && readableDocumentQr(requirement.code, document) === 'ine' && (
+            <PendingIneQr documentId={document.id} scanned={documentQrScanned('ine', document)} />
           )}
           {(state === 'missing' || state === 'rejected' || state === 'expired') && (
             <DocumentUpload

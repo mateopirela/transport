@@ -897,6 +897,7 @@ export interface Database {
           archived_at: string | null;
           company_id: string;
           created_at: string;
+          csf_qr_url: string | null;
           expires_at: string | null;
           file_name: string | null;
           id: string;
@@ -920,6 +921,7 @@ export interface Database {
           archived_at?: string | null;
           company_id: string;
           created_at?: string;
+          csf_qr_url?: string | null;
           expires_at?: string | null;
           file_name?: string | null;
           id?: string;
@@ -942,6 +944,7 @@ export interface Database {
           archived_at?: string | null;
           company_id?: string;
           created_at?: string;
+          csf_qr_url?: string | null;
           expires_at?: string | null;
           file_name?: string | null;
           id?: string;
@@ -4838,6 +4841,7 @@ export interface Database {
         Args: { p_operator_id: string; p_trip_id: string; p_vehicle_id: string };
         Returns: undefined;
       };
+      attach_csf_qr: { Args: { p_document_id: string; p_url: string }; Returns: undefined };
       attach_ine_qr: { Args: { p_document_id: string; p_url: string }; Returns: undefined };
       auth_attempt_decision: {
         Args: { p_kind: string; p_now?: string; p_user: string; p_valid: boolean };
@@ -5352,6 +5356,7 @@ export interface Database {
       is_conversation_participant: { Args: { p_conversation_id: string }; Returns: boolean };
       is_ine_url: { Args: { p_url: string }; Returns: boolean };
       is_logistics: { Args: Record<PropertyKey, never>; Returns: boolean };
+      is_sat_url: { Args: { p_url: string }; Returns: boolean };
       issue_operator_provisioning_ticket_service: {
         Args: { p_email: string; p_nonce: string };
         Returns: undefined;

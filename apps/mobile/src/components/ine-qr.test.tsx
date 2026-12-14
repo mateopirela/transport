@@ -110,6 +110,7 @@ const pending = (overrides: Partial<FleetDocument> = {}): FleetDocument => ({
   archived_at: null,
   file_name: null,
   ine_qr_url: null,
+  csf_qr_url: null,
   submitted_by: 'someone',
   ...overrides,
 });

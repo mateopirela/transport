@@ -59,9 +59,9 @@ function ok({ error }: { error: unknown }): void {
   if (error) throw error;
 }
 
-/** A document as the app lists it: its review, who sent it and the QR of an INE (W4, D16-E4). */
+/** A document as the app lists it: its review, who sent it and the QR of an INE (W4, D16-E4) or a constancia (X1). */
 export type FleetDocument = SubmittedDocument &
-  Pick<Tables<'documents'>, 'ine_qr_url' | 'submitted_by'>;
+  Pick<Tables<'documents'>, 'ine_qr_url' | 'csf_qr_url' | 'submitted_by'>;
 
 export interface CompanyContext {
   company: Pick<Tables<'companies'>, 'id' | 'type' | 'rfc' | 'legal_name'>;
@@ -70,7 +70,7 @@ export interface CompanyContext {
 }
 
 const DOCUMENT_COLUMNS =
-  'id, requirement_id, owner_type, owner_id, status, review_notes, expires_at, created_at, archived_at, file_name, ine_qr_url, submitted_by';
+  'id, requirement_id, owner_type, owner_id, status, review_notes, expires_at, created_at, archived_at, file_name, ine_qr_url, csf_qr_url, submitted_by';
 
 /**
  * The carrier's company, the requirement catalog and its active documents:

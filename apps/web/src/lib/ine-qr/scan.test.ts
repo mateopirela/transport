@@ -1,3 +1,4 @@
+import { normalizeCsfQrUrl } from '@transport/shared';
 import encodeQR from 'qr';
 import { describe, expect, it } from 'vitest';
 
@@ -79,5 +80,20 @@ describe('scanIneQr', () => {
 
   it('says when there is none', async () => {
     expect(await scanIneQr(card(400, 300, []), readQr)).toEqual({ status: 'not_found' });
+  });
+
+  it('reads the QR of a constancia with its own check (X1)', async () => {
+    const sat =
+      'https://siat.sat.gob.mx/app/qr/faces/pages/mobile/validadorqr.jsf?D1=10&D2=1&D3=12345678901_SAT970701NN3';
+    const image = card(700, 500, [{ text: sat, x: 80, y: 60, scale: 5 }]);
+    expect(await scanIneQr(image, readQr, undefined, normalizeCsfQrUrl)).toEqual({
+      status: 'found',
+      url: sat,
+    });
+    // The INE's QR is not the SAT's.
+    const ine = card(500, 400, [{ text: INE_URL, x: 120, y: 80, scale: 6 }]);
+    expect(await scanIneQr(ine, readQr, undefined, normalizeCsfQrUrl)).toEqual({
+      status: 'not_ine',
+    });
   });
 });

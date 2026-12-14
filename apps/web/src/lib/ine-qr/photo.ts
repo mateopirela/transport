@@ -1,5 +1,6 @@
 // Reads the QR of the INE from a photo, all in the browser: the image never
 // leaves it (W3, D16-E4). Postgres checks the address again (attach_ine_qr).
+import { normalizeDocumentQrUrl, type DocumentQrKind } from '@transport/shared';
 import decodeQR from 'qr/decode.js';
 
 import { scanIneQr, type IneQrScan, type Pixels } from './scan';
@@ -40,9 +41,17 @@ async function pixelsOf(file: File): Promise<Pixels | null> {
   }
 }
 
-/** What a photo of the back of the INE holds. */
-export async function readIneQrPhoto(file: File): Promise<IneQrScan | { status: 'invalid_image' }> {
+/** What a photo of the back of the INE (or of the constancia's QR, X1) holds. */
+export async function readIneQrPhoto(
+  file: File,
+  kind: DocumentQrKind = 'ine',
+): Promise<IneQrScan | { status: 'invalid_image' }> {
   const image = await pixelsOf(file);
   if (!image) return { status: 'invalid_image' };
-  return scanIneQr(image, readQr, () => new Promise((resolve) => setTimeout(resolve, 0)));
+  return scanIneQr(
+    image,
+    readQr,
+    () => new Promise((resolve) => setTimeout(resolve, 0)),
+    (text) => normalizeDocumentQrUrl(kind, text),
+  );
 }

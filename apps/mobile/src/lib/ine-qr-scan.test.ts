@@ -1,4 +1,4 @@
-import { ineQrCopy } from '@transport/shared';
+import { csfQrCopy, ineQrCopy } from '@transport/shared';
 import { describe, expect, it, vi } from 'vitest';
 
 import { attachIneQr, ineQrErrorMessage } from './ine-qr-api';
@@ -55,5 +55,32 @@ describe('the QR of the INE (W4, D16-E4)', () => {
     await expect(attachIneQr(client, 'doc-1', 'https://ine.mx/a')).rejects.toBe(reviewed);
     expect(ineQrErrorMessage(reviewed)).toBe(ineQrCopy.alreadyReviewed);
     expect(ineQrErrorMessage(new Error('offline'))).toBe(ineQrCopy.saveFailed);
+  });
+});
+
+describe('the QR of the constancia (X1)', () => {
+  const SAT =
+    'https://siat.sat.gob.mx/app/qr/faces/pages/mobile/validadorqr.jsf?D1=10&D2=1&D3=12345678901_SAT970701NN3';
+
+  it('takes only a page of the SAT', () => {
+    expect(ineUrlOfCode(SAT, 'csf')).toBe(SAT);
+    expect(ineUrlOfCode('http://siat.sat.gob.mx/x', 'csf')).toBe('https://siat.sat.gob.mx/x');
+    for (const other of [
+      'https://qr.ine.mx/abc',
+      'https://sat.gob.mx.evil.com/',
+      'https://sat.gob.mx@evil.com/',
+    ]) {
+      expect(ineUrlOfCode(other, 'csf')).toBeNull();
+    }
+    expect(readCode(null, SAT, 0, 'csf')).toMatchObject({ url: SAT });
+    expect(readCode(null, SAT, 0)).toMatchObject({ url: null });
+  });
+
+  it('saves it with attach_csf_qr', async () => {
+    const rpc = vi.fn(async () => ({ error: null as unknown }));
+    const client = { rpc } as unknown as Supabase;
+    await attachIneQr(client, 'doc-2', SAT, 'csf');
+    expect(rpc).toHaveBeenCalledWith('attach_csf_qr', { p_document_id: 'doc-2', p_url: SAT });
+    expect(ineQrErrorMessage({ code: '55000' }, 'csf')).toBe(csfQrCopy.alreadyReviewed);
   });
 });

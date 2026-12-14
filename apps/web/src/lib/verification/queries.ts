@@ -16,7 +16,7 @@ import { selectAll } from './paging';
 const REQUIREMENT_COLUMNS =
   'id, code, name, description, owner_type, company_type, taxpayer_type, is_required, optional_for, requires_expiry, sort_order, archived_at';
 const DOCUMENT_COLUMNS =
-  'id, requirement_id, owner_type, owner_id, status, review_notes, expires_at, created_at, archived_at, file_name, ine_qr_url';
+  'id, requirement_id, owner_type, owner_id, status, review_notes, expires_at, created_at, archived_at, file_name, ine_qr_url, csf_qr_url';
 
 export type Progress = RequirementProgress<Requirement, WebDocument>[];
 

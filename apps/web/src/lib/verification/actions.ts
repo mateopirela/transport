@@ -20,7 +20,7 @@ import { paths } from '../routing';
 import { getViewer } from '../session';
 import { createClient } from '../supabase/server';
 import { adminErrorMessage, onboardingErrorMessage } from './errors';
-import { ineQrUrlOf, saveIneQr } from './ine-qr';
+import { documentQrOf, saveDocumentQr } from './ine-qr';
 
 const notConfigured: FormState = { error: authErrors.notConfigured };
 
@@ -155,8 +155,8 @@ async function submitDocument(input: unknown): Promise<{ error?: string }> {
   if (error) return { error: onboardingErrorMessage(error) };
   // The document counts without its QR: if it cannot be saved, the list keeps
   // offering to read it while the document waits for review.
-  const ineQrUrl = ineQrUrlOf(input);
-  if (ineQrUrl) await saveIneQr(supabase, documentId, ineQrUrl);
+  const qr = documentQrOf(input);
+  if (qr) await saveDocumentQr(supabase, qr.kind, documentId, qr.url);
   return {};
 }
 

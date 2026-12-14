@@ -1,4 +1,4 @@
-AWSTemplateFormatVersion: "2010-09-09"
+AWSTemplateFormatVersion: '2010-09-09'
 Description: >-
   Transport account baseline - GitHub Actions OIDC deploy role and a monthly
   budget alert. Deployed to transport-staging and transport-prod with a
@@ -34,7 +34,7 @@ Resources:
       Description: Assumed by GitHub Actions of the transport repository (one environment) to deploy with CDK.
       MaxSessionDuration: 3600
       AssumeRolePolicyDocument:
-        Version: "2012-10-17"
+        Version: '2012-10-17'
         Statement:
           - Effect: Allow
             Principal:

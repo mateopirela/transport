@@ -492,6 +492,8 @@ Formato de cada bloque: **objetivo · depende de · alcance · fuera de alcance 
 
 > **Ola W (SMS, identidad, intermediación por JP y mapa para camiones, 2026-12-09):** [plan-ola-w.md](plan-ola-w.md): identidad con teléfono por SMS, RFC con dígito verificador y listas del SAT, QR de la INE y dirección de la empresa (W1), rol Logística por el que pasa toda carga de un cliente (W2), web (W3), app con foto de la carga (W4), ruta de camión con HERE (W5) y cierre (W6). Decisiones D15-E4, D16-E4, D57, D58, D59, D39-E1 y D31-E3.
 
+> **Migración a AWS (2026-12-13):** [plan-aws.md](plan-aws.md): migración completa a AWS en us-east-1 conservando la autorización en Postgres. Base de la infraestructura con CDK y despliegue por OIDC (AWS1), Amazon Location (AWS2), SMS por End User Messaging (AWS3), web en Amplify Hosting (AWS4), Aurora o RDS PostgreSQL (AWS5), archivos en S3 (AWS6), Cognito (AWS7), PostgREST en Fargate (AWS8), funciones en Lambda (AWS9), tiempo real con AppSync Events (AWS10) y ensayo del corte (AWS11). Producción sigue en Supabase y Vercel hasta el corte que aprueba Mateo. Decisión D60.
+
 Predicción de fin de descarga con los datos de `trip_events`; comparación de fotos con IA; emisión de Carta Porte por la plataforma; integración con GPS de flotas (D17); calificaciones y reputación; app de cliente en móvil; inglés; hardware propio. La web del transportista **entró** a la V1 el 2026-10-16 (§G). La suscripción también entró, pero quedó pospuesta ese mismo día (D24, G8); se retoma en H3 (D24-E1). La predicción de fin de descarga empieza en H5 con estadística simple de los eventos (sin IA).
 
 ---

@@ -1,0 +1,242 @@
+import { Aws, Duration, Stack, type StackProps } from 'aws-cdk-lib';
+import * as cloudwatch from 'aws-cdk-lib/aws-cloudwatch';
+import * as actions from 'aws-cdk-lib/aws-cloudwatch-actions';
+import * as iam from 'aws-cdk-lib/aws-iam';
+import * as kms from 'aws-cdk-lib/aws-kms';
+import * as smsvoice from 'aws-cdk-lib/aws-smsvoice';
+import * as sns from 'aws-cdk-lib/aws-sns';
+import * as ssm from 'aws-cdk-lib/aws-ssm';
+import type { Construct } from 'constructs';
+import type { Stage, StageConfig } from '../config.js';
+import { SMS_BLOCKED_COUNTRIES, SMS_DESTINATION_COUNTRY } from './sms-countries.js';
+import type { StackFactory } from './types.js';
+
+/**
+ * What changes between staging and production for SMS (AWS3). It lives here
+ * and not in config.ts so the AWS blocks never edit the same lines.
+ */
+export interface SmsSettings {
+  /**
+   * The account's monthly SMS spend limit Mateo asks AWS for, in US dollars
+   * (docs/release.md §7.4). A new account starts at US$1 and cannot send past
+   * it; the alarms below warn at half and at 90 % of this figure.
+   */
+  readonly monthlySpendLimitUsd: number;
+  /** Message parts in one hour that raise the volume alarm (SMS pumping). */
+  readonly hourlyMessagePartsAlarm: number;
+  /**
+   * Sender ID shown in Mexico ("FULMIS"), or undefined until Mateo decides to
+   * request one (docs/plan-aws.md §5). Mexico takes sender IDs without a
+   * registration form; short codes are the other option and are bought apart.
+   */
+  readonly senderId?: string;
+}
+
+export const SMS_SETTINGS: Record<Stage, SmsSettings> = {
+  staging: { monthlySpendLimitUsd: 10, hourlyMessagePartsAlarm: 30 },
+  production: { monthlySpendLimitUsd: 50, hourlyMessagePartsAlarm: 200 },
+};
+
+/** Name of the configuration set every verification SMS goes through. */
+export const SMS_CONFIGURATION_SET = 'transport-verification';
+
+/** SSM parameters other blocks read (Cognito in AWS7, the Supabase hook today). */
+export const SMS_PARAMETERS = {
+  configurationSet: '/transport/sms/configuration-set',
+  protectConfigurationId: '/transport/sms/protect-configuration-id',
+  alarmTopicArn: '/transport/sms/alarm-topic-arn',
+  sendPolicyArn: '/transport/sms/send-policy-arn',
+} as const;
+
+export interface SmsStackProps extends StackProps {
+  readonly config: StageConfig;
+  readonly settings: SmsSettings;
+}
+
+/**
+ * Verification SMS with AWS End User Messaging (AWS3, docs/plan-aws.md §8).
+ *
+ * - A protect configuration that only lets SMS reach Mexico: a leaked key
+ *   cannot pump messages to expensive countries (toll fraud).
+ * - The configuration set `transport-verification`, tied to that protect
+ *   configuration (and to the sender ID, once there is one).
+ * - A send-only IAM user for the Supabase Send SMS Hook. CDK creates the user
+ *   and its policy, never an access key: Mateo creates the key in the console
+ *   and stores it in the secrets of the Edge Function (docs/release.md §7.4).
+ *   The policy allows only `SendTextMessage` through this configuration set.
+ * - Spend and volume alarms on an encrypted SNS topic.
+ *
+ * Cognito (AWS7) reads the names and ARNs from SSM.
+ */
+export class SmsStack extends Stack {
+  readonly configurationSet: smsvoice.CfnConfigurationSet;
+  readonly protectConfiguration: smsvoice.CfnProtectConfiguration;
+  readonly sendPolicy: iam.ManagedPolicy;
+  readonly sender: iam.User;
+  readonly alarmTopic: sns.Topic;
+
+  constructor(scope: Construct, id: string, props: SmsStackProps) {
+    super(scope, id, props);
+    const { config, settings } = props;
+    const production = config.stage === 'production';
+
+    this.protectConfiguration = new smsvoice.CfnProtectConfiguration(this, 'Protect', {
+      deletionProtectionEnabled: production,
+      countryRuleSet: {
+        sms: [
+          { countryCode: SMS_DESTINATION_COUNTRY, protectStatus: 'ALLOW' },
+          ...SMS_BLOCKED_COUNTRIES.map((countryCode) => ({ countryCode, protectStatus: 'BLOCK' })),
+        ],
+      },
+    });
+
+    const senderId = settings.senderId
+      ? new smsvoice.CfnSenderId(this, 'SenderId', {
+          senderId: settings.senderId,
+          isoCountryCode: SMS_DESTINATION_COUNTRY,
+          deletionProtectionEnabled: production,
+        })
+      : undefined;
+
+    this.configurationSet = new smsvoice.CfnConfigurationSet(this, 'ConfigurationSet', {
+      configurationSetName: SMS_CONFIGURATION_SET,
+      protectConfigurationId: this.protectConfiguration.attrProtectConfigurationId,
+      ...(senderId ? { defaultSenderId: settings.senderId } : {}),
+    });
+    if (senderId) this.configurationSet.addDependency(senderId);
+
+    // Resources SendTextMessage may name. The configuration set is always
+    // there; a request without it is checked against "*" and is refused.
+    const sendResources = [this.configurationSet.attrArn];
+    if (senderId) sendResources.push(senderId.attrArn);
+
+    this.sendPolicy = new iam.ManagedPolicy(this, 'SendPolicy', {
+      description:
+        'Send verification SMS through the transport-verification configuration set only',
+      statements: [
+        new iam.PolicyStatement({
+          sid: 'SendVerificationSms',
+          effect: iam.Effect.ALLOW,
+          actions: ['sms-voice:SendTextMessage'],
+          resources: sendResources,
+        }),
+      ],
+    });
+
+    const senders = new iam.Group(this, 'Senders', { managedPolicies: [this.sendPolicy] });
+    this.sender = new iam.User(this, 'SupabaseSender', {
+      // Under /transport/ so it is easy to tell apart from people.
+      path: '/transport/',
+      groups: [senders],
+    });
+
+    this.alarmTopic = this.createAlarmTopic();
+    this.createAlarms(settings);
+
+    const parameters: [keyof typeof SMS_PARAMETERS, string, string][] = [
+      ['configurationSet', SMS_CONFIGURATION_SET, 'SMS configuration set (AWS3)'],
+      [
+        'protectConfigurationId',
+        this.protectConfiguration.attrProtectConfigurationId,
+        'SMS protect configuration that only allows Mexico (AWS3)',
+      ],
+      ['alarmTopicArn', this.alarmTopic.topicArn, 'SNS topic of the SMS alarms (AWS3)'],
+      ['sendPolicyArn', this.sendPolicy.managedPolicyArn, 'Send-only SMS policy (AWS3)'],
+    ];
+    for (const [key, value, description] of parameters) {
+      new ssm.StringParameter(this, `Param${key[0]?.toUpperCase()}${key.slice(1)}`, {
+        parameterName: SMS_PARAMETERS[key],
+        stringValue: value,
+        description,
+      });
+    }
+  }
+
+  /** SNS topic of the alarms, encrypted with its own key (CloudWatch may use it). */
+  private createAlarmTopic(): sns.Topic {
+    const key = new kms.Key(this, 'AlarmTopicKey', {
+      description: 'Encrypts the SNS topic of the SMS alarms (AWS3)',
+      enableKeyRotation: true,
+    });
+    key.addToResourcePolicy(
+      new iam.PolicyStatement({
+        sid: 'CloudWatchAlarmsPublish',
+        principals: [new iam.ServicePrincipal('cloudwatch.amazonaws.com')],
+        actions: ['kms:Decrypt', 'kms:GenerateDataKey*'],
+        resources: ['*'],
+        conditions: { StringEquals: { 'aws:SourceAccount': Aws.ACCOUNT_ID } },
+      }),
+    );
+    return new sns.Topic(this, 'AlarmTopic', {
+      displayName: 'Transport SMS alarms',
+      masterKey: key,
+      enforceSSL: true,
+    });
+  }
+
+  private createAlarms(settings: SmsSettings): void {
+    const action = new actions.SnsAction(this.alarmTopic);
+    const spend = new cloudwatch.Metric({
+      namespace: 'AWS/SMSVoice',
+      metricName: 'TextMessageMonthlySpend',
+      statistic: cloudwatch.Stats.MAXIMUM,
+      period: Duration.minutes(5),
+    });
+    const alarms = [
+      new cloudwatch.Alarm(this, 'SpendHalf', {
+        alarmDescription: `SMS spend this month passed half of the US$${settings.monthlySpendLimitUsd} limit`,
+        metric: spend,
+        threshold: settings.monthlySpendLimitUsd * 0.5,
+        evaluationPeriods: 1,
+        comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+        treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+      }),
+      new cloudwatch.Alarm(this, 'SpendNearLimit', {
+        alarmDescription: `SMS spend this month passed 90 percent of the US$${settings.monthlySpendLimitUsd} limit: sending stops at the limit`,
+        metric: spend,
+        threshold: settings.monthlySpendLimitUsd * 0.9,
+        evaluationPeriods: 1,
+        comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+        treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+      }),
+      new cloudwatch.Alarm(this, 'HourlyVolume', {
+        alarmDescription: `More than ${settings.hourlyMessagePartsAlarm} SMS parts sent in one hour (possible SMS pumping)`,
+        metric: new cloudwatch.Metric({
+          namespace: 'AWS/SMSVoice',
+          metricName: 'NumberOfTextMessagePartsSent',
+          statistic: cloudwatch.Stats.SUM,
+          period: Duration.hours(1),
+        }),
+        threshold: settings.hourlyMessagePartsAlarm,
+        evaluationPeriods: 1,
+        comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_THRESHOLD,
+        treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+      }),
+      new cloudwatch.Alarm(this, 'BlockedByProtect', {
+        alarmDescription:
+          'SMS to countries other than Mexico were blocked in the last hour (a leaked key or a bug)',
+        metric: new cloudwatch.Metric({
+          namespace: 'AWS/SMSVoice',
+          metricName: 'TextMessagesBlockedByProtect',
+          statistic: cloudwatch.Stats.SUM,
+          period: Duration.hours(1),
+        }),
+        threshold: 5,
+        evaluationPeriods: 1,
+        comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_THRESHOLD,
+        treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+      }),
+    ];
+    for (const alarm of alarms) alarm.addAlarmAction(action);
+  }
+}
+
+export const smsStacks: StackFactory = (scope, { config, env }) =>
+  new SmsStack(scope, 'TransportSms', {
+    env,
+    config,
+    settings: SMS_SETTINGS[config.stage],
+    terminationProtection: config.stage === 'production',
+    description:
+      'Transport verification SMS: AWS End User Messaging, send-only IAM user and spend alarms (AWS3)',
+  });

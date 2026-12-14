@@ -28,4 +28,11 @@ describe('orbBottom', () => {
     // Below the window.
     expect(orbBottom([bar(900, 970)], phone)).toBe(ORB_INSET);
   });
+
+  it('stays in the corner when there is no room above the bar', () => {
+    // The load form's side column on a 1440 × 400 window: sticky 24 px from the top.
+    const desktop = { width: 1440, height: 400 };
+    const column = { top: 24, bottom: 600, left: 1100, right: 1400 };
+    expect(orbBottom([column], desktop)).toBe(ORB_INSET);
+  });
 });

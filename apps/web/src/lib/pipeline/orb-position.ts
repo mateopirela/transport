@@ -23,7 +23,9 @@ export interface Box {
 /**
  * The distance in px from the bottom of the window to the bottom of the
  * button: the corner (`ORB_INSET`) unless a bar of actions would sit under
- * it, and then just above the highest of those bars.
+ * it, and then just above the highest of those bars. A bar too tall to
+ * clear inside the window (the load form's side column on a short desktop
+ * window) is left alone, so the button never leaves the window.
  */
 export function orbBottom(bars: readonly Box[], viewport: { width: number; height: number }) {
   const orb: Box = {
@@ -36,7 +38,10 @@ export function orbBottom(bars: readonly Box[], viewport: { width: number; heigh
   for (const bar of bars) {
     const overlaps =
       bar.left < orb.right && bar.right > orb.left && bar.top < orb.bottom && bar.bottom > orb.top;
-    if (overlaps) bottom = Math.max(bottom, viewport.height - bar.top + ORB_GAP);
+    if (!overlaps) continue;
+    const above = viewport.height - bar.top + ORB_GAP;
+    const fits = above + ORB_SIZE + ORB_INSET <= viewport.height;
+    if (fits) bottom = Math.max(bottom, above);
   }
   return bottom;
 }

@@ -411,7 +411,13 @@ export function createCognitoClient(settings: CognitoSettings, fetchImpl: Cognit
         },
         'mfa',
       );
-      await call('GlobalSignOut', { AccessToken: accessToken });
+      // Retried once: if it still fails, the error reaches the caller, which
+      // shows it and keeps asking the person to sign in again.
+      try {
+        await call('GlobalSignOut', { AccessToken: accessToken });
+      } catch {
+        await call('GlobalSignOut', { AccessToken: accessToken });
+      }
     },
 
     /** Phone verification (D15-E4): Cognito texts a code to the new phone. */
@@ -443,7 +449,13 @@ export function createCognitoClient(settings: CognitoSettings, fetchImpl: Cognit
 
     /** Signs out every device of the account (Supabase's signOut() scope "global"). */
     async signOutEverywhere(accessToken: string): Promise<void> {
-      await call('GlobalSignOut', { AccessToken: accessToken });
+      // Retried once: if it still fails, the error reaches the caller, which
+      // shows it and keeps asking the person to sign in again.
+      try {
+        await call('GlobalSignOut', { AccessToken: accessToken });
+      } catch {
+        await call('GlobalSignOut', { AccessToken: accessToken });
+      }
     },
 
     /** Revokes this device's refresh token (Supabase's signOut() default scope). */

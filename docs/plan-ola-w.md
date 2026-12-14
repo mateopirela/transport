@@ -166,4 +166,4 @@ Faltaban las cuentas o un teléfono para probarlo al construirlo:
 - **Hora de salida en la petición a HERE.** Sin ella, las restricciones por horario podrían no considerarse.
 - **Teléfono de un operador sin correo.** Si lo cambia al confirmarlo, sigue entrando con el anterior; la pantalla lo avisa. Hace falta trabajo en el servidor.
 - **Pantalla para `loads.direct_publishing`.** Hecha en X3: se cambia en `/admin/ajustes`, sección "Publicación directa".
-- **Next.js 16.4.1** tiene avisos de seguridad moderados, corregidos en 16.4.5. Va en su propio PR.
+- **Next.js 16.4.1 a 16.4.5.** Hecha en X1 (#166): corrige los avisos de seguridad moderados.

@@ -2,14 +2,14 @@
 --   * D15-E4: the setting, profiles.phone_verified_at (derived from Auth, never
 --     written by the account), account_phone_status and the invitation of a
 --     coordinator, with the setting off (as before) and on;
---   * D58: the date and the check digit of an RFC, required to register one and
---     never of the companies that exist; the lists of the SAT;
+--   * D58: the RFC at registration (any format since W7) and the lists of the
+--     SAT;
 --   * D57: the address of the company;
 --   * D16-E4: the QR of the INE.
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(114);
+select plan(108);
 
 -- ---------------------------------------------------------------------------
 -- Test helpers (rolled back with the transaction)
@@ -355,35 +355,9 @@ select is(
 reset role;
 
 -- ---------------------------------------------------------------------------
--- D58 · RFC: the cases of packages/shared/src/rfc.test.ts
+-- D58 · RFC (the SQL mirrors of the date and check digit went in X5; the
+-- cases live in packages/shared/src/rfc.test.ts)
 -- ---------------------------------------------------------------------------
-select is_empty(
-  $$ select r from unnest(array['SAT970701NN3', 'WMT970714R10', 'BBA830831LJ2', 'CFE370814QI0', 'GODE561231GR8',
-       'ABC010101ACA', 'ABC010101AH0', 'ÑA&040404CD9', 'MUÑO800229ABA']) r where not public.rfc_check_digit_ok(r) $$,
-  'the check digit of valid RFCs, also with Ñ and &'
-);
-select is_empty(
-  $$ select r from unnest(array['SAT970701NN4', 'GODE561231GR9', 'AAA010101AAA', 'ABC010101AC0', 'ABC010101AHA',
-       'XYZ', '', 'sat970701nn3', ' SAT970701NN3', E'SAT970701NN3\n', 'SAT970701NNB']) r where public.rfc_check_digit_ok(r) $$,
-  'a typo or something that is not an RFC has no valid check digit'
-);
-select is(public.rfc_check_digit_ok(null), false, 'null is not an RFC');
-select is_empty(
-  $$ select r from unnest(array['SAT971301NN3', 'SAT970001NN3', 'SAT970700NN3', 'SAT970431NN3', 'GODE010229GR8',
-       'GODE560230GR8', 'XYZ', '']) r where public.rfc_date_ok(r) $$,
-  'impossible dates'
-);
-select ok(
-  public.rfc_date_ok('ABCD000229XYA') and public.rfc_date_ok('SAT970701NN3') and not public.rfc_date_ok(null),
-  'and possible ones'
-);
-
-select is(
-  (select count(*)::integer from public.companies
-   where id::text like 'c8200000-%' and status = 'approved' and not public.rfc_check_digit_ok(rfc)),
-  3, 'the companies from before keep an RFC without its check digit'
-);
-
 set local role authenticated;
 select tests.login(7);
 -- D58-E1 (W7): any format is accepted (supabase/tests/database/92_rfc_any_format.test.sql);

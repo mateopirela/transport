@@ -5824,8 +5824,6 @@ export interface Database {
       revoke_location_consent: { Args: Record<PropertyKey, never>; Returns: number };
       revoke_share_link: { Args: { p_id: string }; Returns: undefined };
       revoke_user_sessions_service: { Args: { p_user_id: string }; Returns: number };
-      rfc_check_digit_ok: { Args: { p_rfc: string }; Returns: boolean };
-      rfc_date_ok: { Args: { p_rfc: string }; Returns: boolean };
       road_catalog: { Args: Record<PropertyKey, never>; Returns: Json };
       road_crosses_band: {
         Args: { p_enter: string; p_exit: string; p_from: number; p_to: number };

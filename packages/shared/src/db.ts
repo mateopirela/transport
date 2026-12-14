@@ -6007,6 +6007,21 @@ export interface Database {
         Args: { p_type: Database['public']['Enums']['company_type'] };
         Returns: Database['public']['Enums']['user_role'];
       };
+      storage_object_access: {
+        Args: { p_bucket: string; p_name: string; p_operation: string };
+        Returns: Json;
+      };
+      storage_register_object_service: {
+        Args: {
+          p_bucket: string;
+          p_etag: string;
+          p_mimetype: string;
+          p_name: string;
+          p_owner: string;
+          p_size: number;
+        };
+        Returns: string;
+      };
       store_trip_route_path_service: {
         Args: {
           p_assigned_at: string;

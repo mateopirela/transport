@@ -1,0 +1,255 @@
+// Runs an Edge Function's handler.ts on AWS Lambda (AWS9, docs/plan-aws.md §3).
+//
+// The handlers in supabase/functions/<name>/handler.ts already take their
+// runtime as arguments (`env`, `fetch`, `log`) and speak the web Request and
+// Response, which Node.js 24+ has natively. This file is the thin layer that
+// the Deno `index.ts` files are on Supabase: it turns the Lambda event into a
+// Request, calls the same handler wrapped in the same observe() (request id,
+// structured log line, JSON 500 on an unexpected error) and turns the Response
+// back into the Lambda result. No rule of any function lives here.
+//
+// Two kinds of function:
+//
+//   * `url`: browsers, the app or a webhook call it through its function URL.
+//     The event is a function URL event (payload format 2.0) and the handler
+//     checks the caller exactly as on Supabase (user token, signature…).
+//   * `invoke`: only pg_cron calls it, from Aurora with the aws_lambda
+//     extension (supabase/migrations/20261216000000_lambda_cron_invocations).
+//     It has no URL; IAM is the credential (only the database's role may
+//     invoke it). The event is `{ "body": { … } }` and the handler gets a POST
+//     with that body and the shared secret header its Supabase caller sends,
+//     taken from this function's own secret, so handler.ts stays unchanged.
+//
+// Configuration: the plain environment of the function plus its secrets in
+// Secrets Manager (secrets.ts), read on each invocation through a cache.
+
+import type { APIGatewayProxyStructuredResultV2, LambdaFunctionURLEvent } from 'aws-lambda';
+import {
+  createLogger,
+  parseLogLevel,
+  type Logger,
+} from '../../../packages/shared/src/observability/logger.ts';
+import { observe } from '../../../supabase/functions/_shared/observability.ts';
+
+/** A function URL result (payload format 2.0), always the structured form. */
+export type UrlResult = APIGatewayProxyStructuredResultV2;
+
+export type Env = (name: string) => string | undefined;
+export type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
+
+/** What every handler.ts receives (a subset of each one's Dependencies). */
+export interface HandlerDeps {
+  env: Env;
+  fetch: FetchLike;
+  log: Logger;
+}
+
+export type EdgeHandler = (request: Request, deps: HandlerDeps) => Promise<Response>;
+
+export type FunctionKind = 'url' | 'invoke';
+
+/** The header the cron functions check (NOTIFICATIONS_DISPATCH_SECRET). */
+export const DISPATCH_SECRET_HEADER = 'x-dispatch-secret';
+export const DISPATCH_SECRET_NAME = 'NOTIFICATIONS_DISPATCH_SECRET';
+
+/**
+ * Variables that only the Lambda runtime sets: a secret can never replace
+ * them (the region, the role's temporary credentials, the handler…).
+ */
+const RUNTIME_ONLY =
+  /^(AWS_(REGION|DEFAULT_REGION|ACCESS_KEY_ID|SECRET_ACCESS_KEY|SESSION_TOKEN|LAMBDA_.*|EXECUTION_ENV|XRAY_.*)|LAMBDA_.*|_HANDLER|_X_AMZN_TRACE_ID|NODE_OPTIONS|TZ)$/u;
+
+export function isRuntimeOnly(name: string): boolean {
+  return RUNTIME_ONLY.test(name);
+}
+
+/**
+ * The env of one invocation: secrets first, then the plain environment. An
+ * empty value counts as missing (the secrets start with empty placeholders),
+ * so every handler answers `not_configured` until Mateo fills them in.
+ */
+export function mergeEnv(
+  secrets: Readonly<Record<string, string>>,
+  plain: Readonly<Record<string, string | undefined>>,
+): Env {
+  return (name) => {
+    const fromSecret = isRuntimeOnly(name) ? undefined : secrets[name];
+    const value = fromSecret !== undefined && fromSecret !== '' ? fromSecret : plain[name];
+    return value === '' ? undefined : value;
+  };
+}
+
+/** The event aws_lambda sends: `{ "body": { … } }` and nothing else. */
+export interface CronEvent {
+  body: Record<string, unknown>;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export function isCronEvent(event: unknown): event is CronEvent {
+  return (
+    isPlainObject(event) &&
+    Object.keys(event).length === 1 &&
+    isPlainObject(event.body) &&
+    !('requestContext' in event)
+  );
+}
+
+export function isUrlEvent(event: unknown): event is LambdaFunctionURLEvent {
+  return (
+    isPlainObject(event) &&
+    isPlainObject(event.requestContext) &&
+    isPlainObject(event.requestContext.http) &&
+    typeof event.rawPath === 'string'
+  );
+}
+
+/**
+ * Client address headers a caller could forge. A function URL has no edge in
+ * front that sets them, so they are dropped and replaced with the source IP
+ * Lambda saw (requestContext.http.sourceIp): redeem-invitation keys its
+ * per-address limit on `cf-connecting-ip`, and a forged value would give a
+ * caller a fresh bucket on every request.
+ */
+const CLIENT_ADDRESS_HEADERS = ['cf-connecting-ip', 'x-forwarded-for', 'x-real-ip', 'forwarded'];
+
+/** A function URL event (payload format 2.0) as a web Request. */
+export function requestFromUrlEvent(event: LambdaFunctionURLEvent): Request {
+  const method = event.requestContext.http.method.toUpperCase();
+  const host = event.requestContext.domainName || 'lambda.invalid';
+  const query = event.rawQueryString ? `?${event.rawQueryString}` : '';
+  const headers = new Headers();
+  for (const [name, value] of Object.entries(event.headers ?? {})) {
+    if (value !== undefined) headers.set(name, value);
+  }
+  if (event.cookies?.length) headers.set('cookie', event.cookies.join('; '));
+  for (const name of CLIENT_ADDRESS_HEADERS) headers.delete(name);
+  const sourceIp = event.requestContext.http.sourceIp;
+  if (sourceIp) {
+    headers.set('cf-connecting-ip', sourceIp);
+    headers.set('x-forwarded-for', sourceIp);
+  }
+  const hasBody = method !== 'GET' && method !== 'HEAD' && event.body !== undefined;
+  const body = hasBody
+    ? event.isBase64Encoded
+      ? Buffer.from(event.body ?? '', 'base64')
+      : (event.body ?? '')
+    : undefined;
+  return new Request(`https://${host}${event.rawPath}${query}`, { method, headers, body });
+}
+
+/** The cron event as the POST its Edge Function got from pg_net. */
+export function requestFromCronEvent(name: string, event: CronEvent, env: Env): Request {
+  const headers = new Headers({ 'Content-Type': 'application/json' });
+  const secret = env(DISPATCH_SECRET_NAME);
+  if (secret) headers.set(DISPATCH_SECRET_HEADER, secret);
+  return new Request(`https://lambda.invalid/${name}`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(event.body),
+  });
+}
+
+const TEXT_TYPES =
+  /^(text\/|application\/(json|xml|javascript|x-www-form-urlencoded)|[^;]*\+json|[^;]*\+xml)/iu;
+
+/** A web Response as a function URL result. Binary bodies go in base64. */
+export async function urlResultFromResponse(response: Response): Promise<UrlResult> {
+  const headers: Record<string, string> = {};
+  response.headers.forEach((value, name) => {
+    if (name !== 'set-cookie') headers[name] = value;
+  });
+  const cookies = response.headers.getSetCookie();
+  const bytes = Buffer.from(await response.arrayBuffer());
+  const contentType = response.headers.get('content-type') ?? '';
+  const textual = bytes.length === 0 || TEXT_TYPES.test(contentType);
+  return {
+    statusCode: response.status,
+    headers,
+    ...(cookies.length ? { cookies } : {}),
+    body: textual ? bytes.toString('utf8') : bytes.toString('base64'),
+    isBase64Encoded: !textual,
+  };
+}
+
+/** What a cron invocation returns (aws_lambda discards it in Event mode). */
+export interface CronResult {
+  statusCode: number;
+  body: unknown;
+}
+
+async function cronResultFromResponse(response: Response): Promise<CronResult> {
+  const text = await response.text();
+  let body: unknown;
+  try {
+    body = text ? JSON.parse(text) : null;
+  } catch {
+    body = null;
+  }
+  return { statusCode: response.status, body };
+}
+
+export interface RuntimeOptions {
+  /** The Edge Function's name: the service of its log lines. */
+  name: string;
+  kind: FunctionKind;
+  /** Extra headers of the JSON 500 (the CORS of a browser-facing function). */
+  errorHeaders?: Record<string, string> | undefined;
+  /** This function's secrets (secrets.ts); `{}` when it has none. */
+  loadSecrets: () => Promise<Record<string, string>>;
+  /** The plain environment (process.env in Lambda). */
+  plainEnv: Readonly<Record<string, string | undefined>>;
+  fetch?: FetchLike | undefined;
+  sink?: ((level: string, line: string) => void) | undefined;
+}
+
+const BAD_EVENT: UrlResult = {
+  statusCode: 400,
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ error: 'bad_request' }),
+};
+
+/**
+ * The Lambda entry point of one Edge Function. Events of the other kind are
+ * refused before the handler runs: a cron function never answers a URL event
+ * (it has no URL, but a misconfiguration must not open it), and a URL
+ * function never gets the shared secret header from this layer.
+ */
+export function createLambdaHandler(
+  handler: EdgeHandler,
+  options: RuntimeOptions,
+): (event: unknown) => Promise<UrlResult | CronResult> {
+  const fetchImpl: FetchLike = options.fetch ?? ((input, init) => fetch(input, init));
+  const plain = options.plainEnv;
+  const refusalLog = createLogger({
+    service: options.name,
+    level: parseLogLevel(plain.LOG_LEVEL),
+    sink: options.sink,
+  });
+
+  return async (event) => {
+    const wantsCron = options.kind === 'invoke';
+    if (wantsCron ? !isCronEvent(event) : !isUrlEvent(event)) {
+      refusalLog.warn('event refused', { kind: options.kind });
+      if (wantsCron) throw new Error(`${options.name}: unexpected event`);
+      return BAD_EVENT;
+    }
+
+    const env = mergeEnv(await options.loadSecrets(), plain);
+    const observed = observe(
+      options.name,
+      (request, log) => handler(request, { env, fetch: fetchImpl, log }),
+      // The merged env, so LOG_LEVEL in the function's secret applies.
+      { env, reporter: null, errorHeaders: options.errorHeaders, sink: options.sink },
+    );
+
+    if (wantsCron) {
+      const response = await observed(requestFromCronEvent(options.name, event as CronEvent, env));
+      return cronResultFromResponse(response);
+    }
+    const response = await observed(requestFromUrlEvent(event as LambdaFunctionURLEvent));
+    return urlResultFromResponse(response);
+  };
+}

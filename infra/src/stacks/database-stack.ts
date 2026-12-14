@@ -12,12 +12,14 @@ import {
 import * as ec2 from 'aws-cdk-lib/aws-ec2';
 import { Platform } from 'aws-cdk-lib/aws-ecr-assets';
 import * as ecs from 'aws-cdk-lib/aws-ecs';
+import * as iam from 'aws-cdk-lib/aws-iam';
 import * as logs from 'aws-cdk-lib/aws-logs';
 import * as rds from 'aws-cdk-lib/aws-rds';
 import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager';
 import * as ssm from 'aws-cdk-lib/aws-ssm';
 import type { Construct } from 'constructs';
 import type { Stage, StageConfig } from '../config.js';
+import { cronFunctionArnPattern } from './functions-stack.js';
 import type { NetworkStack } from './network-stack.js';
 import type { StackFactory } from './types.js';
 
@@ -123,6 +125,8 @@ export class DatabaseStack extends Stack {
   readonly authenticatorSecret: secretsmanager.Secret;
   readonly migrationTask: ecs.FargateTaskDefinition;
   readonly migrationSecurityGroup: ec2.SecurityGroup;
+  /** Assumed by Aurora to invoke the cron functions with aws_lambda (AWS9). */
+  readonly lambdaInvokeRole: iam.Role;
 
   constructor(scope: Construct, id: string, props: DatabaseStackProps) {
     super(scope, id, props);
@@ -216,6 +220,39 @@ export class DatabaseStack extends Stack {
       'MasterSecret',
       cfnCluster.attrMasterUserSecretSecretArn,
     );
+
+    // AWS9: pg_cron invokes the cron functions (transport-cron-*) with the
+    // aws_lambda extension (supabase/migrations/20261216000000_lambda_cron_
+    // invocations.sql). Aurora assumes this role for it, and reaches Lambda
+    // through the interface endpoint of TransportFunctions (no NAT Gateway).
+    // The function names are fixed, so this stack needs no reference to that
+    // one.
+    this.lambdaInvokeRole = new iam.Role(this, 'LambdaInvokeRole', {
+      assumedBy: new iam.ServicePrincipal('rds.amazonaws.com', {
+        conditions: { StringEquals: { 'aws:SourceAccount': this.account } },
+      }),
+      description: 'Aurora aws_lambda: invoke the cron functions transport-cron-* only (AWS9)',
+    });
+    this.lambdaInvokeRole.addToPolicy(
+      new iam.PolicyStatement({
+        sid: 'InvokeCronFunctions',
+        actions: ['lambda:InvokeFunction'],
+        resources: [cronFunctionArnPattern()],
+      }),
+    );
+    cfnCluster.associatedRoles = [
+      { featureName: 'Lambda', roleArn: this.lambdaInvokeRole.roleArn },
+    ];
+    this.securityGroup.addEgressRule(
+      network.endpointSecurityGroup,
+      ec2.Port.tcp(443),
+      'VPC endpoints: Lambda for aws_lambda (AWS9)',
+    );
+    Validations.of(this.lambdaInvokeRole).acknowledge({
+      id: `AwsSolutions::AwsSolutions-IAM5[Resource::arn:<AWS::Partition>:lambda:<AWS::Region>:<AWS::AccountId>:function:transport-cron-*]`,
+      reason:
+        'Only the cron functions of this account, by their fixed name prefix (infra/functions/edge/catalog.ts). Naming each one would make the database stack depend on the functions stack and back.',
+    });
 
     // The login of PostgREST (AWS8). compat/00_roles.sql creates the role
     // without login; the migration task (migrate-task.sh) gives it this

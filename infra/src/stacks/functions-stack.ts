@@ -1,0 +1,285 @@
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  Aws,
+  CfnOutput,
+  Duration,
+  RemovalPolicy,
+  SecretValue,
+  Stack,
+  type StackProps,
+  Validations,
+} from 'aws-cdk-lib';
+import * as ec2 from 'aws-cdk-lib/aws-ec2';
+import * as iam from 'aws-cdk-lib/aws-iam';
+import * as lambda from 'aws-cdk-lib/aws-lambda';
+import * as nodejs from 'aws-cdk-lib/aws-lambda-nodejs';
+import * as logs from 'aws-cdk-lib/aws-logs';
+import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager';
+import * as ssm from 'aws-cdk-lib/aws-ssm';
+import type { Construct } from 'constructs';
+import type { Stage, StageConfig } from '../config.js';
+import {
+  CRON_FUNCTION_PREFIX,
+  EDGE_FUNCTIONS,
+  type EdgeFunctionSpec,
+} from '../../functions/edge/catalog.ts';
+import type { NetworkStack } from './network-stack.js';
+import type { StackFactory } from './types.js';
+
+/**
+ * What changes between staging and production for the functions (AWS9). It
+ * lives here and not in config.ts so the AWS blocks never edit the same lines.
+ */
+export interface FunctionsSettings {
+  readonly logRetention: logs.RetentionDays;
+}
+
+export const FUNCTIONS_SETTINGS: Record<Stage, FunctionsSettings> = {
+  staging: { logRetention: logs.RetentionDays.ONE_MONTH },
+  production: { logRetention: logs.RetentionDays.ONE_YEAR },
+};
+
+/** SSM parameters for the web, the app and AWS11. */
+export const FUNCTIONS_PARAMETERS = {
+  dataApiSecretArn: '/transport/functions/data-api-secret-arn',
+  /** `/transport/functions/<name>/url` for each function with a URL. */
+  urlPrefix: '/transport/functions',
+} as const;
+
+/** The data API names every function reads from the shared secret. */
+export const DATA_API_SECRET_NAMES = [
+  'SUPABASE_URL',
+  'SUPABASE_ANON_KEY',
+  'SUPABASE_SERVICE_ROLE_KEY',
+] as const;
+
+const EDGE_DIR = join(
+  fileURLToPath(new URL('.', import.meta.url)),
+  '..',
+  '..',
+  'functions',
+  'edge',
+);
+const REPO_ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..', '..');
+
+/** CamelCase id of a function name: `trip-route-path` -> `TripRoutePath`. */
+export const constructIdOf = (name: string): string =>
+  name
+    .split('-')
+    .map((part) => `${part[0]?.toUpperCase() ?? ''}${part.slice(1)}`)
+    .join('');
+
+export interface FunctionsStackProps extends StackProps {
+  readonly config: StageConfig;
+  readonly network: NetworkStack;
+  readonly settings: FunctionsSettings;
+}
+
+/**
+ * The Edge Functions on Lambda (AWS9, docs/plan-aws.md §3 and §8).
+ *
+ * - One Lambda per function of infra/functions/edge/catalog.ts, built from
+ *   the same supabase/functions/<name>/handler.ts that Supabase runs, with
+ *   infra/functions/edge/runtime.ts as the only layer in between. Node.js
+ *   on ARM, outside the VPC: they call the internet (Expo, the email
+ *   provider, the SAT, maps) and the data API, and there is no NAT Gateway.
+ * - Browser-facing functions get a function URL without IAM auth, like the
+ *   Edge Functions: each handler checks its caller (user token, invitation
+ *   token) exactly as on Supabase, and answers CORS itself.
+ * - The two cron functions get no URL. Aurora invokes them with aws_lambda
+ *   (supabase/migrations/20261216000000_lambda_cron_invocations.sql) through
+ *   the Lambda interface endpoint created here; IAM is the credential (the
+ *   database's role in database-stack.ts). Their names are fixed,
+ *   `transport-cron-<name>`, so neither side needs a reference to the other.
+ * - Secrets in Secrets Manager instead of Supabase's Edge Function secrets
+ *   and Vault: one shared data API secret and one per function. CDK creates
+ *   them with empty placeholders; until Mateo fills them in, every function
+ *   answers `not_configured` (infra/functions/edge/README.md).
+ *
+ * Production users stay on the Supabase Edge Functions until the cutover
+ * (D60): nothing calls these URLs, and Aurora has no data yet.
+ */
+export class FunctionsStack extends Stack {
+  readonly functions: Readonly<Record<string, nodejs.NodejsFunction>>;
+  readonly urls: Readonly<Record<string, lambda.FunctionUrl>>;
+  readonly dataApiSecret: secretsmanager.Secret;
+  readonly lambdaEndpoint: ec2.InterfaceVpcEndpoint;
+
+  constructor(scope: Construct, id: string, props: FunctionsStackProps) {
+    super(scope, id, props);
+    const { config, network, settings } = props;
+    const production = config.stage === 'production';
+    const secretRemoval = production ? RemovalPolicy.RETAIN : RemovalPolicy.DESTROY;
+
+    this.dataApiSecret = new secretsmanager.Secret(this, 'DataApiSecret', {
+      description:
+        'Data API of the Lambda functions: SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY (AWS9). Filled in by hand.',
+      // Empty placeholders: every function answers not_configured until the
+      // real values are stored. No key is ever in the template.
+      secretStringValue: SecretValue.unsafePlainText(
+        JSON.stringify(Object.fromEntries(DATA_API_SECRET_NAMES.map((name) => [name, '']))),
+      ),
+      removalPolicy: secretRemoval,
+    });
+    Validations.of(this.dataApiSecret).acknowledge({
+      id: 'AwsSolutions-SMG4',
+      reason:
+        'The values are keys issued by the data API (Supabase today, PostgREST in AWS8); they are rotated there and stored here by hand. Secrets Manager cannot rotate them.',
+    });
+
+    const functions: Record<string, nodejs.NodejsFunction> = {};
+    const urls: Record<string, lambda.FunctionUrl> = {};
+    for (const spec of EDGE_FUNCTIONS) {
+      const fn = this.edgeFunction(spec, settings, secretRemoval);
+      functions[spec.name] = fn;
+      if (spec.kind === 'url') {
+        const url = fn.addFunctionUrl({ authType: lambda.FunctionUrlAuthType.NONE });
+        urls[spec.name] = url;
+        new ssm.StringParameter(this, `${constructIdOf(spec.name)}UrlParameter`, {
+          parameterName: `${FUNCTIONS_PARAMETERS.urlPrefix}/${spec.name}/url`,
+          stringValue: url.url,
+          description: `Function URL of ${spec.name} (AWS9)`,
+        });
+        new CfnOutput(this, `${constructIdOf(spec.name)}Url`, {
+          value: url.url,
+          description: `Function URL of the Edge Function ${spec.name} on Lambda`,
+        });
+      }
+    }
+    this.functions = functions;
+    this.urls = urls;
+
+    new ssm.StringParameter(this, 'DataApiSecretArnParameter', {
+      parameterName: FUNCTIONS_PARAMETERS.dataApiSecretArn,
+      stringValue: this.dataApiSecret.secretArn,
+      description: 'Secret with the data API of the Lambda functions (AWS9)',
+    });
+
+    // Aurora (isolated subnets, no NAT) reaches Lambda only through this
+    // endpoint. Its policy lets principals of this account invoke the cron
+    // functions and nothing else.
+    this.lambdaEndpoint = new ec2.InterfaceVpcEndpoint(this, 'LambdaEndpoint', {
+      vpc: network.vpc,
+      service: ec2.InterfaceVpcEndpointAwsService.LAMBDA,
+      subnets: { subnets: network.vpc.isolatedSubnets.slice(0, config.interfaceEndpointAzs) },
+      securityGroups: [network.endpointSecurityGroup],
+      privateDnsEnabled: true,
+      open: false,
+    });
+    this.lambdaEndpoint.addToPolicy(
+      new iam.PolicyStatement({
+        sid: 'InvokeCronFunctionsOnly',
+        principals: [new iam.AnyPrincipal()],
+        actions: ['lambda:InvokeFunction'],
+        resources: [cronFunctionArnPattern()],
+        conditions: { StringEquals: { 'aws:PrincipalAccount': Aws.ACCOUNT_ID } },
+      }),
+    );
+  }
+
+  private edgeFunction(
+    spec: EdgeFunctionSpec,
+    settings: FunctionsSettings,
+    secretRemoval: RemovalPolicy,
+  ): nodejs.NodejsFunction {
+    const id = constructIdOf(spec.name);
+    const cron = spec.kind === 'invoke';
+
+    // The function's own secret: its provider keys and settings. The cron
+    // functions also get a generated dispatch secret (runtime.ts sends it
+    // to the handler, so nobody ever needs to know it).
+    const template = Object.fromEntries(spec.secretNames.map((name) => [name, '']));
+    const ownSecret = new secretsmanager.Secret(this, `${id}Secret`, {
+      description: `Secrets and settings of the Lambda function ${spec.name} (AWS9).${
+        spec.secretNames.length ? ` Filled in by hand: ${spec.secretNames.join(', ')}.` : ''
+      }`,
+      ...(spec.generatedSecret
+        ? {
+            generateSecretString: {
+              secretStringTemplate: JSON.stringify(template),
+              generateStringKey: spec.generatedSecret,
+              passwordLength: 48,
+              excludePunctuation: true,
+              includeSpace: false,
+            },
+          }
+        : { secretStringValue: SecretValue.unsafePlainText(JSON.stringify(template)) }),
+      removalPolicy: secretRemoval,
+    });
+    Validations.of(ownSecret).acknowledge({
+      id: 'AwsSolutions-SMG4',
+      reason: spec.generatedSecret
+        ? 'The generated dispatch secret is only shared between this function and its own adapter (runtime.ts); the provider keys next to it are issued and rotated by each provider. Rotation is a follow-up.'
+        : 'The values are keys issued by external providers (maps, CFDI, email); they are rotated there and stored here by hand.',
+    });
+
+    const logGroup = new logs.LogGroup(this, `${id}Logs`, {
+      retention: settings.logRetention,
+      removalPolicy: secretRemoval,
+    });
+
+    // Only its logs and its two secrets: the functions call no AWS API.
+    const role = new iam.Role(this, `${id}Role`, {
+      assumedBy: new iam.ServicePrincipal('lambda.amazonaws.com'),
+      description: `Lambda function ${spec.name}: write its logs, read its secrets (AWS9)`,
+    });
+    logGroup.grantWrite(role);
+    this.dataApiSecret.grantRead(role);
+    ownSecret.grantRead(role);
+
+    const fn = new nodejs.NodejsFunction(this, id, {
+      description: `Edge Function ${spec.name} on Lambda (AWS9)`,
+      ...(cron ? { functionName: `${CRON_FUNCTION_PREFIX}${spec.name}` } : {}),
+      entry: join(EDGE_DIR, 'entries', `${spec.name}.ts`),
+      handler: 'handler',
+      // cdk-nag (AwsSolutions-L1) asks for the newest Node.js runtime; 26
+      // is it in aws-cdk-lib 2.279, as in AWS6. The code also runs on 24.
+      runtime: lambda.Runtime.NODEJS_26_X,
+      architecture: lambda.Architecture.ARM_64,
+      memorySize: spec.memoryMb,
+      timeout: Duration.seconds(spec.timeoutSeconds),
+      role,
+      logGroup,
+      loggingFormat: lambda.LoggingFormat.TEXT,
+      environment: {
+        FUNCTION_SECRET_ARNS: `${this.dataApiSecret.secretArn},${ownSecret.secretArn}`,
+        LOG_LEVEL: 'info',
+        NODE_OPTIONS: '--enable-source-maps',
+      },
+      // A cron run that failed is not repeated by Lambda: the next pg_cron
+      // run picks up what is still pending, and the handlers keep their own
+      // retries (record_notification_dispatch).
+      ...(cron ? { retryAttempts: 0, maxEventAge: Duration.minutes(5) } : {}),
+      projectRoot: REPO_ROOT,
+      depsLockFilePath: join(REPO_ROOT, 'pnpm-lock.yaml'),
+      bundling: {
+        // The SDK goes inside the bundle: the function does not depend on
+        // the version that the runtime happens to ship.
+        externalModules: [],
+        minify: true,
+        sourceMap: true,
+        target: 'node26',
+        forceDockerBundling: false,
+      },
+    });
+    return fn;
+  }
+}
+
+/** The ARNs of the cron functions, for the endpoint policy and the database's role. */
+export function cronFunctionArnPattern(): string {
+  return `arn:${Aws.PARTITION}:lambda:${Aws.REGION}:${Aws.ACCOUNT_ID}:function:${CRON_FUNCTION_PREFIX}*`;
+}
+
+/** AWS9 · Lambda functions. */
+export const functionsStacks: StackFactory = (scope, { config, env, network }) =>
+  new FunctionsStack(scope, 'TransportFunctions', {
+    env,
+    config,
+    network,
+    settings: FUNCTIONS_SETTINGS[config.stage],
+    terminationProtection: config.stage === 'production',
+    description:
+      'Transport Edge Functions on Lambda, the Lambda endpoint for Aurora and their secrets (AWS9)',
+  });

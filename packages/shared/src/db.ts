@@ -5345,6 +5345,7 @@ export interface Database {
         }[];
       };
       invitation_token_hash: { Args: { p_token: string }; Returns: string };
+      invoke_function_lambda: { Args: { p_body: Json; p_function: string }; Returns: boolean };
       invoke_notification_dispatcher: { Args: Record<PropertyKey, never>; Returns: number };
       invoke_sat_list_imports: { Args: Record<PropertyKey, never>; Returns: number };
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean };

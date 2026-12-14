@@ -1,7 +1,10 @@
 {
   "extends": "../tsconfig.base.json",
   "compilerOptions": {
-    "types": ["node"]
+    "types": ["node"],
+    // AWS9: the Lambda entries import the Edge Functions' handler.ts files,
+    // which import each other with the .ts extension (Deno style).
+    "allowImportingTsExtensions": true
   },
   "include": ["bin", "src", "functions", "vitest.config.ts"]
 }

@@ -136,6 +136,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The base branch too, for the upgrade run of infra/postgres/test.sh.
+          fetch-depth: 0
 
       # AWS13: infra/postgres/test.sh also runs PostgREST with throwaway keys
       # made by Node.js (infra/postgrest/test.sh).
@@ -144,6 +146,10 @@ jobs:
           node-version-file: .nvmrc
 
       - name: Apply compatibility layer and migrations, run pgTAP and PostgREST
+        # AWS13: first with the files of the base branch (or the previous
+        # commit of main), as an existing AWS database gets them.
+        env:
+          UPGRADE_FROM: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || 'HEAD~1' }}
         run: sh infra/postgres/test.sh
 
   # Copy of the data to Aurora (AWS11): dump-source.sh against a seeded

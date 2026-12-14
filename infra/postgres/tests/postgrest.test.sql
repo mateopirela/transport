@@ -1,4 +1,4 @@
--- auth.check_request() (compat/07_postgrest.sql, AWS8): the db-pre-request
+-- auth.check_request() (compat/07_postgrest.sql, AWS8; replaced by 08_service_credential.sql, AWS13): the db-pre-request
 -- of PostgREST on AWS. Only access tokens of the platform get through.
 begin;
 create extension if not exists pgtap with schema extensions;

@@ -17,7 +17,7 @@
 //             iat, exp: iat + 10 min, jti }
 //
 // PostgREST checks the signature, `exp` and `aud` (PGRST_JWT_AUD) and then
-// auth.check_request() (infra/postgres/compat/07_postgrest.sql) checks the
+// auth.check_request() (infra/postgres/compat/08_service_credential.sql) checks the
 // rest: a service_role token without this issuer, audience, token_use or with
 // a longer life is refused, and a token of this issuer never runs as anything
 // but service_role. The token lives only in the memory of the function; it is

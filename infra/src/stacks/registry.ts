@@ -39,3 +39,6 @@ export { functionsStacks } from './functions-stack.js';
 
 // AWS10 · Realtime with AppSync Events
 export { realtimeStacks } from './realtime-stack.js';
+
+// AWS11 · Copy of the data from Supabase (staging rehearsal and cutover)
+export { dataCopyStacks } from './data-copy-stack.js';

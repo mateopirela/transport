@@ -39,5 +39,5 @@ for (const [name, value] of Object.entries(values)) {
     console.error(`SOURCE_DB_URL has a line break in its ${name.slice(2).toLowerCase()}.`);
     process.exit(1);
   }
-  console.log(`${name}=${value}`);
+  process.stdout.write(`${name}=${value}\n`);
 }

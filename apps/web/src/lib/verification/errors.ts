@@ -1,4 +1,4 @@
-import { adminCopy, onboardingCopy } from '@transport/shared';
+import { adminCopy, onboardingCopy, taxpayerTypeCopy } from '@transport/shared';
 
 type PostgrestLikeError = { code?: string | null; message?: string | null } | null | undefined;
 
@@ -35,6 +35,18 @@ export function onboardingErrorMessage(error: PostgrestLikeError): string {
   if (error?.code === '22023') {
     if (message.includes('needs an expiry date')) return e.expiryRequired;
     if (message.includes('already expired')) return e.expired;
+  }
+  return e.generic;
+}
+
+/** Same mapping for admin_set_company_taxpayer_type (X4). */
+export function taxpayerTypeErrorMessage(error: PostgrestLikeError): string {
+  const e = taxpayerTypeCopy.errors;
+  const message = error?.message ?? '';
+  if (error?.code === '42501') return e.forbidden;
+  if (error?.code === '55000') return e.archived;
+  if (error?.code === '22023' && message.includes('legalRepresentativeName')) {
+    return e.representative;
   }
   return e.generic;
 }

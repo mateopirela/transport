@@ -76,6 +76,38 @@ export const rfcReviewCopy = {
   },
 } as const;
 
+/** The admin corrects the person type of a company (X4). */
+export const taxpayerTypeCopy = {
+  change: 'Cambiar',
+  label: 'Tipo de persona',
+  representative: 'Representante legal',
+  representativeHelp: 'Una persona moral necesita su representante legal y la empresa no lo tiene.',
+  save: 'Cambiar tipo de persona',
+  cancel: 'Cancelar',
+  confirmTitle: 'Cambiar el tipo de persona',
+  confirm: 'Cambiar',
+  /** `to`: the label of the new type. `added` and `removed`: document names. */
+  confirmBody: (to: string, added: readonly string[], removed: readonly string[]) =>
+    [
+      `La empresa quedará como ${to}.`,
+      added.length > 0
+        ? `Se le pedirán: ${added.join(', ')}.`
+        : 'No se le piden documentos nuevos.',
+      removed.length > 0 ? `Ya no se le pedirán: ${removed.join(', ')}.` : null,
+      'Los documentos que ya subió se conservan. El estado de la empresa no cambia y el cambio queda en la bitácora.',
+    ]
+      .filter(Boolean)
+      .join(' '),
+  done: 'Tipo de persona actualizado.',
+  unchanged: 'La empresa ya tenía ese tipo de persona.',
+  errors: {
+    forbidden: 'Solo un administrador con segundo factor puede cambiarlo.',
+    representative: 'Escribe el representante legal de la persona moral.',
+    archived: 'La empresa está archivada.',
+    generic: 'No se pudo cambiar el tipo de persona. Intenta de nuevo.',
+  },
+} as const;
+
 /** The public lists of the SAT in the admin's detail of a company (D58). */
 export const satListsCopy = {
   title: 'Listas públicas del SAT',

@@ -17,6 +17,7 @@ import {
   isRequiredFor,
   progressSummary,
   requirementProgress,
+  taxpayerTypeChange,
   toMexicoCityDate,
   type Requirement,
   type SubmittedDocument,
@@ -68,6 +69,57 @@ const CATALOG = [
   req('old_one', { sort_order: 5, archived_at: '2026-01-01T00:00:00Z' }),
   req('vehicle_card', { owner_type: 'vehicle', company_type: 'carrier' }),
 ];
+
+describe('taxpayerTypeChange', () => {
+  const catalog = [
+    ...CATALOG,
+    req('ine_of_owner', { sort_order: 30, taxpayer_type: 'fisica', name: 'INE del titular' }),
+    req('optional_moral', { sort_order: 35, taxpayer_type: 'moral', is_required: false }),
+  ].map((r) => (r.code === 'articles_of_incorporation' ? { ...r, name: 'Acta constitutiva' } : r));
+  const fisica = {
+    type: 'shipper' as const,
+    taxpayer_type: 'fisica' as const,
+    legal_representative_name: null,
+  };
+
+  it('lists the required company documents added and removed', () => {
+    expect(taxpayerTypeChange(catalog, fisica, 'moral')).toEqual({
+      added: ['Acta constitutiva'],
+      removed: ['INE del titular'],
+      needsRepresentative: true,
+    });
+    expect(
+      taxpayerTypeChange(
+        catalog,
+        { ...fisica, taxpayer_type: 'moral', legal_representative_name: 'Ana' },
+        'fisica',
+      ),
+    ).toEqual({
+      added: ['INE del titular'],
+      removed: ['Acta constitutiva'],
+      needsRepresentative: false,
+    });
+  });
+
+  it('asks for a representative only for a moral without one', () => {
+    expect(
+      taxpayerTypeChange(catalog, { ...fisica, legal_representative_name: 'Ana' }, 'moral')
+        .needsRepresentative,
+    ).toBe(false);
+    expect(
+      taxpayerTypeChange(catalog, { ...fisica, legal_representative_name: '  ' }, 'moral')
+        .needsRepresentative,
+    ).toBe(true);
+  });
+
+  it('changes nothing for the same type', () => {
+    expect(taxpayerTypeChange(catalog, fisica, 'fisica')).toEqual({
+      added: [],
+      removed: [],
+      needsRepresentative: false,
+    });
+  });
+});
 
 describe('applicableRequirements', () => {
   it('filters by owner, company type, taxpayer type and archive, in display order', () => {

@@ -803,6 +803,9 @@ insert into tests.rpc_calls values
   -- Logística (W2): a client sends its own draft; only an admin gives the role.
   ('request_brokered_draft', $$ public.request_brokered_draft(tests.val('draft_load'), 1000000) $$),
   ('admin_set_logistics', $$ public.admin_set_logistics('5eed0001-0000-4000-8000-000000000015', false) $$),
+  -- X4: only an admin corrects the person type of a company.
+  ('admin_set_company_taxpayer_type', $$ public.admin_set_company_taxpayer_type(tests.val('carrier_company'), 'fisica',
+       'Ana Pérez') $$),
   -- Quick pay (I4): the staff of the trip request it; the admins decide and
   -- read the exposure.
   ('request_quick_pay', $$ public.request_quick_pay(tests.val('trip'), 250) $$),

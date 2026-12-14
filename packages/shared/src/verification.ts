@@ -78,6 +78,45 @@ export function applicableRequirements<R extends Requirement>(
     .sort((a, b) => a.sort_order - b.sort_order || a.code.localeCompare(b.code));
 }
 
+/** What changes when an admin sets the company's person type to `to` (X4). */
+export interface TaxpayerTypeChange {
+  /** Required company documents asked only of the new type. */
+  added: string[];
+  /** Required company documents that stop being asked. */
+  removed: string[];
+  /** A persona moral needs a legal representative and the company has none. */
+  needsRepresentative: boolean;
+}
+
+/**
+ * The company documents the change of person type adds and removes (only the
+ * required ones, by name, in display order) and whether a representative must
+ * be typed (admin_set_company_taxpayer_type refuses a moral without one).
+ */
+export function taxpayerTypeChange<R extends Requirement>(
+  requirements: readonly R[],
+  company: {
+    type: CompanyType;
+    taxpayer_type: TaxpayerType;
+    legal_representative_name: string | null;
+  },
+  to: TaxpayerType,
+): TaxpayerTypeChange {
+  const required = (taxpayer: TaxpayerType) =>
+    applicableRequirements(requirements, 'company', {
+      type: company.type,
+      taxpayer_type: taxpayer,
+    }).filter((r) => r.is_required);
+  const before = required(company.taxpayer_type);
+  const after = required(to);
+  const missingFrom = (list: R[]) => (r: R) => !list.some((other) => other.id === r.id);
+  return {
+    added: after.filter(missingFrom(before)).map((r) => r.name),
+    removed: before.filter(missingFrom(after)).map((r) => r.name),
+    needsRepresentative: to === 'moral' && !company.legal_representative_name?.trim(),
+  };
+}
+
 /** What the owner still has to do for a requirement. */
 export type RequirementState = 'missing' | VerificationStatus;
 

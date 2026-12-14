@@ -1,7 +1,7 @@
-import { adminCopy, onboardingCopy } from '@transport/shared';
+import { adminCopy, onboardingCopy, taxpayerTypeCopy } from '@transport/shared';
 import { describe, expect, it } from 'vitest';
 
-import { adminErrorMessage, onboardingErrorMessage } from './errors';
+import { adminErrorMessage, onboardingErrorMessage, taxpayerTypeErrorMessage } from './errors';
 
 const a = adminCopy.errors;
 const o = onboardingCopy.errors;
@@ -41,5 +41,22 @@ describe('onboardingErrorMessage', () => {
     );
     expect(onboardingErrorMessage({ code: '42501', message: 'x' })).toBe(o.generic);
     expect(onboardingErrorMessage(undefined)).toBe(o.generic);
+  });
+});
+
+describe('taxpayerTypeErrorMessage', () => {
+  const t = taxpayerTypeCopy.errors;
+  it.each([
+    [{ code: '42501', message: 'only admins change the person type of a company' }, t.forbidden],
+    [{ code: '55000', message: 'company is archived' }, t.archived],
+    [
+      { code: '22023', message: 'legalRepresentativeName is required for a persona moral' },
+      t.representative,
+    ],
+    [{ code: '22023', message: 'invalid legalRepresentativeName' }, t.representative],
+    [{ code: 'P0002', message: 'company not found' }, t.generic],
+    [null, t.generic],
+  ])('maps %j', (error, expected) => {
+    expect(taxpayerTypeErrorMessage(error)).toBe(expected);
   });
 });

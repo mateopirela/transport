@@ -64,6 +64,21 @@ run() {
     "$container" "$@"
 }
 
+# UPGRADE_FROM=<git ref> (CI: the base branch) first migrates the database
+# with the compat files and migrations of that ref and then with this
+# checkout's, as on an AWS database that already exists: an edited compat
+# file (they are append-only) fails here instead of in deploy-aws.yml.
+if [ -n "${UPGRADE_FROM:-}" ]; then
+  echo "==> Compatibility layer and migrations of $UPGRADE_FROM"
+  base=$(mktemp -d "${TMPDIR:-/tmp}/transport-upgrade.XXXXXX")
+  git -C "$repo" archive "$UPGRADE_FROM" infra/postgres/compat supabase/migrations | tar -x -C "$base"
+  docker cp "$base/." "$container:/tmp/upgrade-base"
+  rm -rf "$base"
+  run sh /repo/infra/postgres/migrate.sh \
+    --compat-dir /tmp/upgrade-base/infra/postgres/compat \
+    --migrations-dir /tmp/upgrade-base/supabase/migrations >/dev/null
+fi
+
 echo "==> Compatibility layer and migrations"
 run sh /repo/infra/postgres/migrate.sh
 
@@ -73,6 +88,11 @@ prove() {
 }
 
 prove infra/postgres/tests
+
+# AWS13: the real PostgREST with the JWT settings of AWS and throwaway keys.
+echo "==> PostgREST and the service credential"
+sh "$repo/infra/postgrest/test.sh" "$container"
+
 prove supabase/tests/database
 
 if [ "$seed" = "1" ]; then

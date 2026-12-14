@@ -6,7 +6,10 @@
 #     second user only theirs;
 #   - no token means anon (no access to profiles);
 #   - an ID token, a token with a broken signature and plain HTTP are refused;
-#   - only /rest/v1 reaches PostgREST.
+#   - only /rest/v1 reaches PostgREST;
+#   - AWS13: a service token with the right claims and kid but signed by a
+#     key PostgREST does not trust is refused, and the deploy role itself
+#     cannot sign with the service token key (only the tagged Lambda roles).
 #
 # The two accounts exist in the staging database (infra/postgres/smoke/
 # fixtures.sql, added by the migration task with SMOKE_FIXTURES=1). Their
@@ -172,12 +175,50 @@ check "paths outside /rest/v1 never reach PostgREST" "$([ "${outside%% *}" = "40
 plain=$(request "http://${api#https://}/rest/v1/profiles?select=id")
 check "plain HTTP is refused" "$([ "${plain%% *}" = "403" ] && echo 1 || echo 0)" "$plain"
 
+# AWS13: the service credential (infra/functions/service-token/token.ts).
+service_key=$(parameter /transport/service-token/signing-key-arn)
+case "$service_key" in
+  arn:aws:kms:*:key/*) ;;
+  *)
+    echo "::error::TransportServiceToken did not publish its signing key."
+    exit 1
+    ;;
+esac
+# Right claims and kid, signed by a throwaway key PostgREST does not trust.
+KID="transport-service-${service_key##*/}" node --input-type=module -e '
+  import { generateKeyPairSync, sign } from "node:crypto";
+  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const b64 = (v) => Buffer.from(JSON.stringify(v)).toString("base64url");
+  const now = Math.floor(Date.now() / 1000);
+  const input = `${b64({ alg: "RS256", typ: "JWT", kid: process.env.KID })}.${b64({
+    iss: "transport-service", aud: "transport-postgrest", role: "service_role",
+    token_use: "service", sub: "smoke", iat: now, exp: now + 300, jti: "smoke" })}`;
+  process.stdout.write(`${input}.${sign("sha256", Buffer.from(input), privateKey).toString("base64url")}`);
+' > "$work/foreign-service"
+foreign_service=$(request "$profiles" "$work/foreign-service")
+check "a service token signed by a foreign key is refused" \
+  "$([ "${foreign_service%% *}" = "401" ] && echo 1 || echo 0)" "$foreign_service"
+
+# The key policy denies kms:Sign to any principal without the signer tag,
+# this administrator deploy role included.
+head -c 32 /dev/urandom > "$work/digest"
+if aws kms sign --region "$region" --key-id "$service_key" --message "fileb://$work/digest" \
+    --message-type DIGEST --signing-algorithm RSASSA_PKCS1_V1_5_SHA_256 \
+    --query KeyId --output text > /dev/null 2> "$work/sign.err"; then
+  denied=0
+elif grep -q 'AccessDenied' "$work/sign.err"; then
+  denied=1
+else
+  denied=0
+fi
+check "the deploy role cannot sign service tokens" "$denied" "$(head -c 300 "$work/sign.err")"
+
 if [ "$failures" -gt 0 ]; then
   echo "::error::$failures PostgREST smoke check(s) failed."
   exit 1
 fi
 {
   echo "### PostgREST on AWS (staging)"
-  echo "$api/rest/v1: RLS, anon, ID token, signature, path and HTTPS checks passed."
+  echo "$api/rest/v1: RLS, anon, ID token, signature, path, HTTPS and service credential checks passed."
 } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
 echo "PostgREST smoke test passed."

@@ -204,6 +204,34 @@ describe('StorageStack', () => {
     });
   });
 
+  it('lets confirm sign service tokens for PostgREST on AWS, and nothing more of KMS (AWS13)', () => {
+    const { template } = staging;
+    const policy = Object.values(template.findResources('AWS::IAM::Policy'))[0] as Resource;
+    const statements = (policy.Properties.PolicyDocument as { Statement: Statement[] }).Statement;
+    const kms = statements.filter((s) => [s.Action].flat().some((a) => a.startsWith('kms:')));
+    expect(kms).toEqual([
+      expect.objectContaining({
+        Sid: 'SignServiceTokens',
+        Effect: 'Allow',
+        Action: 'kms:Sign',
+        Condition: { StringEquals: { 'kms:SigningAlgorithm': 'RSASSA_PKCS1_V1_5_SHA_256' } },
+      }),
+    ]);
+    template.hasResourceProperties('AWS::IAM::Role', {
+      Tags: Match.arrayWith([{ Key: 'transport-service-token', Value: 'sign' }]),
+    });
+    template.hasResourceProperties('AWS::Lambda::Function', {
+      Environment: {
+        Variables: Match.objectLike({
+          DATA_URL_PARAMETER: '/transport/api/url',
+          SERVICE_TOKEN_KEY_ARN: {
+            Ref: Match.stringLikeRegexp('^SsmParameterValue.*servicetoken.*signing'),
+          },
+        }),
+      },
+    });
+  });
+
   it('publishes the bucket, the signer URL and the secret in SSM', () => {
     for (const name of Object.values(STORAGE_PARAMETERS)) {
       staging.template.hasResourceProperties('AWS::SSM::Parameter', { Name: name });

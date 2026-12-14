@@ -15,7 +15,7 @@ El ensayo en staging prueba la copia de datos, el acceso con Cognito, la lectura
 | Falta | Por qué bloquea |
 | --- | --- |
 | Registro, confirmación de correo y teléfono, y recuperación de contraseña con Cognito en la web y la app | Hoy siguen en Supabase Auth (AWS7). Sin Supabase nadie podría registrarse ni recuperar su contraseña |
-| Una credencial de servicio que PostgREST en AWS acepte | Sin ella no funcionan contra Aurora la confirmación de subidas a S3 (AWS6), las 8 Lambdas de AWS9 ni los avisos de `dispatch-notifications` |
+| ~~Una credencial de servicio que PostgREST en AWS acepte~~ Hecho en AWS13 ([release.md §7.13](release.md#713-credencial-de-servicio-para-postgrest-aws13)): tokens `service_role` firmados con KMS. El día del corte se activa con `DATA_BACKEND=aws` en el secreto del API de datos de las Lambdas y `{ "dataBackend": "aws" }` en el de `storage-signer` (§4, T+40) | Sin ella no funcionaban contra Aurora la confirmación de subidas a S3 (AWS6), las 8 Lambdas de AWS9 ni los avisos de `dispatch-notifications`. Falta aparte: `trip-route-path`, `shared-document-url` y las de CFDI verifican al usuario con `/auth/v1/user` de Supabase, y `redeem-invitation` crea usuarios en Supabase Auth |
 | `documents` e `invoices` en S3 y `shared-document-url` y CFDI sobre S3 | Hoy esas funciones usan Supabase Storage directo (AWS6, AWS9) |
 | ~~Ruta `/functions/v1/*` hacia las Lambdas (o `FUNCTIONS_URL`)~~ Hecho en AWS15: `<DATA_URL>/functions/v1/<nombre>` en el CloudFront de PostgREST; con `DATA_BACKEND=aws` la web y la app llaman ahí. Falta que los handlers acepten el token de Cognito (va con la credencial de servicio) | La web y la app armaban la URL de las funciones con `SUPABASE_URL` (AWS9) |
 | Web de producción en Amplify | El job `web` de deploy-aws.yml solo despliega a staging (AWS4) |
@@ -89,6 +89,7 @@ Igual, con `source = supabase`, `environment = staging`. Copia producción a sta
 | T-0 | Solo lectura en Supabase (SQL Editor, Mateo): `alter role authenticated set default_transaction_read_only = on; alter role anon set default_transaction_read_only = on; alter role service_role set default_transaction_read_only = on; notify pgrst, 'reload config';` y `update cron.job set active = false;` | Desde la web de Vercel, guardar algo debe fallar. Por verificar en el ensayo: que el PostgREST de Supabase aplique la configuración de rol al cambiar de rol en cada petición; si no, poner la web en mantenimiento y apagar las Edge Functions que escriben |
 | T+5 | Actions → AWS rehearsal and data copy → `step = copy`, `source = supabase`, `environment = production`, `confirm = copiar-a-produccion`. La tarea pausa las tareas de pg_cron de Aurora antes de cargar y en producción las deja pausadas, para que ninguna (por ejemplo `expire-stale-loads`) cambie la copia mientras se revisa | El log de la tarea muestra "Restored" con el conteo de cada tabla y "pg_cron jobs active: 0"; el paso de archivos dice "0 without the same file in S3" |
 | T+35 | Revisar en Aurora de producción (tarea de migraciones o consola de RDS Query Editor si se habilita): `select count(*) from auth.users`, `from public.trips`, `from storage.objects` contra los mismos conteos en Supabase | Iguales |
+| T+38 | Mateo: en Secrets Manager de `transport-prod`, agregar `"DATA_BACKEND": "aws"` al secreto `/transport/functions/data-api-secret-arn` y poner `{ "dataBackend": "aws" }` en `/transport/storage/data-api-secret-arn` (AWS13). Las funciones lo leen en 5 minutos como máximo | Log de `transport-cron-dispatch-notifications` sin `not_configured` ni `service token failed` |
 | T+40 | Mateo entra a la web de Amplify de producción con su cuenta (se mueve a Cognito al entrar) y con la del admin (TOTP) | Ve sus viajes; `/admin/usuarios` abre con el código |
 | T+45 | Probar: publicar una carga de prueba, ofertar, mandar un mensaje en el chat (llega sin recargar, AppSync Events), subir y abrir un documento | Todo responde; el log de PostgREST no tiene 5xx |
 | T+50 | Cambiar la entrada de la web: redirección de `transport-five-delta.vercel.app` a la URL de Amplify (o el dominio propio, cuando exista). Publicar la build de la app y marcar la anterior como obligatoria de actualizar | La URL vieja lleva a Amplify |
@@ -164,7 +165,7 @@ Lo que dejaron pendiente los PR #146 a #159, agrupado. "Corte" quiere decir que 
 | Pendiente | Bloque |
 | --- | --- |
 | Registro, confirmación y recuperación de contraseña con Cognito en la web y la app; recuperación de cuentas no migradas (migrarlas con la API de administración de Supabase); *Pre sign-up* que rechace correos que existen en Supabase | AWS7 |
-| Credencial de servicio aceptada por PostgREST para `storage-signer` (`confirm`), las Lambdas y `dispatch-notifications` | AWS6, AWS9, AWS10 |
+| ~~Credencial de servicio aceptada por PostgREST para `storage-signer` (`confirm`), las Lambdas y `dispatch-notifications`~~ Hecho en AWS13. Queda: verificar el token de Cognito en los handlers que hoy llaman a `/auth/v1/user` y mover a Cognito la creación de usuarios de `redeem-invitation`; probar en staging una subida con `confirm` y una corrida de `dispatch-notifications` con `DATA_BACKEND=aws` | AWS6, AWS9, AWS10, AWS13 |
 | `documents` e `invoices` a S3; `shared-document-url` y CFDI sobre S3 (subir el XML y el PDF con URL firmada por el tope de 6 MB) | AWS6, AWS9 |
 | ~~Ruta `/functions/v1/*` en CloudFront o `FUNCTIONS_URL` en los clientes~~ Hecho (AWS15) | AWS9 |
 | Web de producción en Amplify y la URL de Amplify en `WEB_REFERERS` (Location) y `webOrigins` (S3) | AWS2, AWS4, AWS6 |
@@ -181,6 +182,7 @@ Lo que dejaron pendiente los PR #146 a #159, agrupado. "Corte" quiere decir que 
 | Reducir `AdministratorAccess` del rol de despliegue a los roles de `cdk bootstrap` (y conservar `amplifygen3`) | AWS1, AWS4 |
 | Mateo: actualizar el StackSet de la línea base con `GitHubRepository = mateopirela@131885138/transport@1420122836` | AWS1 |
 | Rotación de la contraseña de `authenticator` y del secreto de cron; volver a copiar el JWKS si Cognito rota llaves | AWS8, AWS9 |
+| Rotar la llave de la credencial de servicio una vez al año (tres despliegues, release.md §7.13) | AWS13 |
 | Prueba de humo automática del WebSocket de AppSync Events en deploy-aws.yml | AWS10 |
 | Sentry en las Lambdas (hoy solo CloudWatch) | AWS9 |
 | Limpieza de archivos subidos a S3 que nunca se confirmaron | AWS6 |

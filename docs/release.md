@@ -261,7 +261,7 @@ Si un despliegue falla a la mitad (p. ej. migraciones aplicadas pero falló la w
 - Antes del primer viaje real: aviso de privacidad y términos **revisados por un abogado** (hoy son borradores: `packages/shared/src/copy/legal.ts`, `draft: true`), empresa de JP aprobada por el Admin y sus documentos al día.
 - **Soporte por WhatsApp (I2, D41):** el número de soporte (el WhatsApp Business de JP) **no es una variable de entorno ni va en el repo**: es el ajuste `support.whatsapp` de `platform_settings`. Después de desplegar, el Admin lo captura en la web, **Admin → Ajustes** (`/admin/ajustes`), junto con el horario opcional (`support.hours`). Mientras esté vacío, "Ayuda" no aparece en la app ni en la web; cada cambio queda en la bitácora.
 
-## 7. AWS (D60, AWS1 a AWS11)
+## 7. AWS (D60, AWS1 a AWS13)
 
 La migración a AWS ([plan-aws.md](plan-aws.md)) se prepara en paralelo. Producción sigue en Supabase y Vercel hasta el corte que aprueba Mateo; nada de esta sección cambia lo que ven los usuarios.
 
@@ -543,3 +543,48 @@ Si falla:
 | 429 `too_many_requests` | Una regla de límite de WAF. Ver cuál en las métricas del web ACL y, si es tráfico legítimo, subir su límite en `EDGE_PROTECTION_SETTINGS` |
 | 403 de CloudFront con HTML | Una regla administrada bloqueó la petición. *Sampled requests* del web ACL dice cuál |
 | Deploy de `TransportFunctions` falla con `ReservedConcurrentExecutions` | `ACCOUNT_CONCURRENCY` dice más de lo que tiene la cuenta. Revisar con `aws lambda get-account-settings` |
+
+### 7.13 Credencial de servicio para PostgREST (AWS13)
+
+Las 8 Lambdas de AWS9 (entre ellas `dispatch-notifications`) y el `confirm` de `storage-signer` (AWS6) llaman a PostgREST con el rol `service_role`. En Supabase mandan la llave de servicio del proyecto. PostgREST en AWS no tiene esa llave: cada función firma un JWT corto con una llave asimétrica de KMS.
+
+Cómo es:
+
+- Stack `TransportServiceToken` ([service-token-stack.ts](../infra/src/stacks/service-token-stack.ts)): una llave de KMS RSA 2048 de firma (`alias/transport-service-token-v1`). La llave privada no sale de KMS. La política de la llave niega `kms:Sign` a todo principal que no tenga la etiqueta `transport-service-token = sign` y cualquier algoritmo que no sea RS256. Solo tienen esa etiqueta y `kms:Sign` los roles de las 8 Lambdas y el de `storage-signer` (lo revisa `service-token-stack.test.ts` sobre toda la app).
+- El token ([token.ts](../infra/functions/service-token/token.ts)): `iss = transport-service`, `aud = transport-postgrest`, `role = service_role`, `token_use = service`, `sub` = nombre de la función, 10 minutos de vida, `kid = transport-service-<id de la llave>`. Cada contenedor de Lambda lo reutiliza mientras le queden más de 6 minutos (la función más larga dura 5), así que hace una llamada a KMS cada pocos minutos. Solo vive en memoria: no se registra, no se guarda y no se devuelve.
+- PostgREST confía en la llave pública junto a las de Cognito: el recurso personalizado `JwksSync` de AWS8 la pide con `kms:GetPublicKey` y la agrega al JWKS. `PGRST_JWT_AUD = transport-postgrest` rechaza un token con otra audiencia (los tokens de acceso de Cognito no traen `aud`; el de ID trae el cliente y se rechaza). `auth.check_request()` ([compat/08_service_credential.sql](../infra/postgres/compat/08_service_credential.sql), que reemplaza la de `07_postgrest.sql`) exige todo lo demás: un token con `service_role`, ese issuer o `token_use = service` tiene que traer los cuatro claims, `aud` obligatorio, ningún `app_user_id` y no más de 15 minutos entre `iat` y `exp`.
+
+Por qué KMS y no otra cosa: un secreto HS256 en Secrets Manager tendría que estar también en PostgREST y se puede copiar; las credenciales de cliente de Cognito piden dominio del grupo, servidor de recursos, un secreto de cliente, un trigger V3 para el claim `role` y se cobran por token. Con KMS no hay secreto que guardar y cada firma queda en CloudTrail.
+
+Cómo se activa: con `DATA_BACKEND=aws`. Nada cambia mientras no se ponga.
+
+- Lambdas de AWS9: agregar `"DATA_BACKEND": "aws"` al secreto del API de datos (`/transport/functions/data-api-secret-arn`). Con eso las funciones llaman a la URL de AWS8 (la leen del parámetro `/transport/api/url`, que solo escribe CDK; no se pasa en el despliegue porque desde AWS15 `TransportApi` se despliega después de ellas) con el token firmado, sin llave anon, y no usan lo que tenga el secreto en `SUPABASE_URL` ni en `SUPABASE_SERVICE_ROLE_KEY`. Si falta la URL o KMS falla, responden `not_configured`; nunca vuelven a la llave de Supabase.
+- `storage-signer`: poner el secreto (`/transport/storage/data-api-secret-arn`) en `{ "dataBackend": "aws" }`. Sin URL o sin KMS responde 503.
+- Un secreto no puede cambiar `DATA_URL_PARAMETER` ni `SERVICE_TOKEN_KEY_ARN`: los pone CDK y quien escribe un secreto no puede mandar el token a otro host. Cada rol solo puede leer ese parámetro de SSM.
+- Las funciones con URL rechazan con 401, antes del handler, una petición cuyo token sea de servicio (el nuestro o una llave `service_role` de Supabase).
+
+Rotación (cada año, o de inmediato si se sospecha de la llave), con `SERVICE_TOKEN_KEYS` en `service-token-stack.ts` y un PR por paso:
+
+1. Agregar `{ version: 2, signing: false }` y desplegar. PostgREST confía en las dos (el despliegue lo reinicia).
+2. Pasar `signing: true` a la versión 2 y desplegar. Las Lambdas firman con la nueva; los tokens de la 1 que tengan en caché duran 10 minutos como máximo.
+3. Después de 15 minutos, quitar la versión 1 y desplegar. PostgREST deja de aceptarla. En staging la llave queda programada para borrarse en 7 días; en producción se conserva (RETAIN) y Mateo la deshabilita y programa su borrado en la consola de KMS.
+
+Si una llave se compromete sin tiempo para el paso 1: deshabilitarla en KMS (las Lambdas fallan con `not_configured` y nadie puede firmar con ella) y seguir los tres pasos.
+
+Pruebas:
+
+- CI, job `db-aws`: [infra/postgrest/test.sh](../infra/postgrest/test.sh) levanta la imagen de PostgREST de producción con la configuración de JWT de AWS y llaves desechables. Un token de servicio corre como `service_role`; se rechazan los firmados con otra llave (con y sin `kid`), sin firma, vencidos, de otra audiencia o sin ella, de una hora de vida o que piden ser usuario; un token de acceso sin `aud` sigue leyendo, pero no puede pedir `service_role` ni llamar una RPC de servicio, igual que anon; el token de ID se rechaza.
+- pgTAP: `infra/postgres/tests/postgrest.test.sql` (claims de `auth.check_request()`, que `anon` y `authenticated` no son miembros de `service_role` y que ninguna función expone la llave).
+- Staging, en cada despliegue ([smoke.sh](../infra/postgrest/smoke.sh)): un token con los claims y el `kid` reales firmado con otra llave da 401, y el propio rol de despliegue (administrador) no puede firmar con la llave.
+
+Lo que sigue sin funcionar contra Aurora aunque el token sí: la verificación del usuario en `trip-route-path`, `shared-document-url` y las de CFDI usa `/auth/v1/user` de Supabase, y `redeem-invitation` crea usuarios con la API de administración de Supabase Auth. Son pendientes de AWS7 y AWS9, fuera de este bloque.
+
+Costo, por verificar con la calculadora: US$1 al mes por llave de KMS y las firmas (unas pocas por contenedor cada 10 minutos) dentro de la capa gratuita de solicitudes o casi.
+
+Si falla:
+
+| Qué falla | Qué hacer |
+| --- | --- |
+| `JwksSyncResource` falla con "service key" | La llave de `/transport/service-token/verify-key-arns` no es RSA de firma con RS256, o el rol de `JwksSync` no la puede leer |
+| Una Lambda registra `service token failed` (`AccessDeniedException`) | Su rol no tiene la etiqueta `transport-service-token = sign` o `kms:Sign` sobre la llave de firma actual; revisar que su stack se desplegó después de `TransportServiceToken` |
+| PostgREST responde 401 al token de servicio | El JWKS del secreto no tiene la llave de firma (reiniciar PostgREST después del despliegue) o la llave de firma no está en la lista de confianza |

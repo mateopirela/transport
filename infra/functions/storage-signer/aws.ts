@@ -11,6 +11,11 @@ import {
 } from '@aws-sdk/client-s3';
 import { GetSecretValueCommand, type SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import {
+  AWS_DATA_PLACEHOLDER_KEY,
+  isAwsDataBackend,
+  parseDataUrl,
+} from '../service-token/data-backend.ts';
 import { contentDisposition, type DataApiConfig, type StoredObject } from './core.js';
 
 /**
@@ -118,19 +123,75 @@ export function parseDataApiConfig(raw: string | undefined): DataApiConfig | nul
   return { dataApiUrl: url.toString().replace(/\/+$/u, ''), anonKey, serviceRoleKey };
 }
 
+/**
+ * What the secret says: the Supabase settings of AWS6 (parseDataApiConfig),
+ * or `{ "dataBackend": "aws" }` (AWS13) for PostgREST on AWS with a service
+ * token instead of a stored key. Null when it is not filled in yet.
+ */
+export type StoredDataApi = { backend: 'aws' } | { backend: 'supabase'; config: DataApiConfig };
+
+export function parseStoredDataApi(raw: string | undefined): StoredDataApi | null {
+  if (!raw) return null;
+  try {
+    const value: unknown = JSON.parse(raw);
+    if (
+      typeof value === 'object' &&
+      value !== null &&
+      isAwsDataBackend(String((value as { dataBackend?: unknown }).dataBackend ?? ''))
+    ) {
+      return { backend: 'aws' };
+    }
+  } catch {
+    return null;
+  }
+  const config = parseDataApiConfig(raw);
+  return config ? { backend: 'supabase', config } : null;
+}
+
+/** The AWS side of DATA_BACKEND=aws: set by CDK, never read from the secret. */
+export interface AwsDataApi {
+  /** The origin of PostgREST on AWS (AWS8), read at run time (data-url.ts). */
+  readonly dataUrl: () => Promise<string | undefined>;
+  /** Mints the service token (AWS13); undefined without a signing key. */
+  readonly serviceToken: (() => Promise<string>) | undefined;
+}
+
+/**
+ * The data API of one request with DATA_BACKEND=aws: PostgREST on AWS, no
+ * anon key and a service token for confirm. Null (the signer answers 503)
+ * when DATA_URL, the key or KMS is missing: it never falls back to a key in
+ * the secret.
+ */
+export async function awsDataApiConfig(aws: AwsDataApi): Promise<DataApiConfig | null> {
+  const origin = parseDataUrl(await aws.dataUrl());
+  if (!origin || !aws.serviceToken) return null;
+  try {
+    return {
+      dataApiUrl: `${origin}/rest/v1`,
+      anonKey: AWS_DATA_PLACEHOLDER_KEY,
+      serviceRoleKey: await aws.serviceToken(),
+    };
+  } catch {
+    return null;
+  }
+}
+
 const CONFIG_TTL_MS = 5 * 60 * 1000;
 
 /** Reads the secret at most every five minutes (a rotated key is picked up). */
 export function secretConfigLoader(
   client: SecretsManagerClient,
   secretId: string,
+  aws: AwsDataApi = { dataUrl: () => Promise.resolve(undefined), serviceToken: undefined },
 ): () => Promise<DataApiConfig | null> {
-  let cached: { at: number; value: DataApiConfig | null } | null = null;
+  let cached: { at: number; value: StoredDataApi | null } | null = null;
   return async () => {
-    if (cached && Date.now() - cached.at < CONFIG_TTL_MS) return cached.value;
-    const secret = await client.send(new GetSecretValueCommand({ SecretId: secretId }));
-    const value = parseDataApiConfig(secret.SecretString);
-    cached = { at: Date.now(), value };
-    return value;
+    if (!cached || Date.now() - cached.at >= CONFIG_TTL_MS) {
+      const secret = await client.send(new GetSecretValueCommand({ SecretId: secretId }));
+      cached = { at: Date.now(), value: parseStoredDataApi(secret.SecretString) };
+    }
+    const stored = cached.value;
+    if (!stored) return null;
+    return stored.backend === 'aws' ? awsDataApiConfig(aws) : stored.config;
   };
 }

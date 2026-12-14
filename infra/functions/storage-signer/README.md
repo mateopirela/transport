@@ -43,6 +43,8 @@ El stack se despliega solo a staging en cada merge. La Lambda responde 503 (`not
 
    La Lambda lo vuelve a leer cada 5 minutos.
 
+   Con Aurora y PostgREST en AWS (AWS13), el secreto es solo `{ "dataBackend": "aws" }`: la Lambda lee la URL de PostgREST del parámetro `/transport/api/url` y firma en KMS un token de servicio para `confirm`, sin llave guardada ([release.md §7.13](../../../docs/release.md#713-credencial-de-servicio-para-postgrest-aws13)).
+
 3. Web: `NEXT_PUBLIC_STORAGE_BACKEND=aws` y `NEXT_PUBLIC_STORAGE_SIGNER_URL=<DATA_URL>/functions/v1/storage-signer` (`DATA_URL` es el parámetro `/transport/api/url`; desde AWS15 la function URL de `/transport/storage/signer-url` solo es el origen de CloudFront y responde 403 si se llama directo). App: `EXPO_PUBLIC_STORAGE_BACKEND` y `EXPO_PUBLIC_STORAGE_SIGNER_URL`. Sin las dos, o con una URL que no sea https, se queda en Supabase.
 4. Para subir desde el navegador, el origen de la web tiene que estar en `webOrigins` de `storage-stack.ts` (CORS de la function URL y del bucket). Staging solo tiene `localhost`: falta la URL de Amplify, que todavía cambia.
 

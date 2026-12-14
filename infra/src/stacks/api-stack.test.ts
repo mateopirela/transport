@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { describe, expect, it } from 'vitest';
 import { buildApp } from '../app.js';
@@ -7,6 +8,7 @@ import {
   API_PARAMETERS,
   ApiStack,
   POSTGREST_ADMIN_PORT,
+  POSTGREST_ENVIRONMENT,
   POSTGREST_PORT,
   REST_PATH_FUNCTION,
   apiStacks,
@@ -20,6 +22,7 @@ import {
   VIEWER_IP_FUNCTION,
 } from './edge-protection.js';
 import { functionsStacks } from './functions-stack.js';
+import { serviceTokenStacks } from './service-token-stack.js';
 import { smsStacks } from './sms-stack.js';
 import { storageStacks } from './storage-stack.js';
 
@@ -29,6 +32,7 @@ function build(stage: Stage) {
     apiStacks,
     authStacks,
     databaseStacks,
+    serviceTokenStacks,
     smsStacks,
   });
   const stack = stacks.find((s) => s instanceof ApiStack);
@@ -69,7 +73,7 @@ describe('ApiStack', () => {
   it('deploys after the database and Cognito, whose SSM parameters it reads', () => {
     staging.app.synth();
     expect(staging.stack.dependencies.map((s) => s.stackName).sort()).toEqual(
-      expect.arrayContaining(['TransportAuth', 'TransportDatabase']),
+      expect.arrayContaining(['TransportAuth', 'TransportDatabase', 'TransportServiceToken']),
     );
   });
 
@@ -110,6 +114,7 @@ describe('ApiStack', () => {
       PGRST_DB_ANON_ROLE: 'anon',
       PGRST_DB_SCHEMAS: 'public',
       PGRST_JWT_ROLE_CLAIM_KEY: '$.role',
+      PGRST_JWT_AUD: 'transport-postgrest',
       PGRST_DB_PRE_REQUEST: 'auth.check_request',
       PGRST_OPENAPI_MODE: 'disabled',
       PGRST_DB_CHANNEL_ENABLED: 'false',
@@ -364,9 +369,38 @@ describe('ApiStack', () => {
       expect(s.Resource).toEqual({ Ref: expect.stringMatching(/^JwksSecret/) });
       expect(([] as string[]).concat(s.Action)).not.toContain('secretsmanager:GetSecretValue');
     }
+    // AWS13: and the public keys of the service token keys, nothing else of KMS.
+    staging.template.hasResourceProperties('Custom::CognitoJwks', {
+      ServiceKeyArns: { Ref: Match.stringLikeRegexp('^SsmParameterValue.*servicetoken.*verify') },
+    });
+    const kmsStatements = statements.filter((s) =>
+      ([] as string[]).concat(s.Action).some((a) => a.startsWith('kms:')),
+    );
+    expect(kmsStatements).toHaveLength(1);
+    expect(kmsStatements[0]?.Action).toBe('kms:GetPublicKey');
+    expect(JSON.stringify(kmsStatements[0]?.Resource)).toContain('Fn::Split');
     // The service starts only once the keys are in the secret.
     const service = only(staging.template, 'AWS::ECS::Service');
     expect(service.DependsOn?.some((d) => d.startsWith('JwksSyncResource'))).toBe(true);
+  });
+
+  it('tests PostgREST in CI with the same JWT settings (infra/postgrest/test.sh, AWS13)', () => {
+    const script = readFileSync(new URL('../../postgrest/test.sh', import.meta.url), 'utf8');
+    for (const name of [
+      'PGRST_DB_SCHEMAS',
+      'PGRST_DB_ANON_ROLE',
+      'PGRST_JWT_AUD',
+      'PGRST_DB_PRE_REQUEST',
+    ] as const) {
+      expect(script).toContain(`-e ${name}=${POSTGREST_ENVIRONMENT[name]} `);
+    }
+    expect(script).toContain(
+      `-e PGRST_JWT_ROLE_CLAIM_KEY='${POSTGREST_ENVIRONMENT.PGRST_JWT_ROLE_CLAIM_KEY}'`,
+    );
+    const dockerfile = readFileSync(new URL('../../postgrest/Dockerfile', import.meta.url), 'utf8');
+    const image = /FROM (docker\.io\/postgrest\/postgrest:\S+)/u.exec(dockerfile)?.[1];
+    expect(image).toBeDefined();
+    expect(script).toContain(image);
   });
 
   it('publishes the base URL for the apps and the outputs of the deploy workflow', () => {

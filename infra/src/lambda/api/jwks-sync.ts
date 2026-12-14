@@ -1,4 +1,7 @@
+import { createPublicKey } from 'node:crypto';
+import { GetPublicKeyCommand, KMSClient } from '@aws-sdk/client-kms';
 import { PutSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
+import { keyIdOf, kidOf } from '../../../functions/service-token/token.ts';
 
 /**
  * Custom resource of the TransportApi stack (AWS8): copies the public keys
@@ -15,6 +18,11 @@ import { PutSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-sec
  *
  * The issuer must be a Cognito user pool of this region: the function never
  * fetches any other URL. Nothing of the response is logged.
+ *
+ * AWS13: it also adds the public keys of the KMS keys that sign the service
+ * tokens of the Lambdas (ServiceKeyArns, infra/src/stacks/service-token-stack.ts),
+ * each with the kid those tokens carry. Only RSA keys for RS256 signatures of
+ * this region are accepted.
  */
 
 export interface CustomResourceEvent {
@@ -24,7 +32,12 @@ export interface CustomResourceEvent {
   RequestId: string;
   LogicalResourceId: string;
   PhysicalResourceId?: string;
-  ResourceProperties: { ServiceToken?: string; Issuer?: string; SecretArn?: string };
+  ResourceProperties: {
+    ServiceToken?: string;
+    Issuer?: string;
+    SecretArn?: string;
+    ServiceKeyArns?: string;
+  };
 }
 
 export interface Jwk {
@@ -40,7 +53,17 @@ export interface JwksSyncDeps {
   region: string;
   fetch: typeof fetch;
   putSecret: (secretArn: string, value: string) => Promise<void>;
+  /** kms:GetPublicKey of a service token key (AWS13). */
+  getPublicKey?: (keyArn: string) => Promise<KmsPublicKey>;
   timeoutMs?: number;
+}
+
+/** What kms:GetPublicKey answers, the fields that matter here. */
+export interface KmsPublicKey {
+  publicKey?: Uint8Array | undefined;
+  keySpec?: string | undefined;
+  keyUsage?: string | undefined;
+  signingAlgorithms?: readonly string[] | undefined;
 }
 
 /** `https://cognito-idp.<region>.amazonaws.com/<region>_<id>`, nothing else. */
@@ -88,6 +111,43 @@ export function parseJwks(body: unknown): { keys: Jwk[] } {
   return { keys };
 }
 
+/**
+ * The KMS key ARNs of the service credential: comma separated, each a key of
+ * this region. Missing means none (stacks before AWS13).
+ */
+export function parseServiceKeyArns(value: unknown, region: string): string[] {
+  if (value === undefined || value === null || value === '') return [];
+  if (typeof value !== 'string') throw new Error('ServiceKeyArns is not a string');
+  const arns = value
+    .split(',')
+    .map((arn) => arn.trim())
+    .filter((arn) => arn !== '');
+  for (const arn of arns) {
+    if (!keyIdOf(arn) || arn.split(':')[3] !== region) {
+      throw new Error('ServiceKeyArns holds something that is not a KMS key of this region');
+    }
+  }
+  return arns;
+}
+
+/** The JWK PostgREST trusts for the tokens one KMS key signs. */
+export function serviceJwk(keyArn: string, key: KmsPublicKey): Jwk {
+  if (key.keyUsage !== 'SIGN_VERIFY') throw new Error('A service key is not for signatures');
+  if (!key.keySpec?.startsWith('RSA_')) throw new Error('A service key is not RSA');
+  if (!key.signingAlgorithms?.includes('RSASSA_PKCS1_V1_5_SHA_256')) {
+    throw new Error('A service key does not sign RS256');
+  }
+  if (!key.publicKey) throw new Error('A service key has no public key');
+  const jwk = createPublicKey({
+    key: Buffer.from(key.publicKey),
+    format: 'der',
+    type: 'spki',
+  }).export({ format: 'jwk' });
+  const [parsed] = parseJwks({ keys: [{ ...jwk, kid: kidOf(keyArn) }] }).keys;
+  if (!parsed) throw new Error('A service key could not be read');
+  return parsed;
+}
+
 export async function fetchJwks(
   issuer: string,
   deps: Pick<JwksSyncDeps, 'fetch' | 'timeoutMs'>,
@@ -111,7 +171,15 @@ export async function syncJwks(event: CustomResourceEvent, deps: JwksSyncDeps): 
     throw new Error('Issuer is not a Cognito user pool of this region');
   if (typeof secretArn !== 'string' || !secretArn.startsWith('arn:'))
     throw new Error('SecretArn is missing');
+  const serviceKeyArns = parseServiceKeyArns(event.ResourceProperties.ServiceKeyArns, deps.region);
   const jwks = await fetchJwks(issuer, deps);
+  for (const keyArn of serviceKeyArns) {
+    if (!deps.getPublicKey) throw new Error('No KMS client for the service keys');
+    jwks.keys.push(serviceJwk(keyArn, await deps.getPublicKey(keyArn)));
+  }
+  if (new Set(jwks.keys.map((key) => key.kid)).size !== jwks.keys.length) {
+    throw new Error('Two keys of the JWKS share a kid');
+  }
   await deps.putSecret(secretArn, JSON.stringify(jwks));
   return physicalId;
 }
@@ -157,11 +225,21 @@ export function createHandler(deps: JwksSyncDeps) {
 }
 
 const secrets = new SecretsManagerClient({});
+const kms = new KMSClient({});
 
 export const handler = createHandler({
   region: process.env.AWS_REGION ?? 'us-east-1',
   fetch: (input, init) => fetch(input, init),
   putSecret: async (secretArn, value) => {
     await secrets.send(new PutSecretValueCommand({ SecretId: secretArn, SecretString: value }));
+  },
+  getPublicKey: async (keyArn) => {
+    const answer = await kms.send(new GetPublicKeyCommand({ KeyId: keyArn }));
+    return {
+      publicKey: answer.PublicKey,
+      keySpec: answer.KeySpec,
+      keyUsage: answer.KeyUsage,
+      signingAlgorithms: answer.SigningAlgorithms,
+    };
   },
 });

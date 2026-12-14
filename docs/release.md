@@ -298,25 +298,6 @@ pnpm --filter @transport/infra synth   # cdk synth --strict de staging y producc
 - `src/stacks/registry.ts`: cada bloque (AWS2 a AWS10) escribe su stack en su propio archivo `src/stacks/<nombre>-stack.ts`, exporta una `StackFactory` y agrega **una línea** debajo del comentario de su bloque. Cada bloque tiene su propio renglón, así que los PR en paralelo no chocan.
 - cdk-nag (`AwsSolutions`) revisa todos los stacks en cada synth. Un error rompe `cdk synth` y `cdk deploy`; con `--strict` también una advertencia. Si una regla no aplica, se reconoce en el código con `Validations.of(construct).acknowledge({ id, reason })` y el motivo; nunca sin motivo.
 
-### 7.4 Amazon Location (AWS2)
-
-El stack `TransportLocation` ([location-stack.ts](../infra/src/stacks/location-stack.ts)) crea dos llaves de API de Amazon Location por cuenta. No crea mapas, índices ni calculadoras: Amazon Location v2 no los necesita. Producción sigue con Google y HERE mientras `MAPS_PROVIDER` no diga `aws`.
-
-| Llave | Acciones | Restricción | Dónde va |
-| --- | --- | --- | --- |
-| `transport-<stage>-web` | `geo-maps:GetTile`, `geo-places:Autocomplete`, `geo-places:GetPlace` | Referer: en staging `localhost:3020` y `127.0.0.1:3020`; en producción `transport-five-delta.vercel.app` | `NEXT_PUBLIC_AWS_LOCATION_API_KEY` de la web (Vercel o Amplify), con `NEXT_PUBLIC_MAPS_PROVIDER=aws` |
-| `transport-<stage>-server` | `geo-routes:CalculateRoutes` | Ninguna de origen: nunca sale del servidor | Secreto `AWS_LOCATION_API_KEY` de las Edge Functions, con `MAPS_PROVIDER=aws` |
-
-Pasos de Mateo para probarlo en staging (después del despliegue de este bloque):
-
-1. Si la cuenta lo pide, activar Amazon Location Service en la consola de `transport-staging` (us-east-1).
-2. Leer el valor de cada llave en la consola (Amazon Location → API keys) o con `aws location describe-key --key-name transport-staging-web --query Key --output text`, con una sesión de esa cuenta. No pegarlo en el repo ni en un issue.
-3. Web local o de staging: `NEXT_PUBLIC_MAPS_PROVIDER=aws` y `NEXT_PUBLIC_AWS_LOCATION_API_KEY=<llave web>`. Se compilan en el build: hay que volver a construir.
-4. Edge Functions del proyecto de Supabase de staging: secretos `MAPS_PROVIDER=aws` y `AWS_LOCATION_API_KEY=<llave de servidor>`. No hace falta volver a desplegar.
-5. Comprobar: el formulario de carga sugiere direcciones mientras se escribe; los mapas dibujan con el estilo de Amazon (con la capa de camión); un viaje asignado Monterrey ↔ Guadalajara dice "Ruta para camión" y, si Amazon da casetas para ese corredor (**por verificar**), "Casetas según Amazon Location". Si no, los registros de `trip-route-path` dicen por qué (el estado HTTP o el código del aviso) y el viaje usa HERE o Google.
-
-Cuando exista el dominio de Amplify (AWS4) o el propio, se agrega a `WEB_REFERERS` en `location-stack.ts` (máximo 5 por llave). Si una llave se filtra: cambiar su `keyName` en el stack (crea otra), poner el valor nuevo donde va y hacer merge; el despliegue borra la vieja. Cuando las funciones pasen a Lambda (AWS9), la llave de servidor se guarda en Secrets Manager.
-
 ### 7.3 Si falla
 
 | Qué falla | Qué hacer |
@@ -391,3 +372,22 @@ Sin ellas la web se despliega igual y muestra su aviso de "sin configurar" (nadi
 **Costo:** el plan Basic de Amplify no cobra cuota fija; se paga por uso (solicitudes, cómputo y transferencia), casi cero sin tráfico (por verificar en la página de precios). La app crea su propio rol de IAM por entorno para compilar del lado de Amplify, que este repo no usa.
 
 **Para apagarlo:** Mateo borra la app `transport-web` en la consola de Amplify de la cuenta de staging (o `aws amplifygen3 app delete --app transport-web --yes`) y quita el job `web`.
+
+### 7.6 Amazon Location (AWS2)
+
+El stack `TransportLocation` ([location-stack.ts](../infra/src/stacks/location-stack.ts)) crea dos llaves de API de Amazon Location por cuenta. No crea mapas, índices ni calculadoras: Amazon Location v2 no los necesita. Producción sigue con Google y HERE mientras `MAPS_PROVIDER` no diga `aws`.
+
+| Llave | Acciones | Restricción | Dónde va |
+| --- | --- | --- | --- |
+| `transport-<stage>-web` | `geo-maps:GetTile`, `geo-places:Autocomplete`, `geo-places:GetPlace` | Referer: en staging `localhost:3020` y `127.0.0.1:3020`; en producción `transport-five-delta.vercel.app` | `NEXT_PUBLIC_AWS_LOCATION_API_KEY` de la web (Vercel o Amplify), con `NEXT_PUBLIC_MAPS_PROVIDER=aws` |
+| `transport-<stage>-server` | `geo-routes:CalculateRoutes` | Ninguna de origen: nunca sale del servidor | Secreto `AWS_LOCATION_API_KEY` de las Edge Functions, con `MAPS_PROVIDER=aws` |
+
+Pasos de Mateo para probarlo en staging (después del despliegue de este bloque):
+
+1. Si la cuenta lo pide, activar Amazon Location Service en la consola de `transport-staging` (us-east-1).
+2. Leer el valor de cada llave en la consola (Amazon Location → API keys) o con `aws location describe-key --key-name transport-staging-web --query Key --output text`, con una sesión de esa cuenta. No pegarlo en el repo ni en un issue.
+3. Web local o de staging: `NEXT_PUBLIC_MAPS_PROVIDER=aws` y `NEXT_PUBLIC_AWS_LOCATION_API_KEY=<llave web>`. Se compilan en el build: hay que volver a construir.
+4. Edge Functions del proyecto de Supabase de staging: secretos `MAPS_PROVIDER=aws` y `AWS_LOCATION_API_KEY=<llave de servidor>`. No hace falta volver a desplegar.
+5. Comprobar: el formulario de carga sugiere direcciones mientras se escribe; los mapas dibujan con el estilo de Amazon (con la capa de camión); un viaje asignado Monterrey ↔ Guadalajara dice "Ruta para camión" y, si Amazon da casetas para ese corredor (**por verificar**), "Casetas según Amazon Location". Si no, los registros de `trip-route-path` dicen por qué (el estado HTTP o el código del aviso) y el viaje usa HERE o Google.
+
+Cuando exista el dominio de Amplify (AWS4) o el propio, se agrega a `WEB_REFERERS` en `location-stack.ts` (máximo 5 por llave). Si una llave se filtra: cambiar su `keyName` en el stack (crea otra), poner el valor nuevo donde va y hacer merge; el despliegue borra la vieja. Cuando las funciones pasen a Lambda (AWS9), la llave de servidor se guarda en Secrets Manager.

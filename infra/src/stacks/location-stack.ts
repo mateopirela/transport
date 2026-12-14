@@ -10,7 +10,7 @@ import type { StackFactory } from './types.js';
 // resources (`provider/default`) and only the actions each client uses.
 //
 // The keys are created here; their values never are in the repo nor in an
-// output. `docs/release.md` §7.4 says how to read them (DescribeKey) and
+// output. `docs/release.md` §7.6 says how to read them (DescribeKey) and
 // where each one goes: the web key in the hosting's environment
 // (NEXT_PUBLIC_AWS_LOCATION_API_KEY) and the server key in the secrets of the
 // Edge Function `trip-route-path` (AWS_LOCATION_API_KEY).
@@ -85,7 +85,7 @@ export class LocationStack extends Stack {
       },
     });
 
-    // Names only: the values are read with DescribeKey (docs/release.md §7.4).
+    // Names only: the values are read with DescribeKey (docs/release.md §7.6).
     new CfnOutput(this, 'WebKeyName', { value: this.webKey.keyName });
     new CfnOutput(this, 'ServerKeyName', { value: this.serverKey.keyName });
   }

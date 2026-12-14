@@ -336,6 +336,18 @@ Proveedor `aws` de la Edge Function `send-sms` y stack `TransportSms` ([sms-stac
 - **Logs.** Ni el teléfono, ni el código, ni la llave, ni la firma llegan a los logs; de un error de AWS solo se guarda el estado HTTP y el tipo (`ValidationException`, `AccessDeniedException`…), nunca el cuerpo, que puede repetir el número. El configuration set no tiene destino de eventos porque los eventos de SMS traen el número.
 - **El texto** sigue siendo `phoneVerificationCopy.sms`: los 6 dígitos primero, en español, sin enlaces. `TimeToLive` de 600 segundos: un SMS que no salió en 10 minutos ya no sirve y no se entrega.
 
+## Amazon Location (AWS2, D60)
+
+Migración `20261215000000_amazon_location_route.sql`, stack `TransportLocation` (`infra/src/stacks/location-stack.ts`) y Edge Function `trip-route-path`. Todo detrás de `MAPS_PROVIDER` / `NEXT_PUBLIC_MAPS_PROVIDER` = `aws`; sin esa variable (producción hasta el corte) nada cambia. No hay tablas, roles, RPC ni políticas nuevas.
+
+- **Dos llaves de Amazon Location, cada una con lo mínimo.** La de la web (`transport-<stage>-web`) solo permite `geo-maps:GetTile`, `geo-places:Autocomplete` y `geo-places:GetPlace` sobre `provider/default`, y solo desde los sitios de la web (encabezado Referer, como las llaves de Google). Viaja dentro del cliente, como cualquier llave de mapas. La del servidor (`transport-<stage>-server`) solo permite `geo-routes:CalculateRoutes` y nunca llega a un navegador: es secreto de las Edge Functions (`AWS_LOCATION_API_KEY`). Ninguna lleva comodines de acciones (lo fija `location-stack.test.ts`). Los valores no están en el repo ni en las salidas del stack: se leen con `DescribeKey` ([release.md §7.6](release.md#76-amazon-location-aws2)).
+- **El token de las ligas no sale en el Referer.** `/compartido` y `/viaje` mandan `Referrer-Policy: no-referrer`, pero la llave web exige un Referer. Las peticiones a Amazon Location (MapLibre con `transformRequest` y Places) usan `referrerPolicy: strict-origin`: Amazon solo ve el origen (`https://<sitio>/`), nunca la ruta con el token (`lib/maps/referrer.ts`).
+- **La app no tiene llave de Amazon:** dibuja con react-native-maps y su trazo sale del servidor (`trip_routes.path_polyline`); no hace búsqueda de lugares. Una llave compilada en el binario solo sería exposición.
+- **La llave de servidor va en la URL** (así la recibe Amazon Location), así que, como con HERE, de una llamada no se registra ni la URL ni el mensaje del error: solo el estado HTTP, el nombre del error o el código del aviso. Lo prueba `handler.test.ts` con un error que incluye la llave.
+- **Qué sale a Amazon:** lo mismo que a HERE (los puntos de la ruta y las medidas, el peso, los ejes y si la carga es peligrosa) y, desde la web, el texto que la persona escribe en la dirección de la carga y el id del lugar que elige. Ni el viaje, ni la empresa, ni el operador.
+- **El trazo de Amazon es de camión, como el de HERE:** `store_trip_route_path_service` lo exige con el camión para el que se pidió y lo rechaza si el camión del viaje ya es otro; solo reemplaza uno de Google antes de la salida; Google nunca lo reemplaza. La llave de la caché empieza con el proveedor (`aws:`), así que un trazo de Amazon nunca se sirve como de HERE ni al revés. Suite 87.
+- **Avisos de alto impacto** de Amazon (una restricción del camión que la ruta rompe) descartan el trazo entero y se pide al siguiente proveedor.
+
 ## Dependencias
 
 `pnpm audit` corre en CI (job `audit`) y falla con cualquier aviso alto o crítico que no esté en la lista revisada (`auditConfig.ignoreGhsas` en `pnpm-workspace.yaml`).

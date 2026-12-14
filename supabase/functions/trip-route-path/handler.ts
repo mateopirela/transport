@@ -12,10 +12,13 @@
 //    trip); nothing to do when the trace is already HERE's or was asked for
 //    just now; otherwise the points the road must go through, the trip's
 //    truck and who drew the trace it has.
-// 4. HERE Routing as a truck (./here.ts: dimensions, weight and axles, with
-//    the tolls for them); if it has no key, no route or fails, Google Routes
-//    (Compute Routes, essentials: a car, no traffic), unless the trace is
-//    already Google's. Both with the corridor's points as pass-through ones.
+// 4. With MAPS_PROVIDER=aws (AWS2), Amazon Location Routes v2 as a truck
+//    first (./amazon.ts, the same profile and tolls). Then HERE Routing as a
+//    truck (./here.ts: dimensions, weight and axles, with the tolls for
+//    them); if it has no key, no route or fails, Google Routes (Compute
+//    Routes, essentials: a car, no traffic), unless the trace is already
+//    Google's. All with the corridor's points as pass-through ones. Without
+//    MAPS_PROVIDER (production until the cutover) Amazon is never asked.
 // 5. store_trip_route_path_service (service role) keeps the polyline, who
 //    drew it and the tolls, only if the route was not assigned again
 //    meanwhile.
@@ -23,16 +26,27 @@
 // Answers are cached for 30 days (route_path_cache, keyed by routePathKey:
 // the provider, the truck's profile and the points), so trips of the same
 // kind of truck over the same road do not pay for the same trace twice, and
-// a car's route is never served as a truck's.
+// a car's route is never served as a truck's, nor one provider's as
+// another's.
 //
-// Without HERE_API_KEY nor GOOGLE_ROUTES_API_KEY, or when both fail, the trip
+// Without AWS_LOCATION_API_KEY (or MAPS_PROVIDER=aws), HERE_API_KEY nor
+// GOOGLE_ROUTES_API_KEY, or when all fail, the trip
 // keeps its approximate trace (the ends of the segments joined) and the
 // answer says so: the screens and the detection work with it. The keys never
 // leave the server, and neither they, the points nor the polyline reach the
 // logs.
+import {
+  awsLocationRegion,
+  parseMapsProvider,
+} from '../../../packages/shared/src/maps/provider.ts';
 import { createLogger, type Logger } from '../../../packages/shared/src/observability/logger.ts';
-import { decodePolyline } from '../../../packages/shared/src/roads/route-path.ts';
+import {
+  decodePolyline,
+  isTruckPathProvider,
+  type RoutePathProvider,
+} from '../../../packages/shared/src/roads/route-path.ts';
 import { truckProfile, truckProfileKey } from '../../../packages/shared/src/roads/truck.ts';
+import { AMAZON_MAX_WAYPOINTS, fetchAmazonRoute } from './amazon.ts';
 import { fetchHereRoute, parseTripTruck } from './here.ts';
 
 type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
@@ -157,7 +171,7 @@ export async function fetchRoadPolyline(
 
 /**
  * Cache key of a road trace: SHA-256 (hex) of who draws it (`google`, or
- * `here` with the profile of the truck, weight included) and its points
+ * `aws` or `here` with the profile of the truck, weight included) and its points
  * rounded to 3 decimals (about 100 m), so the same corridor between the same
  * places hits, and only for the same provider and truck.
  */
@@ -170,10 +184,10 @@ export async function routePathKey(drawnBy: string, points: readonly Point[]): P
 
 /** A road trace and who drew it. */
 interface Trace {
-  provider: 'here' | 'google';
+  provider: RoutePathProvider;
   /** Google's encoded polyline, precision 5. */
   polyline: string;
-  /** HERE's tolls for the truck, in cents of MXN; null when there is no figure. */
+  /** A truck provider's tolls (Amazon Location or HERE), in cents of MXN; null when there is no figure. */
   tollsCents: number | null;
   /** When the provider answered it. */
   at: string;
@@ -186,7 +200,7 @@ function cachedTrace(value: unknown, provider: Trace['provider']): Trace | null 
   if (typeof polyline !== 'string' || typeof fetchedAt !== 'string' || drawnBy !== provider) {
     return null;
   }
-  const tolls = provider === 'here' && typeof tollsCents === 'number' ? tollsCents : null;
+  const tolls = isTruckPathProvider(provider) && typeof tollsCents === 'number' ? tollsCents : null;
   return { provider, polyline, tollsCents: tolls, at: fetchedAt };
 }
 
@@ -348,6 +362,22 @@ export async function handleTripRoutePath(request: Request, deps: Dependencies):
     const drawers: (() => Promise<Trace | null>)[] = [];
     if (truck && origin && destination) {
       const profile = truckProfile(truck);
+      // Amazon Location only when the environment chose it (AWS2); first, then HERE.
+      if (parseMapsProvider(deps.env('MAPS_PROVIDER')) === 'aws') {
+        const awsKey = deps.env('AWS_LOCATION_API_KEY');
+        const region = awsLocationRegion(deps.env('AWS_LOCATION_REGION'));
+        drawers.push(() =>
+          traced('aws', `aws:${truckProfileKey(profile)}`, async () =>
+            awsKey
+              ? fetchAmazonRoute(
+                  { origin, destination, vias: intermediates(points, AMAZON_MAX_WAYPOINTS) },
+                  profile,
+                  { apiKey: awsKey, region, fetch: deps.fetch, log },
+                )
+              : null,
+          ),
+        );
+      }
       const apiKey = deps.env('HERE_API_KEY');
       drawers.push(() =>
         traced('here', `here:${truckProfileKey(profile)}`, async () =>
@@ -361,7 +391,7 @@ export async function handleTripRoutePath(request: Request, deps: Dependencies):
         ),
       );
     }
-    // A trace of Google is only asked for again in case HERE replaces it.
+    // A trace of Google is only asked for again in case a truck's replaces it.
     const hasGoogle = row.provider === 'google';
     if (!hasGoogle) {
       const apiKey = deps.env('GOOGLE_ROUTES_API_KEY');
@@ -384,13 +414,13 @@ export async function handleTripRoutePath(request: Request, deps: Dependencies):
     for (const draw of drawers) {
       const trace = await draw();
       if (!trace) continue;
-      const here = trace.provider === 'here';
+      const forTruck = isTruckPathProvider(trace.provider);
       const stored = await service('store_trip_route_path_service', {
         p_trip_id: tripId,
         p_assigned_at: assignedAt,
         p_polyline: trace.polyline,
         p_provider: trace.provider,
-        p_truck: here ? row.truck : null,
+        p_truck: forTruck ? row.truck : null,
         p_tolls_cents: trace.tollsCents,
         p_tolls_at: trace.tollsCents === null ? null : trace.at,
       });

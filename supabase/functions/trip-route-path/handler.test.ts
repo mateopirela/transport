@@ -15,6 +15,8 @@ import {
   type Dependencies,
 } from './handler.ts';
 import { HERE_ROUTES_URL, parseHereRoute } from './here.ts';
+import { amazonRoutesUrl } from '../../../packages/shared/src/maps/provider.ts';
+import { AMAZON_MAX_WAYPOINTS, amazonRoutesRequest, parseAmazonRoute } from './amazon.ts';
 
 const USER = 'a3400000-0000-4000-8000-000000000001';
 const TRIP = 'b3400000-0000-4000-8000-000000000001';
@@ -78,6 +80,40 @@ const hereBody = (section: Record<string, unknown> = {}) => ({
   ],
 });
 
+const AMAZON_URL = amazonRoutesUrl('us-east-1');
+const AMAZON_POINTS = [
+  { lat: 25.6866, lng: -100.3161 },
+  { lat: 24.3, lng: -101.0 },
+  { lat: 23.0, lng: -102.0 },
+  { lat: 20.6597, lng: -103.3496 },
+];
+const AMAZON_ROAD = encodePolyline(AMAZON_POINTS);
+const AMAZON_PROFILE_KEY = `aws:${truckProfileKey(truckProfile(TRUCK))}`;
+
+const amazonBody = (
+  over: { route?: Record<string, unknown>; leg?: Record<string, unknown> } = {},
+) => ({
+  LegGeometryFormat: 'FlexiblePolyline',
+  Notices: [],
+  Routes: [
+    {
+      Legs: [
+        {
+          Geometry: { Polyline: flexible(AMAZON_POINTS) },
+          TravelMode: 'Truck',
+          Type: 'Vehicle',
+          VehicleLegDetails: { Notices: [], Tolls: [{ Country: 'MEX' }], ...over.leg },
+        },
+      ],
+      Summary: {
+        Distance: 800_000,
+        Tolls: { Total: { Currency: 'MXN', Estimate: false, Range: false, Value: 2345.6 } },
+      },
+      ...over.route,
+    },
+  ],
+});
+
 interface Call {
   url: string;
   init: RequestInit;
@@ -95,6 +131,7 @@ function setup(options: {
   request?: Answer;
   routes?: Answer;
   here?: Answer;
+  amazon?: Answer;
   store?: Answer;
   cacheGet?: Answer;
   cachePut?: Answer;
@@ -122,6 +159,7 @@ function setup(options: {
         )();
       }
       if (url.startsWith(HERE_ROUTES_URL)) return (options.here ?? (() => ok(hereBody())))();
+      if (url.startsWith(AMAZON_URL)) return (options.amazon ?? (() => ok(amazonBody())))();
       if (url === GOOGLE_ROUTES_URL) {
         return (
           options.routes ?? (() => ok({ routes: [{ polyline: { encodedPolyline: ROAD } }] }))
@@ -627,4 +665,207 @@ Deno.test('a route of several sections is one line without repeated points', () 
   });
   assert.ok(!('refused' in route));
   assert.deepEqual(decodePolyline(route.polyline), HERE_POINTS);
+});
+
+// ---------------------------------------------------------------------------
+// Amazon Location (AWS2)
+// ---------------------------------------------------------------------------
+const AWS_ENV = { MAPS_PROVIDER: 'aws', AWS_LOCATION_API_KEY: 'aws-key', HERE_API_KEY: 'here-key' };
+
+Deno.test(
+  'with MAPS_PROVIDER=aws, Amazon Location draws the truck first, with its tolls',
+  async () => {
+    const { deps, calls, lines } = setup({ env: AWS_ENV });
+    const response = await handleTripRoutePath(post({ tripId: TRIP }), deps);
+    assert.deepEqual(await response.json(), { source: 'road' });
+
+    const amazon = calls.find((c) => c.url.startsWith(AMAZON_URL));
+    assert.ok(amazon, 'Amazon Location is asked');
+    assert.equal(new URL(amazon.url).searchParams.get('key'), 'aws-key');
+    assert.equal(amazon.init.method, 'POST');
+    const sent = bodyOf(amazon) as {
+      Origin: number[];
+      TravelMode: string;
+      Waypoints: { PassThrough: boolean; Position: number[] }[];
+      TravelModeOptions: { Truck: Record<string, unknown> };
+      LegAdditionalFeatures: string[];
+      Tolls: { Currency: string };
+    };
+    assert.deepEqual(sent.Origin, [-100.3161, 25.6866], 'positions go as [lng, lat]');
+    assert.equal(sent.TravelMode, 'Truck');
+    assert.deepEqual(sent.Waypoints, [
+      { Position: [-102, 23], PassThrough: true, Matching: { Radius: 2000 } },
+    ]);
+    const profile = truckProfile(TRUCK);
+    assert.equal(sent.TravelModeOptions.Truck.AxleCount, 5);
+    assert.equal(sent.TravelModeOptions.Truck.GrossWeight, profile.grossWeightKg);
+    assert.equal(sent.TravelModeOptions.Truck.TruckType, 'Tractor');
+    assert.deepEqual(sent.LegAdditionalFeatures, ['Summary', 'Tolls']);
+    assert.equal(sent.Tolls.Currency, 'MXN');
+    assert.ok(!calls.some((c) => c.url.startsWith(HERE_ROUTES_URL)), 'HERE is not asked');
+
+    const store = bodyOf(calls.find((c) => c.url.endsWith('/rpc/store_trip_route_path_service')));
+    assert.equal(store.p_provider, 'aws');
+    assert.deepEqual(store.p_truck, TRUCK, 'the truck it was drawn for');
+    assert.equal(store.p_tolls_cents, 234_560);
+    assert.equal(typeof store.p_tolls_at, 'string');
+    assert.deepEqual(decodePolyline(String(store.p_polyline)), decodePolyline(AMAZON_ROAD));
+
+    const put = bodyOf(calls.find((c) => c.url.endsWith('/rpc/put_route_path_service')));
+    assert.equal(put.p_provider, 'aws');
+    assert.equal(
+      put.p_key,
+      await routePathKey(AMAZON_PROFILE_KEY, POINTS),
+      'cached by provider and truck',
+    );
+    assert.ok(!lines.join('\n').includes('aws-key'), 'the key never reaches the logs');
+  },
+);
+
+Deno.test('without MAPS_PROVIDER=aws, Amazon Location is never asked (production)', async () => {
+  for (const env of [
+    { AWS_LOCATION_API_KEY: 'aws-key', HERE_API_KEY: 'here-key' },
+    { MAPS_PROVIDER: 'google', AWS_LOCATION_API_KEY: 'aws-key', HERE_API_KEY: 'here-key' },
+  ]) {
+    const { deps, calls } = setup({ env });
+    await handleTripRoutePath(post({ tripId: TRIP }), deps);
+    assert.ok(!calls.some((c) => c.url.startsWith(AMAZON_URL)));
+    assert.equal(
+      bodyOf(calls.find((c) => c.url.endsWith('/rpc/store_trip_route_path_service'))).p_provider,
+      'here',
+    );
+  }
+});
+
+Deno.test(
+  'when Amazon Location has no key, fails or refuses the truck, HERE draws it',
+  async () => {
+    for (const [env, amazon] of [
+      [{ ...AWS_ENV, AWS_LOCATION_API_KEY: undefined }, undefined],
+      [AWS_ENV, () => ok({ message: 'denied' }, 403)],
+      [AWS_ENV, () => Promise.reject(new Error('https://routes.geo...?key=aws-key'))],
+      [
+        AWS_ENV,
+        () =>
+          ok(
+            amazonBody({
+              leg: { Notices: [{ Code: 'ViolatedVehicleRestriction', Impact: 'High' }] },
+            }),
+          ),
+      ],
+      [AWS_ENV, () => ok({ Routes: [] })],
+    ] as const) {
+      const { deps, calls, lines } = setup({ env, amazon });
+      const response = await handleTripRoutePath(post({ tripId: TRIP }), deps);
+      assert.deepEqual(await response.json(), { source: 'road' });
+      assert.equal(
+        bodyOf(calls.find((c) => c.url.endsWith('/rpc/store_trip_route_path_service'))).p_provider,
+        'here',
+      );
+      assert.ok(!lines.join('\n').includes('aws-key'), 'not even an error quoting the URL');
+      if (!env.AWS_LOCATION_API_KEY) assert.ok(!calls.some((c) => c.url.startsWith(AMAZON_URL)));
+    }
+  },
+);
+
+Deno.test('and without HERE either, Google and then the approximate trace', async () => {
+  const env = { ...AWS_ENV, HERE_API_KEY: undefined };
+  const failing = { amazon: () => ok({}, 500) };
+  const google = setup({ env, ...failing });
+  await handleTripRoutePath(post({ tripId: TRIP }), google.deps);
+  assert.equal(
+    bodyOf(google.calls.find((c) => c.url.endsWith('/rpc/store_trip_route_path_service')))
+      .p_provider,
+    'google',
+  );
+  const none = setup({ env: { ...env, GOOGLE_ROUTES_API_KEY: undefined }, ...failing });
+  const response = await handleTripRoutePath(post({ tripId: TRIP }), none.deps);
+  assert.deepEqual(await response.json(), { source: 'approximate' });
+});
+
+Deno.test(
+  "a cached trace of Amazon Location is used without calling it, and HERE's never is",
+  async () => {
+    const cached = {
+      polyline: AMAZON_ROAD,
+      provider: 'aws',
+      tollsCents: 500,
+      fetchedAt: '2026-12-01T00:00:00Z',
+    };
+    const { deps, calls } = setup({ env: AWS_ENV, cacheGet: () => ok(cached) });
+    await handleTripRoutePath(post({ tripId: TRIP }), deps);
+    assert.ok(!calls.some((c) => c.url.startsWith(AMAZON_URL)));
+    const store = bodyOf(calls.find((c) => c.url.endsWith('/rpc/store_trip_route_path_service')));
+    assert.equal(store.p_provider, 'aws');
+    assert.equal(store.p_tolls_cents, 500);
+    assert.equal(store.p_tolls_at, cached.fetchedAt);
+
+    const other = setup({
+      env: AWS_ENV,
+      cacheGet: () => ok({ ...cached, provider: 'here' }),
+    });
+    await handleTripRoutePath(post({ tripId: TRIP }), other.deps);
+    assert.ok(
+      other.calls.some((c) => c.url.startsWith(AMAZON_URL)),
+      "another provider's entry is a miss",
+    );
+  },
+);
+
+Deno.test('Amazon Location takes at most 23 waypoints', () => {
+  const many = Array.from({ length: 40 }, (_, i) => ({ lat: 20 + i * 0.1, lng: -100 - i * 0.1 }));
+  const body = amazonRoutesRequest(
+    many[0]!,
+    many.at(-1)!,
+    intermediates(many, AMAZON_MAX_WAYPOINTS),
+    truckProfile(TRUCK),
+  );
+  assert.equal((body.Waypoints as unknown[]).length, AMAZON_MAX_WAYPOINTS);
+});
+
+Deno.test('parseAmazonRoute: tolls, ranges, missing figures and refusals', () => {
+  const route = (over: Parameters<typeof amazonBody>[0]) => parseAmazonRoute(amazonBody(over));
+  assert.deepEqual(route({}), { polyline: encodePolyline(AMAZON_POINTS), tollsCents: 234_560 });
+  const range = route({
+    route: {
+      Summary: {
+        Tolls: {
+          Total: { Currency: 'MXN', Range: true, Value: 0, RangeValue: { Min: 100, Max: 150.5 } },
+        },
+      },
+    },
+  });
+  assert.equal('tollsCents' in range && range.tollsCents, 15_050, 'a range counts its maximum');
+  const usd = route({ route: { Summary: { Tolls: { Total: { Currency: 'USD', Value: 10 } } } } });
+  assert.equal(
+    'tollsCents' in usd ? usd.tollsCents : 'refused',
+    null,
+    'another currency is no figure',
+  );
+  const free = route({ route: { Summary: {} }, leg: { Tolls: [] } });
+  assert.equal(
+    'tollsCents' in free ? free.tollsCents : 'refused',
+    0,
+    'a road without tolls costs nothing',
+  );
+  const unknown = route({ route: { Summary: {} } });
+  assert.equal(
+    'tollsCents' in unknown ? unknown.tollsCents : 'refused',
+    null,
+    'tolls without a total have no figure',
+  );
+  const noData = route({ leg: { Notices: [{ Code: 'TollsDataUnavailable', Impact: 'High' }] } });
+  assert.equal(
+    'tollsCents' in noData ? noData.tollsCents : 'refused',
+    null,
+    'nor without toll data',
+  );
+  const low = route({
+    leg: { Notices: [{ Code: 'PotentialViolatedVehicleRestrictionUsage', Impact: 'Low' }] },
+  });
+  assert.ok('polyline' in low, 'a low-impact notice is not a refusal');
+  assert.deepEqual(parseAmazonRoute({ Routes: [{ Legs: [{ Geometry: { Polyline: '~~' } }] }] }), {
+    refused: 'malformed_polyline',
+  });
+  assert.deepEqual(parseAmazonRoute(null), { refused: 'no_route' });
 });

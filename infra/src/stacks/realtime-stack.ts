@@ -60,7 +60,7 @@ export interface RealtimeStackProps extends StackProps {
  * Realtime on AWS (AWS10, docs/plan-aws.md §3): an AppSync Events API in
  * place of Supabase Realtime.
  *
- *   change in Postgres --commit--> app_realtime.signal() --aws_lambda-->
+ *   change in Postgres --trigger--> app_realtime.signal() --aws_lambda-->
  *   publisher (IAM) --POST /event--> AppSync Events --WebSocket--> web, app
  *   --reload through PostgREST (RLS)
  *
@@ -204,7 +204,7 @@ export class RealtimeStack extends Stack {
     this.publisher = new nodejs.NodejsFunction(this, 'Publisher', {
       ...functionDefaults,
       functionName: realtimePublisherName(config.stage),
-      description: 'Publishes the realtime signals that Postgres sends at commit (AWS10)',
+      description: 'Publishes the realtime signals that Postgres sends after each change (AWS10)',
       entry: join(FUNCTIONS_DIR, 'realtime-publisher', 'handler.ts'),
       timeout: Duration.seconds(10),
       role: publisherRole,

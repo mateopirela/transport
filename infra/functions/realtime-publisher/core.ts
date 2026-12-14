@@ -1,6 +1,6 @@
 // AWS10 · Publisher of the realtime signals (docs/plan-aws.md §3).
 //
-// Postgres invokes it asynchronously with aws_lambda at the commit of a change
+// Postgres invokes it asynchronously with aws_lambda after each change
 // (app_realtime.signal, supabase/migrations/20261216000000_realtime_signals.sql):
 //
 //   { "channels": ["/chat/<uuid>", ...], "table": "messages" }

@@ -1,6 +1,6 @@
 -- AWS10 · Realtime with AppSync Events: the channels of each changed row, the
--- triggers that publish them (deferred to the commit, a no-op without
--- aws_lambda and a publisher), and who may reach the internals. Who may
+-- triggers that publish them (a no-op without aws_lambda and a publisher,
+-- and never deferred, so TRUNCATE and ALTER TABLE keep working), and who may reach the internals. Who may
 -- subscribe to each channel runs on the demo seed:
 -- supabase/seed-tests/realtime_channels.test.sql.
 begin;
@@ -64,10 +64,10 @@ select is(app_realtime.channels('profiles', '{"id": "22222222-2222-4222-8222-222
 -- ---------------------------------------------------------------------------
 select set_eq(
   $$ select c.relname::text from pg_trigger t join pg_class c on c.oid = t.tgrelid
-     where t.tgname = 'realtime_signal' and t.tgdeferrable and t.tginitdeferred
+     where t.tgname = 'realtime_signal' and not t.tgdeferrable
        and t.tgfoid = 'app_realtime.signal()'::regprocedure $$,
   array['messages', 'message_reads', 'notifications', 'offers', 'pipeline_requests', 'pipeline_steps'],
-  'the six tables of the supabase_realtime publication signal at commit (deferred)'
+  'the six tables of the supabase_realtime publication signal after each row (not deferred)'
 );
 select set_eq(
   $$ select c.relname::text from pg_publication_tables p join pg_class c on c.relname = p.tablename
@@ -86,8 +86,8 @@ select lives_ok(
   'publishing without aws_lambda is a no-op'
 );
 select lives_ok(
-  $$ set constraints all immediate $$,
-  'the deferred triggers run without aws_lambda'
+  $$ delete from public.pipeline_steps where false $$,
+  'a write to a signalled table runs without aws_lambda'
 );
 select throws_ok(
   $$ insert into app_realtime.publisher (id, function_arn, region)

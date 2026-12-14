@@ -25,8 +25,8 @@
 --       and subscribe. It answers with the same RLS policies that decide what
 --       postgres_changes delivers today: nobody subscribes to a channel whose
 --       rows they could not read.
---   app_realtime.signal() (deferred constraint triggers)
---       at commit, sends the channels of each changed row to the publisher
+--   app_realtime.signal() (row triggers)
+--       after each change, sends the channels of each changed row to the publisher
 --       Lambda (infra/functions/realtime-publisher) with aws_lambda, which
 --       publishes them to AppSync. Only when the aws_lambda extension exists
 --       and app_realtime.publisher has the function (the migration task sets
@@ -173,8 +173,13 @@ $$;
 
 revoke all on function app_realtime.signal() from public, anon, authenticated, service_role;
 
--- Deferred to the commit, so the client that reloads on the signal finds the
--- rows already committed (and a rolled back change sends nothing).
+-- After each row, not deferred to the commit: a deferred trigger leaves
+-- pending events that make any later TRUNCATE or ALTER TABLE of the same
+-- table fail in that transaction. The invocation is asynchronous and goes
+-- through Lambda and AppSync, so the commit almost always lands first; the
+-- clients also wait a moment before they reload (and reload again whenever
+-- they reconnect). A rolled back change may send a signal: it only makes a
+-- client reload the same rows.
 do $$
 declare
   v_table text;
@@ -183,8 +188,8 @@ begin
     'messages', 'message_reads', 'notifications', 'offers', 'pipeline_requests', 'pipeline_steps'
   ] loop
     execute format(
-      'create constraint trigger realtime_signal after insert or update or delete on public.%I '
-      'deferrable initially deferred for each row execute function app_realtime.signal()',
+      'create trigger realtime_signal after insert or update or delete on public.%I '
+      'for each row execute function app_realtime.signal()',
       v_table
     );
   end loop;

@@ -49,6 +49,8 @@ export interface RealtimeClientOptions {
   socket?: RealtimeSocketFactory;
   /** Reconnect before this age (ms), so the token is checked again. */
   maxConnectionMs?: number;
+  /** Wait before delivering a signal (and fold the ones in between into one call). */
+  signalDelayMs?: number;
   random?: () => number;
   setTimer?: (fn: () => void, ms: number) => unknown;
   clearTimer?: (handle: unknown) => void;
@@ -58,12 +60,20 @@ const OPEN = 1;
 const DEFAULT_MAX_CONNECTION_MS = 50 * 60 * 1000;
 const DEFAULT_KEEPALIVE_MS = 5 * 60 * 1000;
 const MAX_BACKOFF_MS = 30_000;
+/**
+ * Postgres signals from a row trigger, before its transaction commits; the
+ * trip through Lambda and AppSync almost always takes longer than the commit,
+ * and this wait covers the rest, so the reload finds the new rows. Signals
+ * of a burst (an acceptance closes several offers) give one reload.
+ */
+export const SIGNAL_DELAY_MS = 300;
 
 interface Subscription {
   readonly channel: string;
   readonly handlers: RealtimeHandlers;
   state: 'pending' | 'sent' | 'active' | 'denied';
   joined: boolean;
+  signalTimer: unknown;
 }
 
 function base64Url(text: string): string {
@@ -110,6 +120,7 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
     options.clearTimer ?? ((h: unknown) => clearTimeout(h as ReturnType<typeof setTimeout>));
   const random = options.random ?? Math.random;
   const maxConnectionMs = options.maxConnectionMs ?? DEFAULT_MAX_CONNECTION_MS;
+  const signalDelayMs = options.signalDelayMs ?? SIGNAL_DELAY_MS;
 
   const subscriptions = new Map<string, Subscription>();
   let socket: RealtimeSocket | null = null;
@@ -221,7 +232,13 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
         break;
       case 'data':
         if (sub && sub.state === 'active') {
-          for (const signal of parseSignals(message.event)) sub.handlers.onSignal(signal);
+          const [signal] = parseSignals(message.event);
+          if (signal && sub.signalTimer === null) {
+            sub.signalTimer = setTimer(() => {
+              sub.signalTimer = null;
+              if ([...subscriptions.values()].includes(sub)) sub.handlers.onSignal(signal);
+            }, signalDelayMs);
+          }
         }
         break;
       case 'connection_error':
@@ -276,12 +293,19 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
   return {
     subscribe(channel, handlers) {
       const id = subscriptionId();
-      const sub: Subscription = { channel, handlers, state: 'pending', joined: false };
+      const sub: Subscription = {
+        channel,
+        handlers,
+        state: 'pending',
+        joined: false,
+        signalTimer: null,
+      };
       subscriptions.set(id, sub);
       if (ready) void sendSubscribe(id, sub);
       else void connect();
       return () => {
         if (!subscriptions.delete(id)) return;
+        if (sub.signalTimer !== null) clearTimer(sub.signalTimer);
         if (ready && (sub.state === 'active' || sub.state === 'sent')) {
           send({ type: 'unsubscribe', id });
         }

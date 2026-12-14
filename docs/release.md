@@ -469,3 +469,29 @@ Si falla:
 | Una Lambda registra `secret could not be read` | El secreto no es un JSON de `NOMBRE: "valor"` o el rol no lo puede leer |
 
 Costo en staging, aproximado y por verificar con la calculadora: el endpoint de Lambda en una AZ unos US$7 al mes; las Lambdas, por uso (sin datos ni tráfico, casi cero).
+
+### 7.10 Tiempo real con AppSync Events (AWS10)
+
+El stack `TransportRealtime` ([realtime-stack.ts](../infra/src/stacks/realtime-stack.ts)) crea un API de AppSync Events que reemplaza a Supabase Realtime cuando los datos están en AWS. Producción sigue con Supabase Realtime: la web y la app solo lo usan con `DATA_BACKEND=aws` y `REALTIME_HOST` (variables en [.env.example](../.env.example)).
+
+Cómo funciona:
+
+1. Después de cada cambio en `messages`, `message_reads`, `notifications`, `offers`, `pipeline_requests` o `pipeline_steps`, un trigger (`app_realtime.signal`, migración `20261216000000_realtime_signals`) manda los canales de la fila a la Lambda `transport-<entorno>-db-realtime-publisher` con `aws_lambda`, de forma asíncrona. Si la invocación falla, el cambio se guarda igual. El trigger no es diferido (uno diferido rompe `TRUNCATE` y `ALTER TABLE` en la misma transacción); como la invocación pasa por Lambda y AppSync, el commit casi siempre llega antes, y los clientes esperan un momento antes de volver a leer.
+2. La Lambda publica en cada canal un aviso `{"table": "..."}`, firmado con su rol (es lo único que puede publicar). El aviso no lleva datos de la fila.
+3. La web y la app, suscritas al canal, vuelven a leer lo que muestran por PostgREST, donde RLS decide qué ven.
+
+Canales: `/chat/<conversación>`, `/user/<usuario>` y `/refresh/<tipo>/<id>` (ofertas de una carga del lado del cliente, ofertas de un transportista en una carga, ofertas de una negociación, una solicitud de cambio, las solicitudes de un usuario y los pasos de una solicitud).
+
+Quién se suscribe: la conexión y cada suscripción pasan por la Lambda autorizadora, que llama a `realtime_channel_allowed` por PostgREST con el token de acceso del usuario. PostgREST valida el token y la función responde con las políticas RLS de las filas del canal. Un transportista no sigue las ofertas de toda la carga, solo las suyas, así que no se entera de cuándo ofertan los demás. Las respuestas positivas se guardan 60 segundos como máximo y nunca después del vencimiento del token; los clientes se reconectan antes de una hora, así que cada conexión se vuelve a autorizar.
+
+Despliegue: la tarea de migraciones pone el ARN de la Lambda en `app_realtime.publisher` (`REALTIME_PUBLISHER_ARN`). El cluster usa el rol asociado de AWS9 (`LambdaInvokeRole`), que además de `transport-cron-*` solo puede invocar funciones `transport-<entorno>-db-*`, y Aurora llega a Lambda por el endpoint de interfaz de Lambda de AWS9 (`TransportFunctions/LambdaEndpoint`), cuya política también deja invocar `transport-<entorno>-db-*`.
+
+Para probarlo en una web local: lo de §7.8 más `NEXT_PUBLIC_REALTIME_HOST=<RealtimeHost>` (salida del stack o parámetro `/transport/realtime/http-domain`). En la app: `EXPO_PUBLIC_REALTIME_HOST`.
+
+Si falla:
+
+| Qué falla | Qué hacer |
+| --- | --- |
+| Las pantallas no se actualizan solas | Log de la Lambda `TransportRealtime-Authorizer…`: `denied_by_postgres` es una suscripción que RLS no permite; `data_api_401`, un token que PostgREST rechazó; `data_api_unreachable`, PostgREST caído o la base pausada despertando. |
+| La Lambda publicadora no recibe nada | Log de PostgreSQL del cluster: `realtime signal not sent (<código>)`. Revisar el rol asociado al cluster, el endpoint de Lambda y la fila de `app_realtime.publisher`. |
+| La publicadora falla al publicar | Su log cuenta los canales que fallaron (`http_403`: el rol no puede publicar en ese namespace). |

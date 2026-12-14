@@ -44,7 +44,7 @@ Las migraciones deben correr con el rol `postgres` (la de B24 dice `for role pos
 ### Lo que no se pudo dejar igual
 
 - `create extension pg_net`: no existe fuera de Supabase. `rewrites/20261017090000_notification_dispatch.sql.sed` quita esa línea y `05_net.sql` da la función. `migrate.sh` falla si el sed deja de cambiar su migración.
-- Publicación `supabase_realtime`: la crean las migraciones y existe, pero nada la lee hasta AWS10. En el contenedor de CI PostgreSQL avisa que `wal_level` no basta para publicar cambios; es esperado.
+- Publicación `supabase_realtime`: la crean las migraciones y existe, pero en AWS nadie la lee. AWS10 pone en sus seis tablas triggers que mandan avisos a AppSync Events con `aws_lambda` (migración `20261216000000_realtime_signals`). En el contenedor de CI PostgreSQL avisa que `wal_level` no basta para publicar cambios; es esperado.
 - Ninguna prueba pgTAP depende de Supabase de forma legítima: las 92 de `tests/database` y las 4 de `seed-tests` pasan sin cambios. En CI el usuario `postgres` es superusuario, igual que en el Supabase local; en Aurora no lo es (es `rds_superuser`), y eso solo se prueba al desplegar a staging.
 
 ## Aurora (`infra/src/stacks/database-stack.ts`)
@@ -81,6 +81,7 @@ Staging, en el peor caso: unos US$44 de Aurora más los US$37 de los endpoints d
 - Que el usuario maestro pueda dar `BYPASSRLS` a `service_role`. Si no, `00_roles.sql` avisa y el rol se queda con RLS (más restrictivo).
 - Si las tareas de pg_cron impiden la pausa de la escritora.
 - `aws_lambda`: AWS9 asocia al cluster el rol `LambdaInvokeRole` (solo `transport-cron-*`) y crea el endpoint de interfaz de Lambda en `TransportFunctions`. Que la invocación llegue se ve en `cron.job_run_details` y en los logs de las Lambdas (por verificar en staging).
+- AWS10 suma al mismo rol y a la política del endpoint las funciones `transport-<entorno>-db-*` (la publicadora de tiempo real). Por verificar en staging: cuánto espera `aws_lambda.invoke` si Lambda no responde (el aviso se pierde pero el commit espera).
 
 ## Despliegue
 

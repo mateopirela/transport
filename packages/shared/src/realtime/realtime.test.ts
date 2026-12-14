@@ -160,6 +160,11 @@ describe('createRealtimeClient', () => {
     socket.receive({ type: 'subscribe_success', id: subscribe?.id });
     expect(onJoin).toHaveBeenCalledWith(true);
     socket.receive({ type: 'data', id: subscribe?.id, event: ['{"table":"messages"}'] });
+    socket.receive({ type: 'data', id: subscribe?.id, event: ['{"table":"message_reads"}'] });
+    // After a short wait (the commit lands first), once for the burst.
+    expect(onSignal).not.toHaveBeenCalled();
+    env.fire(300);
+    expect(onSignal).toHaveBeenCalledTimes(1);
     expect(onSignal).toHaveBeenCalledWith({ table: 'messages' });
   });
 
@@ -190,6 +195,7 @@ describe('createRealtimeClient', () => {
       errors: [{ errorType: 'UnauthorizedException' }],
     });
     socket.receive({ type: 'data', id, event: ['{"table":"messages"}'] });
+    env.fire(300);
     expect(onSignal).not.toHaveBeenCalled();
     expect(socket.ofType('subscribe')).toHaveLength(1);
   });

@@ -4,6 +4,10 @@
 // or the app. Twilio and Twilio Verify for plain SMS need no hook: they are
 // set in the Supabase dashboard (docs/release.md).
 //
+// Providers (SEND_SMS_PROVIDER): `twilio` (the default, as in W1) or `aws`,
+// AWS End User Messaging (AWS3, docs/plan-aws.md), signed with SigV4 by a
+// send-only IAM user of infra/src/stacks/sms-stack.ts.
+//
 //   POST, signed by Auth (Standard Webhooks: webhook-id, webhook-timestamp and
 //   webhook-signature, HMAC-SHA256 with SEND_SMS_HOOK_SECRETS).
 //
@@ -12,6 +16,7 @@
 import { phoneVerificationCopy } from '../../../packages/shared/src/copy/identity.ts';
 import { createLogger, type Logger } from '../../../packages/shared/src/observability/logger.ts';
 import { isE164Phone } from '../../../packages/shared/src/phone.ts';
+import { signRequest } from './sigv4.ts';
 
 type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 
@@ -141,11 +146,22 @@ export interface SmsProvider {
 }
 
 /**
- * Twilio Messages, by SMS or WhatsApp (SEND_SMS_CHANNEL). WhatsApp only takes
- * a template it approved (TWILIO_WHATSAPP_CONTENT_SID) whose variable 1 is
- * the code. Another provider is another function like this one.
+ * The provider of SEND_SMS_PROVIDER, or null when it is unknown or misses a
+ * credential (the hook then answers 503 and sends nothing).
  */
 export function providerFromEnv(deps: Dependencies): SmsProvider | null {
+  const name = (deps.env('SEND_SMS_PROVIDER') ?? '').trim() || 'twilio';
+  if (name === 'twilio') return twilioProvider(deps);
+  if (name === 'aws') return awsProvider(deps);
+  return null;
+}
+
+/**
+ * Twilio Messages, by SMS or WhatsApp (SEND_SMS_CHANNEL). WhatsApp only takes
+ * a template it approved (TWILIO_WHATSAPP_CONTENT_SID) whose variable 1 is
+ * the code.
+ */
+function twilioProvider(deps: Dependencies): SmsProvider | null {
   const sid = deps.env('TWILIO_ACCOUNT_SID');
   const token = deps.env('TWILIO_AUTH_TOKEN');
   const from = deps.env('TWILIO_FROM');
@@ -185,6 +201,90 @@ export function providerFromEnv(deps: Dependencies): SmsProvider | null {
       // The answer repeats the phone and the text: it is never logged.
       await response.body?.cancel();
       if (!response.ok) throw new Error(`provider answered ${response.status}`);
+    },
+  };
+}
+
+/** Name of the configuration set that infra/src/stacks/sms-stack.ts creates. */
+export const AWS_SMS_DEFAULT_CONFIGURATION_SET = 'transport-verification';
+/**
+ * Most it pays for one SMS, in US dollars. A text to Mexico costs a few cents
+ * (por verificar in the AWS price list); above this End User Messaging does
+ * not send it.
+ */
+export const AWS_SMS_DEFAULT_MAX_PRICE = '0.15';
+/** The code expires in 10 minutes (docs/release.md §3.9): a later SMS is useless. */
+const AWS_SMS_TIME_TO_LIVE_SECONDS = 600;
+const AWS_NAME = /^[A-Za-z0-9_:/+-]{1,256}$/u;
+
+/**
+ * AWS End User Messaging SMS (`SendTextMessage`, API pinpoint-sms-voice-v2),
+ * signed with SigV4. The keys are those of the send-only IAM user, which may
+ * only send through the configuration set (the one that only allows Mexico).
+ * SMS only: WhatsApp goes through Twilio.
+ */
+function awsProvider(deps: Dependencies): SmsProvider | null {
+  const accessKeyId = deps.env('AWS_SMS_ACCESS_KEY_ID')?.trim();
+  const secretAccessKey = deps.env('AWS_SMS_SECRET_ACCESS_KEY')?.trim();
+  const region = deps.env('AWS_SMS_REGION')?.trim() || 'us-east-1';
+  const configurationSet =
+    deps.env('AWS_SMS_CONFIGURATION_SET')?.trim() || AWS_SMS_DEFAULT_CONFIGURATION_SET;
+  const origination = deps.env('AWS_SMS_ORIGINATION_IDENTITY')?.trim() || undefined;
+  const maxPrice = deps.env('AWS_SMS_MAX_PRICE')?.trim() || AWS_SMS_DEFAULT_MAX_PRICE;
+  const channel = deps.env('SEND_SMS_CHANNEL') || 'sms';
+
+  if (!accessKeyId || !/^(AKIA|ASIA)[A-Z0-9]{16}$/u.test(accessKeyId)) return null;
+  if (!secretAccessKey || !/^[A-Za-z0-9/+]{40}$/u.test(secretAccessKey)) return null;
+  // The region goes into the host name: nothing but a region shape.
+  if (!/^[a-z]{2}(-[a-z]+)+-\d$/u.test(region)) return null;
+  if (!AWS_NAME.test(configurationSet)) return null;
+  if (origination !== undefined && !AWS_NAME.test(origination)) return null;
+  if (!/^\d{0,2}\.\d{1,5}$/u.test(maxPrice)) return null;
+  if (channel !== 'sms') return null;
+
+  const url = new URL(`https://sms-voice.${region}.amazonaws.com/`);
+  return {
+    name: 'aws-sms',
+    async send({ phone, code }) {
+      const body = JSON.stringify({
+        DestinationPhoneNumber: phone,
+        MessageBody: phoneVerificationCopy.sms(code),
+        MessageType: 'TRANSACTIONAL',
+        ConfigurationSetName: configurationSet,
+        MaxPrice: maxPrice,
+        TimeToLive: AWS_SMS_TIME_TO_LIVE_SECONDS,
+        ...(origination ? { OriginationIdentity: origination } : {}),
+      });
+      const headers = await signRequest({
+        method: 'POST',
+        url,
+        headers: {
+          'content-type': 'application/x-amz-json-1.0',
+          'x-amz-target': 'PinpointSMSVoiceV2.SendTextMessage',
+        },
+        body,
+        region,
+        service: 'sms-voice',
+        credentials: { accessKeyId, secretAccessKey },
+        now: new Date((deps.now ?? Date.now)()),
+      });
+      // `host` is set by fetch itself.
+      delete headers.host;
+      const response = await deps.fetch(url.toString(), {
+        method: 'POST',
+        headers,
+        body,
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+      // A validation error can repeat the phone: only the error type is kept.
+      const type = (response.headers.get('x-amzn-errortype') ?? '')
+        .split(':')[0]
+        ?.replace(/[^A-Za-z]/gu, '')
+        .slice(0, 64);
+      await response.body?.cancel();
+      if (!response.ok) {
+        throw new Error(`provider answered ${response.status}${type ? ` ${type}` : ''}`);
+      }
     },
   };
 }

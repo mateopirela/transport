@@ -310,3 +310,24 @@ pnpm --filter @transport/infra synth   # cdk synth --strict de staging y producc
 **Rollback:** se revierte el commit en `main` y el siguiente despliegue deja la infraestructura como estaba. Esto vale para cambios en stacks que siguen en la app. Si el commit revertido **agregaba** un stack, quitar su línea de `registry.ts` no lo borra: `cdk deploy --all` solo despliega los stacks que están en la app, y el viejo sigue corriendo y cobrando. Para encontrarlo, comparar la lista de stacks de CloudFormation de la cuenta (los de la app tienen la etiqueta `managed-by=cdk` y empiezan con `Transport`) con `pnpm --filter @transport/infra cdk list`; Mateo lo borra desde la consola de CloudFormation después de revisar que no guarde datos. En producción, además, el revert no se aplica solo: hay que correr **Deploy AWS** a mano con `production`. Los stacks con datos (base, archivos) tendrán protección contra borrado y políticas `RETAIN`, así que revertir no borra datos.
 
 **Costo de staging** (alerta de presupuesto en US$100 al mes): sin NAT Gateway. Cada endpoint de interfaz cobra por hora y por AZ (alrededor de US$0.01 por hora en us-east-1, por verificar en la página de precios); con 5 endpoints en una AZ son unos US$37 al mes. El endpoint de S3 no tiene costo por hora.
+
+### 7.4 SMS con AWS End User Messaging (AWS3)
+
+El stack `TransportSms` ([sms-stack.ts](../infra/src/stacks/sms-stack.ts)) se despliega con los demás. Crea:
+
+- La *protect configuration* que solo deja salir SMS a México y el configuration set `transport-verification` que la usa.
+- El usuario de IAM de solo envío (ruta `/transport/`, nombre `TransportSms-SupabaseSender…`) en un grupo con la política `SendTextMessage` sobre ese configuration set. **Sin llave**: la crea Mateo.
+- Alarmas de gasto (50 % y 90 % del límite), de volumen por hora y de mensajes bloqueados, en un tema de SNS cifrado.
+- Parámetros de SSM en `/transport/sms/*` para Cognito (AWS7).
+
+Mientras `SEND_SMS_PROVIDER` no sea `aws` en los secretos de Supabase, nada cambia para los usuarios. Pasos de Mateo, **en staging primero** (cuenta 319698060311) y después en producción (correr **Deploy AWS** con `production` a mano):
+
+1. **Suscribirse a las alarmas:** SNS → el tema `TransportSms-AlarmTopic…` → _Create subscription_ → correo. Confirmar el correo.
+2. **Salir del sandbox y fijar el límite de gasto:** End User Messaging SMS → _Account settings_. Una cuenta nueva está en sandbox (solo manda a números verificados) y su límite es de US$1 al mes. Pedir la salida del sandbox y un límite de **US$10** en staging y **US$50** en producción (Service Quotas o un caso de soporte, en us-east-1). Las alarmas usan esas cifras ([sms-stack.ts](../infra/src/stacks/sms-stack.ts), `SMS_SETTINGS`); si se pide otro límite, cambiarlas ahí en un PR.
+3. **Remitente (opcional):** México acepta sender ID sin formulario de registro. Si se quiere que el SMS diga "FULMIS", poner `senderId: 'FULMIS'` en `SMS_SETTINGS` en un PR; el stack lo pide y lo usa en el configuration set. Sin él, AWS elige con qué número mandar (**por verificar** que entregue en México sin remitente propio; si no, hace falta el sender ID o un código corto).
+4. **Crear la llave:** IAM → Users → el usuario de `/transport/` → _Security credentials_ → _Create access key_ → "Application running outside AWS". No descargar el `.csv` a una carpeta sincronizada.
+5. **Guardarla en Supabase** (Edge Functions → Secrets del proyecto): `AWS_SMS_ACCESS_KEY_ID`, `AWS_SMS_SECRET_ACCESS_KEY` y `SEND_SMS_PROVIDER=aws`. Las demás `AWS_SMS_*` de [.env.example](../.env.example) son opcionales. El hook ya debe estar conectado (§3.9, "Otro proveedor") con `SEND_SMS_HOOK_SECRETS`.
+6. **Probar:** confirmar un teléfono propio desde la app. Si no llega, los logs de `send-sms` dicen el tipo de error (`AccessDeniedException`, `ValidationException`…). Para confirmar que la llave no sirve sin el configuration set, correr con ella `aws pinpoint-sms-voice-v2 send-text-message --destination-phone-number +52… --message-body prueba --dry-run`: debe responder `AccessDeniedException`.
+7. **Rotar la llave** cada 90 días o si se filtra: crear la nueva, cambiar los secretos de Supabase, borrar la vieja. Para volver a Twilio basta con quitar `SEND_SMS_PROVIDER` (o ponerlo en `twilio`).
+
+Cognito (AWS7) manda sus SMS por su cuenta; al crearlo hay que fijar esta *protect configuration* como la de la cuenta (`SetAccountDefaultProtectConfiguration`, sin recurso de CloudFormation) para que también le aplique.

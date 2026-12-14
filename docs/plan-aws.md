@@ -121,7 +121,7 @@ Cada fase es una ola con su plan, bloques y gate de Greptile, como las anteriore
 |---|---|---|
 | AWS1 🔒 | Base de la infraestructura: paquete `infra/`, VPC, convención de stacks, `deploy-aws.yml` (OIDC, `cdk bootstrap` y `cdk deploy` a staging en cada merge; producción manual), `cdk-nag` | AWS0 |
 | AWS2 | Amazon Location: mapas (web y app), lugares y rutas de camión con casetas en `trip-route-path`; reemplaza Google y HERE con `MAPS_PROVIDER=aws` y deja el respaldo actual | AWS1 |
-| AWS3 | SMS por End User Messaging: proveedor del *Send SMS Hook* de Supabase (sirve desde ya) y configuración lista para Cognito | AWS1 |
+| AWS3 | SMS por End User Messaging: proveedor del *Send SMS Hook* de Supabase (sirve desde ya) y configuración lista para Cognito. Hecho: `SEND_SMS_PROVIDER=aws`, stack `TransportSms` (solo México, usuario de solo envío, alarmas de gasto); pasos de Mateo en [release.md §7.4](release.md#74-sms-con-aws-end-user-messaging-aws3) | AWS1 |
 | AWS4 | Web en Amplify Hosting (staging), apuntando todavía a Supabase; verificar Next.js 16.4 y el middleware | AWS1 |
 | AWS5 🔒 | Base de datos: Aurora/RDS PostgreSQL con PostGIS, pg_cron y `aws_lambda`; la capa de compatibilidad de §3.1 (`auth.users`, `auth.uid()`, `auth.role()`, `auth.jwt()`, `storage.objects`, roles `anon`/`authenticated`/`service_role`); las 98 migraciones y pgTAP corriendo sobre Postgres sin Supabase en CI | AWS1 |
 | AWS6 🔒 | Archivos en S3 con URLs firmadas tras la misma autorización de hoy; la web y la app eligen con `STORAGE_BACKEND` | AWS5 |

@@ -395,3 +395,14 @@ La base de AWS ([infra/postgres/README.md](../infra/postgres/README.md)) usa las
 - Los roles de la API no tienen login. `authenticator` tampoco hasta AWS8.
 - Los archivos de `compat/` corren una sola vez (checksum en `supabase_migrations.compat_migrations`), para que volver a aplicarlos no reabra los privilegios por defecto que cierra la migración de B24.
 
+## Archivos en S3 (AWS6)
+
+Con `STORAGE_BACKEND=aws` los archivos van a S3 ([infra/functions/storage-signer/README.md](../infra/functions/storage-signer/README.md)). Lo que se revisó en el bloque:
+
+- La autorización sigue en Postgres. `storage_object_access` es `security invoker`: corre las políticas de `storage.objects` como el usuario. Para leer hace un `select`; para subir, un `insert` dentro de un bloque que siempre se deshace. PostgreSQL revisa RLS antes del índice único, así que la respuesta `exists` solo la recibe quien podría subir a esa ruta; a otra empresa le sale `denied`. La suite 18 exige que la función no sea `security definer` y que `anon` no la ejecute.
+- `storage_register_object_service` es solo del rol de servicio (revisa el claim, no solo el permiso), aplica el límite de tamaño y los tipos del bucket y no deja que otro usuario se quede con una fila ya registrada. La fila se crea solo cuando la Lambda vio el archivo en S3 con `HeadObject`, nunca al firmar.
+- La Lambda no valida el token por su cuenta: lo manda a PostgREST, que revisa firma y vencimiento. Un token rechazado (401 o 403) nunca recibe URL. Si la respuesta de la RPC no es la esperada, responde 502 y no firma. La llave de servicio nunca se acepta como token de usuario.
+- Bucket con acceso público bloqueado, sin ACL, SSE-S3 con bucket keys, SSE-C bloqueado, solo TLS (1.2 o más), versionado y logs de acceso. No se borra con el stack.
+- El rol de la Lambda solo tiene `s3:PutObject` y `s3:GetObject` en las cinco carpetas y lee su secreto. Una negación explícita rechaza todo `PutObject` sin `If-None-Match`, así que ninguna URL que firme puede reemplazar un archivo. La URL de subida firma tipo, tamaño exacto, `If-None-Match` y el id de quien sube.
+- La function URL no usa IAM (la llama el navegador con el token de sesión). CORS solo admite los orígenes de la web de cada entorno, sin comodines.
+- Los logs guardan acción, bucket, estado y motivo. Nunca el token, las llaves, la ruta ni la URL firmada.

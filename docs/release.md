@@ -261,7 +261,7 @@ Si un despliegue falla a la mitad (p. ej. migraciones aplicadas pero falló la w
 - Antes del primer viaje real: aviso de privacidad y términos **revisados por un abogado** (hoy son borradores: `packages/shared/src/copy/legal.ts`, `draft: true`), empresa de JP aprobada por el Admin y sus documentos al día.
 - **Soporte por WhatsApp (I2, D41):** el número de soporte (el WhatsApp Business de JP) **no es una variable de entorno ni va en el repo**: es el ajuste `support.whatsapp` de `platform_settings`. Después de desplegar, el Admin lo captura en la web, **Admin → Ajustes** (`/admin/ajustes`), junto con el horario opcional (`support.hours`). Mientras esté vacío, "Ayuda" no aparece en la app ni en la web; cada cambio queda en la bitácora.
 
-## 7. AWS (D60, AWS1, AWS4)
+## 7. AWS (D60, AWS1, AWS4, AWS6)
 
 La migración a AWS ([plan-aws.md](plan-aws.md)) se prepara en paralelo. Producción sigue en Supabase y Vercel hasta el corte que aprueba Mateo; nada de esta sección cambia lo que ven los usuarios.
 
@@ -391,3 +391,9 @@ Pasos de Mateo para probarlo en staging (después del despliegue de este bloque)
 5. Comprobar: el formulario de carga sugiere direcciones mientras se escribe; los mapas dibujan con el estilo de Amazon (con la capa de camión); un viaje asignado Monterrey ↔ Guadalajara dice "Ruta para camión" y, si Amazon da casetas para ese corredor (**por verificar**), "Casetas según Amazon Location". Si no, los registros de `trip-route-path` dicen por qué (el estado HTTP o el código del aviso) y el viaje usa HERE o Google.
 
 Cuando exista el dominio de Amplify (AWS4) o el propio, se agrega a `WEB_REFERERS` en `location-stack.ts` (máximo 5 por llave). Si una llave se filtra: cambiar su `keyName` en el stack (crea otra), poner el valor nuevo donde va y hacer merge; el despliegue borra la vieja. Cuando las funciones pasen a Lambda (AWS9), la llave de servidor se guarda en Secrets Manager.
+
+### 7.7 Archivos en S3 (AWS6)
+
+El stack `TransportStorage` crea un bucket privado de S3 para los archivos, la Lambda que firma las URL y un secreto con los datos del API de datos. La Lambda no decide permisos: le pregunta a Postgres (RPC `storage_object_access`) con el token del usuario. Mientras el secreto tenga el valor inicial, responde 503 y nada cambia. La web y la app siguen en Supabase Storage salvo que se ponga `STORAGE_BACKEND=aws` (variables en [.env.example](../.env.example)).
+
+Pasos para probarlo en staging y la advertencia de no llenarlo con el Supabase de producción: [infra/functions/storage-signer/README.md](../infra/functions/storage-signer/README.md).

@@ -3,7 +3,8 @@
 # builds infra/postgres/Dockerfile, starts a throwaway container, applies the
 # compatibility layer and the migrations with migrate.sh, and runs
 #
-#   1. supabase/tests/database on the empty database;
+#   1. infra/postgres/tests (the compatibility layer itself) and
+#      supabase/tests/database on the empty database;
 #   2. the demo seed (supabase/seed.sql) and supabase/seed-tests on top;
 #   3. supabase/tests/database again, now on the seeded database
 #
@@ -71,6 +72,7 @@ prove() {
   run pg_prove --ext .sql --failures --timer "/repo/$1"
 }
 
+prove infra/postgres/tests
 prove supabase/tests/database
 
 if [ "$seed" = "1" ]; then

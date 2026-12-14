@@ -280,8 +280,9 @@ La migración a AWS ([plan-aws.md](plan-aws.md)) se prepara en paralelo. Producc
 4. Comprueba con `sts get-caller-identity` que la cuenta es la del environment.
 5. Si la cuenta no tiene el stack `CDKToolkit`, corre `cdk bootstrap` (con protección contra borrado). Si el stack existe pero quedó en un estado fallido, el job se detiene y muestra los eventos con error.
 6. `cdk deploy --all --require-approval never --strict -c stage=<environment>`.
+7. Aplica las migraciones a Aurora (AWS5): `infra/postgres/run-migration-task.sh` lanza la tarea de ECS del stack `TransportDatabase` dentro de la VPC, espera a que termine e imprime su log. Si la tarea falla, el job falla.
 
-En los PR, CI corre el job `infra (cdk synth)`: las pruebas y `cdk synth --strict` de staging y producción, sin credenciales de AWS.
+En los PR, CI corre el job `infra (cdk synth)`: las pruebas y `cdk synth --strict` de staging y producción, sin credenciales de AWS. El job `db-aws` aplica la capa de compatibilidad y las migraciones a un PostgreSQL sin Supabase y corre toda la suite pgTAP ([infra/postgres/README.md](../infra/postgres/README.md)).
 
 ### 7.2 El paquete `infra/`
 
@@ -305,11 +306,13 @@ pnpm --filter @transport/infra synth   # cdk synth --strict de staging y producc
 | `Not authorized to perform sts:AssumeRoleWithWebIdentity` | El `sub` del token de GitHub no coincide con la condición del rol. Este repo usa _subjects_ inmutables: el `sub` es `repo:mateopirela@131885138/transport@1420122836:environment:<env>` (se consulta con `gh api repos/mateopirela/transport/actions/oidc/customization/sub`). El parámetro `GitHubRepository` del StackSet de la línea base (plan-aws.md §9) debe ser `mateopirela@131885138/transport@1420122836`. También falla si el job no corre en el environment correcto. |
 | `CDKToolkit is in state ROLLBACK_COMPLETE` (u otro fallido) | El primer bootstrap falló. Leer los eventos que imprime el job, corregir la causa y borrar el stack `CDKToolkit` desde la consola de esa cuenta (lo hace Mateo; es el único paso manual). El siguiente despliegue lo vuelve a crear. |
 | `cdk deploy` falla en un stack | CloudFormation regresa ese stack a su versión anterior sola. Ver el primer evento `*_FAILED` en el log del job o en la consola, corregir en un PR y hacer merge. |
+| "The migration task failed" | Leer el log que imprime el paso (nombre de la migración y error de psql). La base queda en la última migración aplicada. Corregir en un PR; el siguiente despliegue aplica solo lo pendiente. Si la tarea ni arrancó (`exit code None`), el motivo viene en `stoppedReason` (por ejemplo, la imagen no se pudo bajar de ECR). |
+| `compat/… changed after it was applied` | Se editó un archivo de `infra/postgres/compat/` que ya corrió. Revertir el cambio y ponerlo en un archivo nuevo. |
 | Error de cdk-nag en un PR | Corregir el recurso; reconocer la regla solo si no aplica, con el motivo en el código. |
 
 **Rollback:** se revierte el commit en `main` y el siguiente despliegue deja la infraestructura como estaba. Esto vale para cambios en stacks que siguen en la app. Si el commit revertido **agregaba** un stack, quitar su línea de `registry.ts` no lo borra: `cdk deploy --all` solo despliega los stacks que están en la app, y el viejo sigue corriendo y cobrando. Para encontrarlo, comparar la lista de stacks de CloudFormation de la cuenta (los de la app tienen la etiqueta `managed-by=cdk` y empiezan con `Transport`) con `pnpm --filter @transport/infra cdk list`; Mateo lo borra desde la consola de CloudFormation después de revisar que no guarde datos. En producción, además, el revert no se aplica solo: hay que correr **Deploy AWS** a mano con `production`. Los stacks con datos (base, archivos) tendrán protección contra borrado y políticas `RETAIN`, así que revertir no borra datos.
 
-**Costo de staging** (alerta de presupuesto en US$100 al mes): sin NAT Gateway. Cada endpoint de interfaz cobra por hora y por AZ (alrededor de US$0.01 por hora en us-east-1, por verificar en la página de precios); con 5 endpoints en una AZ son unos US$37 al mes. El endpoint de S3 no tiene costo por hora.
+**Costo de staging** (alerta de presupuesto en US$100 al mes): sin NAT Gateway. Cada endpoint de interfaz cobra por hora y por AZ (alrededor de US$0.01 por hora en us-east-1, por verificar en la página de precios); con 5 endpoints en una AZ son unos US$37 al mes. El endpoint de S3 no tiene costo por hora. Aurora (AWS5) cuesta de US$0 a unos US$44 al mes según si la escritora logra pausarse; el detalle y la comparación con RDS están en [infra/postgres/README.md](../infra/postgres/README.md).
 
 ### 7.4 SMS con AWS End User Messaging (AWS3)
 

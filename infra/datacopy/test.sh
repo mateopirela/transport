@@ -163,6 +163,12 @@ check "pg_cron jobs are back on in staging" "$(sql "select count(*) from cron.jo
 check "every user trigger is back on" \
   "$(sql "select count(*) from pg_trigger t join pg_class c on c.oid = t.tgrelid join pg_namespace n on n.oid = c.relnamespace where not t.tgisinternal and t.tgenabled <> 'O' and n.nspname in ('public', 'auth', 'storage')")" 0
 
+echo "==> Staging keeps the PostgREST smoke test accounts"
+restore staging staging -e SMOKE_FIXTURES=1 >/dev/null
+check "the smoke accounts are back, with their profiles" \
+  "$(sql "select count(*) from public.profiles where id in ('a8000000-0000-4000-8000-00000000000a', 'a8000000-0000-4000-8000-00000000000b')")" 2
+check "SMOKE_FIXTURES is refused outside staging" "$(refused "only for staging" production production -e ALLOW_PRODUCTION=1 -e SMOKE_FIXTURES=1)" refused
+
 echo "==> Restoring twice replaces"
 restore staging staging >/dev/null
 check "same rows after a second restore" "$(sql "$counts_query")" "$source_counts"

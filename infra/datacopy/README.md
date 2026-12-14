@@ -26,6 +26,8 @@ Scripts para copiar los datos de la plataforma de Supabase a Aurora y los archiv
 
 En una sola transacción: desactiva los triggers de usuario de las tablas que copia (para que no se creen perfiles, filas de auditoría ni avisos de tiempo real), quita las llaves foráneas entre ellas, vacía esas tablas, carga, vuelve a poner las llaves (lo que revisa cada fila) y los triggers, y compara el conteo de cada tabla con `counts.tsv`. Si algo falla, la base queda como estaba. Solo usa permisos del dueño de las tablas (el usuario maestro de Aurora), sin superusuario ni `session_replication_role`.
 
+En staging, la misma transacción vuelve a poner las dos cuentas de la prueba de humo de PostgREST (`infra/postgres/smoke/fixtures.sql`): sin eso, un Deploy AWS que corre mientras se carga una copia prueba un API sin ellas y falla (pasó el 2026-12-14).
+
 Dos cosas quedan fuera de esa transacción a propósito:
 
 - Los valores de las secuencias (`setval` de `data.sql`) se aplican después del `commit`, porque PostgreSQL no deshace un `setval`: una carga que falla deja las secuencias como estaban.

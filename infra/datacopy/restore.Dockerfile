@@ -13,6 +13,8 @@ RUN chmod 0644 /etc/ssl/rds/global-bundle.pem && apk add --no-cache aws-cli
 
 COPY infra/datacopy/restore-task.sh infra/datacopy/restore.sql \
   infra/datacopy/auth-users.columns infra/datacopy/storage-objects.columns /app/
+# The PostgREST smoke test accounts (AWS8), put back after a staging copy.
+COPY infra/postgres/smoke/fixtures.sql /app/smoke-fixtures.sql
 
 # Never run as root; the task writes only to /tmp.
 USER postgres

@@ -109,6 +109,15 @@ begin
 end;
 $$;
 
+-- Staging only (SMOKE_FIXTURES=1): the two accounts of the PostgREST smoke
+-- test of deploy-aws.yml (infra/postgres/smoke/fixtures.sql), added back
+-- in this same transaction, with the triggers on (they create the
+-- profiles). The truncation above removes them, and a deploy that runs
+-- while a copy is loading would otherwise test an API without them.
+\if :smoke_fixtures
+\i /app/smoke-fixtures.sql
+\endif
+
 \if :resume_cron
 update cron.job set active = true
 where jobid in (select jobid from datacopy.paused_cron_jobs);

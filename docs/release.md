@@ -261,7 +261,7 @@ Si un despliegue falla a la mitad (p. ej. migraciones aplicadas pero falló la w
 - Antes del primer viaje real: aviso de privacidad y términos **revisados por un abogado** (hoy son borradores: `packages/shared/src/copy/legal.ts`, `draft: true`), empresa de JP aprobada por el Admin y sus documentos al día.
 - **Soporte por WhatsApp (I2, D41):** el número de soporte (el WhatsApp Business de JP) **no es una variable de entorno ni va en el repo**: es el ajuste `support.whatsapp` de `platform_settings`. Después de desplegar, el Admin lo captura en la web, **Admin → Ajustes** (`/admin/ajustes`), junto con el horario opcional (`support.hours`). Mientras esté vacío, "Ayuda" no aparece en la app ni en la web; cada cambio queda en la bitácora.
 
-## 7. AWS (D60, AWS1, AWS4, AWS6, AWS7, AWS8)
+## 7. AWS (D60, AWS1, AWS4, AWS6, AWS7, AWS8, AWS9)
 
 La migración a AWS ([plan-aws.md](plan-aws.md)) se prepara en paralelo. Producción sigue en Supabase y Vercel hasta el corte que aprueba Mateo; nada de esta sección cambia lo que ven los usuarios.
 
@@ -453,3 +453,19 @@ Si falla:
 | La prueba de humo da 401 a los usuarios | Revisar que el JWKS del secreto sea el del grupo actual (si se reemplazó el grupo, el recurso personalizado lo vuelve a copiar en el siguiente despliegue). |
 
 Costo en staging, aproximado y por verificar con la calculadora: balanceador unos US$16 al mes más LCU, una tarea de 0.25 vCPU y 0.5 GB unos US$9, CloudFront por uso. Para no tener la escritora de Aurora encendida todo el mes, PostgREST cierra las conexiones inactivas a los 30 segundos y no mantiene `LISTEN`; el balanceador revisa `/live`, que no toca la base.
+
+### 7.9 Funciones en Lambda (AWS9)
+
+El stack `TransportFunctions` ([functions-stack.ts](../infra/src/stacks/functions-stack.ts)) crea una Lambda por cada Edge Function que se movió (8 de 12), con el mismo `handler.ts` de `supabase/functions`. Seis tienen function URL (las que llaman la web y la app) y dos no: `dispatch-notifications` e `import-sat-lists`, que invoca pg_cron desde Aurora con `aws_lambda` por un endpoint de interfaz de Lambda. Las de Stripe y `send-sms` se quedan en Supabase; el motivo y todo lo demás está en [infra/functions/edge/README.md](../infra/functions/edge/README.md).
+
+Nada cambia para los usuarios: la web y la app siguen llamando a las Edge Functions de Supabase, y en Supabase las tareas de pg_cron siguen con Vault y pg_net (la migración `20261216000000_lambda_cron_invocations` solo toma el camino de Lambda donde existe `aws_lambda`). Cada Lambda responde `not_configured` hasta que Mateo llene sus secretos; en ese README están los pasos y la advertencia de no usar el Supabase de producción.
+
+Si falla:
+
+| Qué falla | Qué hacer |
+| --- | --- |
+| `cron.job_run_details` de `dispatch-notifications` o `import-sat-lists` con un error de `aws_lambda` | Revisar que el cluster tenga el rol `LambdaInvokeRole…` con la función `Lambda` (pestaña *Connectivity & security* de RDS), que exista el endpoint `TransportFunctions/LambdaEndpoint` y que la función `transport-cron-…` exista |
+| Una Lambda responde `not_configured` | Falta llenar su secreto o el del API de datos (ver el README) |
+| Una Lambda registra `secret could not be read` | El secreto no es un JSON de `NOMBRE: "valor"` o el rol no lo puede leer |
+
+Costo en staging, aproximado y por verificar con la calculadora: el endpoint de Lambda en una AZ unos US$7 al mes; las Lambdas, por uso (sin datos ni tráfico, casi cero).

@@ -436,3 +436,15 @@ PostgREST en Fargate ([api-stack.ts](../infra/src/stacks/api-stack.ts), [release
 - **En las apps, el token no sale del API de datos.** El `fetch` de `supabase-js` con `DATA_BACKEND=aws` pone el token de acceso solo en peticiones a `DATA_URL` y quita la llave de relleno (`apikey`); a cualquier otro origen no le manda el token. En la web el token sigue en las cookies httpOnly de AWS7 y solo lo usan el servidor y `proxy.ts`.
 
 Pendiente antes del corte (seguimiento): AWS WAF con límite de peticiones, rotación de la contraseña de `authenticator`, volver a copiar el JWKS si Cognito rota sus llaves, y certificado propio con TLS 1.2 como mínimo cuando haya dominio.
+
+## Funciones en Lambda (AWS9)
+
+Las Edge Functions corren también en Lambda con el mismo `handler.ts` ([infra/functions/edge/README.md](../infra/functions/edge/README.md)); producción sigue en Supabase. Lo que se revisó en el bloque:
+
+- La capa de Lambda (`runtime.ts`) no decide permisos. Cada handler revisa a quien llama igual que en Supabase. Una función con URL nunca recibe el encabezado del secreto de cron, y una función de cron rechaza un evento de URL antes de llegar al handler.
+- Las dos funciones de cron no tienen URL. Solo las puede invocar un principal de la cuenta con `lambda:InvokeFunction`; el rol de Aurora solo tiene ese permiso sobre `transport-cron-*` y su política de confianza exige la cuenta (`aws:SourceAccount`). El endpoint de Lambda solo deja invocar esas funciones, y solo a principales de la cuenta.
+- El SQL solo puede invocar esas dos funciones (`invoke_function_lambda` rechaza otros nombres), ningún rol de la API lo puede ejecutar (pgTAP 90) y el evento no lleva secretos ni URL. El secreto que revisa el handler lo genera Secrets Manager y solo lo conoce la propia función.
+- Cada rol solo escribe su log y lee sus dos secretos; las Lambdas no llaman ninguna API de AWS y están fuera de la VPC. No hay políticas administradas ni comodines en acciones (prueba de aserciones).
+- Ningún valor secreto está en el template ni en las variables de las Lambdas: solo los ARN de los secretos. Un secreto no puede reemplazar las variables del runtime (región, credenciales del rol). Los logs de lectura de secretos dicen cuál falló por su posición y el tipo de error, nunca el valor.
+
+Pendiente antes del corte (seguimiento): una credencial de servicio que PostgREST en AWS acepte (hoy rechaza `service_role`), WAF o concurrencia reservada para las URL, y rotar el secreto de cron.

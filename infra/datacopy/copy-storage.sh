@@ -22,7 +22,8 @@ set -euo pipefail
 mode=${1:?usage: copy-storage.sh download <dir> | upload <dir> <storage_objects.tsv>}
 dir=${2:?the local folder is required}
 here=$(cd "$(dirname "$0")" && pwd)
-IFS=, read -r -a buckets < "$here/buckets"
+# The file has no trailing newline, so read reports end of file: not an error.
+IFS=, read -r -a buckets < "$here/buckets" || true
 
 case "$mode" in
   download)
@@ -31,6 +32,10 @@ case "$mode" in
     : "${SOURCE_S3_SECRET_ACCESS_KEY:?SOURCE_S3_SECRET_ACCESS_KEY is required}"
     mkdir -p "$dir"
     chmod 700 "$dir"
+    # Supabase's S3 endpoint needs path-style addressing.
+    config=$(mktemp)
+    trap 'rm -f "$config"' EXIT
+    printf '[default]\ns3 =\n  addressing_style = path\n' > "$config"
     for bucket in "${buckets[@]}"; do
       mkdir -p "$dir/$bucket"
       # Only these variables reach the AWS CLI: never the job's own role.
@@ -38,7 +43,7 @@ case "$mode" in
         AWS_ACCESS_KEY_ID="$SOURCE_S3_ACCESS_KEY_ID" \
         AWS_SECRET_ACCESS_KEY="$SOURCE_S3_SECRET_ACCESS_KEY" \
         AWS_DEFAULT_REGION="${SOURCE_S3_REGION:-us-east-1}" \
-        AWS_CONFIG_FILE=/dev/null AWS_SHARED_CREDENTIALS_FILE=/dev/null \
+        AWS_CONFIG_FILE="$config" AWS_SHARED_CREDENTIALS_FILE=/dev/null \
         AWS_REQUEST_CHECKSUM_CALCULATION=when_required \
         AWS_RESPONSE_CHECKSUM_VALIDATION=when_required \
         aws s3 sync "s3://$bucket" "$dir/$bucket" --endpoint-url "$SOURCE_S3_ENDPOINT" \

@@ -140,6 +140,26 @@ jobs:
       - name: Apply compatibility layer and migrations, run pgTAP
         run: sh infra/postgres/test.sh
 
+  # Copy of the data to Aurora (AWS11): dump-source.sh against a seeded
+  # database and the restore image against an empty one, with the refusals
+  # (wrong stage, production without confirmation, tampered dump, other
+  # migration, broken foreign key) and no passwords or factors copied.
+  datacopy:
+    name: datacopy (dump and restore)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Dump, restore and refusals
+        run: sh infra/datacopy/test.sh
+
   # Mobile app (B17): bundles the Expo app for iOS and Android so a broken
   # import, route or config plugin fails the PR, not the next native build.
   mobile:

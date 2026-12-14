@@ -302,7 +302,7 @@ pnpm --filter @transport/infra synth   # cdk synth --strict de staging y producc
 | Qué falla | Qué hacer |
 | --- | --- |
 | "Set AWS_DEPLOY_ROLE_ARN…" | Falta la variable en Settings → Environments → `staging`/`production`. |
-| `Not authorized to perform sts:AssumeRoleWithWebIdentity` | El job no corre en el environment correcto o el rol no confía en este repo. Revisar el StackSet de la línea base (plan-aws.md §9). |
+| `Not authorized to perform sts:AssumeRoleWithWebIdentity` | El `sub` del token de GitHub no coincide con la condición del rol. Este repo usa _subjects_ inmutables: el `sub` es `repo:mateopirela@131885138/transport@1420122836:environment:<env>` (se consulta con `gh api repos/mateopirela/transport/actions/oidc/customization/sub`). El parámetro `GitHubRepository` del StackSet de la línea base (plan-aws.md §9) debe ser `mateopirela@131885138/transport@1420122836`. También falla si el job no corre en el environment correcto. |
 | `CDKToolkit is in state ROLLBACK_COMPLETE` (u otro fallido) | El primer bootstrap falló. Leer los eventos que imprime el job, corregir la causa y borrar el stack `CDKToolkit` desde la consola de esa cuenta (lo hace Mateo; es el único paso manual). El siguiente despliegue lo vuelve a crear. |
 | `cdk deploy` falla en un stack | CloudFormation regresa ese stack a su versión anterior sola. Ver el primer evento `*_FAILED` en el log del job o en la consola, corregir en un PR y hacer merge. |
 | Error de cdk-nag en un PR | Corregir el recurso; reconocer la regla solo si no aplica, con el motivo en el código. |

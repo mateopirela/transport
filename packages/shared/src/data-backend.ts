@@ -5,7 +5,9 @@
 //   - `aws`: PostgREST on AWS (infra/src/stacks/api-stack.ts), at DATA_URL.
 //     It serves the same `/rest/v1` routes, so every `.from()` and `.rpc()`
 //     works unchanged, and it verifies the Cognito access token (AWS7)
-//     instead of a Supabase session. Only with AUTH_BACKEND=cognito.
+//     instead of a Supabase session. The same URL serves the Edge Functions
+//     on Lambda at `/functions/v1/<name>` (AWS15, behind AWS WAF), the path
+//     `functions.invoke` builds. Only with AUTH_BACKEND=cognito.
 //
 // Anything but a complete AWS configuration means Supabase, so a missing or
 // mistyped value never moves production users. Nothing here is secret: the
@@ -108,12 +110,13 @@ export function awsDataSession(accessToken: string | null): AwsDataSession | nul
 /**
  * Splits a supabase-js client between the two backends while data is on AWS
  * (AWS8). `aws` is the client created with `createAwsDataFetch` and serves
- * `.from()`, `.rpc()` and `.schema()` (PostgREST on AWS). Everything else
- * stays where it is today:
+ * `.from()`, `.rpc()` and `.schema()` (PostgREST on AWS) and, since AWS15,
+ * `.functions` (the Lambdas at `<DATA_URL>/functions/v1/<name>`, called with
+ * the Cognito access token). Everything else stays where it is today:
  *
- *   - `auth`, `storage`, `functions` and realtime go to `supabase` (the
- *     Supabase client of the same user), so registration, password recovery,
- *     the buckets that did not move and the Edge Functions keep working;
+ *   - `auth`, `storage` and realtime go to `supabase` (the Supabase client of
+ *     the same user), so registration, password recovery and the buckets
+ *     that did not move keep working;
  *   - `auth.getSession()` answers with the Cognito access token and its
  *     platform user (`awsDataSession`), so the S3 signer (AWS6) and the
  *     offline queues of the app use the token PostgREST accepts;
@@ -144,7 +147,7 @@ export function routeAwsDataClient<T extends object>(
       return typeof value === 'function' ? (value as () => unknown).bind(target) : value;
     },
   });
-  const AWS_PARTS = new Set<PropertyKey>(['from', 'rpc', 'schema']);
+  const AWS_PARTS = new Set<PropertyKey>(['from', 'rpc', 'schema', 'functions']);
   return new Proxy(aws, {
     get(target, prop) {
       if (prop === 'auth') return auth;

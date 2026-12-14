@@ -64,6 +64,16 @@ describe('createAwsDataFetch', () => {
     expect(headersOf().get('prefer')).toBe('count=exact');
   });
 
+  it('sends the Cognito access token to the functions of the same URL (AWS15)', async () => {
+    const { wrapped, headersOf } = setup('access-token');
+    await wrapped(`${url}/functions/v1/trip-route-path`, {
+      method: 'POST',
+      headers: { apikey: AWS_DATA_PLACEHOLDER_KEY, 'content-type': 'application/json' },
+    });
+    expect(headersOf().get('authorization')).toBe('Bearer access-token');
+    expect(headersOf().get('apikey')).toBeNull();
+  });
+
   it('sends no token at all when nobody is signed in (anon)', async () => {
     const { wrapped, headersOf } = setup(null);
     await wrapped(`${url}/rest/v1/rpc/x`, { method: 'POST', headers: supabaseHeaders });
@@ -151,7 +161,8 @@ describe('routeAwsDataClient', () => {
     expect(client.rpc('f')).toBe('aws:rpc:f');
     expect(client.schema('public')).toBe('aws:schema:public');
     expect(client.storage.owner).toBe('supabase');
-    expect(client.functions.owner).toBe('supabase');
+    // AWS15: the Lambdas behind the same URL (`<DATA_URL>/functions/v1`).
+    expect(client.functions.owner).toBe('aws');
     expect(client.channel('t')).toBe('supabase:channel:t');
     expect(client.auth.signUp()).toBe('supabase:signUp');
     // Session events never come from a Supabase session left on the device.

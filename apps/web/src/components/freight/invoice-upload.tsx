@@ -16,7 +16,7 @@ import { Disclosure } from '@/components/ui/disclosure';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Notice } from '@/components/ui/notice';
-import { createBrowserSupabase } from '@/lib/supabase/browser';
+import { browserFunctionsCaller } from '@/lib/functions/browser';
 
 const fileInput =
   'py-2.5 file:mr-3 file:border-0 file:bg-transparent file:font-semibold file:text-accent-text';
@@ -69,7 +69,8 @@ async function failureOf(error: unknown): Promise<{ status: number | null; body:
 /**
  * Uploads a trip's CFDI (I5): the XML and the PDF go straight from the
  * browser to the Edge Function of the direction (validate-carrier-cfdi or
- * issue-client-cfdi), with the user's session. The function validates the XML
+ * issue-client-cfdi), with the user's session (on AWS, the Lambda at
+ * `<DATA_URL>/functions/v1/<name>` with the Cognito token, AWS15). The function validates the XML
  * and says every rule that failed; on success the page refreshes, so the
  * list shows the invoice.
  */
@@ -98,7 +99,8 @@ export function InvoiceUpload({
     body.set('tripId', tripId);
     if (xml instanceof File && xml.size > 0) body.set('xml', xml);
     if (pdf instanceof File && pdf.size > 0) body.set('pdf', pdf);
-    const supabase = createBrowserSupabase();
+    // Supabase, or the Lambdas behind CloudFront when data is on AWS (AWS15).
+    const supabase = await browserFunctionsCaller();
     if (!supabase) return setErrors([authErrors.notConfigured]);
 
     const { data: result, error } = await supabase.functions.invoke<{ validation?: string }>(

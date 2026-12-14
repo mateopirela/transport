@@ -75,9 +75,10 @@ export function awsViewerClaims(client: object): (() => Promise<ViewerClaims | n
  * A supabase-js client for PostgREST on AWS. `accessToken` gives the user's
  * current access token (refreshed if needed) or null for anon; supabase-js's
  * own auth is off (Cognito keeps the session). `supabase` is the Supabase
- * client of the same request: auth (registration, recovery), the buckets that
- * did not move and the Edge Functions stay on it (routeAwsDataClient), and
- * `auth.getSession()` gives the Cognito token to the S3 signer.
+ * client of the same request: auth (registration, recovery) and the buckets
+ * that did not move stay on it (routeAwsDataClient); the Edge Functions go to
+ * the Lambdas at `<url>/functions/v1` (AWS15); and `auth.getSession()` gives
+ * the Cognito token to the S3 signer.
  */
 export function createAwsDataClient(
   url: string,

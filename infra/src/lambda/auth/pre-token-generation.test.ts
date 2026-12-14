@@ -1,0 +1,86 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  createPreTokenHandler,
+  platformUserId,
+  type PreTokenGenerationV2Event,
+} from './pre-token-generation.js';
+
+const SUPABASE_ID = '0b4f3c2a-1d2e-4f50-8a9b-0c1d2e3f4a5b';
+const COGNITO_SUB = '9e8d7c6b-5a49-4382-9716-05f4e3d2c1b0';
+
+function event(attributes: Record<string, string>): PreTokenGenerationV2Event {
+  return {
+    version: '2',
+    triggerSource: 'TokenGeneration_Authentication',
+    region: 'us-east-1',
+    userPoolId: 'us-east-1_pool',
+    userName: COGNITO_SUB,
+    callerContext: { clientId: 'client' },
+    request: { userAttributes: attributes },
+    response: { claimsAndScopeOverrideDetails: null },
+  };
+}
+
+const access = (e: PreTokenGenerationV2Event) =>
+  e.response.claimsAndScopeOverrideDetails?.accessTokenGeneration?.claimsToAddOrOverride;
+
+describe('platformUserId', () => {
+  it('keeps the Supabase uuid of a migrated account', () => {
+    expect(
+      platformUserId({ sub: COGNITO_SUB, 'custom:app_user_id': SUPABASE_ID.toUpperCase() }),
+    ).toBe(SUPABASE_ID);
+  });
+
+  it('uses the sub of an account created in Cognito', () => {
+    expect(platformUserId({ sub: COGNITO_SUB })).toBe(COGNITO_SUB);
+    expect(platformUserId({ sub: COGNITO_SUB, 'custom:app_user_id': '' })).toBe(COGNITO_SUB);
+  });
+
+  it('refuses an account without a valid uuid', () => {
+    expect(() => platformUserId({})).toThrow();
+    expect(() => platformUserId({ sub: COGNITO_SUB, 'custom:app_user_id': 'admin' })).toThrow();
+  });
+});
+
+describe('pre token generation', () => {
+  it('adds role, app_user_id and aal1 to the access token', async () => {
+    const handler = createPreTokenHandler(async () => []);
+    const result = await handler(event({ sub: COGNITO_SUB, 'custom:app_user_id': SUPABASE_ID }));
+    expect(access(result)).toEqual({
+      role: 'authenticated',
+      app_user_id: SUPABASE_ID,
+      aal: 'aal1',
+    });
+    expect(
+      result.response.claimsAndScopeOverrideDetails?.idTokenGeneration?.claimsToAddOrOverride,
+    ).toEqual({ app_user_id: SUPABASE_ID });
+  });
+
+  it('issues aal2 only to accounts with TOTP on', async () => {
+    const lookup = vi.fn(async () => ['SOFTWARE_TOKEN_MFA']);
+    const result = await createPreTokenHandler(lookup)(event({ sub: COGNITO_SUB }));
+    expect(lookup).toHaveBeenCalledWith('us-east-1_pool', COGNITO_SUB);
+    expect(access(result)?.aal).toBe('aal2');
+
+    const sms = await createPreTokenHandler(async () => ['SMS_MFA'])(event({ sub: COGNITO_SUB }));
+    expect(access(sms)?.aal).toBe('aal1');
+  });
+
+  it('fails closed to aal1 when the lookup fails', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const handler = createPreTokenHandler(async () => {
+      throw Object.assign(new Error('boom'), { name: 'ThrottlingException' });
+    });
+    expect(access(await handler(event({ sub: COGNITO_SUB })))?.aal).toBe('aal1');
+    // Never the attributes of the user.
+    expect(JSON.stringify(error.mock.calls)).not.toContain(COGNITO_SUB);
+    error.mockRestore();
+  });
+
+  it('never issues the role of the platform or a token without a user', async () => {
+    const handler = createPreTokenHandler(async () => []);
+    const result = await handler(event({ sub: COGNITO_SUB, 'custom:role': 'admin' }));
+    expect(access(result)?.role).toBe('authenticated');
+    await expect(handler(event({ sub: 'not-a-uuid' }))).rejects.toThrow();
+  });
+});

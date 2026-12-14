@@ -16,6 +16,7 @@
 // AWS2 · Amazon Location (maps, places and truck routes)
 
 // AWS3 · SMS with AWS End User Messaging
+export { smsStacks } from './sms-stack.js';
 
 // AWS4 · Web on Amplify Hosting
 

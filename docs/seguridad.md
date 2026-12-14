@@ -325,6 +325,17 @@ Migración `20261212000000_truck_route.sql` y Edge Function `trip-route-path`. N
 - **Un trazo de auto no se sirve como de camión:** la llave de la caché lleva proveedor, perfil del camión (con el peso) y puntos, y la función descarta una fila cuyo proveedor no es el que pidió. Con un aviso crítico de HERE (una vía prohibida para ese camión) el trazo se descarta entero.
 - **La ruta no cambia con el camión en camino:** HERE solo reemplaza un trazo de Google antes de la salida, y se revisa otra vez al guardarlo, con el viaje bloqueado.
 
+## SMS con AWS End User Messaging (AWS3, D60)
+
+Proveedor `aws` de la Edge Function `send-sms` y stack `TransportSms` ([sms-stack.ts](../infra/src/stacks/sms-stack.ts)). No hay tablas, roles ni RPC nuevas. Producción no cambia mientras `SEND_SMS_PROVIDER` no sea `aws`.
+
+- **Credencial de solo envío.** El usuario de IAM `/transport/…SupabaseSender…` no tiene contraseña de consola ni llave creada por CDK; Mateo crea la llave y la guarda solo en los secretos de la función. Su único permiso (en un grupo, sin políticas en línea) es `sms-voice:SendTextMessage` sobre el configuration set `transport-verification` (y el sender ID, si se registra). Con la llave no se puede leer, crear ni borrar nada, ni mandar voz o MMS. Una petición sin ese configuration set se evalúa contra `*` y se rechaza (**por verificar** con la llave real: ver release.md §7.4).
+- **Solo México, también fuera de la función.** El configuration set lleva una *protect configuration* que bloquea por SMS los 214 países restantes de la tabla de AWS. Si la llave se filtra, no sirve para mandar SMS caros al extranjero (toll fraud). La función sigue revisando el prefijo (`+52` por defecto) antes de llamar a AWS.
+- **Tope de gasto.** `MaxPrice` por mensaje (US$0.15 por defecto), el límite mensual de la cuenta (US$1 al empezar; Mateo lo sube solo hasta US$10 en staging y US$50 en producción) y alarmas al 50 % y al 90 % de ese límite, por volumen por hora y por mensajes bloqueados por Protect, en un tema de SNS cifrado con su propia llave de KMS (rotación anual) que exige TLS.
+- **La firma.** SigV4 con Web Crypto (`sigv4.ts`), probada con los vectores publicados por AWS. La región forma parte del host, así que solo se acepta con forma de región (`us-east-1`); el configuration set, el remitente y el precio se validan con los patrones de la API. Sin llave válida la función responde 503 y no manda nada.
+- **Logs.** Ni el teléfono, ni el código, ni la llave, ni la firma llegan a los logs; de un error de AWS solo se guarda el estado HTTP y el tipo (`ValidationException`, `AccessDeniedException`…), nunca el cuerpo, que puede repetir el número. El configuration set no tiene destino de eventos porque los eventos de SMS traen el número.
+- **El texto** sigue siendo `phoneVerificationCopy.sms`: los 6 dígitos primero, en español, sin enlaces. `TimeToLive` de 600 segundos: un SMS que no salió en 10 minutos ya no sirve y no se entrega.
+
 ## Dependencias
 
 `pnpm audit` corre en CI (job `audit`) y falla con cualquier aviso alto o crítico que no esté en la lista revisada (`auditConfig.ignoreGhsas` en `pnpm-workspace.yaml`).

@@ -124,7 +124,10 @@ describe('realtime authorizer', () => {
   });
 
   it('never caches past the token expiry', async () => {
-    const result = await authorize(subscribe(`/chat/${CONV}`, jwt({ exp: NOW + 10 })), deps().value);
+    const result = await authorize(
+      subscribe(`/chat/${CONV}`, jwt({ exp: NOW + 10 })),
+      deps().value,
+    );
     expect(result).toEqual({ isAuthorized: true, ttlOverride: 10 });
     const noExp = await authorize(subscribe(`/chat/${CONV}`, jwt({ sub: 'x' })), deps().value);
     expect(noExp).toEqual({ isAuthorized: true, ttlOverride: 0 });

@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { parseRequest, publish, PUBLISH_CHANNEL, signedPublish, type PublisherDeps } from './core.js';
+import {
+  parseRequest,
+  publish,
+  PUBLISH_CHANNEL,
+  signedPublish,
+  type PublisherDeps,
+} from './core.js';
 
 const A = '11111111-1111-4111-8111-111111111111';
 const B = '22222222-2222-4222-8222-222222222222';
@@ -11,7 +17,11 @@ function deps(answer: () => Promise<Response> | Response = () => Response.json({
     httpDomain: 'abc.appsync-api.us-east-1.amazonaws.com',
     region: 'us-east-1',
     credentials: () =>
-      Promise.resolve({ accessKeyId: 'AKIDEXAMPLE', secretAccessKey: 'secret', sessionToken: 'tok' }),
+      Promise.resolve({
+        accessKeyId: 'AKIDEXAMPLE',
+        secretAccessKey: 'secret',
+        sessionToken: 'tok',
+      }),
     fetch: fetch as unknown as typeof globalThis.fetch,
     log,
   };
@@ -72,9 +82,14 @@ describe('realtime publisher', () => {
 
   it('publishes every channel and counts failures without naming them', async () => {
     let call = 0;
-    const d = deps(() => (call++ === 0 ? Response.json({ failed: [] }) : new Response('', { status: 403 })));
+    const d = deps(() =>
+      call++ === 0 ? Response.json({ failed: [] }) : new Response('', { status: 403 }),
+    );
     const result = await publish(
-      { channels: [`/refresh/offers-load/${A}`, `/refresh/offers-negotiation/${B}`], table: 'offers' },
+      {
+        channels: [`/refresh/offers-load/${A}`, `/refresh/offers-negotiation/${B}`],
+        table: 'offers',
+      },
       d.value,
     );
     expect(result).toEqual({ published: 1, failed: 1 });

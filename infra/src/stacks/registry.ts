@@ -38,3 +38,4 @@ export { apiStacks } from './api-stack.js';
 export { functionsStacks } from './functions-stack.js';
 
 // AWS10 · Realtime with AppSync Events
+export { realtimeStacks } from './realtime-stack.js';

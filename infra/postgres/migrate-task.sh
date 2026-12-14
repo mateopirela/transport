@@ -10,6 +10,9 @@
 #     set again on every run, so the role always matches the secret. psql
 #     reads it with \getenv: it is never on a command line or in the log,
 #     and the cluster logs no statements (database-stack.ts).
+#   - REALTIME_PUBLISHER_ARN (AWS10, database-stack.ts) becomes the one row
+#     of app_realtime.publisher, the Lambda that the realtime triggers invoke
+#     with aws_lambda. Only where aws_lambda is installed (Aurora).
 #   - SMOKE_FIXTURES=1 (set by run-migration-task.sh in staging only, with
 #     STAGE=staging) adds the two accounts of the PostgREST smoke test.
 #
@@ -43,6 +46,29 @@ if [ -n "${AUTHENTICATOR_PASSWORD:-}" ]; then
   psql -X -q -v ON_ERROR_STOP=1 <<'SQL'
 \getenv authenticator_password AUTHENTICATOR_PASSWORD
 alter role authenticator with login connection limit 40 password :'authenticator_password';
+SQL
+fi
+
+if [ -n "${REALTIME_PUBLISHER_ARN:-}" ]; then
+  echo "realtime: publisher of the signals"
+  psql -X -q -v ON_ERROR_STOP=1 <<'SQL'
+\getenv publisher_arn REALTIME_PUBLISHER_ARN
+\o /dev/null
+select set_config('transport.publisher_arn', :'publisher_arn', false);
+\o
+do $$
+declare
+  v_arn text := current_setting('transport.publisher_arn');
+begin
+  if not exists (select 1 from pg_extension where extname = 'aws_lambda') then
+    raise notice 'aws_lambda is not installed: realtime signals stay off';
+    return;
+  end if;
+  insert into app_realtime.publisher (id, function_arn, region)
+  values (true, v_arn, split_part(v_arn, ':', 4))
+  on conflict (id) do update set function_arn = excluded.function_arn, region = excluded.region;
+end;
+$$;
 SQL
 fi
 

@@ -24,6 +24,7 @@ import {
   EDGE_FUNCTIONS,
   type EdgeFunctionSpec,
 } from '../../functions/edge/catalog.ts';
+import { databaseFunctionArnPattern } from './database-stack.js';
 import type { NetworkStack } from './network-stack.js';
 import type { StackFactory } from './types.js';
 
@@ -173,6 +174,17 @@ export class FunctionsStack extends Stack {
         principals: [new iam.AnyPrincipal()],
         actions: ['lambda:InvokeFunction'],
         resources: [cronFunctionArnPattern()],
+        conditions: { StringEquals: { 'aws:PrincipalAccount': Aws.ACCOUNT_ID } },
+      }),
+    );
+    // AWS10: and the realtime publisher (transport-<stage>-db-*), which the
+    // database triggers signal with aws_lambda.
+    this.lambdaEndpoint.addToPolicy(
+      new iam.PolicyStatement({
+        sid: 'InvokeDatabaseFunctionsOnly',
+        principals: [new iam.AnyPrincipal()],
+        actions: ['lambda:InvokeFunction'],
+        resources: [databaseFunctionArnPattern(config.stage)],
         conditions: { StringEquals: { 'aws:PrincipalAccount': Aws.ACCOUNT_ID } },
       }),
     );

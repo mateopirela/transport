@@ -107,7 +107,7 @@ describe('DatabaseStack', () => {
     });
   });
 
-  it('admits PostgreSQL only from the migration task, and sends nothing out', () => {
+  it('admits PostgreSQL only from the migration task, and sends only HTTPS inside the VPC', () => {
     const groups = staging.template.findResources('AWS::EC2::SecurityGroup', {
       Properties: { GroupDescription: Match.stringLikeRegexp('^Aurora PostgreSQL') },
     });
@@ -165,7 +165,19 @@ describe('DatabaseStack', () => {
       STAGE: 'staging',
     });
     expect(Object.keys(env).sort()).toEqual(
-      ['PGDATABASE', 'PGHOST', 'PGPORT', 'PGSSLMODE', 'PGSSLROOTCERT', 'PGUSER', 'STAGE'].sort(),
+      [
+        'PGDATABASE',
+        'PGHOST',
+        'PGPORT',
+        'PGSSLMODE',
+        'PGSSLROOTCERT',
+        'PGUSER',
+        'REALTIME_PUBLISHER_ARN',
+        'STAGE',
+      ].sort(),
+    );
+    expect(JSON.stringify(env.REALTIME_PUBLISHER_ARN)).toContain(
+      ':function:transport-staging-db-realtime-publisher',
     );
     const prodTask = only(production.template, 'AWS::ECS::TaskDefinition').Properties;
     const prodEnv = (prodTask.ContainerDefinitions as typeof containers)[0]?.Environment ?? [];
@@ -220,40 +232,44 @@ describe('DatabaseStack', () => {
     ]);
   });
 
-  it('lets Aurora invoke only the cron functions with aws_lambda (AWS9)', () => {
-    const cluster = only(staging.template, 'AWS::RDS::DBCluster');
-    expect(cluster.Properties.AssociatedRoles).toEqual([
-      {
-        FeatureName: 'Lambda',
-        RoleArn: { 'Fn::GetAtt': [expect.stringMatching(/^LambdaInvokeRole/), 'Arn'] },
-      },
-    ]);
-    const lambdaPolicies = (
-      Object.values(staging.template.findResources('AWS::IAM::Policy')) as Resource[]
-    )
-      .map(
-        (p) =>
-          p.Properties.PolicyDocument as { Statement: { Action: unknown; Resource: unknown }[] },
+  it('lets Aurora invoke only the cron and database functions with aws_lambda (AWS9, AWS10)', () => {
+    for (const [stage, { template }] of [
+      ['staging', staging],
+      ['production', production],
+    ] as const) {
+      const cluster = only(template, 'AWS::RDS::DBCluster');
+      expect(cluster.Properties.AssociatedRoles).toEqual([
+        {
+          FeatureName: 'Lambda',
+          RoleArn: { 'Fn::GetAtt': [expect.stringMatching(/^LambdaInvokeRole/), 'Arn'] },
+        },
+      ]);
+      const lambdaPolicies = (
+        Object.values(template.findResources('AWS::IAM::Policy')) as Resource[]
       )
-      .filter((doc) => JSON.stringify(doc).includes('lambda:InvokeFunction'));
-    expect(lambdaPolicies).toHaveLength(1);
-    expect(lambdaPolicies[0]?.Statement).toHaveLength(1);
-    expect(lambdaPolicies[0]?.Statement[0]?.Action).toBe('lambda:InvokeFunction');
-    expect(JSON.stringify(lambdaPolicies[0]?.Statement[0]?.Resource)).toContain(
-      ':function:transport-cron-*',
-    );
-    const roles = Object.values(
-      staging.template.findResources('AWS::IAM::Role', {
-        Properties: { Description: Match.stringLikeRegexp('aws_lambda') },
-      }),
-    ) as Resource[];
-    expect(roles).toHaveLength(1);
-    expect(JSON.stringify(roles[0]?.Properties.AssumeRolePolicyDocument)).toContain(
-      'rds.amazonaws.com',
-    );
-    expect(JSON.stringify(roles[0]?.Properties.AssumeRolePolicyDocument)).toContain(
-      'aws:SourceAccount',
-    );
+        .map(
+          (p) =>
+            p.Properties.PolicyDocument as { Statement: { Action: unknown; Resource: unknown }[] },
+        )
+        .filter((doc) => JSON.stringify(doc).includes('lambda:InvokeFunction'));
+      expect(lambdaPolicies).toHaveLength(1);
+      const statements = lambdaPolicies[0]?.Statement ?? [];
+      expect(statements).toHaveLength(2);
+      for (const statement of statements) expect(statement.Action).toBe('lambda:InvokeFunction');
+      expect(JSON.stringify(statements[0]?.Resource)).toContain(':function:transport-cron-*');
+      expect(JSON.stringify(statements[1]?.Resource)).toContain(
+        `:function:transport-${stage}-db-*`,
+      );
+      const roles = Object.values(
+        template.findResources('AWS::IAM::Role', {
+          Properties: { Description: Match.stringLikeRegexp('aws_lambda') },
+        }),
+      ) as Resource[];
+      expect(roles).toHaveLength(1);
+      const trust = JSON.stringify(roles[0]?.Properties.AssumeRolePolicyDocument);
+      expect(trust).toContain('rds.amazonaws.com');
+      expect(trust).toContain('aws:SourceAccount');
+    }
   });
 
   it('builds the migration image from the schema files only', () => {

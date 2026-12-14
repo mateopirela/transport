@@ -20,6 +20,8 @@ import {
   readTrackingState,
   writeTrackingState,
 } from './location-store';
+import { cognitoSessions } from './auth-backend-select';
+import { cognitoSessionSource } from './session-source';
 import { supabase } from './supabase';
 import { hasUnsentTripActions, syncTripQueueFor } from './trip-sync';
 
@@ -228,15 +230,32 @@ export async function stopTripTracking({ purge = false } = {}): Promise<void> {
 }
 
 // Signing out stops tracking and deletes the unsent points of the device; a
-// new sign-in deletes the points of any other user. No Supabase calls in the
-// callback (they would deadlock on the auth lock).
-supabase?.auth.onAuthStateChange((event, session) => {
-  if (event === 'SIGNED_OUT') {
-    void stopTripTracking({ purge: true }).catch(() => undefined);
-  } else if (session && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION')) {
-    void serial(() => purgePoints(session.user.id)).catch(() => undefined);
-  }
-});
+// new sign-in deletes the points of any other user. With
+// EXPO_PUBLIC_AUTH_BACKEND=cognito the Cognito session store says who is
+// signed in (AWS7/AWS8): a Supabase session left on the device by a
+// confirmation link is not the user. No Supabase calls in the callback (they
+// would deadlock on the auth lock).
+if (cognitoSessions) {
+  // undefined until the stored session is read.
+  let known: string | null | undefined;
+  cognitoSessionSource(cognitoSessions)((session) => {
+    const userId = session?.user.id ?? null;
+    if (userId && userId !== known) {
+      void serial(() => purgePoints(userId)).catch(() => undefined);
+    } else if (!userId && known) {
+      void stopTripTracking({ purge: true }).catch(() => undefined);
+    }
+    known = userId;
+  });
+} else {
+  supabase?.auth.onAuthStateChange((event, session) => {
+    if (event === 'SIGNED_OUT') {
+      void stopTripTracking({ purge: true }).catch(() => undefined);
+    } else if (session && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION')) {
+      void serial(() => purgePoints(session.user.id)).catch(() => undefined);
+    }
+  });
+}
 
 /** Unsent points of `userId` on the phone, refreshed whenever tracking changes. */
 export function useQueuedPointCount(userId: string | null): number {

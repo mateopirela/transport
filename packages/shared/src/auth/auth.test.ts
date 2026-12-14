@@ -359,53 +359,12 @@ describe('Cognito client', () => {
       'AssociateSoftwareToken',
       'VerifySoftwareToken',
       'SetUserMFAPreference',
-      // Sessions from before TOTP must not refresh into aal2 tokens.
+      // Sessions from before TOTP end.
       'GlobalSignOut',
     ]);
     expect(calls[2]?.body).toEqual({
       AccessToken: 'token',
       SoftwareTokenMfaSettings: { Enabled: true, PreferredMfa: true },
-    });
-  });
-
-  it('retries the sign-out of every device after turning TOTP on', async () => {
-    let attempts = 0;
-    const { calls, client } = fakeCognito({
-      VerifySoftwareToken: { Status: 'SUCCESS' },
-      SetUserMFAPreference: {},
-      GlobalSignOut: () => {
-        attempts += 1;
-        return attempts === 1 ? cognitoError('InternalErrorException') : {};
-      },
-    });
-    await client.verifyTotpEnrollment('token', '123456');
-    expect(calls.map((c) => c.operation)).toEqual([
-      'VerifySoftwareToken',
-      'SetUserMFAPreference',
-      'GlobalSignOut',
-      'GlobalSignOut',
-    ]);
-  });
-
-  it('turns TOTP off again when the sign-out of every device fails', async () => {
-    const { calls, client } = fakeCognito({
-      VerifySoftwareToken: { Status: 'SUCCESS' },
-      SetUserMFAPreference: {},
-      GlobalSignOut: cognitoError('InternalErrorException'),
-    });
-    await expect(client.verifyTotpEnrollment('token', '123456')).rejects.toBeInstanceOf(
-      CognitoAuthError,
-    );
-    expect(calls.map((c) => c.operation)).toEqual([
-      'VerifySoftwareToken',
-      'SetUserMFAPreference',
-      'GlobalSignOut',
-      'GlobalSignOut',
-      'SetUserMFAPreference',
-    ]);
-    expect(calls[4]?.body).toEqual({
-      AccessToken: 'token',
-      SoftwareTokenMfaSettings: { Enabled: false, PreferredMfa: false },
     });
   });
 

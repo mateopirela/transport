@@ -15,20 +15,17 @@ import { APP_USER_ID_ATTRIBUTE, APP_USER_ID_CLAIM, isUuid } from './claims.js';
  *   - `app_user_id`: the platform user id auth.uid() returns. Migrated
  *     accounts keep their Supabase uuid (custom:app_user_id); accounts
  *     created in Cognito use their `sub`, which is also a random uuid.
- *   - `aal`: `aal2` only when the account has TOTP turned on. is_admin()
- *     demands it (D46). The event does not say whether this sign-in passed
- *     the second factor, so the trigger asks Cognito for the account's MFA
- *     settings: with TOTP on, Cognito asks for the code on every sign-in
- *     (the pool keeps no remembered devices), so a sign-in of that account
- *     always passed it. A refresh (TokenGeneration_RefreshTokens) does not
- *     ask for the code, so a refresh token issued before TOTP was turned on
- *     would also get aal2: enrolling therefore ends with GlobalSignOut,
- *     which revokes every earlier refresh token of the account
- *     (verifyTotpEnrollment in packages/shared/src/auth/cognito.ts); if that
- *     sign-out fails, TOTP is turned off again. Only refresh tokens from a
- *     sign-in with the code are left. The event carries nothing about the
- *     session being refreshed (no auth_time or origin_jti), so this trigger
- *     cannot tell the sessions apart itself.
+ *   - `aal`: `aal2` only for a token from a sign-in (not a refresh) of an
+ *     account with TOTP turned on. is_admin() demands it (D46). The event
+ *     does not say whether this sign-in passed the second factor, so the
+ *     trigger asks Cognito for the account's MFA settings: with TOTP on,
+ *     Cognito asks for the code on every sign-in (the pool keeps no
+ *     remembered devices), so such a sign-in passed it. A refresh
+ *     (TokenGeneration_RefreshTokens) asks for no code and its event carries
+ *     nothing about the session (no auth_time or origin_jti), so a refresh
+ *     token issued before TOTP was turned on cannot be told apart: refreshed
+ *     tokens are always `aal1`, and the staff sign in again with the code
+ *     when their access token (1 hour) expires.
  *
  * Any doubt fails closed: no valid id means no token, and a failed lookup
  * means `aal1`.
@@ -69,17 +66,26 @@ export function platformUserId(attributes: Record<string, string>): string {
   return id.toLowerCase();
 }
 
+/**
+ * Token sources that come from a sign-in where Cognito asked for the TOTP
+ * code of an account that has it on. Refreshes, new-password challenges and
+ * device sign-ins are always aal1.
+ */
+export const AAL2_SOURCES: ReadonlySet<string> = new Set(['TokenGeneration_Authentication']);
+
 export function createPreTokenHandler(lookupMfa: MfaSettingsLookup) {
   return async (event: PreTokenGenerationV2Event): Promise<PreTokenGenerationV2Event> => {
     const appUserId = platformUserId(event.request.userAttributes);
 
     let aal: 'aal1' | 'aal2' = 'aal1';
-    try {
-      const methods = await lookupMfa(event.userPoolId, event.userName);
-      if (methods.includes('SOFTWARE_TOKEN_MFA')) aal = 'aal2';
-    } catch (error) {
-      // Only the error name: never the event (it carries the user's attributes).
-      console.error('MFA settings lookup failed; issuing aal1', (error as Error).name);
+    if (AAL2_SOURCES.has(event.triggerSource)) {
+      try {
+        const methods = await lookupMfa(event.userPoolId, event.userName);
+        if (methods.includes('SOFTWARE_TOKEN_MFA')) aal = 'aal2';
+      } catch (error) {
+        // Only the error name: never the event (it carries the user's attributes).
+        console.error('MFA settings lookup failed; issuing aal1', (error as Error).name);
+      }
     }
 
     event.response = {

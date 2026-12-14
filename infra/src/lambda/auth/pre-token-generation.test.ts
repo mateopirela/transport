@@ -8,10 +8,13 @@ import {
 const SUPABASE_ID = '0b4f3c2a-1d2e-4f50-8a9b-0c1d2e3f4a5b';
 const COGNITO_SUB = '9e8d7c6b-5a49-4382-9716-05f4e3d2c1b0';
 
-function event(attributes: Record<string, string>): PreTokenGenerationV2Event {
+function event(
+  attributes: Record<string, string>,
+  triggerSource = 'TokenGeneration_Authentication',
+): PreTokenGenerationV2Event {
   return {
     version: '2',
-    triggerSource: 'TokenGeneration_Authentication',
+    triggerSource,
     region: 'us-east-1',
     userPoolId: 'us-east-1_pool',
     userName: COGNITO_SUB,
@@ -64,6 +67,20 @@ describe('pre token generation', () => {
 
     const sms = await createPreTokenHandler(async () => ['SMS_MFA'])(event({ sub: COGNITO_SUB }));
     expect(access(sms)?.aal).toBe('aal1');
+  });
+
+  it('issues aal1 to refreshed tokens, which never passed the code', async () => {
+    const lookup = vi.fn(async () => ['SOFTWARE_TOKEN_MFA']);
+    for (const source of [
+      'TokenGeneration_RefreshTokens',
+      'TokenGeneration_NewPasswordChallenge',
+      'TokenGeneration_AuthenticateDevice',
+      'TokenGeneration_HostedAuth',
+    ]) {
+      const result = await createPreTokenHandler(lookup)(event({ sub: COGNITO_SUB }, source));
+      expect(access(result)).toMatchObject({ role: 'authenticated', aal: 'aal1' });
+    }
+    expect(lookup).not.toHaveBeenCalled();
   });
 
   it('fails closed to aal1 when the lookup fails', async () => {

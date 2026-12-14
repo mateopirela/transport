@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  Aws,
   CfnOutput,
   Duration,
   IgnoreMode,
@@ -50,6 +51,20 @@ export const DATABASE_PARAMETERS = {
   /** Secret with the password of the role authenticator (AWS8, PostgREST). */
   authenticatorSecretArn: '/transport/database/authenticator-secret-arn',
 } as const;
+
+/**
+ * Lambda functions that Postgres invokes with aws_lambda (AWS10, and AWS9's
+ * functions later) are named `transport-<stage>-db-<name>`: the cluster's
+ * Lambda role may invoke those and nothing else.
+ */
+export const DATABASE_LAMBDA_PREFIX = (stage: Stage) => `transport-${stage}-db-`;
+export const databaseLambdaName = (stage: Stage, name: string) =>
+  `${DATABASE_LAMBDA_PREFIX(stage)}${name}`;
+export const databaseFunctionArnPattern = (stage: Stage) =>
+  `arn:${Aws.PARTITION}:lambda:${Aws.REGION}:${Aws.ACCOUNT_ID}:function:${DATABASE_LAMBDA_PREFIX(stage)}*`;
+
+/** The publisher of the realtime signals (realtime-stack.ts, AWS10). */
+export const REALTIME_PUBLISHER = 'realtime-publisher';
 
 /** The login of PostgREST (infra/postgres/compat/00_roles.sql, AWS8). */
 export const AUTHENTICATOR_USERNAME = 'authenticator';
@@ -231,13 +246,23 @@ export class DatabaseStack extends Stack {
       assumedBy: new iam.ServicePrincipal('rds.amazonaws.com', {
         conditions: { StringEquals: { 'aws:SourceAccount': this.account } },
       }),
-      description: 'Aurora aws_lambda: invoke the cron functions transport-cron-* only (AWS9)',
+      description:
+        'Aurora aws_lambda: invoke the cron functions transport-cron-* (AWS9) and the database functions transport-<stage>-db-* (AWS10) only',
     });
     this.lambdaInvokeRole.addToPolicy(
       new iam.PolicyStatement({
         sid: 'InvokeCronFunctions',
         actions: ['lambda:InvokeFunction'],
         resources: [cronFunctionArnPattern()],
+      }),
+    );
+    // AWS10: the triggers of supabase/migrations signal the realtime
+    // publisher (realtime-stack.ts), named transport-<stage>-db-*.
+    this.lambdaInvokeRole.addToPolicy(
+      new iam.PolicyStatement({
+        sid: 'InvokeDatabaseFunctions',
+        actions: ['lambda:InvokeFunction'],
+        resources: [databaseFunctionArnPattern(config.stage)],
       }),
     );
     cfnCluster.associatedRoles = [
@@ -252,6 +277,11 @@ export class DatabaseStack extends Stack {
       id: `AwsSolutions::AwsSolutions-IAM5[Resource::arn:<AWS::Partition>:lambda:<AWS::Region>:<AWS::AccountId>:function:transport-cron-*]`,
       reason:
         'Only the cron functions of this account, by their fixed name prefix (infra/functions/edge/catalog.ts). Naming each one would make the database stack depend on the functions stack and back.',
+    });
+    Validations.of(this.lambdaInvokeRole).acknowledge({
+      id: `AwsSolutions::AwsSolutions-IAM5[Resource::arn:<AWS::Partition>:lambda:<AWS::Region>:<AWS::AccountId>:function:${DATABASE_LAMBDA_PREFIX(config.stage)}*]`,
+      reason:
+        'The database invokes a small family of functions named by convention (transport-<stage>-db-*), created by later stacks after this one; their ARNs cannot be referenced here without a dependency cycle.',
     });
 
     // The login of PostgREST (AWS8). compat/00_roles.sql creates the role
@@ -346,6 +376,8 @@ export class DatabaseStack extends Stack {
         PGSSLROOTCERT: '/etc/ssl/rds/global-bundle.pem',
         // migrate-task.sh adds the smoke test accounts only in staging.
         STAGE: config.stage,
+        // migrate-task.sh points app_realtime.publisher here (AWS10).
+        REALTIME_PUBLISHER_ARN: `arn:${Aws.PARTITION}:lambda:${Aws.REGION}:${Aws.ACCOUNT_ID}:function:${databaseLambdaName(config.stage, REALTIME_PUBLISHER)}`,
       },
       secrets: {
         PGPASSWORD: ecs.Secret.fromSecretsManager(this.masterSecret, 'password'),

@@ -122,7 +122,7 @@ describe('FunctionsStack', () => {
     }
   });
 
-  it('opens a Lambda endpoint that only invokes the cron functions of this account', () => {
+  it('opens a Lambda endpoint that only invokes the cron and database functions of this account', () => {
     const endpoints = resources(staging.template, 'AWS::EC2::VPCEndpoint');
     expect(endpoints).toHaveLength(1);
     const [endpoint] = endpoints;
@@ -131,11 +131,14 @@ describe('FunctionsStack', () => {
     expect(JSON.stringify(endpoint?.Properties.ServiceName)).toContain('lambda');
     const statements = (endpoint?.Properties.PolicyDocument as { Statement: Statement[] })
       .Statement;
-    expect(statements).toHaveLength(1);
-    const [statement] = statements;
-    expect(statement?.Action).toBe('lambda:InvokeFunction');
-    expect(JSON.stringify(statement?.Resource)).toContain(`:function:${CRON_FUNCTION_PREFIX}*`);
-    expect(JSON.stringify(statement?.Condition)).toContain('aws:PrincipalAccount');
+    // AWS9: the cron functions; AWS10: the realtime publisher (transport-<stage>-db-*).
+    expect(statements).toHaveLength(2);
+    for (const statement of statements) {
+      expect(statement.Action).toBe('lambda:InvokeFunction');
+      expect(JSON.stringify(statement.Condition)).toContain('aws:PrincipalAccount');
+    }
+    expect(JSON.stringify(statements[0]?.Resource)).toContain(`:function:${CRON_FUNCTION_PREFIX}*`);
+    expect(JSON.stringify(statements[1]?.Resource)).toContain(':function:transport-staging-db-*');
     // One AZ in staging, two in production (like the endpoints of AWS1).
     expect((endpoint?.Properties.SubnetIds as unknown[]).length).toBe(1);
     const [productionEndpoint] = resources(production.template, 'AWS::EC2::VPCEndpoint');

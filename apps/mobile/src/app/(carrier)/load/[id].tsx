@@ -90,7 +90,7 @@ export default function LoadDetail() {
   // New offers or answers of the shipper refresh the negotiation.
   useEffect(() => {
     if (!carrier) return undefined;
-    return watchLoadOffers(carrier.client, id, () => void reload());
+    return watchLoadOffers(carrier.client, id, () => void reload(), carrier.companyId);
   }, [carrier, id, reload]);
 
   const header = <Stack.Screen options={{ title: copy.title }} />;

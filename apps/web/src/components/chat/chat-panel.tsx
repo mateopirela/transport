@@ -3,6 +3,7 @@
 import {
   CHAT_ATTACHMENT_TYPES,
   chatAttachmentPath,
+  chatChannel,
   chatCopy,
   chatSenderLabel,
   formatDateTime,
@@ -17,7 +18,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Notice } from '@/components/auth-forms';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { markConversationRead, sendMessage } from '@/lib/chat/actions';
+import { markConversationRead, recentChat, sendMessage } from '@/lib/chat/actions';
 import {
   attachmentIssue,
   CHAT_PAGE_SIZE,
@@ -31,7 +32,13 @@ import {
 } from '@/lib/chat/messages';
 import { chatAttachmentHref, type WebArea } from '@/lib/routing';
 import { fileStorage } from '@/lib/file-storage';
-import { channelTopic, createBrowserSupabase, subscribeAsUser } from '@/lib/supabase/browser';
+import { subscribeRealtime } from '@/lib/realtime/browser';
+import {
+  channelTopic,
+  createBrowserSupabase,
+  subscribeAsUser,
+  type BrowserSupabase,
+} from '@/lib/supabase/browser';
 import { cn } from '@/lib/utils';
 
 const ACCEPT = Object.keys(CHAT_ATTACHMENT_TYPES).join(',');
@@ -97,67 +104,102 @@ export function ChatPanel({
         void markConversationRead(conversationId, latestShown.current);
       }
     };
+    const subscribeSupabase = (supabase: BrowserSupabase) => {
+      const filter = `conversation_id=eq.${conversationId}`;
+      // Messages and markers written before the channel joined (or while it
+      // was disconnected) never arrive by Realtime: fetch them on each join.
+      const catchUp = async () => {
+        const [recent, markers] = await Promise.all([
+          supabase
+            .from('messages')
+            .select(MESSAGE_COLUMNS)
+            .eq('conversation_id', conversationId)
+            .order('created_at', { ascending: false })
+            .limit(CHAT_PAGE_SIZE),
+          supabase
+            .from('message_reads')
+            .select('user_id, last_read_at')
+            .eq('conversation_id', conversationId),
+        ]);
+        if (recent.data)
+          setLive((current) => mergeMessages(current, recent.data.map(toChatMessage)));
+        if (markers.data) setLiveReads((current) => mergeReads(current, markers.data));
+        const newest = recent.data?.[0];
+        if (newest && document.visibilityState === 'visible') {
+          void markConversationRead(conversationId, newest.id);
+        }
+      };
+      return subscribeAsUser(supabase, () =>
+        supabase
+          .channel(channelTopic(`chat:${conversationId}`))
+          .on<Tables<'messages'>>(
+            'postgres_changes',
+            { event: 'INSERT', schema: 'public', table: 'messages', filter },
+            ({ new: row }) => {
+              const message = toChatMessage(row);
+              setLive((current) => mergeMessages(current, [message]));
+              if (message.sender_id !== viewerId && document.visibilityState === 'visible') {
+                void markConversationRead(conversationId, message.id);
+              }
+            },
+          )
+          // A message is only ever updated when its sender's account is deleted
+          // (D18): it stays, now as "Cuenta eliminada".
+          .on<Tables<'messages'>>(
+            'postgres_changes',
+            { event: 'UPDATE', schema: 'public', table: 'messages', filter },
+            ({ new: row }) => setLive((current) => mergeMessages(current, [toChatMessage(row)])),
+          )
+          .on<Tables<'message_reads'>>(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'message_reads', filter },
+            ({ new: row }) => {
+              if ('user_id' in row && 'last_read_at' in row) {
+                setLiveReads((current) =>
+                  mergeReads(current, [{ user_id: row.user_id, last_read_at: row.last_read_at }]),
+                );
+              }
+            },
+          )
+          .subscribe((status) => {
+            if (status === 'SUBSCRIBED') void catchUp();
+          }),
+      );
+    };
     markShownRead();
-    const supabase = createBrowserSupabase();
-    if (!supabase) return;
-    const filter = `conversation_id=eq.${conversationId}`;
-    // Messages and markers written before the channel joined (or while it
-    // was disconnected) never arrive by Realtime: fetch them on each join.
-    const catchUp = async () => {
-      const [recent, markers] = await Promise.all([
-        supabase
-          .from('messages')
-          .select(MESSAGE_COLUMNS)
-          .eq('conversation_id', conversationId)
-          .order('created_at', { ascending: false })
-          .limit(CHAT_PAGE_SIZE),
-        supabase
-          .from('message_reads')
-          .select('user_id, last_read_at')
-          .eq('conversation_id', conversationId),
-      ]);
-      if (recent.data) setLive((current) => mergeMessages(current, recent.data.map(toChatMessage)));
-      if (markers.data) setLiveReads((current) => mergeReads(current, markers.data));
-      const newest = recent.data?.[0];
-      if (newest && document.visibilityState === 'visible') {
+    // The newest message this effect already marked read from a catch-up: on
+    // AWS every write to message_reads signals the conversation again, so
+    // marking the same message on each catch-up would loop (read, signal,
+    // catch-up, read...). Only a newer message is marked.
+    let markedFromCatchUp: string | null = null;
+    // Merges what a catch-up read and marks the newest as read.
+    const merge = (fresh: ChatMessage[], markers: ChatRead[]) => {
+      setLive((current) => mergeMessages(current, fresh));
+      setLiveReads((current) => mergeReads(current, markers));
+      const newest = fresh[0];
+      if (newest && newest.id !== markedFromCatchUp && document.visibilityState === 'visible') {
+        markedFromCatchUp = newest.id;
         void markConversationRead(conversationId, newest.id);
       }
     };
-    const unsubscribe = subscribeAsUser(supabase, () =>
-      supabase
-        .channel(channelTopic(`chat:${conversationId}`))
-        .on<Tables<'messages'>>(
-          'postgres_changes',
-          { event: 'INSERT', schema: 'public', table: 'messages', filter },
-          ({ new: row }) => {
-            const message = toChatMessage(row);
-            setLive((current) => mergeMessages(current, [message]));
-            if (message.sender_id !== viewerId && document.visibilityState === 'visible') {
-              void markConversationRead(conversationId, message.id);
-            }
-          },
-        )
-        // A message is only ever updated when its sender's account is deleted
-        // (D18): it stays, now as "Cuenta eliminada".
-        .on<Tables<'messages'>>(
-          'postgres_changes',
-          { event: 'UPDATE', schema: 'public', table: 'messages', filter },
-          ({ new: row }) => setLive((current) => mergeMessages(current, [toChatMessage(row)])),
-        )
-        .on<Tables<'message_reads'>>(
-          'postgres_changes',
-          { event: '*', schema: 'public', table: 'message_reads', filter },
-          ({ new: row }) => {
-            if ('user_id' in row && 'last_read_at' in row) {
-              setLiveReads((current) =>
-                mergeReads(current, [{ user_id: row.user_id, last_read_at: row.last_read_at }]),
-              );
-            }
-          },
-        )
-        .subscribe((status) => {
-          if (status === 'SUBSCRIBED') void catchUp();
-        }),
+    // On AWS (AWS10) a signal only says that the conversation changed: the
+    // server reads it again through its data client (RLS applies).
+    const catchUpFromServer = async () => {
+      const recent = await recentChat(conversationId);
+      if (recent) merge(recent.messages, recent.reads);
+    };
+    const unsubscribe = subscribeRealtime(
+      chatChannel(conversationId),
+      { onSignal: () => void catchUpFromServer(), onJoin: () => void catchUpFromServer() },
+      () => {
+        const supabase = createBrowserSupabase();
+        if (!supabase) {
+          return () => {
+            // Without Supabase nothing was opened.
+          };
+        }
+        return subscribeSupabase(supabase);
+      },
     );
     // Messages that arrived while the tab was hidden are read on return.
     const onVisible = () => markShownRead();

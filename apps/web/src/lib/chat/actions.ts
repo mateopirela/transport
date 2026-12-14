@@ -3,7 +3,13 @@
 import { chatCopy, messageFormSchema, uuidField, type Json } from '@transport/shared';
 
 import { createClient } from '../supabase/server';
-import { MESSAGE_COLUMNS, toChatMessage, type ChatMessage } from './messages';
+import {
+  CHAT_PAGE_SIZE,
+  MESSAGE_COLUMNS,
+  toChatMessage,
+  type ChatMessage,
+  type ChatRead,
+} from './messages';
 
 /**
  * Sends a chat message with send_message, which checks that the caller takes
@@ -55,4 +61,32 @@ export async function markConversationRead(conversationId: string, messageId?: s
     p_conversation_id: conversationId,
     p_message_id: messageId,
   });
+}
+
+/**
+ * The latest messages and the read markers of a conversation, read through
+ * the server's data client (RLS: only a participant gets anything). The chat
+ * reloads them after a realtime signal on AWS (AWS10), where the browser has
+ * no data client of its own.
+ */
+export async function recentChat(
+  conversationId: string,
+): Promise<{ messages: ChatMessage[]; reads: ChatRead[] } | null> {
+  if (!uuidField.safeParse(conversationId).success) return null;
+  const supabase = await createClient();
+  if (!supabase) return null;
+  const [recent, markers] = await Promise.all([
+    supabase
+      .from('messages')
+      .select(MESSAGE_COLUMNS)
+      .eq('conversation_id', conversationId)
+      .order('created_at', { ascending: false })
+      .limit(CHAT_PAGE_SIZE),
+    supabase
+      .from('message_reads')
+      .select('user_id, last_read_at')
+      .eq('conversation_id', conversationId),
+  ]);
+  if (recent.error || markers.error) return null;
+  return { messages: recent.data.map(toChatMessage), reads: markers.data };
 }

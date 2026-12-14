@@ -126,7 +126,13 @@ export default async function CarrierLoadPage({
 
   return (
     <>
-      <RealtimeRefresh table="offers" column="load_id" value={load.id} />
+      {/* Only its own offers: a carrier never follows its competitors (AWS10). */}
+      <RealtimeRefresh
+        table="offers"
+        column="load_id"
+        value={load.id}
+        carrierCompanyId={companyId}
+      />
       {back}
       <PageHeader
         title={loadRoute(load)}

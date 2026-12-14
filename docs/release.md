@@ -261,7 +261,7 @@ Si un despliegue falla a la mitad (p. ej. migraciones aplicadas pero falló la w
 - Antes del primer viaje real: aviso de privacidad y términos **revisados por un abogado** (hoy son borradores: `packages/shared/src/copy/legal.ts`, `draft: true`), empresa de JP aprobada por el Admin y sus documentos al día.
 - **Soporte por WhatsApp (I2, D41):** el número de soporte (el WhatsApp Business de JP) **no es una variable de entorno ni va en el repo**: es el ajuste `support.whatsapp` de `platform_settings`. Después de desplegar, el Admin lo captura en la web, **Admin → Ajustes** (`/admin/ajustes`), junto con el horario opcional (`support.hours`). Mientras esté vacío, "Ayuda" no aparece en la app ni en la web; cada cambio queda en la bitácora.
 
-## 7. AWS (D60, AWS1)
+## 7. AWS (D60, AWS1, AWS4)
 
 La migración a AWS ([plan-aws.md](plan-aws.md)) se prepara en paralelo. Producción sigue en Supabase y Vercel hasta el corte que aprueba Mateo; nada de esta sección cambia lo que ven los usuarios.
 
@@ -296,6 +296,44 @@ pnpm --filter @transport/infra synth   # cdk synth --strict de staging y producc
 - `src/stacks/network-stack.ts` (`TransportNetwork`): VPC `10.40.0.0/16` en 2 AZ, subredes públicas (solo para balanceadores; nada recibe IP pública al arrancar) y privadas aisladas, **sin NAT Gateway**. Endpoint de gateway para S3 y endpoints de interfaz para Secrets Manager, ECR (API y Docker), CloudWatch Logs y STS, que solo aceptan principales de la misma cuenta. Flow logs de todo el tráfico (30 días en staging, 365 en producción). El security group por defecto queda sin reglas.
 - `src/stacks/registry.ts`: cada bloque (AWS2 a AWS10) escribe su stack en su propio archivo `src/stacks/<nombre>-stack.ts`, exporta una `StackFactory` y agrega **una línea** debajo del comentario de su bloque. Cada bloque tiene su propio renglón, así que los PR en paralelo no chocan.
 - cdk-nag (`AwsSolutions`) revisa todos los stacks en cada synth. Un error rompe `cdk synth` y `cdk deploy`; con `--strict` también una advertencia. Si una regla no aplica, se reconoce en el código con `Validations.of(construct).acknowledge({ id, reason })` y el motivo; nunca sin motivo.
+
+### 7.4 Web en AWS Amplify (AWS4, solo staging)
+
+Despliegue **de prueba y sin tráfico** de la web en la cuenta `transport-staging`. El dominio y Vercel no cambian; la web de los usuarios sigue en Vercel hasta el corte (AWS11).
+
+**Por qué no es CDK:** el único recurso de Amplify que tiene CloudFormation (y por lo tanto CDK) es el de Amplify Hosting clásico (`AWS::Amplify::App`), y su documentación lo limita a Next.js 15. La web usa Next.js 16.4 con `proxy.ts`. La versión actual de AWS Amplify (CLI `aws amplifygen3`) sí soporta Next.js 16.2 o posterior y `proxy.ts` (corre en su propio cómputo, antes del caché), pero su app y sus entornos no tienen recurso de CloudFormation. Por eso el job `web` de [deploy-aws.yml](../.github/workflows/deploy-aws.yml) despliega con esa CLI, con el mismo rol OIDC del environment `staging`, y no hay stack `TransportWeb` en `infra/`.
+
+Qué hace el job `web` (en cada push a `main`, y en una ejecución manual solo si se elige `staging`; con `production` no corre):
+
+1. Revisa las variables del environment y que la llave de Supabase no sea secreta (`sb_secret_…` o un JWT con `role: service_role`): lo que empieza con `NEXT_PUBLIC_` queda en el JavaScript que descarga cualquiera.
+2. Compila con [scripts/amplify-web-build.sh](../scripts/amplify-web-build.sh) **antes** de tener credenciales de AWS: instala con `node_modules` plano (`nodeLinker=hoisted`, solo en ese comando; el adaptador no puede empaquetar los enlaces del almacén aislado de pnpm para el cómputo de `proxy.ts`), corre el adaptador de Next.js de Amplify (`@aws-amplifygen3/adapter-nextjs`, fijo en el lockfile) y revisa que `.amplify/deployment-manifest.json` traiga el cómputo del servidor y el de `proxy.ts`, en Node.js 24.
+3. Instala la AWS CLI v2 más reciente (la del runner puede no traer `amplifygen3`), asume el rol y comprueba que la cuenta sea 319698060311.
+4. `aws amplifygen3 deploy --prebuilt --app transport-web --env preview` desde `apps/web` (lee [apps/web/amplify.jsonc](../apps/web/amplify.jsonc)). La primera vez crea la app `transport-web`. Sube lo compilado, sin compilar del lado de Amplify, y espera a que termine.
+5. Prueba de humo contra la URL que imprime el despliegue: `/login` responde 200 y `/cliente` sin sesión redirige a `/login` (la redirección la hace `proxy.ts`). La URL queda en el resumen del job.
+
+En los PR, CI corre `web (amplify build)`: el mismo script, sin credenciales ni despliegue.
+
+**Variables** (Settings → Environments → `staging` → _Variables_, no secretos; son las mismas que ya recibe cualquier navegador):
+
+| Variable | Valor |
+| --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | URL del proyecto de Supabase (hoy el de producción: no hay uno de pruebas) |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Llave anon (publishable) de ese proyecto. **Nunca** la service role ni una `sb_secret_…`: el job la rechaza |
+
+Sin ellas la web se despliega igual y muestra su aviso de "sin configurar" (nadie puede iniciar sesión), lo que basta para probar que Next.js 16.4 y `proxy.ts` corren en Amplify. Con ellas, la copia en Amplify habla con el Supabase de producción con la misma llave pública y las mismas reglas (RLS) que la web de Vercel. Los correos de Auth siguen apuntando a la URL de Vercel: la de Amplify no está en la lista de redirecciones de Supabase y no se agrega mientras sea de prueba.
+
+**Si falla:**
+
+| Qué falla | Qué hacer |
+| --- | --- |
+| `web (amplify build)` en un PR | Leer el error del adaptador. Si es un paquete que el cómputo de `proxy.ts` no puede empaquetar, revisar que la instalación sea plana (el script falla si encuentra el almacén aislado). |
+| `aws: error: argument command: Invalid choice` con `amplifygen3` | La CLI instalada es vieja; el paso "Install the latest AWS CLI v2" debió actualizarla. |
+| El despliegue falla | `aws amplifygen3 logs get --app transport-web -e preview --log-type build -d <id>` con credenciales de la cuenta de staging (las tiene Mateo), o el enlace `Monitor:` del log del job. |
+| La prueba de humo falla | `aws amplifygen3 logs get --app transport-web -e preview` (log de ejecución) y `--log-type access`. |
+
+**Costo:** el plan Basic de Amplify no cobra cuota fija; se paga por uso (solicitudes, cómputo y transferencia), casi cero sin tráfico (por verificar en la página de precios). La app crea su propio rol de IAM por entorno para compilar del lado de Amplify, que este repo no usa.
+
+**Para apagarlo:** Mateo borra la app `transport-web` en la consola de Amplify de la cuenta de staging (o `aws amplifygen3 app delete --app transport-web --yes`) y quita el job `web`.
 
 ### 7.3 Si falla
 

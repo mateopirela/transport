@@ -9,7 +9,7 @@ import root from '../../eslint.config.js';
 // Root rules plus the Next.js and React hooks rules for the web app.
 export default defineConfig(
   root,
-  { ignores: ['.next/**', 'next-env.d.ts'] },
+  { ignores: ['.next/**', '.amplify/**', 'next-env.d.ts'] },
   {
     files: ['**/*.{ts,tsx}'],
     languageOptions: { globals: { ...globals.browser } },

@@ -16,7 +16,8 @@ import { APP_USER_ID_ATTRIBUTE, APP_USER_ID_CLAIM, isUuid } from './claims.js';
  *     accounts keep their Supabase uuid (custom:app_user_id); accounts
  *     created in Cognito use their `sub`, which is also a random uuid.
  *   - `aal`: `aal2` only for a token from a sign-in (not a refresh) of an
- *     account with TOTP turned on. is_admin() demands it (D46). The event
+ *     account whose only MFA method is TOTP (with SMS MFA also on, the
+ *     sign-in may have used SMS). is_admin() demands it (D46). The event
  *     does not say whether this sign-in passed the second factor, so the
  *     trigger asks Cognito for the account's MFA settings: with TOTP on,
  *     Cognito asks for the code on every sign-in (the pool keeps no
@@ -81,7 +82,9 @@ export function createPreTokenHandler(lookupMfa: MfaSettingsLookup) {
     if (AAL2_SOURCES.has(event.triggerSource)) {
       try {
         const methods = await lookupMfa(event.userPoolId, event.userName);
-        if (methods.includes('SOFTWARE_TOKEN_MFA')) aal = 'aal2';
+        // TOTP must be the only method: with SMS MFA also on, the sign-in may
+        // have answered an SMS code instead, and the event does not say which.
+        if (methods.includes('SOFTWARE_TOKEN_MFA') && methods.length === 1) aal = 'aal2';
       } catch (error) {
         // Only the error name: never the event (it carries the user's attributes).
         console.error('MFA settings lookup failed; issuing aal1', (error as Error).name);

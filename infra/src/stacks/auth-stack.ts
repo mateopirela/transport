@@ -185,8 +185,8 @@ export class AuthStack extends Stack {
       // unless SMS MFA is on too ("Can't turn off SMS_MFA when SMS
       // configuration is set", first staging deploy). The apps never turn it
       // on for an account, and the pre token trigger only gives aal2 to
-      // accounts with TOTP; adding SMS MFA to one takes a session that
-      // already passed its TOTP.
+      // accounts whose only MFA method is TOTP, so an account with SMS MFA
+      // on gets aal1.
       mfaSecondFactor: { otp: true, sms: true, email: false },
       // The wording of the Supabase SMS hook (packages/shared/src/copy/identity.ts).
       userVerification: {

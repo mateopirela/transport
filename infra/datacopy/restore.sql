@@ -35,7 +35,11 @@ create table if not exists datacopy.paused_cron_jobs (
 insert into datacopy.paused_cron_jobs (jobid)
 select jobid from cron.job where active
 on conflict (jobid) do nothing;
-select cron.alter_job(jobid, active := false) from cron.job where active \g /dev/null
+-- An update of cron.job and not cron.alter_job: on Aurora the master user
+-- (rds_superuser) may update the table but has no execute on alter_job
+-- (the first staging rehearsal failed with "permission denied for function
+-- alter_job"). pg_cron reloads its jobs when cron.job changes.
+update cron.job set active = false where active;
 
 -- Rows per table in the dump (counts.tsv of dump-source.sh).
 create temporary table expected_counts (name text primary key, rows bigint not null) on commit drop;
@@ -106,8 +110,8 @@ end;
 $$;
 
 \if :resume_cron
-select cron.alter_job(p.jobid, active := true)
-from datacopy.paused_cron_jobs p join cron.job j on j.jobid = p.jobid \g /dev/null
+update cron.job set active = true
+where jobid in (select jobid from datacopy.paused_cron_jobs);
 delete from datacopy.paused_cron_jobs;
 \endif
 

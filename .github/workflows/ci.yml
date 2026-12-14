@@ -137,7 +137,13 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Apply compatibility layer and migrations, run pgTAP
+      # AWS13: infra/postgres/test.sh also runs PostgREST with throwaway keys
+      # made by Node.js (infra/postgrest/test.sh).
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Apply compatibility layer and migrations, run pgTAP and PostgREST
         run: sh infra/postgres/test.sh
 
   # Copy of the data to Aurora (AWS11): dump-source.sh against a seeded

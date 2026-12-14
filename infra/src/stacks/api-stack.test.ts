@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { describe, expect, it } from 'vitest';
 import { buildApp } from '../app.js';
@@ -7,6 +8,7 @@ import {
   API_PARAMETERS,
   ApiStack,
   POSTGREST_ADMIN_PORT,
+  POSTGREST_ENVIRONMENT,
   POSTGREST_PORT,
   REST_PATH_FUNCTION,
   apiStacks,
@@ -380,6 +382,25 @@ describe('ApiStack', () => {
     // The service starts only once the keys are in the secret.
     const service = only(staging.template, 'AWS::ECS::Service');
     expect(service.DependsOn?.some((d) => d.startsWith('JwksSyncResource'))).toBe(true);
+  });
+
+  it('tests PostgREST in CI with the same JWT settings (infra/postgrest/test.sh, AWS13)', () => {
+    const script = readFileSync(new URL('../../postgrest/test.sh', import.meta.url), 'utf8');
+    for (const name of [
+      'PGRST_DB_SCHEMAS',
+      'PGRST_DB_ANON_ROLE',
+      'PGRST_JWT_AUD',
+      'PGRST_DB_PRE_REQUEST',
+    ] as const) {
+      expect(script).toContain(`-e ${name}=${POSTGREST_ENVIRONMENT[name]} `);
+    }
+    expect(script).toContain(
+      `-e PGRST_JWT_ROLE_CLAIM_KEY='${POSTGREST_ENVIRONMENT.PGRST_JWT_ROLE_CLAIM_KEY}'`,
+    );
+    const dockerfile = readFileSync(new URL('../../postgrest/Dockerfile', import.meta.url), 'utf8');
+    const image = /FROM (docker\.io\/postgrest\/postgrest:\S+)/u.exec(dockerfile)?.[1];
+    expect(image).toBeDefined();
+    expect(script).toContain(image);
   });
 
   it('publishes the base URL for the apps and the outputs of the deploy workflow', () => {

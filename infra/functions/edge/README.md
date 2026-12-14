@@ -65,7 +65,7 @@ Una prueba revisa que cada carpeta de `supabase/functions` esté en `EDGE_FUNCTI
 
 Cada función lee dos secretos (JSON de `NOMBRE: valor`):
 
-- **El del API de datos**, compartido (`DataApiSecret…`, ARN en `/transport/functions/data-api-secret-arn`): `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`.
+- **El del API de datos**, compartido (`DataApiSecret…`, ARN en `/transport/functions/data-api-secret-arn`): `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`. Con `"DATA_BACKEND": "aws"` (AWS13) esos tres se ignoran: la función usa PostgREST en AWS (`DATA_URL`, variable que pone CDK) y un token de servicio firmado en KMS (`SERVICE_TOKEN_KEY_ARN`). Ningún secreto puede reemplazar esas dos variables.
 - **El suyo** (`<Función>Secret…`): las llaves de sus proveedores y sus ajustes. La descripción del secreto dice qué nombres lleva. Cualquier variable que lea el handler puede ir ahí (por ejemplo `LOG_LEVEL` o `SENTRY_ENVIRONMENT`).
 
 | Función                                                             | Su secreto                                                                                                                         |
@@ -88,7 +88,7 @@ CloudFormation escribe el valor inicial de cada secreto. Si en un PR cambia la p
 
 ## Pendiente (seguimiento)
 
-- **El rol de servicio contra PostgREST en AWS.** Los handlers usan la llave de servicio y verifican al usuario con `/auth/v1/user` de Supabase. PostgREST en AWS (AWS8) rechaza los tokens con `role = service_role` y Cognito no tiene `/auth/v1/user`. Mientras eso no cambie, estas Lambdas solo funcionan apuntando a un proyecto de Supabase; contra Aurora, las de cron responden error en el primer RPC. Es el mismo hueco que tiene `confirm` en `storage-signer` (AWS6). Hace falta una credencial de servicio que PostgREST acepte y validar el token de Cognito en los handlers.
+- ~~**El rol de servicio contra PostgREST en AWS.**~~ Hecho en AWS13: con `"DATA_BACKEND": "aws"` en el secreto del API de datos, `runtime.ts` llama a `DATA_URL` con un token `service_role` firmado en KMS (`infra/functions/service-token/`, [release.md §7.13](../../../docs/release.md#713-credencial-de-servicio-para-postgrest-aws13)) en lugar de la llave de servicio. Falta validar el token de Cognito en los handlers que llaman a `/auth/v1/user` (`trip-route-path`, `shared-document-url`, CFDI) y que `redeem-invitation` cree usuarios en Cognito.
 - ~~**Los clientes siguen llamando a Supabase.**~~ Hecho en AWS15: con `DATA_BACKEND=aws` la web y la app llaman a `<DATA_URL>/functions/v1/<nombre>`. Falta que los handlers acepten el token de Cognito (hoy lo revisan con `/auth/v1/user` de Supabase), igual que el punto anterior. `redeem-invitation` en la web sigue en el cliente de Supabase del navegador (es parte del registro, que sigue en Supabase Auth).
 - **Archivos de `documents` e `invoices`.** `shared-document-url` y las de CFDI siguen firmando y subiendo en Supabase Storage (`/storage/v1`). Moverlos a S3 cambia esos handlers.
 - **Sentry.** `_shared/sentry.ts` usa el SDK de Deno; en Lambda los errores solo van a CloudWatch.

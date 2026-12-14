@@ -450,7 +450,7 @@ Las Edge Functions corren también en Lambda con el mismo `handler.ts` ([infra/f
 - Cada rol solo escribe su log y lee sus dos secretos; las Lambdas no llaman ninguna API de AWS y están fuera de la VPC. No hay políticas administradas ni comodines en acciones (prueba de aserciones).
 - Ningún valor secreto está en el template ni en las variables de las Lambdas: solo los ARN de los secretos. Un secreto no puede reemplazar las variables del runtime (región, credenciales del rol). Los logs de lectura de secretos dicen cuál falló por su posición y el tipo de error, nunca el valor.
 
-Pendiente antes del corte (seguimiento): una credencial de servicio que PostgREST en AWS acepte (hoy rechaza `service_role`), ~~WAF o concurrencia reservada para las URL~~ (AWS15; la concurrencia espera la cuota), y rotar el secreto de cron.
+Pendiente antes del corte (seguimiento): ~~una credencial de servicio que PostgREST en AWS acepte~~ (AWS13, abajo), ~~WAF o concurrencia reservada para las URL~~ (AWS15; la concurrencia espera la cuota), y rotar el secreto de cron.
 
 ## Ruta de funciones y AWS WAF (AWS15)
 
@@ -478,3 +478,15 @@ El API de AppSync Events ([realtime-stack.ts](../infra/src/stacks/realtime-stack
 - **Logs.** El autorizador y la publicadora registran la operación y el resultado, nunca el token ni el canal (nombra usuarios y conversaciones). El aviso de Postgres solo lleva el código de error.
 - **En la web el token de acceso llega al navegador.** Para abrir el WebSocket, el navegador necesita el token de acceso de Cognito, así que una server action (`realtimeAccessToken`) se lo da cuando los datos están en AWS. Es el token de una hora que la app móvil ya tiene en memoria; el refresh token sigue solo en su cookie httpOnly. Esto cambia lo que decía AWS8 ("el token solo lo usan el servidor y `proxy.ts`").
 
+
+## Credencial de servicio de PostgREST (AWS13)
+
+Las Lambdas firman tokens `service_role` cortos con una llave de KMS ([release.md §7.13](release.md#713-credencial-de-servicio-para-postgrest-aws13)). Lo que se revisó:
+
+- **La llave privada no sale de KMS.** No hay secreto que copiar ni que rotar a mano, y cada firma queda en CloudTrail. La política de la llave niega `kms:Sign` a cualquier principal sin la etiqueta `transport-service-token = sign`, aunque su IAM lo permita (un administrador, el rol de despliegue, otra Lambda), y cualquier algoritmo que no sea RS256. La prueba de humo de staging confirma que el rol de despliegue recibe `AccessDenied`.
+- **Solo nueve roles firman.** Las 8 Lambdas de AWS9 y `storage-signer`, con `kms:Sign` sobre la llave de firma y la condición del algoritmo; ningún rol de la app tiene `*`, `kms:*` ni `kms:Sign*` (prueba de aserciones sobre toda la app). La web y la app no reciben la llave, su ARN ni un token: no hay variable, parámetro, RPC ni respuesta que los lleve.
+- **El token dice para qué es y dura poco.** `iss`, `aud`, `token_use`, `role` y 10 minutos de vida. PostgREST revisa firma, vencimiento y `aud` (`PGRST_JWT_AUD`); `auth.check_request()` exige el resto, incluida la audiencia (PostgREST la deja pasar si falta) y un máximo de 15 minutos entre `iat` y `exp`. Un token con cualquiera de esas marcas y no todas se rechaza, así que un token de Cognito no puede pedir `service_role` y uno de servicio no puede tener usuario. Probado contra PostgREST real en CI (`infra/postgrest/test.sh`) y en pgTAP.
+- **Firma ajena.** PostgREST elige la llave por `kid`; un token firmado con otra llave, con el `kid` real o sin `kid`, da 401 (CI y prueba de humo). Un token sin firma (`alg: none`) también.
+- **El token no sale de la función.** Solo se manda a `DATA_URL`, que pone CDK y que un secreto no puede reemplazar (tampoco `SERVICE_TOKEN_KEY_ARN`). Si KMS falla, el log guarda el nombre del error, nunca el mensaje. Las funciones con URL y `storage-signer` rechazan con 401 un token de servicio que llegue como credencial de un usuario, así que uno filtrado no se puede reusar por ellas.
+- **Límite conocido.** PostgREST no le dice a Postgres qué llave firmó, así que quien pueda firmar con la llave de servicio también podría armar un token de usuario. Esos mismos roles ya tienen `service_role`, que puede más, así que no les da poder nuevo; la protección es que solo ellos pueden firmar.
+- **Rotación** con `SERVICE_TOKEN_KEYS` en tres despliegues, sin cortar el servicio (release.md §7.13).

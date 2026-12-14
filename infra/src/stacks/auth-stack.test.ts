@@ -101,9 +101,11 @@ describe('AuthStack', () => {
         UserMigration: { 'Fn::GetAtt': [Match.stringLikeRegexp('^MigrateUser'), 'Arn'] },
       },
     });
-    const functions = Object.values(
-      staging.template.findResources('AWS::Lambda::Function'),
-    ) as Resource[];
+    // The two triggers (the third function is the AwsCustomResource one that
+    // sets the account default protect configuration).
+    const functions = Object.entries(staging.template.findResources('AWS::Lambda::Function'))
+      .filter(([id]) => !id.startsWith('AWS679f53fac002430cb0da5b7982bd2287'))
+      .map(([, fn]) => fn as Resource);
     expect(functions).toHaveLength(2);
     for (const fn of functions) {
       expect(fn.Properties.Runtime).toBe('nodejs26.x');
@@ -135,7 +137,14 @@ describe('AuthStack', () => {
     });
     for (const s of all) {
       expect(actionsOf(s).some((a) => a.endsWith(':*') || a === '*')).toBe(false);
-      expect(s.Resource).not.toBe('*');
+      // On "*" only the Cognito SMS send (next test) and removing the
+      // account default protect configuration, which names no resource.
+      if (s.Resource === '*') {
+        expect([
+          ['sms-voice:SendTextMessage'],
+          ['sms-voice:DeleteAccountDefaultProtectConfiguration'],
+        ]).toContainEqual(actionsOf(s));
+      }
     }
   });
 
@@ -153,9 +162,17 @@ describe('AuthStack', () => {
       actionsOf(s).includes('sms-voice:SendTextMessage'),
     );
     expect(send).toHaveLength(1);
-    expect(JSON.stringify(send[0]?.Resource)).toContain(
-      `configuration-set/${SMS_CONFIGURATION_SET}`,
-    );
+    // Cognito checks the role without the configuration set (IAM evaluates
+    // that against "*"); the Mexico-only rule holds account-wide instead.
+    expect(send[0]?.Resource).toBe('*');
+    expect(actionsOf(send[0] as never)).toEqual(['sms-voice:SendTextMessage']);
+    const accountDefault = JSON.stringify(staging.template.findResources('Custom::AWS'));
+    expect(accountDefault).toContain('SetAccountDefaultProtectConfiguration');
+    expect(accountDefault).toContain('DeleteAccountDefaultProtectConfiguration');
+    const pool = Object.values(
+      staging.template.findResources('AWS::Cognito::UserPool'),
+    )[0] as Resource & { DependsOn?: string[] };
+    expect(JSON.stringify(pool.DependsOn)).toContain('SmsAccountDefaultProtect');
     expect(statements(staging.template).some((s) => actionsOf(s).includes('sns:Publish'))).toBe(
       false,
     );

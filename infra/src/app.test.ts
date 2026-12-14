@@ -23,6 +23,14 @@ describe('buildApp', () => {
     });
   }
 
+  it('deploys TransportAuth after TransportSms, whose SSM parameters it reads', () => {
+    const app = testApp();
+    const { stacks } = buildApp(app, resolveStageConfig('staging'));
+    app.synth();
+    const auth = stacks.find((s) => s.stackName === 'TransportAuth');
+    expect(auth?.dependencies.map((s) => s.stackName)).toContain('TransportSms');
+  });
+
   it('creates the stacks of every registered block', () => {
     const app = testApp();
     const extra: StackFactory = (scope, { env, network }) => {

@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  Aspects,
   Aws,
   CfnOutput,
   Duration,
@@ -16,10 +17,11 @@ import { NodejsFunction, OutputFormat } from 'aws-cdk-lib/aws-lambda-nodejs';
 import * as logs from 'aws-cdk-lib/aws-logs';
 import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager';
 import * as ssm from 'aws-cdk-lib/aws-ssm';
+import * as cr from 'aws-cdk-lib/custom-resources';
 import type { Construct } from 'constructs';
 import type { Stage, StageConfig } from '../config.js';
 import { APP_USER_ID_ATTRIBUTE } from '../lambda/auth/claims.js';
-import { SMS_CONFIGURATION_SET } from './sms-stack.js';
+import { SMS_CONFIGURATION_SET, SMS_PARAMETERS, SMS_STACK_ID } from './sms-stack.js';
 import type { StackFactory } from './types.js';
 
 /**
@@ -141,10 +143,15 @@ export class AuthStack extends Stack {
           statements: [
             new iam.PolicyStatement({
               actions: ['sms-voice:SendTextMessage'],
-              // The configuration set of AWS3: it only lets SMS reach Mexico.
-              resources: [
-                `arn:${Aws.PARTITION}:sms-voice:${Aws.REGION}:${Aws.ACCOUNT_ID}:configuration-set/${SMS_CONFIGURATION_SET}`,
-              ],
+              // Scoped to the configuration set of AWS3 only, Cognito refused
+              // to create the pool ("Role does not have permission to send
+              // SMS with EUMS", first staging deploy). SendTextMessage is
+              // also authorized against the origination identity and the
+              // protect configuration, and which ones Cognito's check names
+              // is not documented. The Mexico-only rule is kept for every SMS
+              // of the account instead: the AWS3 protect configuration
+              // becomes the account default below.
+              resources: ['*'],
             }),
           ],
         }),
@@ -222,6 +229,8 @@ export class AuthStack extends Stack {
         region: Aws.REGION,
       },
     };
+
+    this.useProtectConfigurationAsAccountDefault(smsRole);
 
     // The pre token trigger reads the account's MFA settings. A separate
     // policy (not the role's default one) avoids a dependency cycle between
@@ -319,6 +328,75 @@ export class AuthStack extends Stack {
     });
   }
 
+  /**
+   * Makes the AWS3 protect configuration (only Mexico) the account default,
+   * so it applies to every SMS of the account, the Cognito ones included,
+   * with or without the configuration set. The pool waits for it.
+   */
+  private useProtectConfigurationAsAccountDefault(smsRole: iam.Role): void {
+    const protectConfigurationId = ssm.StringParameter.valueForStringParameter(
+      this,
+      SMS_PARAMETERS.protectConfigurationId,
+    );
+    const protectArn = `arn:${Aws.PARTITION}:sms-voice:${Aws.REGION}:${Aws.ACCOUNT_ID}:protect-configuration/${protectConfigurationId}`;
+    const call = (action: string, parameters?: Record<string, string>): cr.AwsSdkCall => ({
+      service: 'PinpointSMSVoiceV2',
+      action,
+      ...(parameters ? { parameters } : {}),
+      physicalResourceId: cr.PhysicalResourceId.of('transport-sms-account-default-protect'),
+    });
+    const accountDefault = new cr.AwsCustomResource(this, 'SmsAccountDefaultProtect', {
+      onCreate: call('SetAccountDefaultProtectConfiguration', {
+        ProtectConfigurationId: protectConfigurationId,
+      }),
+      onUpdate: call('SetAccountDefaultProtectConfiguration', {
+        ProtectConfigurationId: protectConfigurationId,
+      }),
+      onDelete: call('DeleteAccountDefaultProtectConfiguration'),
+      policy: cr.AwsCustomResourcePolicy.fromStatements([
+        new iam.PolicyStatement({
+          actions: ['sms-voice:SetAccountDefaultProtectConfiguration'],
+          resources: [protectArn],
+        }),
+        // This action names no resource (Service Authorization Reference).
+        new iam.PolicyStatement({
+          actions: ['sms-voice:DeleteAccountDefaultProtectConfiguration'],
+          resources: ['*'],
+        }),
+      ]),
+      installLatestAwsSdk: false,
+    });
+    // No SMS can leave through Cognito before the account default is set.
+    this.userPool.node.addDependency(accountDefault);
+    smsRole.node.addDependency(accountDefault);
+
+    Validations.of(smsRole).acknowledge({
+      id: 'AwsSolutions::AwsSolutions-IAM5[Resource::*]',
+      reason:
+        'Only sms-voice:SendTextMessage for the Cognito SMS role: Cognito refused the role scoped to the configuration set. The account default protect configuration (set here) keeps every SMS of the account limited to Mexico.',
+    });
+    Validations.of(accountDefault).acknowledge({
+      id: 'AwsSolutions::AwsSolutions-IAM5[Resource::*]',
+      reason:
+        'Only sms-voice:DeleteAccountDefaultProtectConfiguration, which names no resource, run when the stack is deleted.',
+    });
+    // AwsCustomResource runs on one function per stack, created at the stack
+    // level under this fixed id.
+    const sdkFunction = this.node.tryFindChild('AWS679f53fac002430cb0da5b7982bd2287');
+    if (!sdkFunction) throw new Error('AwsCustomResource function not found');
+    Validations.of(sdkFunction).acknowledge(
+      {
+        id: 'AwsSolutions::AwsSolutions-IAM4[Policy::arn:<AWS::Partition>:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole]',
+        reason:
+          'AWSLambdaBasicExecutionRole only lets the function write its own CloudWatch logs; CDK attaches it to the custom resource function.',
+      },
+      {
+        id: 'AwsSolutions::AwsSolutions-L1',
+        reason: 'The custom resource function uses the runtime CDK pins for AwsCustomResource.',
+      },
+    );
+  }
+
   private acknowledgeChecks(settings: AuthSettings): void {
     const acknowledgements = [
       {
@@ -354,8 +432,8 @@ export class AuthStack extends Stack {
 }
 
 /** AWS7 · Cognito. */
-export const authStacks: StackFactory = (scope, { config, env }) =>
-  new AuthStack(scope, 'TransportAuth', {
+export const authStacks: StackFactory = (scope, { config, env }) => {
+  const stack = new AuthStack(scope, 'TransportAuth', {
     env,
     config,
     settings: AUTH_SETTINGS[config.stage],
@@ -363,3 +441,16 @@ export const authStacks: StackFactory = (scope, { config, env }) =>
     description:
       'Transport sign-in: Cognito user pool, pre token generation and migrate user triggers (AWS7)',
   });
+  // TransportAuth reads the protect configuration id that TransportSms (AWS3)
+  // writes to SSM, so it deploys after it. The SMS stack is created after
+  // this factory runs (alphabetical order of the registry), so the
+  // dependency is added once every stack exists, before synthesis.
+  Aspects.of(stack).add({
+    visit(node) {
+      if (node !== stack) return;
+      const sms = scope.node.tryFindChild(SMS_STACK_ID);
+      if (sms instanceof Stack) stack.node.addDependency(sms);
+    },
+  });
+  return stack;
+};

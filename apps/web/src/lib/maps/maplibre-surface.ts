@@ -10,6 +10,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { mapColors } from '@/lib/map-colors';
 import { straightTrace } from '@/lib/route-trace';
 
+import { amazonRequest } from './referrer';
 import type { MapSurface, MapSurfaceOptions } from './surface';
 
 /** Mexico, before anything is fitted. */
@@ -45,6 +46,7 @@ export async function createMapLibreSurface(
     zoom: options.center ? (options.zoom ?? 9) : 4,
     cooperativeGestures: true,
     attributionControl: { compact: true },
+    transformRequest: amazonRequest,
   });
   try {
     await loaded(map);

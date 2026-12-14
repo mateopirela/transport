@@ -169,6 +169,11 @@ describe('createMapLibreSurface (AWS2)', () => {
     expect(style.searchParams.get('travel-modes')).toBe('Truck');
     expect(map?.options.center).toEqual([-102.5, 23.6]);
     expect(map?.options.cooperativeGestures).toBe(true);
+    // Token pages send no referrer; the key needs the origin (referrer.ts).
+    const transform = map?.options.transformRequest as (url: string) => unknown;
+    expect(transform(String(map?.options.style))).toMatchObject({
+      referrerPolicy: 'strict-origin',
+    });
   });
 
   it('centres on the given point and shows a crosshair when asked', async () => {

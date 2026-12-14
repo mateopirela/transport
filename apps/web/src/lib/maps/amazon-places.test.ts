@@ -58,6 +58,7 @@ describe('autocompletePlaces (AWS2)', () => {
       'https://places.geo.us-east-1.amazonaws.com/v2/autocomplete',
     );
     expect(url.searchParams.get('key')).toBe('web-key');
+    expect(call?.init.referrerPolicy).toBe('strict-origin');
     expect(JSON.parse(String(call?.init.body))).toEqual({
       QueryText: 'Av. Constitución',
       MaxResults: 5,

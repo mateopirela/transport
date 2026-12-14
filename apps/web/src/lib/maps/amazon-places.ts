@@ -10,6 +10,8 @@ import { amazonPlacesBase } from '@transport/shared';
 
 import type { AmazonPlaceFields } from '@/lib/loads/places';
 
+import { AMAZON_REFERRER_POLICY } from './referrer';
+
 export interface PlaceSuggestion {
   id: string;
   /** What the list shows ("Av. Constitución 100, Monterrey, N.L., México"). */
@@ -69,6 +71,7 @@ export async function autocompletePlaces(
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      referrerPolicy: AMAZON_REFERRER_POLICY,
       body: JSON.stringify({
         QueryText: typed,
         MaxResults: 5,
@@ -97,7 +100,7 @@ export async function getPlace(
   const params = new URLSearchParams({ 'intended-use': 'Storage', language: 'es', key });
   const response = await fetch(
     `${amazonPlacesBase(region)}/place/${encodeURIComponent(id)}?${params}`,
-    { method: 'GET', signal },
+    { method: 'GET', referrerPolicy: AMAZON_REFERRER_POLICY, signal },
   );
   if (!response.ok) throw new PlacesRequestError('GetPlace', response.status);
   const body = (await response.json()) as unknown;

@@ -125,6 +125,7 @@ export function AssignedRouteSection({
   const status = acknowledgementLine(route, viewer);
   const truck = isTruckRoute(route);
   const tolls = truck ? route.path?.tolls : null;
+  const tollsBy = route.path?.provider === 'aws' ? 'aws' : 'here';
   return (
     <>
       <SectionHeader title={copy.section} />
@@ -145,7 +146,7 @@ export function AssignedRouteSection({
           <StatusRow
             title={copy.truck.label}
             lines={[
-              ...(tolls ? [copy.truck.tolls(tolls.cents, tolls.at)] : []),
+              ...(tolls ? [copy.truck.tolls(tolls.cents, tolls.at, tollsBy)] : []),
               copy.truck.profile,
             ]}
           />

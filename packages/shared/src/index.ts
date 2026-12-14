@@ -41,6 +41,7 @@ export * from './roads';
 export * from './roads/assigned';
 export * from './roads/route-path';
 export * from './roads/toll-differences';
+export * from './maps/provider';
 export * from './roles';
 export * from './registration-errors';
 export * from './resend-cooldown';

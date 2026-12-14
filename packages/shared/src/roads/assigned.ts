@@ -13,7 +13,12 @@ import {
   type RoadDataStatus,
   type TollVehicleClass,
 } from './catalog';
-import { decodePolyline, type RoutePathProvider, type RoutePathSource } from './route-path';
+import {
+  decodePolyline,
+  isTruckPathProvider,
+  type RoutePathProvider,
+  type RoutePathSource,
+} from './route-path';
 import type { SuggestedRoute } from './suggest';
 
 export interface AssignedRoutePlace extends LatLng {
@@ -45,7 +50,10 @@ export interface AssignedRoutePath {
   /** Who drew a road trace; null for an approximate one (D31-E3). */
   provider: RoutePathProvider | null;
   points: LatLng[];
-  /** The tolls HERE counted for the truck's axles and when; null when it gave none. */
+  /**
+   * The tolls the truck's provider (Amazon Location or HERE) counted for its
+   * axles and when; null when it gave none or the trace is not a truck's.
+   */
   tolls: { cents: number; at: string } | null;
 }
 
@@ -140,10 +148,15 @@ function storedPath(row: Record<string, unknown>): AssignedRoute['path'] {
   const points = decodePolyline(polyline);
   if (!points || points.length < 2) return null;
   // A road trace without a known provider is never taken for a truck's.
-  const provider = source === 'road' ? (row.path_provider === 'here' ? 'here' : 'google') : null;
+  const provider =
+    source === 'road'
+      ? isTruckPathProvider(row.path_provider)
+        ? row.path_provider
+        : 'google'
+      : null;
   const cents = num(row.path_tolls_cents);
   const at = str(row.path_tolls_at);
-  const tolls = provider === 'here' && cents !== null && at ? { cents, at } : null;
+  const tolls = isTruckPathProvider(provider) && cents !== null && at ? { cents, at } : null;
   return { source, provider, points, tolls };
 }
 
@@ -259,7 +272,8 @@ export function assignedRoadPath(
 }
 
 /**
- * Whether the trace was drawn for the truck (HERE; W5, D31-E3). Any other one
+ * Whether the trace was drawn for the truck (Amazon Location or HERE; W5,
+ * D31-E3; AWS2). Any other one
  * (Google's, the approximate, the catalog's before the trip) does not
  * consider the restrictions of a truck, and the screens say so. The screens
  * also ask the server for the trace while it is not a truck's.
@@ -267,7 +281,7 @@ export function assignedRoadPath(
 export function isTruckRoute(
   route: Partial<Pick<AssignedRoute, 'path'>> | null | undefined,
 ): boolean {
-  return route?.path?.source === 'road' && route.path.provider === 'here';
+  return route?.path?.source === 'road' && isTruckPathProvider(route.path.provider);
 }
 
 /** Google Maps URLs take at most 9 waypoints (and the Directions API, 25). */

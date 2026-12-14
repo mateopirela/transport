@@ -9,8 +9,15 @@ import type {
   RoadRiskLevel,
   TollVehicleClass,
 } from '../roads/catalog';
+import type { TruckRoutePathProvider } from '../roads/route-path';
 import type { RiskWarning, RoadSuggestion, SuggestedRoute } from '../roads/suggest';
 import { formatMxnWhole } from './matching';
+
+/** Who drew a truck's trace and counted its tolls, as the screens name it (AWS2). */
+export const truckPathProviderLabels: Record<TruckRoutePathProvider, string> = {
+  aws: 'Amazon Location',
+  here: 'HERE',
+};
 
 export const roadRiskLevelLabels: Record<RoadRiskLevel, string> = {
   low: 'bajo',
@@ -145,16 +152,16 @@ export const roadsCopy = {
     destination: 'Destino',
     waypoint: (city: string) => `Paso por ${city}`,
   },
-  /** What the trace considers (W5, D31-E3): only HERE's is for a truck. */
+  /** What the trace considers (W5, D31-E3; AWS2): only Amazon Location's and HERE's are for a truck. */
   truck: {
     label: 'Ruta para camión',
     profile:
       'El trazo usa las medidas y el peso del tipo de unidad, no los medidos en el camión. Sigue los señalamientos.',
     unchecked:
       'Esta ruta no considera restricciones para camión (altura, peso). Sigue los señalamientos.',
-    /** "Casetas según HERE: $1,120 · 10 dic 2026". */
-    tolls: (cents: number, at: string) =>
-      `Casetas según HERE: ${formatMoney(cents)} · ${formatDate(at)}`,
+    /** "Casetas según HERE: $1,120 · 10 dic 2026" (or "según Amazon Location"). */
+    tolls: (cents: number, at: string, provider: TruckRoutePathProvider = 'here') =>
+      `Casetas según ${truckPathProviderLabels[provider]}: ${formatMoney(cents)} · ${formatDate(at)}`,
   },
   none: 'Sin ruta en el catálogo',
   noneHint: 'Todavía no tenemos tramos de carretera para este recorrido.',
@@ -211,14 +218,14 @@ export const roadsCopy = {
     title: 'Carreteras',
     description:
       'Tramos, casetas, inseguridad y corredores que usa la ruta asignada. Cada dato lleva su fuente y fecha; lo que no tiene fuente queda "Sin dato".',
-    /** The tolls HERE counted for the trips against the catalog's (W5). */
+    /** The tolls the truck's provider (HERE or Amazon Location) counted for the trips against the catalog's (W5, AWS2). */
     tollDifferences: {
       title: 'Casetas por revisar',
-      body: 'El total del catálogo difiere mucho del que calcula HERE. Revisa las tarifas de los tramos.',
+      body: 'El total del catálogo difiere mucho del que calcula el proveedor de rutas para camión (HERE o Amazon Location). Revisa las tarifas de los tramos.',
       item: (corridor: string, reversed: boolean, tollClass: string) =>
         `${corridor}${reversed ? ' (sentido inverso)' : ''} · ${tollClass}`,
-      amounts: (catalogCents: number, hereCents: number, at: string) =>
-        `Catálogo ${formatMoney(catalogCents)} · HERE ${formatMoney(hereCents)}, ${formatDate(at)}`,
+      amounts: (catalogCents: number, routeCents: number, at: string) =>
+        `Catálogo ${formatMoney(catalogCents)} · Ruta para camión ${formatMoney(routeCents)}, ${formatDate(at)}`,
     },
     corridors: 'Corredores',
     segments: 'Tramos',

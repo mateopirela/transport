@@ -3,6 +3,7 @@
 // logic is in runtime.ts and secrets.ts (tested without AWS).
 
 import { SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
+import { serviceTokenFromEnv } from '../service-token/kms.ts';
 import { EDGE_FUNCTIONS } from './catalog.ts';
 import { createLambdaHandler, type EdgeHandler } from './runtime.ts';
 import { createSecretsLoader, secretArnsFrom, secretsManagerReader } from './secrets.ts';
@@ -27,5 +28,7 @@ export function edgeLambda(
     errorHeaders,
     loadSecrets,
     plainEnv: process.env,
+    // AWS13: the service credential for PostgREST on AWS (DATA_BACKEND=aws).
+    serviceToken: serviceTokenFromEnv(name, process.env, region),
   });
 }

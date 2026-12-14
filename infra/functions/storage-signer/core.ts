@@ -16,6 +16,8 @@
 //               submit_document refuses it.
 //   download -> presigned GET (1 to 300 seconds) of a file the user can read.
 
+import { isServiceToken } from '../service-token/token.ts';
+
 export const BUCKETS = ['documents', 'evidence', 'chat', 'trip-documents', 'invoices'] as const;
 export type Bucket = (typeof BUCKETS)[number];
 
@@ -264,8 +266,9 @@ export async function handleRequest(
 
   const config = await deps.loadConfig();
   if (!config) return done(respond(503, { error: 'not_configured' }), 'not_configured');
-  // The service role key is never accepted as a user token.
-  if (token === config.serviceRoleKey)
+  // The service role key (or any service token, AWS13) is never accepted as
+  // a user token.
+  if (token === config.serviceRoleKey || isServiceToken(token))
     return done(respond(401, { error: 'not_authenticated' }), 'service_token');
 
   try {

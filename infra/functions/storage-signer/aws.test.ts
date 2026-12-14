@@ -1,6 +1,14 @@
 import type { S3Client } from '@aws-sdk/client-s3';
 import { describe, expect, it } from 'vitest';
-import { createS3Client, parseDataApiConfig, presignGet, presignPut } from './aws.js';
+import { AWS_DATA_PLACEHOLDER_KEY } from '../service-token/data-backend.ts';
+import {
+  awsDataApiConfig,
+  createS3Client,
+  parseDataApiConfig,
+  parseStoredDataApi,
+  presignGet,
+  presignPut,
+} from './aws.js';
 
 // Presigning is local computation: fake credentials, no network.
 function client(): S3Client {
@@ -85,5 +93,47 @@ describe('data API secret', () => {
     ]) {
       expect(parseDataApiConfig(raw), String(raw)).toBeNull();
     }
+  });
+});
+
+describe('data API on AWS (AWS13)', () => {
+  const dataUrl = 'https://d111111abcdef8.cloudfront.net';
+  const token = 'eyJhbGciOiJSUzI1NiJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.c2ln';
+
+  it('reads { "dataBackend": "aws" } as PostgREST on AWS, whatever else the secret holds', () => {
+    expect(
+      parseStoredDataApi(JSON.stringify({ dataBackend: 'aws', serviceRoleKey: 'generated' })),
+    ).toEqual({ backend: 'aws' });
+    expect(
+      parseStoredDataApi(
+        JSON.stringify({
+          dataApiUrl: 'https://p.example.test/rest/v1',
+          anonKey: 'anon',
+          serviceRoleKey: 'service',
+        }),
+      ),
+    ).toMatchObject({ backend: 'supabase' });
+    expect(parseStoredDataApi(JSON.stringify({ dataBackend: 'supabase' }))).toBeNull();
+    expect(parseStoredDataApi(undefined)).toBeNull();
+  });
+
+  it('uses DATA_URL, no anon key and a minted token for confirm', async () => {
+    expect(await awsDataApiConfig({ dataUrl, serviceToken: () => Promise.resolve(token) })).toEqual(
+      {
+        dataApiUrl: `${dataUrl}/rest/v1`,
+        anonKey: AWS_DATA_PLACEHOLDER_KEY,
+        serviceRoleKey: token,
+      },
+    );
+  });
+
+  it('is not configured without DATA_URL, a signing key or a working KMS', async () => {
+    const ok = () => Promise.resolve(token);
+    expect(await awsDataApiConfig({ dataUrl: undefined, serviceToken: ok })).toBeNull();
+    expect(await awsDataApiConfig({ dataUrl: 'http://x.test', serviceToken: ok })).toBeNull();
+    expect(await awsDataApiConfig({ dataUrl, serviceToken: undefined })).toBeNull();
+    expect(
+      await awsDataApiConfig({ dataUrl, serviceToken: () => Promise.reject(new Error('denied')) }),
+    ).toBeNull();
   });
 });

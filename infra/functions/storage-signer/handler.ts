@@ -4,6 +4,7 @@
 
 import { GetSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
 import type { LambdaFunctionURLEvent, LambdaFunctionURLResult } from 'aws-lambda';
+import { serviceTokenFromEnv } from '../service-token/kms.ts';
 import { createS3Client, headObject, presignGet, presignPut, secretConfigLoader } from './aws.js';
 import { handleRequest, type SignerDeps } from './core.js';
 import {
@@ -19,7 +20,12 @@ const secretArn = process.env.DATA_API_SECRET_ARN ?? '';
 
 const s3 = createS3Client(region);
 const secrets = new SecretsManagerClient({ region });
-const loadSecret = secretConfigLoader(secrets, secretArn);
+// AWS13: with `{ "dataBackend": "aws" }` in the secret, PostgREST on AWS and
+// a service token signed in KMS instead of a stored key.
+const loadSecret = secretConfigLoader(secrets, secretArn, {
+  dataUrl: process.env.DATA_URL,
+  serviceToken: serviceTokenFromEnv('storage-signer', process.env, region),
+});
 // AWS15: the signer answers only requests that came through the data API's
 // CloudFront distribution and AWS WAF (`<DATA_URL>/functions/v1/storage-signer`).
 const loadOriginSecret = originSecretLoader(

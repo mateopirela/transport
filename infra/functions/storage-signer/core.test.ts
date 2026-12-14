@@ -146,6 +146,20 @@ describe('storage signer: requests it refuses before asking Postgres', () => {
     );
     expect(calls).toHaveLength(0);
   });
+
+  it('never accepts any service token as a user token (AWS13)', async () => {
+    const { deps, calls } = harness({});
+    const claims = (value: Record<string, unknown>) =>
+      `eyJhbGciOiJSUzI1NiJ9.${Buffer.from(JSON.stringify(value)).toString('base64url')}.c2ln`;
+    for (const token of [
+      claims({ iss: 'transport-service', role: 'service_role', token_use: 'service' }),
+      claims({ role: 'service_role' }),
+      claims({ token_use: 'service', role: 'authenticated' }),
+    ]) {
+      expect((await handleRequest(request(download, token), deps)).statusCode).toBe(401);
+    }
+    expect(calls).toHaveLength(0);
+  });
 });
 
 describe('storage signer: Postgres decides', () => {

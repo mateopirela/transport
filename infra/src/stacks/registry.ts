@@ -42,3 +42,6 @@ export { realtimeStacks } from './realtime-stack.js';
 
 // AWS11 · Copy of the data from Supabase (staging rehearsal and cutover)
 export { dataCopyStacks } from './data-copy-stack.js';
+
+// AWS13 · Service credential for PostgREST (KMS-signed service_role tokens)
+export { serviceTokenStacks } from './service-token-stack.js';

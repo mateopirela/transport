@@ -4,7 +4,9 @@ import { buildApp } from '../app.js';
 import { resolveStageConfig, type Stage } from '../config.js';
 import { testApp, validationViolations } from '../test-utils.js';
 import { CRON_FUNCTION_PREFIX, EDGE_FUNCTIONS } from '../../functions/edge/catalog.ts';
-import { FunctionsStack, functionsStacks } from './functions-stack.js';
+import { API_PARAMETERS, API_STACK_ID } from './api-stack.js';
+import { API_REFERENCE, FunctionsStack, functionsStacks } from './functions-stack.js';
+import { SERVICE_TOKEN_SIGNER_TAG } from './service-token-stack.js';
 
 function build(stage: Stage) {
   const app = testApp();
@@ -52,12 +54,17 @@ describe('FunctionsStack', () => {
       expect(fn.Properties.VpcConfig).toBeUndefined();
       const variables = (fn.Properties.Environment as { Variables: Record<string, unknown> })
         .Variables;
-      // Only references to the secrets; never a value.
+      // Only references to the secrets, the API URL and the signing key
+      // (AWS13, both from SSM); never a value.
       expect(Object.keys(variables).sort()).toEqual([
+        'DATA_URL',
         'FUNCTION_SECRET_ARNS',
         'LOG_LEVEL',
         'NODE_OPTIONS',
+        'SERVICE_TOKEN_KEY_ARN',
       ]);
+      expect(JSON.stringify(variables.DATA_URL)).toContain('Ref');
+      expect(JSON.stringify(variables.SERVICE_TOKEN_KEY_ARN)).toContain('Ref');
     }
   });
 
@@ -84,12 +91,13 @@ describe('FunctionsStack', () => {
     }
   });
 
-  it('lets each role write its logs and read its secrets, and nothing else', () => {
+  it('lets each role write its logs, read its secrets and sign service tokens, and nothing else', () => {
     const allowed = new Set([
       'logs:CreateLogStream',
       'logs:PutLogEvents',
       'secretsmanager:GetSecretValue',
       'secretsmanager:DescribeSecret',
+      'kms:Sign',
     ]);
     const policies = resources(staging.template, 'AWS::IAM::Policy');
     expect(policies.length).toBeGreaterThanOrEqual(EDGE_FUNCTIONS.length);
@@ -104,6 +112,30 @@ describe('FunctionsStack', () => {
     for (const role of resources(staging.template, 'AWS::IAM::Role')) {
       expect(role.Properties.ManagedPolicyArns).toBeUndefined();
     }
+  });
+
+  it('signs service tokens with the signing key only, RS256 only, from tagged roles (AWS13)', () => {
+    const signing = resources(staging.template, 'AWS::IAM::Policy').flatMap((policy) =>
+      (policy.Properties.PolicyDocument as { Statement: Statement[] }).Statement.filter((s) =>
+        actionsOf(s).includes('kms:Sign'),
+      ),
+    );
+    expect(signing).toHaveLength(EDGE_FUNCTIONS.length);
+    for (const statement of signing) {
+      expect(actionsOf(statement)).toEqual(['kms:Sign']);
+      expect(JSON.stringify(statement.Resource)).toContain('Ref');
+      expect(statement.Condition).toEqual({
+        StringEquals: { 'kms:SigningAlgorithm': 'RSASSA_PKCS1_V1_5_SHA_256' },
+      });
+    }
+    for (const role of resources(staging.template, 'AWS::IAM::Role')) {
+      expect(role.Properties.Tags).toEqual(
+        expect.arrayContaining([
+          { Key: SERVICE_TOKEN_SIGNER_TAG.key, Value: SERVICE_TOKEN_SIGNER_TAG.value },
+        ]),
+      );
+    }
+    expect(API_REFERENCE).toEqual({ stackId: API_STACK_ID, urlParameter: API_PARAMETERS.url });
   });
 
   it('keeps no secret value in the template', () => {

@@ -4,11 +4,7 @@
 // (infra/src/stacks/service-token-stack.ts).
 
 import { KMSClient, SignCommand } from '@aws-sdk/client-kms';
-import {
-  createServiceTokenSource,
-  keyIdOf,
-  type DigestSigner,
-} from './token.ts';
+import { createServiceTokenSource, keyIdOf, type DigestSigner } from './token.ts';
 
 export const SIGNING_ALGORITHM = 'RSASSA_PKCS1_V1_5_SHA_256';
 

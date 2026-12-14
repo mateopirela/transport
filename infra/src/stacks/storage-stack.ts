@@ -20,6 +20,12 @@ import type { Stage, StageConfig } from '../config.js';
 import { ORIGIN_SECRET_NAME } from '../../functions/edge/origin.ts';
 import { BUCKETS } from '../../functions/storage-signer/core.js';
 import { reserveConcurrency } from './concurrency.js';
+import {
+  dependOnStacks,
+  grantDataUrlRead,
+  grantServiceTokenSigning,
+  SERVICE_TOKEN_STACK_ID,
+} from './service-token-stack.js';
 import type { StackFactory } from './types.js';
 
 /**
@@ -215,6 +221,8 @@ export class StorageStack extends Stack {
     logGroup.grantWrite(role);
     this.dataApiSecret.grantRead(role);
     this.originSecret.grantRead(role);
+    // AWS13: confirm signs a service token for PostgREST on AWS.
+    const serviceTokenKeyArn = grantServiceTokenSigning(role);
     const folders = BUCKETS.map((bucket) => this.bucket.arnForObjects(`${bucket}/*`));
     role.addToPolicy(
       new iam.PolicyStatement({
@@ -258,6 +266,9 @@ export class StorageStack extends Stack {
         FILES_BUCKET: this.bucket.bucketName,
         DATA_API_SECRET_ARN: this.dataApiSecret.secretArn,
         ORIGIN_SECRET_ARN: this.originSecret.secretArn,
+        // AWS13: used only when the secret says { "dataBackend": "aws" }.
+        DATA_URL_PARAMETER: grantDataUrlRead(role),
+        SERVICE_TOKEN_KEY_ARN: serviceTokenKeyArn,
         NODE_OPTIONS: '--enable-source-maps',
       },
       projectRoot: REPO_ROOT,
@@ -319,8 +330,8 @@ export class StorageStack extends Stack {
   }
 }
 
-export const storageStacks: StackFactory = (scope, { config, env }) =>
-  new StorageStack(scope, 'TransportStorage', {
+export const storageStacks: StackFactory = (scope, { config, env }) => {
+  const stack = new StorageStack(scope, 'TransportStorage', {
     env,
     config,
     settings: STORAGE_SETTINGS[config.stage],
@@ -328,3 +339,7 @@ export const storageStacks: StackFactory = (scope, { config, env }) =>
     description:
       'Transport files: private S3 bucket and the signer of URLs authorized by Postgres (AWS6)',
   });
+  // AWS13: reads the signing key from its SSM parameter at deploy time.
+  dependOnStacks(scope, stack, [SERVICE_TOKEN_STACK_ID]);
+  return stack;
+};

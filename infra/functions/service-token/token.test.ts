@@ -1,9 +1,4 @@
-import {
-  constants,
-  generateKeyPairSync,
-  privateEncrypt,
-  verify,
-} from 'node:crypto';
+import { constants, generateKeyPairSync, privateEncrypt, verify } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { kmsDigestSigner, serviceTokenFromEnv, SIGNING_ALGORITHM } from './kms.ts';
 import { AWS_DATA_PLACEHOLDER_KEY, isAwsDataBackend, parseDataUrl } from './data-backend.ts';
@@ -152,7 +147,9 @@ describe('KMS signer', () => {
 
   it('has no credential without a KMS key ARN in SERVICE_TOKEN_KEY_ARN', () => {
     expect(serviceTokenFromEnv('x', {}, 'us-east-1')).toBeUndefined();
-    expect(serviceTokenFromEnv('x', { SERVICE_TOKEN_KEY_ARN: 'secret' }, 'us-east-1')).toBeUndefined();
+    expect(
+      serviceTokenFromEnv('x', { SERVICE_TOKEN_KEY_ARN: 'secret' }, 'us-east-1'),
+    ).toBeUndefined();
     expect(serviceTokenFromEnv('x', { SERVICE_TOKEN_KEY_ARN: KEY_ARN }, 'us-east-1')).toBeTypeOf(
       'function',
     );

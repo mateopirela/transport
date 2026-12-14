@@ -175,7 +175,7 @@ describe('Edge Functions with DATA_BACKEND=aws', () => {
     const handler = vi.fn<EdgeHandler>(() => Promise.resolve(new Response('{}')));
     const payload = Buffer.from(JSON.stringify({ iss: 'transport-service' })).toString('base64url');
     const supabaseKey = Buffer.from(JSON.stringify({ role: 'service_role' })).toString('base64url');
-    for (const plain of [{}, { DATA_URL }]) {
+    for (const plain of [{}, { DATA_URL }] as Record<string, string>[]) {
       const run = harness(handler, 'url', { plain, secrets: { DATA_BACKEND: 'aws' } });
       for (const token of [`e30.${payload}.sig`, `e30.${supabaseKey}.sig`]) {
         const result = (await run(urlEvent(`Bearer ${token}`))) as UrlResult;

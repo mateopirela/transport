@@ -28,6 +28,12 @@ import { ORIGIN_SECRET_NAME } from '../../functions/edge/origin.ts';
 import { reserveConcurrency } from './concurrency.js';
 import { databaseFunctionArnPattern } from './database-stack.js';
 import type { NetworkStack } from './network-stack.js';
+import {
+  dependOnStacks,
+  grantDataUrlRead,
+  grantServiceTokenSigning,
+  SERVICE_TOKEN_STACK_ID,
+} from './service-token-stack.js';
 import type { StackFactory } from './types.js';
 
 /**
@@ -267,15 +273,17 @@ export class FunctionsStack extends Stack {
       removalPolicy: secretRemoval,
     });
 
-    // Only its logs and its two secrets: the functions call no AWS API.
+    // Its logs, its two secrets and signing its service tokens (AWS13).
     const role = new iam.Role(this, `${id}Role`, {
       assumedBy: new iam.ServicePrincipal('lambda.amazonaws.com'),
-      description: `Lambda function ${spec.name}: write its logs, read its secrets (AWS9)`,
+      description: `Lambda function ${spec.name}: write its logs, read its secrets, sign service tokens (AWS9, AWS13)`,
     });
     logGroup.grantWrite(role);
     this.dataApiSecret.grantRead(role);
     ownSecret.grantRead(role);
     if (!cron) this.originSecret.grantRead(role);
+    const serviceTokenKeyArn = grantServiceTokenSigning(role);
+    const dataUrlParameter = grantDataUrlRead(role);
 
     const fn = new nodejs.NodejsFunction(this, id, {
       description: `Edge Function ${spec.name} on Lambda (AWS9)`,
@@ -299,6 +307,10 @@ export class FunctionsStack extends Stack {
           ownSecret.secretArn,
           ...(cron ? [] : [this.originSecret.secretArn]),
         ].join(','),
+        // AWS13: where PostgREST on AWS is (read at run time, see
+        // data-url.ts) and the key the service tokens are signed with.
+        DATA_URL_PARAMETER: dataUrlParameter,
+        SERVICE_TOKEN_KEY_ARN: serviceTokenKeyArn,
         LOG_LEVEL: 'info',
         NODE_OPTIONS: '--enable-source-maps',
       },
@@ -328,8 +340,8 @@ export function cronFunctionArnPattern(): string {
 }
 
 /** AWS9 · Lambda functions. */
-export const functionsStacks: StackFactory = (scope, { config, env, network }) =>
-  new FunctionsStack(scope, 'TransportFunctions', {
+export const functionsStacks: StackFactory = (scope, { config, env, network }) => {
+  const stack = new FunctionsStack(scope, 'TransportFunctions', {
     env,
     config,
     network,
@@ -338,3 +350,7 @@ export const functionsStacks: StackFactory = (scope, { config, env, network }) =
     description:
       'Transport Edge Functions on Lambda, the Lambda endpoint for Aurora and their secrets (AWS9)',
   });
+  // AWS13: reads the signing key from its SSM parameter at deploy time.
+  dependOnStacks(scope, stack, [SERVICE_TOKEN_STACK_ID]);
+  return stack;
+};

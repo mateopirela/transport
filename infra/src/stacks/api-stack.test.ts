@@ -20,6 +20,7 @@ import {
   VIEWER_IP_FUNCTION,
 } from './edge-protection.js';
 import { functionsStacks } from './functions-stack.js';
+import { serviceTokenStacks } from './service-token-stack.js';
 import { smsStacks } from './sms-stack.js';
 import { storageStacks } from './storage-stack.js';
 
@@ -29,6 +30,7 @@ function build(stage: Stage) {
     apiStacks,
     authStacks,
     databaseStacks,
+    serviceTokenStacks,
     smsStacks,
   });
   const stack = stacks.find((s) => s instanceof ApiStack);
@@ -69,7 +71,7 @@ describe('ApiStack', () => {
   it('deploys after the database and Cognito, whose SSM parameters it reads', () => {
     staging.app.synth();
     expect(staging.stack.dependencies.map((s) => s.stackName).sort()).toEqual(
-      expect.arrayContaining(['TransportAuth', 'TransportDatabase']),
+      expect.arrayContaining(['TransportAuth', 'TransportDatabase', 'TransportServiceToken']),
     );
   });
 
@@ -110,6 +112,7 @@ describe('ApiStack', () => {
       PGRST_DB_ANON_ROLE: 'anon',
       PGRST_DB_SCHEMAS: 'public',
       PGRST_JWT_ROLE_CLAIM_KEY: '$.role',
+      PGRST_JWT_AUD: 'transport-postgrest',
       PGRST_DB_PRE_REQUEST: 'auth.check_request',
       PGRST_OPENAPI_MODE: 'disabled',
       PGRST_DB_CHANNEL_ENABLED: 'false',
@@ -364,6 +367,16 @@ describe('ApiStack', () => {
       expect(s.Resource).toEqual({ Ref: expect.stringMatching(/^JwksSecret/) });
       expect(([] as string[]).concat(s.Action)).not.toContain('secretsmanager:GetSecretValue');
     }
+    // AWS13: and the public keys of the service token keys, nothing else of KMS.
+    staging.template.hasResourceProperties('Custom::CognitoJwks', {
+      ServiceKeyArns: { Ref: Match.stringLikeRegexp('^SsmParameterValue.*servicetoken.*verify') },
+    });
+    const kmsStatements = statements.filter((s) =>
+      ([] as string[]).concat(s.Action).some((a) => a.startsWith('kms:')),
+    );
+    expect(kmsStatements).toHaveLength(1);
+    expect(kmsStatements[0]?.Action).toBe('kms:GetPublicKey');
+    expect(JSON.stringify(kmsStatements[0]?.Resource)).toContain('Fn::Split');
     // The service starts only once the keys are in the secret.
     const service = only(staging.template, 'AWS::ECS::Service');
     expect(service.DependsOn?.some((d) => d.startsWith('JwksSyncResource'))).toBe(true);

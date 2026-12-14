@@ -1,9 +1,13 @@
+import { generateKeyPairSync } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import {
   createHandler,
   isCognitoIssuer,
   parseJwks,
+  parseServiceKeyArns,
+  serviceJwk,
   syncJwks,
+  type KmsPublicKey,
   type CustomResourceEvent,
 } from './jwks-sync.js';
 
@@ -108,6 +112,84 @@ describe('syncJwks', () => {
       putSecret,
     });
     expect(fetch).not.toHaveBeenCalled();
+    expect(putSecret).not.toHaveBeenCalled();
+  });
+});
+
+describe('service token keys (AWS13)', () => {
+  const KEY_ARN = 'arn:aws:kms:us-east-1:123456789012:key/0b5c1e3a-1111-4222-8333-444455556666';
+  const { publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const kmsKey: KmsPublicKey = {
+    publicKey: new Uint8Array(publicKey.export({ format: 'der', type: 'spki' })),
+    keySpec: 'RSA_2048',
+    keyUsage: 'SIGN_VERIFY',
+    signingAlgorithms: ['RSASSA_PKCS1_V1_5_SHA_256', 'RSASSA_PSS_SHA_256'],
+  };
+
+  it('turns a KMS public key into the JWK the service tokens name', () => {
+    const jwk = serviceJwk(KEY_ARN, kmsKey);
+    const exported = publicKey.export({ format: 'jwk' });
+    expect(jwk).toEqual({
+      kty: 'RSA',
+      kid: 'transport-service-0b5c1e3a-1111-4222-8333-444455556666',
+      alg: 'RS256',
+      use: 'sig',
+      n: exported.n,
+      e: exported.e,
+    });
+  });
+
+  it('refuses keys that do not sign RS256', () => {
+    expect(() => serviceJwk(KEY_ARN, { ...kmsKey, keyUsage: 'ENCRYPT_DECRYPT' })).toThrow();
+    expect(() => serviceJwk(KEY_ARN, { ...kmsKey, keySpec: 'ECC_NIST_P256' })).toThrow();
+    expect(() =>
+      serviceJwk(KEY_ARN, { ...kmsKey, signingAlgorithms: ['RSASSA_PSS_SHA_256'] }),
+    ).toThrow();
+    expect(() => serviceJwk(KEY_ARN, { ...kmsKey, publicKey: undefined })).toThrow();
+  });
+
+  it('accepts only KMS keys of the region', () => {
+    expect(parseServiceKeyArns(undefined, 'us-east-1')).toEqual([]);
+    expect(
+      parseServiceKeyArns(`${KEY_ARN}, ${KEY_ARN.replace('0b5c', '1b5c')}`, 'us-east-1'),
+    ).toHaveLength(2);
+    expect(() => parseServiceKeyArns(KEY_ARN, 'us-west-2')).toThrow();
+    expect(() => parseServiceKeyArns('https://evil.example/key', 'us-east-1')).toThrow();
+    expect(() => parseServiceKeyArns(['x'], 'us-east-1')).toThrow();
+  });
+
+  it('stores the Cognito keys and the service keys together', async () => {
+    const putSecret = vi.fn(async () => undefined);
+    const getPublicKey = vi.fn(async () => kmsKey);
+    await syncJwks(
+      event({ ResourceProperties: { Issuer: ISSUER, SecretArn: SECRET, ServiceKeyArns: KEY_ARN } }),
+      { region: 'us-east-1', fetch: async () => json({ keys: [KEY] }), putSecret, getPublicKey },
+    );
+    expect(getPublicKey).toHaveBeenCalledWith(KEY_ARN);
+    const stored = JSON.parse((putSecret.mock.calls[0] as unknown as [string, string])[1]) as {
+      keys: { kid: string }[];
+    };
+    expect(stored.keys.map((key) => key.kid)).toEqual([
+      'k1',
+      'transport-service-0b5c1e3a-1111-4222-8333-444455556666',
+    ]);
+  });
+
+  it('keeps the old keys when a service key cannot be read', async () => {
+    const putSecret = vi.fn(async () => undefined);
+    await expect(
+      syncJwks(
+        event({
+          ResourceProperties: { Issuer: ISSUER, SecretArn: SECRET, ServiceKeyArns: KEY_ARN },
+        }),
+        {
+          region: 'us-east-1',
+          fetch: async () => json({ keys: [KEY] }),
+          putSecret,
+          getPublicKey: async () => Promise.reject(new Error('AccessDenied')),
+        },
+      ),
+    ).rejects.toThrow('AccessDenied');
     expect(putSecret).not.toHaveBeenCalled();
   });
 });

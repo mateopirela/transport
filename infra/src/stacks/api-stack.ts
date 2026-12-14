@@ -5,6 +5,7 @@ import {
   CfnOutput,
   CustomResource,
   Duration,
+  Fn,
   RemovalPolicy,
   SecretValue,
   Stack,
@@ -44,7 +45,9 @@ import {
   VIEWER_IP_FUNCTION,
 } from './edge-protection.js';
 import type { NetworkStack } from './network-stack.js';
+import { SERVICE_TOKEN_PARAMETERS, SERVICE_TOKEN_STACK_ID } from './service-token-stack.js';
 import type { StackFactory } from './types.js';
+import { SERVICE_TOKEN_AUDIENCE } from '../../functions/service-token/token.ts';
 
 /**
  * What changes between staging and production for the data API (AWS8). It
@@ -111,6 +114,10 @@ export const POSTGREST_ENVIRONMENT = {
   PGRST_DB_ANON_ROLE: 'anon',
   // The pre token trigger (AWS7) puts `role` in the access token.
   PGRST_JWT_ROLE_CLAIM_KEY: '$.role',
+  // AWS13: a token with an `aud` claim must name this API. Service tokens
+  // always carry it (auth.check_request() refuses one without it); Cognito
+  // access tokens carry none, and ID tokens (aud = app client) are refused.
+  PGRST_JWT_AUD: SERVICE_TOKEN_AUDIENCE,
   // Only access tokens of this platform (infra/postgres/compat/07_postgrest.sql).
   PGRST_DB_PRE_REQUEST: 'auth.check_request',
   // No LISTEN connection held open, and idle connections close after 30 s,
@@ -209,6 +216,8 @@ export class ApiStack extends Stack {
       param(DATABASE_PARAMETERS.authenticatorSecretArn),
     );
     const issuer = param(AUTH_PARAMETERS.issuer);
+    // AWS13: the KMS keys of the service credential, trusted next to Cognito's.
+    const serviceKeyArns = param(SERVICE_TOKEN_PARAMETERS.verifyKeyArns);
 
     // -----------------------------------------------------------------
     // JWKS of the user pool
@@ -216,7 +225,7 @@ export class ApiStack extends Stack {
 
     this.jwksSecret = new secretsmanager.Secret(this, 'JwksSecret', {
       description:
-        'Public keys (JWKS) of the Cognito user pool, the PGRST_JWT_SECRET of PostgREST (AWS8). Written by the JwksSync custom resource.',
+        'Public keys (JWKS) of the Cognito user pool and of the service token keys, the PGRST_JWT_SECRET of PostgREST (AWS8, AWS13). Written by the JwksSync custom resource.',
       // Placeholder until the custom resource writes the real keys. It is not
       // a valid key, so PostgREST accepts no token until then.
       generateSecretString: {
@@ -237,6 +246,13 @@ export class ApiStack extends Stack {
     });
     jwksLogs.grantWrite(jwksRole);
     this.jwksSecret.grantWrite(jwksRole);
+    jwksRole.addToPolicy(
+      new iam.PolicyStatement({
+        sid: 'ReadServiceTokenPublicKeys',
+        actions: ['kms:GetPublicKey'],
+        resources: Fn.split(',', serviceKeyArns),
+      }),
+    );
     const jwksFunction = new NodejsFunction(this, 'JwksSync', {
       entry: join(LAMBDA_DIR, 'jwks-sync.ts'),
       handler: 'handler',
@@ -244,7 +260,8 @@ export class ApiStack extends Stack {
       architecture: lambda.Architecture.ARM_64,
       memorySize: 256,
       timeout: Duration.seconds(30),
-      description: 'Copies the JWKS of the Cognito user pool into the PostgREST secret (AWS8)',
+      description:
+        'Copies the JWKS of the Cognito user pool and the service token keys into the PostgREST secret (AWS8, AWS13)',
       role: jwksRole,
       logGroup: jwksLogs,
       bundling: {
@@ -258,7 +275,11 @@ export class ApiStack extends Stack {
     const jwksSync = new CustomResource(this, 'JwksSyncResource', {
       serviceToken: jwksFunction.functionArn,
       resourceType: 'Custom::CognitoJwks',
-      properties: { Issuer: issuer, SecretArn: this.jwksSecret.secretArn },
+      properties: {
+        Issuer: issuer,
+        SecretArn: this.jwksSecret.secretArn,
+        ServiceKeyArns: serviceKeyArns,
+      },
     });
     jwksSync.node.addDependency(jwksRole);
 
@@ -534,7 +555,7 @@ export class ApiStack extends Stack {
     Validations.of(this.jwksSecret).acknowledge({
       id: 'AwsSolutions::AwsSolutions-SMG4',
       reason:
-        'It holds the public keys of the Cognito user pool, issued by Cognito: there is nothing to rotate here. The custom resource copies them again when the pool changes.',
+        'It holds public keys only: those of the Cognito user pool, issued by Cognito, and those of the KMS service token keys (AWS13), rotated through SERVICE_TOKEN_KEYS. The custom resource copies them again when the pool or the key list changes.',
     });
     Validations.of(this.loadBalancer).acknowledge({
       id: 'AwsSolutions::AwsSolutions-ELB2',
@@ -609,6 +630,8 @@ const UPSTREAM_STACKS = [
   // AWS15: the function URLs and their origin secrets.
   'TransportFunctions',
   'TransportStorage',
+  // AWS13: the keys of the service credential.
+  SERVICE_TOKEN_STACK_ID,
 ] as const;
 
 /** AWS8 · PostgREST on Fargate. */

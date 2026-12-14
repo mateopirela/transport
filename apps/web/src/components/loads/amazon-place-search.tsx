@@ -134,6 +134,7 @@ export function AmazonPlaceSearch({
           // arrows) while the new search waits or loads.
           setSuggestions([]);
           setActive(-1);
+          setSearching(event.target.value.trim().length >= MIN_QUERY_LENGTH);
         }}
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}

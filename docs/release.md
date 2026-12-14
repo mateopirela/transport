@@ -261,7 +261,7 @@ Si un despliegue falla a la mitad (p. ej. migraciones aplicadas pero falló la w
 - Antes del primer viaje real: aviso de privacidad y términos **revisados por un abogado** (hoy son borradores: `packages/shared/src/copy/legal.ts`, `draft: true`), empresa de JP aprobada por el Admin y sus documentos al día.
 - **Soporte por WhatsApp (I2, D41):** el número de soporte (el WhatsApp Business de JP) **no es una variable de entorno ni va en el repo**: es el ajuste `support.whatsapp` de `platform_settings`. Después de desplegar, el Admin lo captura en la web, **Admin → Ajustes** (`/admin/ajustes`), junto con el horario opcional (`support.hours`). Mientras esté vacío, "Ayuda" no aparece en la app ni en la web; cada cambio queda en la bitácora.
 
-## 7. AWS (D60, AWS1, AWS4, AWS6, AWS7, AWS8, AWS9)
+## 7. AWS (D60, AWS1 a AWS11)
 
 La migración a AWS ([plan-aws.md](plan-aws.md)) se prepara en paralelo. Producción sigue en Supabase y Vercel hasta el corte que aprueba Mateo; nada de esta sección cambia lo que ven los usuarios.
 
@@ -495,3 +495,27 @@ Si falla:
 | Las pantallas no se actualizan solas | Log de la Lambda `TransportRealtime-Authorizer…`: `denied_by_postgres` es una suscripción que RLS no permite; `data_api_401`, un token que PostgREST rechazó; `data_api_unreachable`, PostgREST caído o la base pausada despertando. |
 | La Lambda publicadora no recibe nada | Log de PostgreSQL del cluster: `realtime signal not sent (<código>)`. Revisar el rol asociado al cluster, el endpoint de Lambda y la fila de `app_realtime.publisher`. |
 | La publicadora falla al publicar | Su log cuenta los canales que fallaron (`http_403`: el rol no puede publicar en ese namespace). |
+
+### 7.11 Copia de datos y ensayo del corte (AWS11)
+
+El stack `TransportDataCopy` ([data-copy-stack.ts](../infra/src/stacks/data-copy-stack.ts)) crea un bucket privado para los dumps (se borran a los 3 días) y la tarea de ECS que los carga en Aurora. Nada corre hasta que alguien lanza el workflow manual **AWS rehearsal and data copy** ([aws-rehearsal.yml](../.github/workflows/aws-rehearsal.yml)):
+
+| `source` | `environment` | Qué hace |
+| --- | --- | --- |
+| `demo` | `staging` | Ensayo: Supabase local con la seed en el runner, copia a Aurora y S3 de staging, web en el entorno `rehearsal` de Amplify con todos los backends en AWS y las pruebas de `e2e/aws` |
+| `supabase` | `staging` | Copia de producción a staging, en solo lectura, para medir tiempos con datos reales |
+| `supabase` | `production` | La copia del corte. Pide `confirm = copiar-a-produccion` |
+
+Con `step = resume-cron` no copia nada: vuelve a encender las tareas de pg_cron, que una copia a producción deja pausadas hasta que se revisa (runbook §4). En producción también pide la confirmación.
+
+La copia reemplaza todos los datos de la plataforma en el destino (en una transacción: si falla, no cambia nada). Scripts y credenciales: [infra/datacopy/README.md](../infra/datacopy/README.md). Pasos del corte, regreso y baja: [runbook-corte-aws.md](runbook-corte-aws.md).
+
+Si falla:
+
+| Qué falla | Qué hacer |
+| --- | --- |
+| "The source is at migration X and this checkout at Y" | Correr el workflow desde el commit cuyas migraciones tiene el origen |
+| "The dump is at migration X and staging at Y" | Correr Deploy AWS de ese entorno con el mismo commit y repetir |
+| La tarea falla con `violates foreign key constraint` | El origen cambió entre el dump y la exportación de cuentas (solo pasa si se copia sin solo lectura). Repetir; en el corte el origen está en solo lectura |
+| "file(s) of storage.objects are missing in S3" | Un archivo con fila en `storage.objects` no estaba en Supabase Storage o no subió. El log dice cuántos; repetir el paso (sync solo manda lo que falta) |
+| El E2E falla al entrar | Log de Cognito y de PostgREST; revisar que el paso "Cognito users for the demo accounts" haya creado las seis cuentas |

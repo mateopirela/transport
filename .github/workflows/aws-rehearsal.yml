@@ -1,0 +1,394 @@
+name: AWS rehearsal and data copy
+
+# AWS11 (docs/plan-aws.md §8, docs/runbook-corte-aws.md). Copies the
+# platform's data into Aurora and, in the rehearsal, tests the web on AWS:
+#
+#   source = demo (default; staging only): a local Supabase stack in this
+#     runner with the migrations and the demo seed, plus one test file, is
+#     the source. The copy runs exactly as it will from production; then the
+#     web is deployed to the Amplify environment `rehearsal` with every
+#     backend on AWS (Cognito, PostgREST, AppSync Events, S3) and the
+#     Playwright specs of e2e/aws run against it.
+#
+#   source = supabase: the Supabase project of the secrets below, READ ONLY
+#     (runbook §2). Into staging for a rehearsal with real data; into
+#     production only in the cutover window, with the typed confirmation.
+#
+# Manual runs only (workflow_dispatch): no merge copies anything. Production
+# users stay on Supabase and Vercel until the cutover that Mateo approves; a
+# copy into the production account changes nothing they see.
+#
+# Credentials: GitHub OIDC (the environment's AWS_DEPLOY_ROLE_ARN), as in
+# deploy-aws.yml. The source's credentials only reach the steps that read
+# the source, and those run before the AWS role is assumed.
+
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: 'Source: demo (local seed, rehearsal with E2E) or supabase (the project of the secrets, read only)'
+        required: true
+        type: choice
+        options: [demo, supabase]
+        default: demo
+      environment:
+        description: AWS environment that receives the copy
+        required: true
+        type: choice
+        options: [staging, production]
+        default: staging
+      step:
+        description: 'copy (the copy, and in the demo the rehearsal) or resume-cron (turn pg_cron back on after a checked production copy)'
+        required: true
+        type: choice
+        options: [copy, resume-cron]
+        default: copy
+      confirm:
+        description: 'Production only: type copiar-a-produccion (it REPLACES the data of the production database on AWS)'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  TURBO_TELEMETRY_DISABLED: 1
+
+jobs:
+  copy:
+    name: ${{ inputs.step }} (${{ inputs.source }} to ${{ inputs.environment }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    environment: ${{ inputs.environment }}
+    # One copy at a time per environment. Do not merge to main while a copy
+    # runs: deploy-aws.yml could apply a migration in the middle.
+    concurrency:
+      group: aws-rehearsal-${{ inputs.environment }}
+      cancel-in-progress: false
+    env:
+      STAGE: ${{ inputs.environment }}
+      SOURCE: ${{ inputs.source }}
+      STEP: ${{ inputs.step }}
+      AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+      AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+      COPY_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+      AMPLIFY_APP: transport-web
+      AMPLIFY_ENV: rehearsal
+      AWS_AMPLIFY_TELEMETRY: '0'
+    steps:
+      - name: Check the inputs and the environment variables
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+          AWS_DEPLOY_ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+        run: |
+          if [ "$STAGE" = "production" ]; then
+            if [ "$SOURCE" != "supabase" ] && [ "$STEP" = "copy" ]; then
+              echo "::error::Production only receives the copy of Supabase, never the demo seed."
+              exit 1
+            fi
+            if [ "$CONFIRM" != "copiar-a-produccion" ]; then
+              echo "::error::A copy into production needs confirm = copiar-a-produccion (runbook §4)."
+              exit 1
+            fi
+          fi
+          if [ -z "$AWS_DEPLOY_ROLE_ARN" ] || [ -z "$AWS_ACCOUNT_ID" ]; then
+            echo "::error::Set AWS_DEPLOY_ROLE_ARN and AWS_ACCOUNT_ID in the '$STAGE' environment (docs/release.md §7)."
+            exit 1
+          fi
+          if [ "$AWS_REGION" != "us-east-1" ]; then
+            echo "::error::AWS_REGION is '$AWS_REGION', but the stacks deploy to us-east-1."
+            exit 1
+          fi
+          case "$AWS_DEPLOY_ROLE_ARN" in
+            "arn:aws:iam::$AWS_ACCOUNT_ID:role/"*) ;;
+            *)
+              echo "::error::AWS_DEPLOY_ROLE_ARN is not a role of account $AWS_ACCOUNT_ID."
+              exit 1
+              ;;
+          esac
+          echo "WORK=$RUNNER_TEMP/copy" >> "$GITHUB_ENV"
+
+      # Third-party actions are pinned to full commit SHAs (tag in the comment).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      # ------------------------------------------------------------------
+      # Source: demo (a local stack in this runner) or Supabase (read only)
+      # ------------------------------------------------------------------
+
+      - uses: supabase/setup-cli@45a513f8c64c0bc8e0e3dfe572b5c95be85f6359 # v3.0.1
+        if: inputs.step == 'copy' && inputs.source == 'demo'
+        with:
+          version: 2.121.0
+
+      - name: 'Demo source: local stack with the seed and one test file'
+        if: inputs.step == 'copy' && inputs.source == 'demo'
+        run: |
+          supabase start --exclude studio,imgproxy,vector,logflare,supavisor,postgres-meta
+          supabase status -o env > "$RUNNER_TEMP/supabase.env"
+          value() { sed -n "s/^$1=\"\(.*\)\"$/\1/p" "$RUNNER_TEMP/supabase.env"; }
+          api_url=$(value API_URL)
+          service_key=$(value SERVICE_ROLE_KEY)
+          {
+            echo "SOURCE_DB_URL=$(value DB_URL)"
+            echo "SOURCE_S3_ENDPOINT=$(value STORAGE_S3_URL)"
+            echo "SOURCE_S3_REGION=$(value S3_PROTOCOL_REGION)"
+            echo "SOURCE_S3_ACCESS_KEY_ID=$(value S3_PROTOCOL_ACCESS_KEY_ID)"
+            echo "SOURCE_S3_SECRET_ACCESS_KEY=$(value S3_PROTOCOL_ACCESS_KEY_SECRET)"
+          } > "$RUNNER_TEMP/source.env"
+          rm "$RUNNER_TEMP/supabase.env"
+          # One file in trip-documents (the seed has none), so the file copy
+          # is tested too. Fixed local development keys, not secrets.
+          printf '%%PDF-1.4\n%% Transport AWS11 rehearsal\n%%%%EOF\n' > "$RUNNER_TEMP/aws11.pdf"
+          curl -sSf -o /dev/null -X POST \
+            "$api_url/storage/v1/object/trip-documents/5eed0008-0000-4000-8000-000000000001/a1100000-0000-4000-8000-000000000011.pdf" \
+            -H "Authorization: Bearer $service_key" -H "apikey: $service_key" \
+            -H 'Content-Type: application/pdf' --data-binary "@$RUNNER_TEMP/aws11.pdf"
+
+      - name: 'Supabase source: check the secrets'
+        if: inputs.step == 'copy' && inputs.source == 'supabase'
+        env:
+          SOURCE_DB_URL: ${{ secrets.SUPABASE_SOURCE_DB_URL }}
+          SOURCE_S3_ACCESS_KEY_ID: ${{ secrets.SUPABASE_SOURCE_S3_ACCESS_KEY_ID }}
+          SOURCE_S3_SECRET_ACCESS_KEY: ${{ secrets.SUPABASE_SOURCE_S3_SECRET_ACCESS_KEY }}
+          SOURCE_S3_ENDPOINT: ${{ vars.SUPABASE_SOURCE_S3_ENDPOINT }}
+          SOURCE_DB_CA_CERT: ${{ vars.SUPABASE_SOURCE_DB_CA_CERT }}
+        run: |
+          for name in SOURCE_DB_URL SOURCE_DB_CA_CERT SOURCE_S3_ACCESS_KEY_ID SOURCE_S3_SECRET_ACCESS_KEY SOURCE_S3_ENDPOINT; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing $name: set the SUPABASE_SOURCE_* secrets and variables of the '$STAGE' environment (docs/runbook-corte-aws.md §2)."
+              exit 1
+            fi
+          done
+          case "$SOURCE_S3_ENDPOINT" in
+            https://*.supabase.co/storage/v1/s3) ;;
+            *) echo "::error::SUPABASE_SOURCE_S3_ENDPOINT must be https://<project>.supabase.co/storage/v1/s3."; exit 1 ;;
+          esac
+
+      - name: Dump the source (read only)
+        if: inputs.step == 'copy'
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_SOURCE_DB_URL }}
+          # Public CA certificate of the Supabase database (verify-full).
+          SOURCE_DB_CA_CERT: ${{ vars.SUPABASE_SOURCE_DB_CA_CERT }}
+        run: |
+          if [ "$SOURCE" = "demo" ]; then
+            SOURCE_DB_URL=$(sed -n 's/^SOURCE_DB_URL=//p' "$RUNNER_TEMP/source.env")
+            label=demo-seed
+          else
+            SOURCE_DB_URL=$SUPABASE_DB_URL
+            label=supabase-production
+          fi
+          SOURCE_DB_URL=$SOURCE_DB_URL OUT_DIR="$WORK/dump" TARGET_STAGE="$STAGE" SOURCE_LABEL="$label" \
+            bash infra/datacopy/dump-source.sh
+
+      - name: Download the files of the source (read only)
+        if: inputs.step == 'copy'
+        env:
+          SUPABASE_S3_ENDPOINT: ${{ vars.SUPABASE_SOURCE_S3_ENDPOINT }}
+          SUPABASE_S3_REGION: ${{ vars.SUPABASE_SOURCE_S3_REGION || 'us-east-1' }}
+          SUPABASE_S3_ACCESS_KEY_ID: ${{ secrets.SUPABASE_SOURCE_S3_ACCESS_KEY_ID }}
+          SUPABASE_S3_SECRET_ACCESS_KEY: ${{ secrets.SUPABASE_SOURCE_S3_SECRET_ACCESS_KEY }}
+        run: |
+          if [ "$SOURCE" = "demo" ]; then
+            set -a
+            . "$RUNNER_TEMP/source.env"
+            set +a
+          else
+            export SOURCE_S3_ENDPOINT=$SUPABASE_S3_ENDPOINT SOURCE_S3_REGION=$SUPABASE_S3_REGION
+            export SOURCE_S3_ACCESS_KEY_ID=$SUPABASE_S3_ACCESS_KEY_ID
+            export SOURCE_S3_SECRET_ACCESS_KEY=$SUPABASE_S3_SECRET_ACCESS_KEY
+          fi
+          bash infra/datacopy/copy-storage.sh download "$WORK/files"
+
+      # ------------------------------------------------------------------
+      # Target: the environment's AWS account
+      # ------------------------------------------------------------------
+
+      - name: Assume the deploy role (OIDC)
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: transport-copy-${{ github.run_id }}
+          role-duration-seconds: 3600
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Check the AWS account
+        run: |
+          account=$(aws sts get-caller-identity --query Account --output text)
+          if [ "$account" != "$AWS_ACCOUNT_ID" ]; then
+            echo "::error::The credentials belong to account $account, not to $AWS_ACCOUNT_ID ($STAGE)."
+            exit 1
+          fi
+          case "$STAGE:$account" in
+            staging:319698060311 | production:972602748525) ;;
+            *) echo "::error::$STAGE does not live in account $account."; exit 1 ;;
+          esac
+
+      # The role session lasts one hour at most (account baseline), and the
+      # steps above can take a while: a fresh session before each AWS phase.
+      - name: Assume the deploy role again for the restore
+        if: inputs.step == 'copy'
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: transport-restore-${{ github.run_id }}
+          role-duration-seconds: 3600
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Restore the dump into Aurora
+        if: inputs.step == 'copy'
+        env:
+          ALLOW_PRODUCTION: ${{ inputs.environment == 'production' && inputs.confirm == 'copiar-a-produccion' && '1' || '0' }}
+        run: bash infra/datacopy/run-restore-task.sh "$WORK/dump"
+
+      - name: Resume the pg_cron jobs
+        if: inputs.step == 'resume-cron'
+        env:
+          ALLOW_PRODUCTION: ${{ inputs.environment == 'production' && inputs.confirm == 'copiar-a-produccion' && '1' || '0' }}
+          RESUME_CRON: '1'
+        run: bash infra/datacopy/run-restore-task.sh
+
+      - name: Assume the deploy role again for the files and the rehearsal
+        if: inputs.step == 'copy'
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: transport-files-${{ github.run_id }}
+          role-duration-seconds: 3600
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Copy the files to S3
+        if: inputs.step == 'copy'
+        run: bash infra/datacopy/copy-storage.sh upload "$WORK/files" "$WORK/dump/storage_objects.tsv"
+
+      - name: Remove the local copy
+        if: always()
+        run: rm -rf "$WORK/dump" "$WORK/files"
+
+      # ------------------------------------------------------------------
+      # Rehearsal (demo source, staging): web on Amplify + E2E
+      # ------------------------------------------------------------------
+
+      - name: Cognito users for the demo accounts
+        if: inputs.step == 'copy' && inputs.source == 'demo'
+        run: |
+          db_url=$(sed -n 's/^SOURCE_DB_URL=//p' "$RUNNER_TEMP/source.env")
+          docker run --rm --network host \
+            public.ecr.aws/docker/library/postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67 \
+            psql "$db_url" -X -At -F ' ' -c "select email, id from auth.users where email in (
+              'ana.garza@demo.test', 'luis.ramirez@demo.test', 'jorge.villarreal@demo.test',
+              'andrea.cavazos@demo.test', 'hector.ibarra@demo.test', 'jose.sanchez@demo.test') order by email" \
+            | bash infra/datacopy/rehearsal-accounts.sh "$RUNNER_TEMP/aws-accounts.json"
+
+      - name: Read the AWS settings of the web
+        if: inputs.step == 'copy' && inputs.source == 'demo'
+        id: settings
+        run: |
+          parameter() { aws ssm get-parameter --name "$1" --query Parameter.Value --output text; }
+          {
+            echo "client_id=$(parameter /transport/auth/web-client-id)"
+            echo "data_url=$(parameter /transport/api/url)"
+            echo "realtime_host=$(parameter /transport/realtime/http-domain)"
+            echo "signer_url=$(parameter /transport/storage/signer-url)"
+          } >> "$GITHUB_OUTPUT"
+
+      # The build runs without the AWS credentials of the job (the variables
+      # configure-aws-credentials exported are removed for it): only the
+      # public settings above reach it. No Supabase settings: in the
+      # rehearsal nothing talks to Supabase.
+      - name: Build the web for Amplify (AWS backends)
+        if: inputs.step == 'copy' && inputs.source == 'demo'
+        env:
+          NEXT_PUBLIC_REALTIME_HOST: ${{ steps.settings.outputs.realtime_host }}
+          NEXT_PUBLIC_STORAGE_BACKEND: aws
+          NEXT_PUBLIC_STORAGE_SIGNER_URL: ${{ steps.settings.outputs.signer_url }}
+          NEXT_PUBLIC_SENTRY_ENVIRONMENT: aws-rehearsal
+        run: |
+          env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_SESSION_TOKEN \
+            sh scripts/amplify-web-build.sh
+
+      - name: Install the latest AWS CLI v2
+        if: inputs.step == 'copy' && inputs.source == 'demo'
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSfo awscliv2.zip https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip
+          unzip -q awscliv2.zip
+          sudo ./aws/install --update
+          aws amplifygen3 help > /dev/null
+
+      # The server-side settings are variables of the Amplify environment,
+      # read at runtime (public identifiers and URLs, no secrets).
+      - name: Deploy the rehearsal web to Amplify
+        if: inputs.step == 'copy' && inputs.source == 'demo'
+        id: amplify
+        working-directory: apps/web
+        env:
+          CLIENT_ID: ${{ steps.settings.outputs.client_id }}
+          DATA_URL: ${{ steps.settings.outputs.data_url }}
+        run: |
+          set -o pipefail
+          if ! aws amplifygen3 env get --env "$AMPLIFY_ENV" > /dev/null 2>&1; then
+            aws amplifygen3 env create --name "$AMPLIFY_ENV"
+          fi
+          aws amplifygen3 var set AUTH_BACKEND cognito -e "$AMPLIFY_ENV"
+          aws amplifygen3 var set COGNITO_REGION "$AWS_REGION" -e "$AMPLIFY_ENV"
+          aws amplifygen3 var set COGNITO_WEB_CLIENT_ID "$CLIENT_ID" -e "$AMPLIFY_ENV"
+          aws amplifygen3 var set DATA_BACKEND aws -e "$AMPLIFY_ENV"
+          aws amplifygen3 var set DATA_URL "$DATA_URL" -e "$AMPLIFY_ENV"
+          aws amplifygen3 deploy --prebuilt --app "$AMPLIFY_APP" --env "$AMPLIFY_ENV" \
+            2>&1 | tee "$RUNNER_TEMP/amplify-deploy.log"
+          url=$(grep -Eo 'Visit: +https://[^ ]+' "$RUNNER_TEMP/amplify-deploy.log" \
+            | tail -1 | sed -E 's/^Visit: +//; s#/*$##')
+          if [ -z "$url" ]; then
+            echo "::error::The deploy output has no 'Visit:' URL."
+            exit 1
+          fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      - name: Install the Playwright browser
+        if: inputs.step == 'copy' && inputs.source == 'demo'
+        run: pnpm --filter @transport/e2e exec playwright install --with-deps chromium
+
+      - name: E2E on AWS (Playwright)
+        if: inputs.step == 'copy' && inputs.source == 'demo'
+        env:
+          CI: 'true'
+          E2E_BASE_URL: ${{ steps.amplify.outputs.url }}
+          E2E_AWS_ACCOUNTS: ${{ runner.temp }}/aws-accounts.json
+          E2E_SCREENSHOTS_DIR: ${{ github.workspace }}/e2e/aws-screenshots
+        run: pnpm --filter @transport/e2e exec playwright test -c playwright.aws.config.ts
+
+      # Demo data only (the seed of supabase/seed.sql), never production's.
+      - name: Upload the report and the screenshots
+        if: always() && inputs.step == 'copy' && inputs.source == 'demo'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: aws-rehearsal-${{ github.run_id }}
+          path: |
+            e2e/playwright-report-aws
+            e2e/aws-screenshots
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: Summary
+        if: always()
+        env:
+          URL: ${{ steps.amplify.outputs.url }}
+        run: |
+          rm -f "$RUNNER_TEMP/source.env" "$RUNNER_TEMP/aws-accounts.json"
+          {
+            echo "### ${STEP}: ${SOURCE} to ${STAGE} (${COPY_ID})"
+            echo "Status: ${{ job.status }}"
+            if [ -n "$URL" ]; then echo "Rehearsal web on Amplify: $URL"; fi
+          } >> "$GITHUB_STEP_SUMMARY"

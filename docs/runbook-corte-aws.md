@@ -1,0 +1,221 @@
+# Runbook del corte a AWS (AWS11)
+
+Cómo pasar producción de Supabase y Vercel a AWS (D60, [plan-aws.md](plan-aws.md) §4, fase AWS-5) y cómo regresar. El corte lo aprueba y lo agenda Mateo; ningún workflow lo hace solo. Mientras no se haga, producción sigue en Supabase y Vercel y nada de este documento cambia lo que ven los usuarios.
+
+Herramientas:
+
+- [aws-rehearsal.yml](../.github/workflows/aws-rehearsal.yml): copia los datos a Aurora y los archivos a S3. Con `source = demo` hace además el ensayo con la seed y las pruebas E2E en Amplify.
+- [infra/datacopy/](../infra/datacopy/README.md): los scripts de la copia (solo lectura sobre Supabase).
+- [deploy-aws.yml](../.github/workflows/deploy-aws.yml): despliega la infraestructura; a producción solo con ejecución manual.
+
+## 0. Antes de agendar: lo que falta
+
+El ensayo en staging prueba la copia de datos, el acceso con Cognito, la lectura por PostgREST y RLS en Aurora. Para que los usuarios no pierdan funciones el día del corte faltan estas piezas, que no son de AWS11 (detalle en §9):
+
+| Falta | Por qué bloquea |
+| --- | --- |
+| Registro, confirmación de correo y teléfono, y recuperación de contraseña con Cognito en la web y la app | Hoy siguen en Supabase Auth (AWS7). Sin Supabase nadie podría registrarse ni recuperar su contraseña |
+| Una credencial de servicio que PostgREST en AWS acepte | Sin ella no funcionan contra Aurora la confirmación de subidas a S3 (AWS6), las 8 Lambdas de AWS9 ni los avisos de `dispatch-notifications` |
+| `documents` e `invoices` en S3 y `shared-document-url` y CFDI sobre S3 | Hoy esas funciones usan Supabase Storage directo (AWS6, AWS9) |
+| Ruta `/functions/v1/*` hacia las Lambdas (o `FUNCTIONS_URL`) | La web y la app arman la URL de las funciones con `SUPABASE_URL` (AWS9) |
+| Web de producción en Amplify | El job `web` de deploy-aws.yml solo despliega a staging (AWS4) |
+| Build de la app con `EXPO_PUBLIC_AUTH_BACKEND=cognito`, `EXPO_PUBLIC_DATA_BACKEND=aws` y las URL de AWS, y una forma de obligar a actualizar | Las builds viejas siguen hablando con Supabase; después del corte sus escrituras fallarían |
+| Correos de Cognito con SES y dominio propio | El remitente de Cognito tiene un límite de 50 correos al día (AWS7) |
+| AWS WAF delante de CloudFront y de las function URL | Límite de peticiones antes de abrir tráfico (AWS8, AWS9) |
+| `send-sms` y Stripe | Se quedaron en Supabase a propósito (Cognito manda sus SMS; Stripe está apagado por D24-E2). Revisar que nada más dependa de ellas |
+
+Cuando estén, se repite el ensayo de §3 con datos reales (§3.2) y se agenda la ventana.
+
+## 1. Ventana
+
+- Duración: 2 horas, con 1 hora extra de margen para regresar (§6). Propuesta: domingo de 22:00 a 00:00 hora de Monterrey, cuando no hay viajes en curso que reporten estados. La fija Mateo con JP.
+- Aviso a los usuarios: 72 horas antes y el mismo día, por el canal de soporte (WhatsApp de JP). Durante la ventana la web y la app quedan en solo lectura.
+- Quién: Mateo (aprueba cada paso marcado "Mateo" y hace los de consola) y quien opere los workflows. Nadie hace merge a `main` durante la ventana.
+- Tiempo medido en el ensayo: la copia con la seed tarda lo que reporte el job de §3 (ver §10). Con datos reales se mide en el ensayo de §3.2 y se ajusta la ventana.
+
+## 2. Preparación (días antes)
+
+Cada paso con su comprobación. Lo que dice "Mateo" necesita credenciales que solo él tiene.
+
+1. Mateo: en el Supabase de producción, crear el rol de solo lectura para la copia (SQL Editor, como `postgres`):
+
+   ```sql
+   create role aws_copy_reader login password '<generada, 32+ caracteres>' bypassrls;
+   grant pg_read_all_data to aws_copy_reader;
+   alter role aws_copy_reader set default_transaction_read_only = on;
+   ```
+
+   `bypassrls` hace falta porque `pg_dump` se niega a leer tablas con RLS que lo filtrarían; `pg_read_all_data` da `select` en todo y nada más. Por verificar que el usuario `postgres` de Supabase pueda dar `bypassrls` y `pg_read_all_data`; si no, usar la URL de `postgres` (el script fuerza solo lectura en cada sesión y lo comprueba antes de leer). Comprobación: con ese rol, `create table x(id int)` debe fallar con "read-only transaction".
+
+2. Mateo: crear una llave S3 de Storage solo para la copia (Storage → S3 Connection → New access key). Supabase no tiene llaves S3 de solo lectura; el script solo lista y descarga. Se revoca al terminar el corte (§7).
+
+3. Mateo: guardar en GitHub (Settings → Environments, en `staging` para el ensayo y en `production` para el corte) los secretos `SUPABASE_SOURCE_DB_URL` (URL del *session pooler*, ver [infra/datacopy/README.md](../infra/datacopy/README.md)), `SUPABASE_SOURCE_S3_ACCESS_KEY_ID`, `SUPABASE_SOURCE_S3_SECRET_ACCESS_KEY` y las variables `SUPABASE_SOURCE_DB_CA_CERT` (certificado de la CA de la base, para `verify-full`), `SUPABASE_SOURCE_S3_ENDPOINT` y `SUPABASE_SOURCE_S3_REGION`. Recomendado: en el environment `production`, una regla de *required reviewers* con Mateo, para que ningún job de producción corra sin su aprobación.
+
+4. Desplegar la infraestructura a producción: Actions → Deploy AWS → Run workflow → `production`, desde el mismo commit que tiene producción en Supabase (mismas migraciones). Comprobación: el job termina en verde y el paso de migraciones dice la misma última migración que `supabase_migrations.schema_migrations` del Supabase de producción.
+
+5. Mateo, en la cuenta `transport-prod`: secretos de los stacks como en staging (`SupabaseMigrationSecret` con la URL y la llave anon del Supabase de producción, para que las cuentas se muevan al iniciar sesión; secretos de las Lambdas; llaves de Amazon Location), salida del sandbox de SMS y suscripción a las alarmas (release.md §7.4 a §7.10).
+
+6. Admin y Logística (D46): sus cuentas tienen TOTP en Supabase y el trigger no las migra (release.md §7.6). Mateo las crea en Cognito con `aws cognito-idp admin-create-user --user-pool-id <pool> --username <correo> --message-action SUPPRESS --user-attributes Name=email,Value=<correo> Name=email_verified,Value=true Name=custom:app_user_id,Value=<id de Supabase>`; cada uno entra con la recuperación de contraseña de Cognito y da de alta su TOTP en `/segundo-factor`. Comprobación: `admin_list_users` responde con `aal2` y no con `aal1`.
+
+7. Ensayo con datos reales en staging (§3.2), con tiempo medido.
+
+8. Build de la app con las variables de AWS lista en TestFlight y en la pista interna de Play, sin publicar.
+
+## 3. Ensayo en staging
+
+### 3.1 Con la seed (lo que corre AWS11)
+
+Actions → AWS rehearsal and data copy → Run workflow → `source = demo`, `environment = staging`. El job:
+
+1. Levanta Supabase en el runner con las migraciones, la seed y un PDF en `trip-documents`.
+2. Copia con los mismos scripts del corte: `dump-source.sh` en solo lectura, la tarea de restauración en Aurora de staging y `copy-storage.sh` al bucket de archivos.
+3. Crea usuarios de Cognito para seis cuentas demo (`rehearsal-accounts.sh`, contraseñas al azar en cada corrida).
+4. Compila la web con todos los backends en AWS (Cognito, PostgREST, AppSync Events y S3; sin Supabase) y la despliega al entorno `rehearsal` de la app de Amplify de staging.
+5. Corre [e2e/aws/rehearsal.spec.ts](../e2e/aws/rehearsal.spec.ts): anónimo redirigido a iniciar sesión; cliente, Gerente, coordinadores y hombre-camión entran con Cognito y leen por PostgREST; RLS en Aurora separa unidades de negocio y empresas; una sesión con un token que Cognito no firmó no recibe datos.
+
+El reporte y las capturas quedan como artefacto del job (solo datos demo).
+
+Después del ensayo la base de staging queda con la seed. El siguiente Deploy AWS vuelve a agregar las cuentas de la prueba de humo de PostgREST.
+
+### 3.2 Con datos reales
+
+Igual, con `source = supabase`, `environment = staging`. Copia producción a staging en solo lectura; no corre E2E (las cuentas reales no tienen usuario de Cognito hasta que entran). Sirve para medir el tiempo de la copia y revisar conteos. Ojo: la web de staging en Amplify queda con datos reales; limitar su acceso antes (seguimiento de AWS4: control de acceso de Amplify) y volver a copiar la seed al terminar.
+
+## 4. Día del corte, en orden
+
+| Hora | Paso | Comprobación |
+| --- | --- | --- |
+| T-60 min | Avisar el inicio. Confirmar que nadie hará merge. Revisar que el último Deploy AWS de producción y el de Supabase son del mismo commit | Misma última migración en los dos |
+| T-0 | Solo lectura en Supabase (SQL Editor, Mateo): `alter role authenticated set default_transaction_read_only = on; alter role anon set default_transaction_read_only = on; alter role service_role set default_transaction_read_only = on; notify pgrst, 'reload config';` y `update cron.job set active = false;` | Desde la web de Vercel, guardar algo debe fallar. Por verificar en el ensayo: que el PostgREST de Supabase aplique la configuración de rol al cambiar de rol en cada petición; si no, poner la web en mantenimiento y apagar las Edge Functions que escriben |
+| T+5 | Actions → AWS rehearsal and data copy → `step = copy`, `source = supabase`, `environment = production`, `confirm = copiar-a-produccion`. La tarea pausa las tareas de pg_cron de Aurora antes de cargar y en producción las deja pausadas, para que ninguna (por ejemplo `expire-stale-loads`) cambie la copia mientras se revisa | El log de la tarea muestra "Restored" con el conteo de cada tabla y "pg_cron jobs active: 0"; el paso de archivos dice "0 without the same file in S3" |
+| T+35 | Revisar en Aurora de producción (tarea de migraciones o consola de RDS Query Editor si se habilita): `select count(*) from auth.users`, `from public.trips`, `from storage.objects` contra los mismos conteos en Supabase | Iguales |
+| T+40 | Mateo entra a la web de Amplify de producción con su cuenta (se mueve a Cognito al entrar) y con la del admin (TOTP) | Ve sus viajes; `/admin/usuarios` abre con el código |
+| T+45 | Probar: publicar una carga de prueba, ofertar, mandar un mensaje en el chat (llega sin recargar, AppSync Events), subir y abrir un documento | Todo responde; el log de PostgREST no tiene 5xx |
+| T+50 | Cambiar la entrada de la web: redirección de `transport-five-delta.vercel.app` a la URL de Amplify (o el dominio propio, cuando exista). Publicar la build de la app y marcar la anterior como obligatoria de actualizar | La URL vieja lleva a Amplify |
+| T+55 | Reactivar las tareas de pg_cron en Aurora: el mismo workflow con `step = resume-cron`, `environment = production`, `confirm = copiar-a-produccion`. Revisar los secretos de las Lambdas de producción | El log dice cuántas tareas quedaron activas; `cron.job_run_details` con corridas exitosas |
+| T+60 | Avisar el fin. Vigilar alarmas, logs de PostgREST, de las Lambdas y Sentry durante 2 horas | Sin errores nuevos |
+
+Si un paso falla y no se arregla en 15 minutos, se regresa (§6).
+
+## 5. Comprobaciones después del corte
+
+- Primeras 24 horas: cada usuario que entra aparece en Cognito con su `custom:app_user_id` igual a su id de siempre.
+- `cron.job_run_details`: `dispatch-notifications` cada minuto sin errores.
+- Archivos: abrir un documento compartido y una evidencia de viaje.
+- Costo: Cost Explorer de `transport-prod` a la semana, contra §8.
+- Alertas: presupuesto de US$300 al mes de la cuenta (ver §8: el estimado típico lo pasa).
+
+## 6. Regreso a Supabase
+
+Antes de abrir tráfico (hasta T+60): no se escribió nada en AWS que importe.
+
+1. Quitar la solo lectura en Supabase: `alter role authenticated reset default_transaction_read_only;` (lo mismo para `anon` y `service_role`), `notify pgrst, 'reload config';`, `update cron.job set active = true;`.
+2. Si ya se cambió la entrada de la web, quitar la redirección en Vercel. La app nueva no se publicó todavía; si se publicó, sacar otra build que apunte a Supabase (release.md §5, App móvil).
+3. Avisar a los usuarios.
+
+Después de abrir tráfico: lo escrito en Aurora no existe en Supabase. No hay una copia de regreso automática (los scripts van de Supabase a Aurora). Mientras Supabase siga intacto en solo lectura (30 días), regresar quiere decir: poner AWS en solo lectura (los mismos `alter role` en Aurora), exportar lo que cambió desde el corte (`audit_log` y las columnas `created_at`/`updated_at` dan qué filas) y cargarlo a mano en Supabase. Por eso la decisión de quedarse o regresar se toma en las primeras 24 horas. Una copia de regreso automatizada es seguimiento.
+
+## 7. Baja de Supabase y Vercel (30 días después)
+
+Mientras tanto Supabase queda en solo lectura y Vercel con la redirección, como respaldo. A los 30 días, si no se regresó:
+
+1. Respaldo final: `pg_dump` completo del Supabase de producción (esquema y datos, con `auth`) y copia de los buckets, guardados en un bucket de `transport-prod` con retención (Glacier) y acceso solo de Mateo. Comprobar que el archivo restaura en una base local.
+2. Revocar la llave S3 de la copia y borrar el rol `aws_copy_reader`. Borrar los secretos `SUPABASE_SOURCE_*` de GitHub.
+3. Vaciar el secreto `SupabaseMigrationSecret` de Cognito: las cuentas que no entraron en 30 días tendrán que recuperar su contraseña (plan-aws.md §7).
+4. Rotar o borrar los secretos que vivían en Supabase (Twilio, HERE, Google, Resend, la llave de SMS de AWS3 si ya no se usa).
+5. Pausar el proyecto de Supabase y, una semana después, borrarlo. Borrar el proyecto de Vercel y su dominio.
+6. En el repo: quitar `deploy.yml`, `deploy-production.yml`, `deploy-staging.yml` y `release.yml` de Supabase/Vercel, marcar D27 como reemplazada por D60 y actualizar release.md.
+
+## 8. Costo mensual estimado de producción
+
+Precios de lista de us-east-1 que conozco al 2026-12-14; **por verificar con la calculadora de AWS** (no se consultó la API de precios: necesita credenciales de la cuenta). Supuestos: piloto con 200 a 1,000 usuarios activos al mes, la configuración de producción de los stacks (Aurora 0.5 a 8 ACU con lectora, 2 tareas de PostgREST, endpoints en 2 AZ). 730 horas al mes.
+
+| Servicio | Mínimo (US$) | Típico (US$) | Supuesto |
+| --- | --- | --- | --- |
+| Aurora Serverless v2, cómputo (US$0.12 por ACU-hora) | 87.60 | 175.20 | Escritora y lectora a 0.5 ACU; típico 1 ACU cada una |
+| Aurora, almacenamiento y E/S | 5.00 | 22.00 | 10 a 20 GB; 20 a 100 millones de E/S |
+| Fargate, PostgREST (2 tareas de 0.5 vCPU y 1 GB) | 36.04 | 36.04 | |
+| Balanceador de aplicación | 19.34 | 22.27 | 0.5 a 1 LCU |
+| Endpoints de interfaz (6 en 2 AZ) | 87.60 | 87.80 | Secrets Manager, ECR (2), Logs, STS, Lambda |
+| Cognito, plan Plus (US$0.02 por usuario activo) | 4.00 | 20.00 | 200 a 1,000 usuarios activos |
+| Secrets Manager (12 a 14 secretos) | 4.80 | 5.60 | |
+| CloudWatch Logs y flow logs | 2.50 | 10.00 | 5 a 20 GB al mes |
+| Amplify Hosting (web) | 5.00 | 20.00 | Por uso |
+| Amazon Location (mapas, lugares, rutas) | 5.00 | 25.00 | Por uso |
+| SMS de End User Messaging | 10.00 | 50.00 | El tope es el límite de gasto de US$50 |
+| AWS WAF (seguimiento) | 8.60 | 11.20 | Un web ACL con 3 a 5 reglas |
+| S3, Lambda, AppSync Events, CloudFront, ECR | 3.00 | 10.00 | Casi todo dentro de la capa gratuita |
+| **Total** | **278.48** | **495.11** | |
+
+Lo más caro es Aurora y los endpoints de interfaz. Para bajarlo, sin tocar las migraciones:
+
+- Endpoints en una sola AZ en producción (`interfaceEndpointAzs: 1` en `config.ts`): US$43.80 menos; si esa AZ falla, las tareas de la otra no llegan a los servicios de AWS.
+- Sin lectora en Aurora (`readers: 0`): US$43.80 menos como mínimo; una falla de la escritora tarda más en recuperarse.
+- RDS PostgreSQL `db.t4g.small` Multi-AZ en lugar de Aurora: precio por verificar; sin escalar ni pausar.
+
+Hoy se paga Supabase Pro y Vercel Pro (precio por verificar con las facturas de Mateo). La alerta de presupuesto de producción está en US$300 al mes ([account-baseline.yaml](../infra/bootstrap/account-baseline.yaml)): el estimado típico la pasa, así que Mateo decide si la sube o aplica los ahorros de arriba antes del corte.
+
+## 9. Seguimiento consolidado de AWS1 a AWS10
+
+Lo que dejaron pendiente los PR #146 a #159, agrupado. "Corte" quiere decir que bloquea §4.
+
+### Corte
+
+| Pendiente | Bloque |
+| --- | --- |
+| Registro, confirmación y recuperación de contraseña con Cognito en la web y la app; recuperación de cuentas no migradas (migrarlas con la API de administración de Supabase); *Pre sign-up* que rechace correos que existen en Supabase | AWS7 |
+| Credencial de servicio aceptada por PostgREST para `storage-signer` (`confirm`), las Lambdas y `dispatch-notifications` | AWS6, AWS9, AWS10 |
+| `documents` e `invoices` a S3; `shared-document-url` y CFDI sobre S3 (subir el XML y el PDF con URL firmada por el tope de 6 MB) | AWS6, AWS9 |
+| Ruta `/functions/v1/*` en CloudFront o `FUNCTIONS_URL` en los clientes | AWS9 |
+| Web de producción en Amplify y la URL de Amplify en `WEB_REFERERS` (Location) y `webOrigins` (S3) | AWS2, AWS4, AWS6 |
+| SES con dominio propio para los correos de Cognito | AWS7 |
+| AWS WAF con límite de peticiones delante de CloudFront y de las function URL; concurrencia reservada | AWS8, AWS9 |
+| Refrescar el token de Cognito y guardar las cookies en el proxy de la web | AWS8 |
+| Decidir con Mateo si el admin y Logística vuelven a escribir su código cada hora con Cognito | AWS7 |
+| Control de acceso de la web de staging en Amplify antes de copiarle datos reales | AWS4 |
+
+### Antes o poco después del corte
+
+| Pendiente | Bloque |
+| --- | --- |
+| Reducir `AdministratorAccess` del rol de despliegue a los roles de `cdk bootstrap` (y conservar `amplifygen3`) | AWS1, AWS4 |
+| Mateo: actualizar el StackSet de la línea base con `GitHubRepository = mateopirela@131885138/transport@1420122836` | AWS1 |
+| Rotación de la contraseña de `authenticator` y del secreto de cron; volver a copiar el JWKS si Cognito rota llaves | AWS8, AWS9 |
+| Prueba de humo automática del WebSocket de AppSync Events en deploy-aws.yml | AWS10 |
+| Sentry en las Lambdas (hoy solo CloudWatch) | AWS9 |
+| Limpieza de archivos subidos a S3 que nunca se confirmaron | AWS6 |
+| Acotar el rol de SMS de Cognito; revisión periódica de la *protect configuration* | AWS3, AWS7 |
+| Revisar si la escritora de staging se pausa con pg_cron (métrica `ServerlessDatabaseCapacity`) | AWS5 |
+| Certificado propio con TLS 1.2 mínimo y dominio propio | AWS4, AWS8 |
+| Llave de Location para búsquedas desde la app, si se usa | AWS2 |
+| Mover Stripe cuando vuelva la suscripción | AWS9 |
+| Revisar el aviso de vulnerabilidad de Next.js 16.4.1 | AWS4 |
+
+### Por verificar en staging
+
+| Qué | Bloque |
+| --- | --- |
+| Entrega de SMS en México sin sender ID y precio por mensaje | AWS3 |
+| Casetas de Amazon Location en el corredor MTY–GDL | AWS2 |
+| `BYPASSRLS` de `service_role` en Aurora | AWS5 |
+| Cuánto espera `aws_lambda.invoke` si Lambda no responde | AWS10 |
+| Subida a S3 de punta a punta (firma, `PUT`, `confirm`, lectura) | AWS6 |
+
+### De AWS11
+
+| Pendiente | Para quién |
+| --- | --- |
+| Correr el ensayo con datos reales (§3.2) cuando estén los secretos de §2 | Mateo |
+| Copia de regreso automatizada (Aurora a Supabase) | Seguimiento |
+| E2E del admin con TOTP en Cognito y de escrituras (chat en tiempo real, subida de archivos) en el ensayo | Seguimiento, después de la credencial de servicio |
+| Que `dump-source.sh` pueda tomar `pg_read_all_data` y `bypassrls` en Supabase (§2 paso 1) | Por verificar |
+| Que el PostgREST de Supabase aplique `default_transaction_read_only` por rol (§4, T-0) | Por verificar |
+| El aviso "no configurado" del inicio de sesión depende de las variables de Supabase aunque el acceso sea con Cognito | Seguimiento de la web |
+
+## 10. Resultado del ensayo en staging
+
+Se llena con cada corrida de §3.1 (fecha, commit, duración de la copia, resultado de las pruebas y enlace al job).
+
+| Fecha | Commit | Copia | E2E | Job |
+| --- | --- | --- | --- | --- |
+| Pendiente de la primera corrida después del merge | | | | |

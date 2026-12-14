@@ -48,9 +48,12 @@ if [ "$resume" != "1" ]; then
   done
 fi
 
-environment=$(jq -cn --arg prefix "$prefix" --arg resume "$resume" \
+# Staging keeps the accounts of the PostgREST smoke test (restore.sql).
+fixtures=0
+[ "$stage" = "staging" ] && fixtures=1
+environment=$(jq -cn --arg prefix "$prefix" --arg resume "$resume" --arg fixtures "$fixtures" \
   --arg production "$([ "$stage" = production ] && echo "${ALLOW_PRODUCTION:-0}" || echo 0)" \
-  '[{name: "COPY_PREFIX", value: $prefix}, {name: "ALLOW_PRODUCTION", value: $production}, {name: "RESUME_CRON", value: $resume}]')
+  '[{name: "COPY_PREFIX", value: $prefix}, {name: "ALLOW_PRODUCTION", value: $production}, {name: "RESUME_CRON", value: $resume}, {name: "SMOKE_FIXTURES", value: $fixtures}]')
 overrides=$(jq -cn --argjson env "$environment" '{containerOverrides: [{name: "restore", environment: $env}]}')
 
 echo "Starting the restore task in $cluster"

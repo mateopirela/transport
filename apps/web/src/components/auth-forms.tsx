@@ -639,7 +639,7 @@ export function SignUpForm() {
       </div>
       {/* The actions stay at the bottom of the window while the step scrolls,
           so the primary is always in view (plan-fulmis.md §0.4). */}
-      <div className="sticky bottom-0 z-10 border-t bg-bg py-4">
+      <div data-bottom-actions className="sticky bottom-0 z-10 border-t bg-bg py-4">
         {step === 'account' ? (
           <Button type="submit" className="w-full" disabled={!hydrated}>
             {c.next}

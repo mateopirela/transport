@@ -232,7 +232,10 @@ export function LoadForm({
             and in view while it scrolls on the desktop, a bar fixed to the
             bottom on a phone. The primary stays the first submit button of
             the form, so Enter still sends the load. */}
-        <aside className="sticky bottom-0 z-10 -mx-4 border-t bg-bg px-4 py-3 sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10 xl:top-6 xl:bottom-auto xl:mx-0 xl:border xl:bg-cell xl:p-0">
+        <aside
+          data-bottom-actions
+          className="sticky bottom-0 z-10 -mx-4 border-t bg-bg px-4 py-3 sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10 xl:top-6 xl:bottom-auto xl:mx-0 xl:border xl:bg-cell xl:p-0"
+        >
           <nav aria-label={clientListsCopy.loadForm.steps} className="hidden xl:block">
             <p className="px-5 pt-5 pb-2 text-label text-text-dim">
               {clientListsCopy.loadForm.steps}

@@ -167,4 +167,3 @@ Faltaban las cuentas o un teléfono para probarlo al construirlo:
 - **Teléfono de un operador sin correo.** Si lo cambia al confirmarlo, sigue entrando con el anterior; la pantalla lo avisa. Hace falta trabajo en el servidor.
 - **Pantalla para `loads.direct_publishing`.** Hoy se cambia por RPC.
 - **Next.js 16.4.1** tiene avisos de seguridad moderados, corregidos en 16.4.5. Va en su propio PR.
-- **Botón flotante de solicitudes.** En un teléfono tapa parte de "Guardar borrador".

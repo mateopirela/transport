@@ -29,6 +29,7 @@ export { databaseStacks } from './database-stack.js';
 export { storageStacks } from './storage-stack.js';
 
 // AWS7 · Cognito
+export { authStacks } from './auth-stack.js';
 
 // AWS8 · PostgREST on Fargate
 

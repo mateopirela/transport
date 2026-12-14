@@ -30,6 +30,9 @@ const KEYS: Record<string, AuthErrorKey> = {
   flow_state_expired: 'linkInvalid',
   flow_state_not_found: 'linkInvalid',
   bad_code_verifier: 'linkInvalid',
+  // Codes of the Cognito access layer (AWS7, packages/shared/src/auth/cognito.ts).
+  password_reset_required: 'passwordResetRequired',
+  not_configured: 'notConfigured',
   // unique_violation: the only unique key create_company can hit is the RFC.
   '23505': 'rfcTaken',
 };

@@ -481,6 +481,9 @@ importers:
         specifier: 10.8.1
         version: 10.8.1
     devDependencies:
+      '@aws-sdk/client-cognito-identity-provider':
+        specifier: 3.1189.0
+        version: 3.1189.0
       '@types/aws-lambda':
         specifier: 8.10.165
         version: 8.10.165
@@ -634,6 +637,10 @@ packages:
 
   '@aws-sdk/checksums@3.1002.9':
     resolution: {integrity: sha512-p6uSD4qGEqcHhe9nt9Q7j3cLD7WogBXgIN5q8y5puREscQbC182X9ls0BpHlQD0ww1K7M7lOa1N2uXqCJXrQ6A==}
+    engines: {node: '>=20.0.0'}
+
+  '@aws-sdk/client-cognito-identity-provider@3.1189.0':
+    resolution: {integrity: sha512-6rHhADWMgtQvN2SAp7WabtivVx0ptBuzdP7W9VQNBT7qy5MN6A+S12BVJJtifQAk0uYSEYnSQYcPDAjbGMp/Tw==}
     engines: {node: '>=20.0.0'}
 
   '@aws-sdk/client-s3@3.1189.0':
@@ -7074,6 +7081,17 @@ snapshots:
       '@aws-sdk/core': 3.981.4
       '@aws-sdk/types': 3.975.2
       '@smithy/core': 3.42.1
+      '@smithy/types': 4.21.0
+      tslib: 2.8.1
+
+  '@aws-sdk/client-cognito-identity-provider@3.1189.0':
+    dependencies:
+      '@aws-sdk/core': 3.981.4
+      '@aws-sdk/credential-provider-node': 3.972.102
+      '@aws-sdk/types': 3.975.2
+      '@smithy/core': 3.42.1
+      '@smithy/fetch-http-handler': 5.8.1
+      '@smithy/node-http-handler': 4.14.2
       '@smithy/types': 4.21.0
       tslib: 2.8.1
 

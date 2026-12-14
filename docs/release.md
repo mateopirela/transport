@@ -261,7 +261,7 @@ Si un despliegue falla a la mitad (p. ej. migraciones aplicadas pero falló la w
 - Antes del primer viaje real: aviso de privacidad y términos **revisados por un abogado** (hoy son borradores: `packages/shared/src/copy/legal.ts`, `draft: true`), empresa de JP aprobada por el Admin y sus documentos al día.
 - **Soporte por WhatsApp (I2, D41):** el número de soporte (el WhatsApp Business de JP) **no es una variable de entorno ni va en el repo**: es el ajuste `support.whatsapp` de `platform_settings`. Después de desplegar, el Admin lo captura en la web, **Admin → Ajustes** (`/admin/ajustes`), junto con el horario opcional (`support.hours`). Mientras esté vacío, "Ayuda" no aparece en la app ni en la web; cada cambio queda en la bitácora.
 
-## 7. AWS (D60, AWS1, AWS4, AWS6)
+## 7. AWS (D60, AWS1, AWS4, AWS6, AWS7)
 
 La migración a AWS ([plan-aws.md](plan-aws.md)) se prepara en paralelo. Producción sigue en Supabase y Vercel hasta el corte que aprueba Mateo; nada de esta sección cambia lo que ven los usuarios.
 
@@ -333,7 +333,32 @@ Mientras `SEND_SMS_PROVIDER` no sea `aws` en los secretos de Supabase, nada camb
 6. **Probar:** confirmar un teléfono propio desde la app. Si no llega, los logs de `send-sms` dicen el tipo de error (`AccessDeniedException`, `ValidationException`…). Para confirmar que la llave no sirve sin el configuration set, correr con ella `aws pinpoint-sms-voice-v2 send-text-message --destination-phone-number +52… --message-body prueba --dry-run`: debe responder `AccessDeniedException`.
 7. **Rotar la llave** cada 90 días o si se filtra: crear la nueva, cambiar los secretos de Supabase, borrar la vieja. Para volver a Twilio basta con quitar `SEND_SMS_PROVIDER` (o ponerlo en `twilio`).
 
-Cognito (AWS7) manda sus SMS por su cuenta; al crearlo hay que fijar esta *protect configuration* como la de la cuenta (`SetAccountDefaultProtectConfiguration`, sin recurso de CloudFormation) para que también le aplique.
+Cognito (AWS7) manda sus SMS directo por End User Messaging con el configuration set `transport-verification` (§7.6), así que esta *protect configuration* también le aplica. Si un día se quitara el configuration set de Cognito, habría que fijarla como la de la cuenta (`SetAccountDefaultProtectConfiguration`, sin recurso de CloudFormation).
+
+### 7.6 Acceso con Cognito (AWS7)
+
+El stack `TransportAuth` ([auth-stack.ts](../infra/src/stacks/auth-stack.ts)) se despliega con los demás. **Nadie lo usa** mientras la web y la app no tengan `AUTH_BACKEND=cognito` (y la app `EXPO_PUBLIC_AUTH_BACKEND=cognito`); producción sigue en Supabase Auth hasta el corte (AWS11). Crea:
+
+- El grupo de usuarios: se entra con correo o teléfono (E.164) y contraseña; la política es la de la plataforma (8 caracteres con letras y números; Cognito solo exige el número y las apps validan la letra). TOTP opcional, que la plataforma exige al admin y a Logística (D46). Sin dispositivos recordados (cada inicio de sesión de una cuenta con TOTP pide el código). Bloqueo propio de Cognito tras intentos fallidos; en producción, además, protección contra amenazas (plan Plus). Staging usa el plan Essentials.
+- SMS de verificación directo por End User Messaging (sin SNS), con el configuration set de AWS3: solo llegan a México. El rol que asume Cognito solo puede `SendTextMessage` con ese configuration set.
+- *Pre token generation* (versión 2 del evento): pone en el token de acceso `role = authenticated`, `app_user_id` (el uuid de la plataforma) y `aal` (`aal2` solo en un inicio de sesión de una cuenta con TOTP activo, nunca en un refresh; `is_admin()` lo exige). Es lo que leen PostgREST (AWS8) y `auth.uid()` de AWS5.
+- *Migrate user*: la primera vez que alguien entra a Cognito con su contraseña de siempre, el trigger la comprueba contra Supabase Auth (`/auth/v1/token`) y crea la cuenta con su mismo uuid (`custom:app_user_id`, inmutable y que ninguna app puede escribir). No migra cuentas en masa. Rechaza la recuperación de contraseña de cuentas que aún no se movieron y las cuentas con segundo factor (ver abajo). La cuenta queda con la contraseña que Supabase aceptó, aunque sea anterior a la política actual (pedir una nueva mandaría a la persona a una recuperación que en las apps sigue en Supabase hasta el corte).
+- La app con `EXPO_PUBLIC_AUTH_BACKEND=cognito` inicia y cierra sesión en Cognito; el registro y su liga de confirmación siguen en Supabase hasta el corte, y el primer inicio de sesión mueve la cuenta. Los datos (perfil, RPC) siguen en Supabase hasta AWS8, así que ese build solo sirve para probar el acceso en staging.
+- `aal2` solo sale de un inicio de sesión con el código; los tokens refrescados salen con `aal1`. Con Cognito, el admin y Logística vuelven a entrar con su código cada hora (cuando vence el token de acceso). La web de AWS8 tiene que pedir ese inicio de sesión cuando el token baje a `aal1`. Al activar TOTP se cierran las sesiones en todos los dispositivos (`GlobalSignOut`).
+- Dos app clients públicos (`transport-web` y `transport-mobile`), sin secreto, solo con el flujo de contraseña (el que necesita la migración) y refresh; tokens de 1 hora y refresh de 30 días, revocables.
+- Parámetros de SSM en `/transport/auth/*` (id del grupo, app clients, issuer y JWKS) y las mismas salidas en el stack.
+
+Pasos de Mateo, **en staging primero**:
+
+1. **Llenar el secreto de la migración:** Secrets Manager → `SupabaseMigrationSecret…` → _Retrieve secret value_ → _Edit_ → texto plano `{"url":"https://<proyecto>.supabase.co","anonKey":"<llave anon>"}`. Es la llave anon (publishable), **nunca** la service role. Hasta entonces el trigger rechaza a todos. Solo acepta URLs `https://`.
+2. **Probar con una cuenta de prueba:** con las variables `AUTH_BACKEND=cognito`, `COGNITO_REGION=us-east-1` y `COGNITO_WEB_CLIENT_ID=<…/web-client-id>` en una web local, entrar con una cuenta que exista en Supabase. Cognito → _Users_ debe mostrarla con `custom:app_user_id` igual a su id de Supabase. Sin PostgREST (AWS8) la web todavía no muestra los datos de esa sesión.
+3. **Correos:** Cognito manda los códigos por correo con su remitente propio (límite de 50 al día). Antes del corte hay que configurar Amazon SES con el dominio propio (seguimiento).
+4. **Admin y Logística:** sus cuentas tienen TOTP en Supabase y el trigger no las migra (quien conozca la contraseña podría activar su propio TOTP en Cognito). Se mueven a mano en el ensayo del corte (AWS11): `aws cognito-idp admin-create-user` con su correo verificado, `custom:app_user_id` = su id de Supabase y `--message-action SUPPRESS`; luego entran con la recuperación de contraseña de Cognito, que la web conecta antes del corte (hoy "¿Olvidaste tu contraseña?" sigue en Supabase), y activan TOTP en `/segundo-factor`.
+
+Riesgos y límites:
+
+- Quien no entre antes de apagar Supabase tendrá que restablecer su contraseña (§7 de [plan-aws.md](plan-aws.md)); la recuperación de una cuenta que aún no se movió no funciona en Cognito hasta que exista (seguimiento: migrarla con la API de administración de Supabase).
+- Mientras Supabase y Cognito convivan, alguien podría registrarse en Cognito con el correo de una cuenta que aún no se movió; sin confirmar el código no entra, pero esa cuenta sin confirmar bloquea la migración de la real. Antes del corte el registro sigue en Supabase (seguimiento: un *Pre sign-up* que rechace correos que existen en Supabase).
 
 ### 7.5 Web en AWS Amplify (AWS4, solo staging)
 

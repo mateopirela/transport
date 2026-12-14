@@ -247,6 +247,11 @@ export const mobileErrorCopy = {
   phoneNotConfirmed: 'Confirma tu teléfono antes de unirte a la empresa.',
   missingFiscalData: 'Faltan datos fiscales. Revisa el domicilio fiscal y el representante legal.',
   phoneInvalid: 'Escribe un teléfono válido de 10 dígitos.',
+  /** AWS7: accounts with TOTP (admin, Logística) sign in on the web (D46). */
+  mfaRequired: 'Tu cuenta usa segundo factor. Inicia sesión desde la web.',
+  /** AWS7: Cognito asks this account for a new password (an administrator reset it). */
+  passwordResetRequired:
+    'Tu cuenta necesita una contraseña nueva. Escríbenos por soporte para restablecerla.',
   unknown: 'Algo salió mal. Inténtalo de nuevo.',
 } as const;
 

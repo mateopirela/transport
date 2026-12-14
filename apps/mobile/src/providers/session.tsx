@@ -1,4 +1,3 @@
-import type { Session } from '@supabase/supabase-js';
 import { parseAccountPhoneStatus } from '@transport/shared';
 import * as Linking from 'expo-linking';
 import {
@@ -12,7 +11,7 @@ import {
 } from 'react';
 
 import { createAuthActions, type AuthActions } from '../lib/auth';
-import { createSupabaseAuthBackend } from '../lib/auth-backend';
+import { cognitoSessions, createAuthBackend } from '../lib/auth-backend-select';
 import {
   PROFILE_SELECT,
   PROFILE_TERMS_FILTER,
@@ -23,12 +22,13 @@ import { registerPushToken } from '../lib/push';
 import { createPushTokenSession } from '../lib/push-session';
 import { resolveArea, type Area, type SessionSnapshot } from '../lib/routing';
 import { pendingInvitation } from '../lib/secure-store';
+import { cognitoSessionSource, type AppSession } from '../lib/session-source';
 import { setSentryUser } from '../lib/sentry';
 import type { Supabase } from '../lib/supabase';
 
 interface SessionContextValue {
   area: Area;
-  session: Session | null;
+  session: AppSession | null;
   profile: ProfileDetails | null;
   actions: AuthActions;
   refreshProfile: () => Promise<void>;
@@ -77,7 +77,7 @@ export function SessionProvider({
   children: ReactNode;
 }) {
   // undefined: the stored session has not been read yet.
-  const [session, setSession] = useState<Session | null | undefined>(undefined);
+  const [session, setSession] = useState<AppSession | null | undefined>(undefined);
   const [profileState, setProfileState] = useState<ProfileState | null>(null);
   const [pushUserId, setPushUserId] = useState<string | null>(null);
   // This device's push token for the signed-in user (lib/push-session.ts).
@@ -101,6 +101,11 @@ export function SessionProvider({
   );
 
   useEffect(() => {
+    // With EXPO_PUBLIC_AUTH_BACKEND=cognito (AWS7) the Cognito session store
+    // says who is signed in. The data (profile, RPCs) keeps going to
+    // Supabase until DATA_BACKEND=aws (AWS8), so such a build is only for
+    // trying the sign-in in staging.
+    if (cognitoSessions) return cognitoSessionSource(cognitoSessions)(setSession);
     // Emits INITIAL_SESSION first, then every sign-in, refresh and sign-out.
     // No Supabase calls inside the callback (they would deadlock on the auth lock).
     const { data } = client.auth.onAuthStateChange((_event, next) => setSession(next));
@@ -157,7 +162,7 @@ export function SessionProvider({
   }, [area, userId, easProjectId, pushSession]);
 
   const actions = useMemo<AuthActions>(() => {
-    const auth = createAuthActions(createSupabaseAuthBackend(client), pendingInvitation, {
+    const auth = createAuthActions(createAuthBackend(client), pendingInvitation, {
       redirectTo: Linking.createURL('/auth/callback'),
     });
     return {

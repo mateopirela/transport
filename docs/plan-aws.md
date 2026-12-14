@@ -1,0 +1,141 @@
+# Plan de migración a AWS
+
+Mateo pidió el 2026-12-13 "un plan para migrar todo a AWS" y ese mismo día eligió la **migración completa** (opción A, fases 1–5) con workflow. Las decisiones quedan en [decisiones.md](decisiones.md), "Enmiendas del 2026-12-13" (D60). Los bloques están en §8. Las verificaciones de servicios de AWS salen de su documentación oficial consultada ese día; lo que no se pudo confirmar está marcado como **por verificar**.
+
+## 1. Qué hay hoy (inventario de `main` en `a3ec61d`)
+
+Cifras contadas sobre el repo: las de la base, recorriendo las migraciones en orden (lo creado menos lo borrado); las del cliente, en el código de `apps/` y `packages/` sin pruebas ni E2E.
+
+| Pieza | Hoy | Tamaño |
+|---|---|---|
+| Base de datos | Supabase Postgres 17 (`transport-prod`, us-east-1) con PostGIS, pg_cron, pg_net, pgcrypto y Vault | 98 migraciones, 72 tablas, 352 funciones (538 definiciones contando los reemplazos), 104 políticas RLS vigentes (134 creadas, 30 borradas; 12 en `storage.objects`), 242 usos de `auth.uid()` |
+| API de datos | PostgREST de Supabase: la web y la app llaman directo a tablas y RPC con `supabase-js`; la autorización vive en Postgres (RLS) | ~265 `.from()` y ~195 `.rpc()` en `apps/` y `packages/` (sin pruebas) |
+| Autenticación | Supabase Auth: correo y contraseña, código de 6 dígitos, recuperación, TOTP del admin y de Logística (D46), hooks de Auth (bloqueo por intentos de contraseña y de segundo factor; *Send SMS Hook* con la función `send-sms`) | 35 llamadas a `auth` (24 de acceso y cuenta, 11 de sesión) y 7 de MFA |
+| Archivos | Supabase Storage: 5 buckets privados (`documents`, `evidence`, `chat`, `trip-documents`, `invoices`), con políticas en `storage.objects` | 14 llamadas en 12 archivos de la web y la app |
+| Tiempo real | Supabase Realtime (`postgres_changes`) | 5 archivos: chat, aviso de notificaciones, refresco de pantallas, cargas en la app |
+| Funciones | 12 Edge Functions en Deno (notificaciones, recomendaciones, invitación, documentos compartidos, CFDI, Stripe inactivo, SMS, listas del SAT, ruta de camión) | 7 tareas de pg_cron, 2 llamadas con pg_net + Vault |
+| Web | Next.js 16.4.1 en Vercel (`transport-five-delta.vercel.app`), con `proxy.ts` (el antiguo middleware) | — |
+| App | Expo / EAS (TestFlight, Play interna) | No cambia de proveedor |
+| Mapas | Google Maps (web), Google Routes y HERE (servidor), sin llaves en producción | — |
+| Pipeline de solicitudes | Agentes en Blaxel | Fuera de este plan |
+| Despliegue | GitHub Actions → Supabase CLI + Vercel CLI | — |
+
+**Lo más valioso que hay que conservar:** la autorización en Postgres (RLS + RPC) y sus pruebas pgTAP (92 archivos, ~3,780 aserciones). Una migración que obligue a reescribir eso en otra capa es la más cara y la más riesgosa.
+
+## 2. Opciones
+
+| Opción | Qué es | A favor | En contra |
+|---|---|---|---|
+| **A. Recomendada: Postgres en AWS + PostgREST + Cognito** | Aurora PostgreSQL (o RDS PostgreSQL) con las mismas migraciones; PostgREST en contenedor (ECS Fargate) para que `supabase-js` siga hablando con tablas y RPC; Cognito para el acceso; S3, Lambda y Amplify Hosting para lo demás | Conserva RLS, RPC y pgTAP casi intactos; los ~460 llamados de datos del cliente no se reescriben | Hay que operar PostgREST y una capa de compatibilidad de `auth.uid()`; el acceso (17 + 7 llamadas) sí se reescribe |
+| B. Supabase autoalojado en AWS | Correr todos los servicios de Supabase en ECS/EC2 | Casi sin cambios de código | Operar ~10 servicios (Auth, Realtime, Storage, Kong…), parches y respaldos a cargo de Fulmis |
+| C. Reescritura nativa (Amplify Gen 3 / AppSync / DynamoDB) | Rehacer el backend con servicios administrados | Todo administrado | Reescribir la autorización, el esquema y las pruebas: meses y riesgo alto |
+| D. Solo lo periférico | Mapas, SMS y web en AWS; la base y Auth siguen en Supabase (que ya corre en AWS us-east-1) | Barato y sin riesgo | No es "todo en AWS": Supabase se sigue pagando aparte |
+
+**Recomendación:** A, por fases. La fase 1 (mapas, SMS y web) sirve también si al final se decide D.
+
+## 3. Arquitectura destino (opción A)
+
+| Hoy | En AWS |
+|---|---|
+| Supabase Postgres | **Aurora PostgreSQL Serverless v2** (o RDS PostgreSQL si sale más barato para el volumen del piloto), Multi-AZ, PostGIS y **pg_cron** (soportados; pg_cron se activa en `shared_preload_libraries`) |
+| pg_net + Vault | Extensión **`aws_lambda`** (Aurora/RDS invocan Lambda desde SQL) + **Secrets Manager** |
+| PostgREST de Supabase | **PostgREST** en **ECS Fargate** detrás de un balanceador, validando el JWT de Cognito con su JWKS. `supabase-js` apunta a esa URL para datos |
+| Supabase Auth | **Cognito**: correo/teléfono y contraseña, TOTP, SMS por **AWS End User Messaging** (Cognito lo usa directo), y un trigger *Pre token generation* (versión 2, que personaliza el token de acceso y pide el plan Essentials o Plus de Cognito) que pone en el token los claims de §3.1. Las cuentas se migran **al iniciar sesión** con el trigger *Migrate user* (las contraseñas actuales no se pueden exportar a Cognito) |
+| `auth.users`, `auth.uid()`, `auth.role()`, `auth.jwt()` | Capa de compatibilidad en Postgres (§3.1). Las 104 políticas y la mayoría de las RPC no cambian; las que leen `auth.users`, `auth.sessions` o `storage.objects` se adaptan |
+| Supabase Storage | **S3** (bucket privado, cifrado, sin acceso público) con URLs firmadas que emite una RPC/Lambda después de la misma autorización de hoy |
+| Supabase Realtime | **AppSync Events** (canales por conversación y por usuario) publicados desde Postgres vía `aws_lambda`, o sondeo donde baste |
+| Edge Functions (Deno) | **Lambda** (Node.js 24); el código es casi todo `fetch` y se porta con cambios menores. Las tareas de pg_cron siguen en la base y llaman a Lambda |
+| Vercel | **Amplify Hosting** (la documentación actual menciona soporte de Next.js 16.2+ con OpenNext; **por verificar** con 16.4 y el `proxy.ts` de la web) |
+| Google Maps / Routes / HERE | **Amazon Location Service**: mapas (incluido estilo para camión), lugares y autocompletado, y **rutas en modo camión con casetas** (datos de HERE). Cobertura de casetas en México **por verificar** en el corredor MTY–GDL |
+| Sentry | Se queda (o CloudWatch, opcional) |
+| GitHub Actions | Se queda: despliega con **AWS CDK** (TypeScript, carpeta `infra/`) usando OIDC, sin llaves de larga duración |
+
+### 3.1 Capa de compatibilidad (lo que el SQL de hoy espera de Supabase)
+
+Contado en las migraciones de `main` (sin comentarios). Esto es lo que AWS5–AWS8 tienen que dar para que las migraciones y pgTAP corran sin Supabase:
+
+| Dependencia | Usos | En AWS |
+|---|---|---|
+| `auth.uid()` | 242 | Función en el esquema `auth` que lee el id de usuario de la plataforma del claim del token (`request.jwt.claims` de PostgREST). El `sub` de Cognito es otro uuid, así que el id de hoy va en un claim propio (`app_user_id`) |
+| `auth.role()` | 31 (guardas de `service_role`) | Función que devuelve el rol de base de la petición |
+| `auth.jwt()` | 2, entre ellas `is_admin()`, que exige `aal = 'aal2'` (segundo factor, D46) | Función que devuelve los claims. El trigger de Cognito pone `aal2` solo si la sesión pasó TOTP: **por verificar** que el evento del trigger permita saberlo; si no, el segundo factor del admin se comprueba de otra forma y `is_admin()` cambia |
+| `auth.users` | 56 referencias, 38 de ellas llaves foráneas (`profiles.id` y otras); varias RPC leen sus columnas (correo, teléfono, confirmación) | Tabla `auth.users` propia con los mismos uuid y las columnas que se leen, llenada por el trigger *Migrate user* y los de alta de Cognito |
+| `auth.sessions`, `auth.refresh_tokens` | 1 y 1 | Se reescriben las RPC que las usan (cerrar sesiones va a Cognito: `AdminUserGlobalSignOut`) |
+| `storage.objects` | 47 (políticas y RPC como `submit_document`, que exigen que el archivo exista) | Tabla `storage.objects` propia con los metadatos. La fila se crea **solo cuando el archivo ya está en S3**: con el evento `ObjectCreated` de S3 hacia una Lambda, o con una Lambda que confirma con `HeadObject` después de la subida; nunca al firmar la URL de subida, para que `submit_document` no acepte un documento cuyo archivo no llegó; las políticas de lectura se mantienen y la URL firmada se emite después de esa misma comprobación |
+| Roles `anon`, `authenticated`, `service_role` | 424 `grant … to authenticated`, 34 a `service_role`, 6 a `anon` | Se crean los mismos roles; PostgREST se conecta con un rol autenticador que puede cambiar a ellos |
+| `net.http_post` + `vault.decrypted_secrets` | 2 y 4 | `aws_lambda.invoke` + Secrets Manager (AWS9) |
+
+**Claims y roles de PostgREST:** PostgREST usa el claim `role` del token para elegir el rol de Postgres de cada petición. Por eso `role` siempre es `authenticated` (o `anon` sin sesión) y nunca el rol de la plataforma (cliente, Gerente, operador, admin…). El rol de la plataforma sigue saliendo de las tablas, como hoy, y el id va en `app_user_id`. Si Cognito no deja usar `role` como claim, se configura `jwt-role-claim-key` de PostgREST para leer otro (**por verificar** en AWS7).
+
+Región: **us-east-1**. La región México (Central, `mx-central-1`) tiene RDS, Cognito, ECS, Lambda y End User Messaging, pero **no** Amplify Hosting, Amazon Location ni AppSync (consultado el 2026-12-13 en la disponibilidad regional de AWS: `AWS::Amplify::App`, `AWS::Location::Map` y `AWS::AppSync::Api` no existen en `mx-central-1`), así que se descarta por ahora.
+
+## 4. Fases
+
+Cada fase es una ola con su plan, bloques y gate de Greptile, como las anteriores. Cada una se puede revertir sin tocar las demás.
+
+| Fase | Qué | Riesgo | Depende de |
+|---|---|---|---|
+| **AWS-1 · Periféricos** | Mapas, lugares y rutas de camión con Amazon Location (reemplaza Google y HERE en web, app y `trip-route-path`); SMS de verificación por End User Messaging (con el *Send SMS Hook* que ya existe, mientras Auth siga en Supabase); web en Amplify Hosting con dominio propio; IaC con CDK y OIDC de GitHub | Bajo | Cuenta de AWS |
+| **AWS-2 · Base y archivos** | Aurora PostgreSQL con las 98 migraciones y pgTAP corriendo contra ella en CI; S3 para documentos con URLs firmadas; `aws_lambda` + Secrets Manager en lugar de pg_net + Vault; réplica lógica desde Supabase para ensayar | Medio | AWS-1 (IaC) |
+| **AWS-3 · Acceso y API** | Cognito con migración al iniciar sesión, TOTP, SMS y bloqueo por intentos; PostgREST en Fargate; capa de compatibilidad `auth.uid()`; la web y la app cambian sus 42 llamadas de acceso, sesión y MFA; pruebas de cada rol (cliente, Gerente, Coordinador, operador, Logística, admin) | Alto | AWS-2 |
+| **AWS-4 · Funciones y tiempo real** | Las 12 funciones a Lambda; las 7 tareas de pg_cron llamando a Lambda; chat y avisos con AppSync Events | Medio | AWS-3 |
+| **AWS-5 · Corte** | Ensayo completo en un entorno de staging en AWS; ventana de mantenimiento (copia final, cambio de URL, build nueva de la app); 30 días con Supabase y Vercel en solo lectura como respaldo; luego se dan de baja | Alto | AWS-4 |
+
+**Reglas para todas las fases:** la autorización sigue en Postgres y no se relaja; pgTAP corre contra Aurora en CI; nada de llaves en el repo (Secrets Manager); toda la infraestructura en CDK; una cuenta de AWS para producción y otra para staging (AWS Organizations).
+
+## 5. Qué hace Mateo
+
+| Paso | Cuándo |
+|---|---|
+| ~~Crear las cuentas~~ Hecho el 2026-12-13: cuentas `transport-staging` (319698060311) y `transport-prod` (972602748525) en la Organization de Fulmis, con el rol `transport-github-deploy` (OIDC, solo el environment de GitHub de cada una) y alertas de presupuesto (US$100 y US$300 al mes) desde `infra/bootstrap/account-baseline.yaml` | — |
+| Activar Amazon Location Service y End User Messaging; registrar un sender ID para México si se quiere un remitente con nombre | AWS-1 |
+| Dominio propio (lo tiene pendiente JP) para la web en Amplify | AWS-1 |
+| Aprobar la ventana de corte y avisar a los usuarios | AWS-5 |
+
+## 6. Decisiones para Mateo
+
+1. ~~Alcance~~: migración completa (Mateo, 2026-12-13).
+2. ~~Región~~: us-east-1 (México Central no tiene Amplify, Location ni AppSync).
+3. **Base:** Aurora Serverless v2 o RDS PostgreSQL (se decide con el costo estimado en AWS-2).
+4. **Pipeline de solicitudes (Blaxel):** se queda donde está o se mueve después.
+
+## 7. Riesgos
+
+- **Contraseñas:** Cognito no importa los hashes de Supabase; con el trigger *Migrate user* cada usuario se migra al entrar. Quien no entre antes de apagar Supabase tendrá que restablecer su contraseña.
+- **Operar PostgREST:** es un servicio más (parches, escalado, monitoreo) que hoy da Supabase.
+- **Tiempo real:** AppSync Events no es igual a `postgres_changes`; el chat y los avisos se rediseñan.
+- **Amplify y Next.js 16.4:** soporte por confirmar en un despliegue de prueba (fase 1).
+- **Casetas de Amazon Location en México:** por confirmar en el corredor.
+- **Costo:** Aurora Multi-AZ, Fargate y NAT pueden costar más que Supabase Pro para el volumen del piloto; se estima con la calculadora de AWS antes de AWS-2.
+
+## 8. Bloques (workflow)
+
+**Reglas de la ola, además de las de §4:**
+
+- **Producción sigue en Supabase y Vercel hasta el corte.** Todo lo de AWS entra detrás de variables de entorno (`DATA_BACKEND`, `AUTH_BACKEND`, `MAPS_PROVIDER`…) con el valor actual por defecto: cada merge a `main` sigue desplegando lo de hoy y no cambia nada para los usuarios.
+- **Despliegues a AWS solo desde GitHub Actions** con el rol OIDC de cada cuenta (`vars.AWS_DEPLOY_ROLE_ARN` del environment). Ningún agente usa credenciales de AWS locales ni las de la cuenta principal. `staging` se despliega en cada merge; `production` solo con ejecución manual hasta el corte.
+- **Costo de staging bajo:** sin NAT Gateway (endpoints de VPC), Aurora Serverless v2 con el mínimo de capacidad (o RDS t4g pequeño), una tarea de Fargate, y apagar lo que no se use.
+- **CDK en TypeScript** en `infra/` (paquete del workspace), con `cdk-nag` y pruebas de aserciones; cada bloque agrega su propio stack en su archivo.
+
+| Bloque | Qué | Depende de |
+|---|---|---|
+| AWS1 🔒 | Base de la infraestructura: paquete `infra/`, VPC, convención de stacks, `deploy-aws.yml` (OIDC, `cdk bootstrap` y `cdk deploy` a staging en cada merge; producción manual), `cdk-nag` | AWS0 |
+| AWS2 | Amazon Location: mapas (web y app), lugares y rutas de camión con casetas en `trip-route-path`; reemplaza Google y HERE con `MAPS_PROVIDER=aws` y deja el respaldo actual | AWS1 |
+| AWS3 | SMS por End User Messaging: proveedor del *Send SMS Hook* de Supabase (sirve desde ya) y configuración lista para Cognito | AWS1 |
+| AWS4 | Web en Amplify Hosting (staging), apuntando todavía a Supabase; verificar Next.js 16.4 y el middleware | AWS1 |
+| AWS5 🔒 | Base de datos: Aurora/RDS PostgreSQL con PostGIS, pg_cron y `aws_lambda`; la capa de compatibilidad de §3.1 (`auth.users`, `auth.uid()`, `auth.role()`, `auth.jwt()`, `storage.objects`, roles `anon`/`authenticated`/`service_role`); las 98 migraciones y pgTAP corriendo sobre Postgres sin Supabase en CI | AWS1 |
+| AWS6 🔒 | Archivos en S3 con URLs firmadas tras la misma autorización de hoy; la web y la app eligen con `STORAGE_BACKEND` | AWS5 |
+| AWS7 🔒 | Cognito: grupo de usuarios, *Pre token generation*, *Migrate user* contra Supabase Auth, TOTP, SMS, bloqueo por intentos; capa de acceso en web y app con `AUTH_BACKEND` | AWS5 |
+| AWS8 🔒 | PostgREST en Fargate detrás de un balanceador, con el JWT de Cognito; `supabase-js` apunta ahí con `DATA_BACKEND=aws` | AWS7 |
+| AWS9 | Las 12 funciones a Lambda (los `handler.ts` se reutilizan), pg_cron con `aws_lambda`, Secrets Manager en lugar de Vault | AWS8 |
+| AWS10 | Tiempo real con AppSync Events para chat, avisos y refresco | AWS8 |
+| AWS11 | Ensayo en staging de punta a punta (copia de datos desde Supabase, archivos a S3, E2E contra AWS) y el runbook del corte y del regreso. **El corte de producción no lo hace el workflow:** lo aprueba y lo agenda Mateo | AWS2–AWS10 |
+
+## 9. Línea base de las cuentas
+
+`infra/bootstrap/account-baseline.yaml` es la plantilla de CloudFormation que ya está desplegada en `transport-staging` y `transport-prod` con un StackSet administrado por servicio desde la cuenta de administración de la Organization. Este repo la guarda como referencia; los cambios se aplican actualizando el StackSet, no desde GitHub Actions. Crea en cada cuenta:
+
+- El proveedor OIDC de GitHub y el rol `transport-github-deploy`, que solo puede asumir un workflow de `mateopirela/transport` en el environment de GitHub de esa cuenta (`staging` o `production`). Sesiones de una hora como máximo.
+- La alerta de presupuesto mensual `transport-monthly` (US$100 en staging y US$300 en producción): aviso por correo al pasar el 80 % del gasto real y cuando el pronóstico pasa el 100 %. El correo es un parámetro del StackSet y no está en el repo.
+
+El rol tiene `AdministratorAccess` porque `cdk bootstrap` y los primeros despliegues crean roles de IAM y recursos de muchos servicios. Reducirlo es un **seguimiento**: cuando los stacks de AWS1–AWS10 estén estables, el rol queda con permiso solo para asumir los roles que crea `cdk bootstrap` (`cdk-*-deploy-role`, `cdk-*-file-publishing-role`, `cdk-*-image-publishing-role`, `cdk-*-lookup-role`), y los permisos de cada despliegue los da el rol de ejecución de CloudFormation.

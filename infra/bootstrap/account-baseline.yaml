@@ -1,0 +1,80 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  Transport account baseline - GitHub Actions OIDC deploy role and a monthly
+  budget alert. Deployed to transport-staging and transport-prod with a
+  service-managed StackSet from the Organization management account.
+
+Parameters:
+  GitHubRepository:
+    Type: String
+    Default: mateopirela/transport
+    Description: owner/name of the repository allowed to assume the deploy role.
+  GitHubEnvironment:
+    Type: String
+    AllowedValues: [staging, production]
+    Description: GitHub environment whose workflows may deploy to this account.
+  MonthlyBudgetUsd:
+    Type: Number
+    Default: 100
+  BudgetEmail:
+    Type: String
+    Description: Address that receives the budget alerts.
+
+Resources:
+  GitHubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+
+  GitHubDeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: transport-github-deploy
+      Description: Assumed by GitHub Actions of the transport repository (one environment) to deploy with CDK.
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Ref GitHubOidcProvider
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub repo:${GitHubRepository}:environment:${GitHubEnvironment}
+      # CDK bootstrap and deploys create IAM roles and many services; scope down
+      # once the stacks are stable (follow-up in docs/plan-aws.md).
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AdministratorAccess
+
+  MonthlyBudget:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetName: transport-monthly
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit:
+          Amount: !Ref MonthlyBudgetUsd
+          Unit: USD
+      NotificationsWithSubscribers:
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 80
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref BudgetEmail
+        - Notification:
+            NotificationType: FORECASTED
+            ComparisonOperator: GREATER_THAN
+            Threshold: 100
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref BudgetEmail
+
+Outputs:
+  DeployRoleArn:
+    Value: !GetAtt GitHubDeployRole.Arn

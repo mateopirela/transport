@@ -167,12 +167,18 @@ export function ChatPanel({
       );
     };
     markShownRead();
+    // The newest message this effect already marked read from a catch-up: on
+    // AWS every write to message_reads signals the conversation again, so
+    // marking the same message on each catch-up would loop (read, signal,
+    // catch-up, read...). Only a newer message is marked.
+    let markedFromCatchUp: string | null = null;
     // Merges what a catch-up read and marks the newest as read.
     const merge = (fresh: ChatMessage[], markers: ChatRead[]) => {
       setLive((current) => mergeMessages(current, fresh));
       setLiveReads((current) => mergeReads(current, markers));
       const newest = fresh[0];
-      if (newest && document.visibilityState === 'visible') {
+      if (newest && newest.id !== markedFromCatchUp && document.visibilityState === 'visible') {
+        markedFromCatchUp = newest.id;
         void markConversationRead(conversationId, newest.id);
       }
     };

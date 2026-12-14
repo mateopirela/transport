@@ -8,6 +8,19 @@ import { unreadNotificationCount } from '../notifications/queries';
 import { getViewer } from '../session';
 
 /**
+ * Whether this deployment's realtime is on AWS (DATA_BACKEND=aws and
+ * NEXT_PUBLIC_REALTIME_HOST set). Configuration only: it does not depend on
+ * the session, so a token that fails to refresh never moves a page back to
+ * Supabase Realtime.
+ */
+export async function realtimeIsOnAws(): Promise<boolean> {
+  return (
+    webDataConfig().backend === 'aws' &&
+    resolveRealtimeHost(process.env.NEXT_PUBLIC_REALTIME_HOST) !== null
+  );
+}
+
+/**
  * The signed-in user's Cognito access token, for the AppSync Events
  * WebSocket (AWS10), or null when realtime is not on AWS (DATA_BACKEND is not
  * aws, or NEXT_PUBLIC_REALTIME_HOST is unset): the page then keeps Supabase
@@ -20,8 +33,7 @@ import { getViewer } from '../session';
  * closed with Cognito's global sign-out stops getting tokens here.
  */
 export async function realtimeAccessToken(): Promise<string | null> {
-  if (webDataConfig().backend !== 'aws') return null;
-  if (!resolveRealtimeHost(process.env.NEXT_PUBLIC_REALTIME_HOST)) return null;
+  if (!(await realtimeIsOnAws())) return null;
   const access = await cognitoAccess();
   if (!access) return null;
   const session = await access.sessions.current().catch(() => null);

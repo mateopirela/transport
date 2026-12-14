@@ -184,7 +184,15 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
     sub.state = 'sent';
     const token = await options.accessToken().catch(() => null);
     if (!token || subscriptions.get(id) !== sub || !ready) {
-      if (subscriptions.get(id) === sub && sub.state === 'sent') sub.state = 'pending';
+      if (subscriptions.get(id) !== sub || sub.state !== 'sent') return;
+      sub.state = 'pending';
+      // No token on a ready connection (a refresh that failed for now): pending
+      // subscriptions are only sent after a connection_ack, so reconnect with
+      // backoff; the new connection asks for a token again and resubscribes.
+      if (!token && ready) {
+        drop();
+        scheduleReconnect();
+      }
       return;
     }
     send({

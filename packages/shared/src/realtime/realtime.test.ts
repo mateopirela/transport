@@ -235,6 +235,25 @@ describe('createRealtimeClient', () => {
     expect(env.accessToken.mock.calls.length).toBeGreaterThanOrEqual(3);
   });
 
+  it('reconnects when a token is missing for a subscription on a ready connection', async () => {
+    const env = setup();
+    const onJoin = vi.fn();
+    env.client.subscribe(`/chat/${A}`, { onSignal: vi.fn() });
+    const first = await connected(env);
+    // A refresh that fails for now: the second subscription gets no token.
+    env.accessToken.mockResolvedValueOnce(null);
+    env.client.subscribe(`/user/${B}`, { onSignal: vi.fn(), onJoin });
+    await tick();
+    expect(first.ofType('subscribe')).toHaveLength(1);
+    expect(first.closed).toBe(true);
+    // Backoff, then a new connection subscribes both again with a fresh token.
+    env.fire(1000);
+    const second = await connected(env);
+    expect(second.ofType('subscribe').map((m) => m.channel)).toEqual([`/chat/${A}`, `/user/${B}`]);
+    second.receive({ type: 'subscribe_success', id: second.ofType('subscribe')[1]?.id });
+    expect(onJoin).toHaveBeenCalledWith(true);
+  });
+
   it('does not connect without a signed-in user', async () => {
     const env = setup(null);
     env.client.subscribe(`/chat/${A}`, { onSignal: vi.fn() });

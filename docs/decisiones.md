@@ -152,6 +152,12 @@ Lo que quedó pendiente de la reunión con JP del 2026-12-03; Mateo pidió const
 |---|---|---|
 | D60 | **Migración completa a AWS.** La plataforma deja Supabase y Vercel por AWS en us-east-1, conservando la autorización en Postgres: Aurora o RDS PostgreSQL con las mismas migraciones, PostgREST, Cognito, S3, Lambda, AppSync Events, Amplify Hosting y Amazon Location (reemplaza Google y HERE). Cuentas `transport-staging` y `transport-prod` en la Organization de Fulmis, desplegadas solo desde GitHub Actions con OIDC. Producción sigue en Supabase hasta un corte que aprueba Mateo. Plan: [plan-aws.md](plan-aws.md). Reemplaza D27 (despliegue a Supabase y Vercel) cuando se haga el corte | Confirmada (Mateo) |
 
+## Enmiendas del 2026-12-14
+
+| # | Decisión o enmienda | Estado |
+|---|---|---|
+| D58-E1 | **El RFC se acepta en cualquier formato y lo revisa el equipo.** No se contrata validación de pago. Al registrarse, el RFC solo se normaliza (mayúsculas, sin espacios ni guiones), es obligatorio y tiene máximo 30 caracteres; sigue siendo único. Ya no se rechaza por forma, fecha, RFC genérico ni dígito verificador. El admin ve "RFC por revisar" en la cola y en el detalle de la empresa cuando el RFC no tiene el formato del SAT, cuando no cuadra su dígito verificador o cuando su longitud no corresponde a la persona elegida. La persona moral o física es la que eligió quien registra (antes salía de la longitud del RFC). Las listas del SAT, los RFC de los CFDI y el RFC de Fulmis se siguen validando. Reemplaza "se valida con forma, fecha y dígito verificador" de D58 | Confirmada (Mateo) |
+
 ## D16 · Documentos por perfil (lista de JP)
 
 | Perfil | Datos del registro | Documentos |

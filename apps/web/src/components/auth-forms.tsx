@@ -7,10 +7,10 @@ import {
   fiscalFieldsFor,
   legalCopy,
   MX_STATES,
+  RFC_MAX_LENGTH,
   rfcCopy,
   registrationAccountStepSchema,
   signUpStepStates,
-  validationMessages,
   type CompanyRegistrationKind,
   type PersonType,
   type SignUpFormStep,
@@ -332,14 +332,11 @@ export function CompanyFiscalFields({
   state,
   withRfc = true,
   personType: fixedPersonType = 'moral',
-  supportHref,
 }: {
   state: FormState;
-  /** The WhatsApp of support, for an RFC the SAT's check digit does not accept (D58). */
-  supportHref?: string | null;
   /** The RFC cannot change once the company exists (/cuenta-en-revision). */
   withRfc?: boolean;
-  /** Without the RFC, the person type the stored RFC tells. */
+  /** Without the RFC, the person type the company registered with (companies.taxpayer_type). */
   personType?: PersonType;
 }) {
   const [chosen, setChosen] = useState<PersonType>(
@@ -347,7 +344,6 @@ export function CompanyFiscalFields({
   );
   const personType = withRfc ? chosen : fixedPersonType;
   const { legalNameLabel, withLegalRepresentative } = fiscalFieldsFor(personType);
-  const rfcRefused = state.fieldErrors?.rfc === validationMessages.rfcCheckDigit;
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       {withRfc && <PersonTypeField state={state} value={chosen} onChange={setChosen} />}
@@ -364,7 +360,7 @@ export function CompanyFiscalFields({
           label={f.rfc}
           hint={`${rfcCopy.mexicanOnly} ${rfcCopy.hint}`}
           state={state}
-          maxLength={20}
+          maxLength={RFC_MAX_LENGTH}
           className={withLegalRepresentative ? undefined : 'sm:col-span-2'}
         />
       )}
@@ -376,18 +372,6 @@ export function CompanyFiscalFields({
         disabled={!withLegalRepresentative}
         className={cn(!withRfc && 'sm:col-span-2', !withLegalRepresentative && 'hidden')}
       />
-      {withRfc && rfcRefused && supportHref && (
-        <p className="text-footnote sm:col-span-2">
-          <a
-            href={supportHref}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="font-semibold text-accent-text hover:underline"
-          >
-            {rfcCopy.support}
-          </a>
-        </p>
-      )}
       <h4 className="pt-3 text-headline text-text sm:col-span-2">{f.fiscalAddress}</h4>
       <Field
         name="fiscalStreet"
@@ -745,10 +729,8 @@ export function ResetPasswordForm() {
 export function CompleteCompanyForm({
   initial,
   kinds: allowed,
-  supportHref,
 }: {
   initial: FormState;
-  supportHref: string | null;
   kinds: readonly CompanyRegistrationKind[];
 }) {
   const c = authCopy.completeCompany;
@@ -771,7 +753,7 @@ export function CompleteCompanyForm({
           ) : (
             <input type="hidden" name="kind" value={defaultKind} />
           )}
-          <CompanyFiscalFields state={state} supportHref={supportHref} />
+          <CompanyFiscalFields state={state} />
           <CompanyAddressField state={state} />
           {/* D19-E1: optional, for the Gerente and the hombre-camión; never for a client. */}
           {kind !== 'shipper' && <BusinessUnitsField state={state} />}

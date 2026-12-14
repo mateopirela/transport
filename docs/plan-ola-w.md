@@ -132,7 +132,6 @@ W1 y W2 van en serie porque los dos agregan migraciones, tipos y copy compartido
 | Cuenta de Twilio (Verify o mensajes) y sus credenciales en Supabase → Auth → Phone; dejar prendida la confirmación del teléfono en ese proveedor (apagada, Supabase da por confirmado cualquier número sin mandar SMS); luego prender `auth.phone_verification` en Ajustes y apagar "Confirm email" | Twilio y Supabase |
 | `HERE_API_KEY` en los secretos de Supabase | HERE (cuenta gratuita) y Supabase |
 | Dar el rol de Logística a la cuenta de JP (una cuenta sin empresa; JP inscribe su segundo factor al entrar) | Admin → Usuarios |
-| Decidir si se contrata validación de RFC con nombre y régimen (Facturama u otro) | — |
 
 El orden, el detalle de cada paso y qué pasa mientras no se haga: [release.md §3.12](release.md#312-ola-w-los-pasos-de-mateo-en-orden).
 
@@ -153,7 +152,7 @@ Faltaban las cuentas o un teléfono para probarlo al construirlo:
 
 ### Decisiones pendientes
 
-- **Mateo:** si se paga la validación del RFC con nombre y régimen. Hoy nada confirma que el RFC exista.
+- **Mateo (resuelta el 2026-12-14, D58-E1):** no se paga validación del RFC. Se acepta en cualquier formato y el equipo lo revisa (W7).
 - **Mateo:** el admin no confirma su teléfono, aunque D15-E4 dice "cada cuenta". Se dejó así porque ya pasa el segundo factor y es el único que puede apagar el ajuste si falla el proveedor.
 - **Mateo:** como Logística, JP ve las ofertas de transportistas que compiten con su empresa. Se le pide una cuenta aparte, pero el sistema no sabe que las dos son suyas.
 - **JP:** si Logística debe poder cancelar una carga o un viaje intermediado y ver la línea de tiempo del viaje. Hoy eso es solo del admin.
@@ -165,7 +164,6 @@ Faltaban las cuentas o un teléfono para probarlo al construirlo:
 - **Medidas reales de cada unidad** en Flota, para que la ruta de camión no use las típicas del tipo.
 - **Hora de salida en la petición a HERE.** Sin ella, las restricciones por horario podrían no considerarse.
 - **Teléfono de un operador sin correo.** Si lo cambia al confirmarlo, sigue entrando con el anterior; la pantalla lo avisa. Hace falta trabajo en el servidor.
-- **"Escríbenos" en el error del RFC de `/registro`** sale sin enlace, porque sin sesión no se puede leer el WhatsApp de soporte. En `/completar-registro` sí lo lleva.
 - **Pantalla para `loads.direct_publishing`.** Hoy se cambia por RPC.
 - **Next.js 16.4.1** tiene avisos de seguridad moderados, corregidos en 16.4.5. Va en su propio PR.
 - **Botón flotante de solicitudes.** En un teléfono tapa parte de "Guardar borrador".

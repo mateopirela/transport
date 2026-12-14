@@ -54,7 +54,8 @@ const reasons: Record<DocumentSignalCode, string> = {
   ine_state_mismatch:
     'El estado de nacimiento de la CURP no coincide con el de la clave de elector. Puede ser un error de captura: revísalo.',
   csf_rfc_ok: 'El RFC tiene la forma correcta y su dígito verificador cuadra.',
-  csf_rfc_invalid: 'El RFC no tiene la forma correcta.',
+  csf_rfc_invalid:
+    'RFC por revisar: no tiene el formato del SAT. Compáralo con la constancia y con la página del SAT.',
   csf_rfc_check_digit:
     'El último carácter del RFC no cuadra con los demás. Algunos RFC antiguos no lo cumplen: compáralo con la página del SAT.',
   csf_idcif_ok: 'El idCIF tiene 11 dígitos.',

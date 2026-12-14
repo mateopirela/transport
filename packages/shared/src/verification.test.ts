@@ -17,7 +17,6 @@ import {
   isRequiredFor,
   progressSummary,
   requirementProgress,
-  taxpayerTypeForRfc,
   toMexicoCityDate,
   type Requirement,
   type SubmittedDocument,
@@ -70,18 +69,11 @@ const CATALOG = [
   req('vehicle_card', { owner_type: 'vehicle', company_type: 'carrier' }),
 ];
 
-describe('taxpayerTypeForRfc', () => {
-  it('maps 12 characters to moral and 13 to física', () => {
-    expect(taxpayerTypeForRfc('ACE010101AB1')).toBe('moral');
-    expect(taxpayerTypeForRfc('GOMA800101AB1')).toBe('fisica');
-  });
-});
-
 describe('applicableRequirements', () => {
   it('filters by owner, company type, taxpayer type and archive, in display order', () => {
     const shipperMoral = applicableRequirements(CATALOG, 'company', {
       type: 'shipper',
-      rfc: 'ACE010101AB1',
+      taxpayer_type: 'moral',
     });
     expect(shipperMoral.map((r) => r.code)).toEqual([
       'tax_status_certificate',
@@ -90,7 +82,7 @@ describe('applicableRequirements', () => {
     ]);
     const shipperFisica = applicableRequirements(CATALOG, 'company', {
       type: 'shipper',
-      rfc: 'GOMA800101AB1',
+      taxpayer_type: 'fisica',
     });
     expect(shipperFisica.map((r) => r.code)).toEqual([
       'tax_status_certificate',
@@ -98,14 +90,23 @@ describe('applicableRequirements', () => {
     ]);
     const carrier = applicableRequirements(CATALOG, 'company', {
       type: 'carrier',
-      rfc: 'TBE020202CD2',
+      taxpayer_type: 'moral',
     });
     expect(carrier.map((r) => r.code)).toContain('sct_permit');
     const vehicle = applicableRequirements(CATALOG, 'vehicle', {
       type: 'carrier',
-      rfc: 'GOMA800101AB1',
+      taxpayer_type: 'fisica',
     });
     expect(vehicle.map((r) => r.code)).toEqual(['vehicle_card']);
+  });
+
+  it('takes the person type as registered, whatever the RFC (W7, D58-E1)', () => {
+    // A moral company whose RFC is not in the format of the SAT.
+    const moral = applicableRequirements(CATALOG, 'company', {
+      type: 'shipper',
+      taxpayer_type: 'moral',
+    });
+    expect(moral.map((r) => r.code)).toContain('articles_of_incorporation');
   });
 
   it('resolves is_required for the company type (optional_for, D16)', () => {
@@ -115,7 +116,7 @@ describe('applicableRequirements', () => {
     ];
     const shipper = applicableRequirements(catalog, 'company', {
       type: 'shipper',
-      rfc: 'ACE010101AB1',
+      taxpayer_type: 'moral',
     });
     expect(shipper.map((r) => [r.code, r.is_required])).toEqual([
       ['tax_status_certificate', true],
@@ -123,7 +124,7 @@ describe('applicableRequirements', () => {
     ]);
     const carrier = applicableRequirements(catalog, 'company', {
       type: 'carrier',
-      rfc: 'TBE020202CD2',
+      taxpayer_type: 'moral',
     });
     expect(carrier.map((r) => [r.code, r.is_required])).toEqual([
       ['tax_status_certificate', true],
@@ -140,7 +141,7 @@ describe('applicableRequirements', () => {
   it('breaks sort ties by code', () => {
     const list = applicableRequirements([req('b'), req('a')], 'company', {
       type: 'shipper',
-      rfc: 'ACE010101AB1',
+      taxpayer_type: 'moral',
     });
     expect(list.map((r) => r.code)).toEqual(['a', 'b']);
   });

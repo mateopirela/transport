@@ -339,10 +339,11 @@ select throws_ok(
 );
 
 select tests.login('a0000000-0000-4000-8000-000000000008');
+-- D58-E1 (W7): any format is accepted; only an empty RFC is refused.
 select throws_ok(
-  $$ select public.create_company('RFC Malo SA', 'NO-ES-RFC') $$,
-  '23514', null,
-  'an invalid RFC is rejected'
+  $$ select public.create_company('RFC Vacío SA', ' - ') $$,
+  '22023', 'invalid rfc',
+  'an empty RFC is rejected'
 );
 select throws_ok(
   $$ select public.create_company('Duplicada SA', 'ACE010101AB3') $$,

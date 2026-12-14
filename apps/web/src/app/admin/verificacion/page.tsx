@@ -4,6 +4,8 @@ import {
   companyTypeLabels,
   documentOwnerTypeLabels,
   formatDateTime,
+  rfcReviewCopy,
+  rfcReviewIssue,
   uiCopy,
 } from '@transport/shared';
 import type { Metadata } from 'next';
@@ -76,6 +78,12 @@ export default async function VerificationQueuePage({
                   <TableCell label={col.type}>{companyTypeLabels[company.type]}</TableCell>
                   <TableCell label={col.rfc} className="text-meta">
                     {company.rfc}
+                    {/* D58-E1: any format is accepted; the team reviews this one. */}
+                    {rfcReviewIssue(company.rfc, company.taxpayer_type) && (
+                      <Pill tone="pending" className="ml-2">
+                        {rfcReviewCopy.pill}
+                      </Pill>
+                    )}
                   </TableCell>
                   <TableCell label={col.since} className="whitespace-nowrap tabular-nums">
                     {formatDateTime(company.created_at)}

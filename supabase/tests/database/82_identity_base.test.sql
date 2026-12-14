@@ -386,21 +386,23 @@ select is(
 
 set local role authenticated;
 select tests.login(7);
+-- D58-E1 (W7): any format is accepted (supabase/tests/database/92_rfc_any_format.test.sql);
+-- only an empty or too long RFC is refused.
 select throws_ok(
-  $$ select public.register_company(tests.payload('shipper', 'NWU010101AB1')) $$, '22023', 'invalid rfc check digit',
-  'registering an RFC with a wrong check digit is refused, with its own message'
+  $$ select public.register_company(tests.payload('shipper', '')) $$, '22023', 'invalid rfc',
+  'registering an empty RFC is refused'
 );
 select throws_ok(
-  $$ select public.create_company('Nueva', 'NWU010101AB1') $$, '22023', 'invalid rfc check digit',
+  $$ select public.create_company('Nueva', ' -- ') $$, '22023', 'invalid rfc',
   'also through create_company'
 );
 select throws_ok(
-  $$ select public.register_company(tests.payload('shipper', 'NWU010230AB1')) $$, '22023', 'invalid rfc',
-  'an impossible date is refused'
+  $$ select public.register_company(tests.payload('shipper', repeat('N', 31))) $$, '22023', 'invalid rfc',
+  'an RFC of more than 30 characters is refused'
 );
 select throws_ok(
-  $$ select public.create_company('Nueva', 'XEXX010101000') $$, '22023', 'invalid rfc',
-  'and the generic RFC for foreigners too: only Mexican companies'
+  $$ select public.create_company('Nueva', repeat('N', 31)) $$, '22023', 'invalid rfc',
+  'also through create_company'
 );
 select throws_ok(
   $$ update public.companies set rfc = 'NWU010101AB1' $$, '42501', null, 'nobody changes an RFC by writing the table'

@@ -82,7 +82,13 @@ const context = (
   requirements: Requirement[],
   documents: SubmittedDocument[] = [],
 ): FleetContext => ({
-  company: { id: 'c1', type: 'carrier', rfc: 'TRN010101AB3', legal_name: 'Transportes' },
+  company: {
+    id: 'c1',
+    type: 'carrier',
+    rfc: 'TRN010101AB3',
+    taxpayer_type: 'moral',
+    legal_name: 'Transportes',
+  },
   requirements,
   documents,
 });

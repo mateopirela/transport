@@ -299,13 +299,19 @@ describe('companyRegistrationSchema (RFC and fiscal data)', () => {
     });
   });
 
-  it('rejects an RFC whose length does not match the person type', () => {
-    expect(issues(companyRegistrationSchema, { ...base, rfc: 'GODE561231GR8' })).toEqual({
-      rfc: m.rfcMoral,
+  it('takes an RFC of any length for either person type: the chosen one wins (D58-E1)', () => {
+    const fisica = companyRegistrationSchema.parse({
+      ...base,
+      personType: 'fisica',
+      legalRepresentativeName: undefined,
     });
-    expect(issues(companyRegistrationSchema, { ...base, personType: 'fisica' })).toEqual({
-      rfc: m.rfcFisica,
-    });
+    expect([fisica.rfc, registerCompanyPayload(fisica).personType]).toEqual([
+      'TNO970701NN8',
+      'fisica',
+    ]);
+    expect(companyRegistrationSchema.safeParse({ ...base, rfc: 'GODE561231GR8' }).success).toBe(
+      true,
+    );
   });
 
   it('takes the business units of a carrier company, trimmed and without the empty rows (D19-E1)', () => {
@@ -381,9 +387,9 @@ describe('companyRegistrationSchema (RFC and fiscal data)', () => {
     expect(payload({}).rfc).toBe('TNO970701NN8');
   });
 
-  it('reports only the RFC error when the RFC itself is malformed', () => {
-    expect(issues(companyRegistrationSchema, { ...base, rfc: 'nope' })).toEqual({
-      rfc: m.rfcFormat,
+  it('requires the RFC', () => {
+    expect(issues(companyRegistrationSchema, { ...base, rfc: ' - ' })).toEqual({
+      rfc: m.required,
     });
   });
 
@@ -398,12 +404,20 @@ describe('companyRegistrationSchema (RFC and fiscal data)', () => {
   });
 
   it.each([
-    ['TNO97070NN3', m.rfcFormat],
-    ['TNO971301NN3', m.rfcDate],
-    ['XAXX010101000', m.rfcGeneric],
-    ['TNO970701NN3', m.rfcCheckDigit],
-  ])('reports why %s is invalid', (rfc, message) => {
-    expect(issues(rfcField, rfc)).toEqual({ '': message });
+    ['TNO97070NN3', 'TNO97070NN3'],
+    ['tno971301nn3', 'TNO971301NN3'],
+    ['XAXX010101000', 'XAXX010101000'],
+    [' TNO-970701 NN3 ', 'TNO970701NN3'],
+    ['nope', 'NOPE'],
+  ])('takes %s in any format, normalized (D58-E1)', (rfc, normalized) => {
+    expect(rfcField.parse(rfc)).toBe(normalized);
+  });
+
+  it('caps the RFC at 30 characters and requires it', () => {
+    expect(rfcField.parse('A'.repeat(30))).toHaveLength(30);
+    expect(issues(rfcField, 'A'.repeat(31))).toEqual({ '': m.tooLong(30) });
+    expect(issues(rfcField, '')).toEqual({ '': m.required });
+    expect(issues(rfcField, undefined)).toEqual({ '': m.required });
   });
 
   it('takes the address of the company as optional, and sends it when there is one (D57)', () => {
@@ -427,9 +441,6 @@ describe('companyRegistrationSchema (RFC and fiscal data)', () => {
     }
     const values = companyRegistrationWithAddressSchema.parse({ ...base, address });
     expect(registerCompanyPayload(values).address).toBe(address);
-    expect(
-      issues(companyRegistrationWithAddressSchema, { ...base, address, personType: 'fisica' }),
-    ).toEqual({ rfc: m.rfcFisica });
   });
 });
 

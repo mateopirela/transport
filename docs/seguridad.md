@@ -268,7 +268,7 @@ Riesgos que quedan al apagar "Confirm email", para decidir con ellos a la vista:
 
 ### RFC, listas del SAT, INE y dirección
 
-- **RFC:** `rfc_check_digit_ok` se exige al registrar, no con un `check` en la tabla: las empresas que ya existen no se tocan.
+- **RFC (D58-E1, W7):** se acepta en cualquier formato. `register_company` y `create_company` solo lo normalizan y lo limitan a 30 caracteres, y `companies_rfc_normalized` lo mantiene así en la tabla. Sigue siendo único. El admin revisa a mano los que no tienen el formato del SAT.
 - **`sat_list_imports` y `sat_listed_taxpayers`:** RLS activada, sin políticas ni permisos para nadie; se escriben con tres RPC del service role y se leen con `admin_company_sat_listings`, solo admin con `aal2`. Las filas de una carga a medias no se ven.
 - **`attach_ine_qr`:** quien subió el documento (mientras todavía pueda subirlo) o el Gerente de su empresa, solo en identificaciones oficiales en revisión, con el mismo error para un documento ajeno y uno que no existe. La dirección se revisa tres veces: la app con `new URL`, la RPC y un `check` de la tabla con `is_ine_url`, que acepta una sola forma anclada (`https://`, `ine.mx` o un subdominio, sin usuario ni puerto). El admin la abre en la página del INE; no aprueba nada.
 - **`attach_csf_qr` (X1):** las mismas reglas que `attach_ine_qr`, solo en la Constancia de Situación Fiscal en revisión. La dirección se revisa con `normalizeCsfQrUrl` (`new URL`), la RPC y un `check` con `is_sat_url`: `https://`, `sat.gob.mx` o un subdominio (el validador del SAT está en `siat.sat.gob.mx`), sin usuario ni puerto. Las señales de autenticidad del panel se calculan en el navegador del admin con lo que copia del documento y no se guardan.

@@ -13,7 +13,6 @@ import {
   onboardingStepsCopy,
   OPERATOR_ID_REQUIREMENT,
   parseOnboardingStep,
-  personTypeOfRfc,
   SELFIE_REQUIREMENT,
   shellCopy,
   splitCompanyProgress,
@@ -374,7 +373,7 @@ export default async function AccountInReviewPage({
             </p>
             {editable && (
               <CompanyContactForm
-                personType={personTypeOfRfc(company.rfc)}
+                personType={company.taxpayer_type}
                 values={{
                   legalName: company.legal_name,
                   contactName: company.contact_name ?? '',

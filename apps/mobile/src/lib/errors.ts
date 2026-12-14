@@ -1,9 +1,4 @@
-import {
-  isAccountLockedError,
-  isRfcCheckDigitError,
-  isRfcTakenError,
-  type MobileErrorKey,
-} from '@transport/shared';
+import { isAccountLockedError, isRfcTakenError, type MobileErrorKey } from '@transport/shared';
 
 /** The fields we read from Supabase Auth and PostgREST errors. */
 export interface ErrorLike {
@@ -86,7 +81,6 @@ export function toErrorKey(error: unknown): MobileErrorKey {
   if (text.includes('already belongs to a company')) return 'alreadyInCompany';
   if (text.includes('invalid phone') || text.includes('phone is required')) return 'phoneInvalid';
   if (isRfcTakenError({ code, message, details })) return 'rfcTaken';
-  if (isRfcCheckDigitError({ code, details })) return 'rfcCheckDigit';
   if (text.includes('fiscal') || text.includes('legalrepresentativename') || code === '23514') {
     return 'missingFiscalData';
   }

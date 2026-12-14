@@ -31,7 +31,7 @@ const EDITABLE = new Set(['pending_review', 'rejected']);
 
 /**
  * Shipper or Gerente: corrects the company's name, contact and fiscal data
- * (G2) while it is in review. A persona moral (12-character RFC) must name
+ * (G2) while it is in review. A persona moral (as registered) must name
  * its legal representative. A Coordinador only reads it (RLS refuses the
  * update too).
  */
@@ -53,7 +53,7 @@ export async function updateCompanyContact(
   ) {
     return { error: onboardingCopy.errors.notEditable, values: refillValues(entries) };
   }
-  if (company.rfc.length === 12 && !parsed.data.legalRepresentativeName) {
+  if (company.taxpayerType === 'moral' && !parsed.data.legalRepresentativeName) {
     return {
       fieldErrors: { legalRepresentativeName: validationMessages.required },
       values: refillValues(entries),

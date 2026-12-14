@@ -117,7 +117,13 @@ const pending = (overrides: Partial<FleetDocument> = {}): FleetDocument => ({
 
 async function render(documents: FleetDocument[]): Promise<ReactTestInstance> {
   const context: CompanyContext = {
-    company: { id: 'c1', type: 'carrier', rfc: 'TRN010101AB3', legal_name: 'Regios' },
+    company: {
+      id: 'c1',
+      type: 'carrier',
+      rfc: 'TRN010101AB3',
+      taxpayer_type: 'moral',
+      legal_name: 'Regios',
+    },
     requirements: [requirement],
     documents,
   };

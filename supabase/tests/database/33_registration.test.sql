@@ -253,13 +253,14 @@ select throws_ok(
   $$ select public.register_company(tests.payload('carrier', 'CSH010101AB4')) $$,
   '42501', 'role shipper cannot register a carrier company', 'a shipper cannot register a carrier company'
 );
+-- D58-E1: any format, but not empty and not longer than 30 characters.
 select throws_ok(
-  $$ select public.register_company(tests.payload('shipper', 'XAXX010101000')) $$,
-  '22023', 'invalid rfc', 'a generic RFC is refused'
+  $$ select public.register_company(tests.payload('shipper', ' - ')) $$,
+  '22023', 'invalid rfc', 'an empty RFC is refused'
 );
 select throws_ok(
-  $$ select public.register_company(tests.payload('shipper', 'ESH011301AB5')) $$,
-  '22023', 'invalid rfc', 'an RFC with an impossible date is refused'
+  $$ select public.register_company(tests.payload('shipper', repeat('A', 31))) $$,
+  '22023', 'invalid rfc', 'an RFC longer than 30 characters is refused'
 );
 select throws_ok(
   $$ select public.register_company(tests.payload('shipper', 'ESH010101AB2', '{"fiscalNeighborhood": " "}')) $$,

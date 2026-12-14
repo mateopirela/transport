@@ -418,6 +418,7 @@ export interface Database {
           rfc: string;
           status: Database['public']['Enums']['verification_status'];
           status_reason: string | null;
+          taxpayer_type: Database['public']['Enums']['taxpayer_type'];
           type: Database['public']['Enums']['company_type'];
           updated_at: string;
         };
@@ -446,6 +447,7 @@ export interface Database {
           rfc: string;
           status?: Database['public']['Enums']['verification_status'];
           status_reason?: string | null;
+          taxpayer_type: Database['public']['Enums']['taxpayer_type'];
           type: Database['public']['Enums']['company_type'];
           updated_at?: string;
         };
@@ -473,6 +475,7 @@ export interface Database {
           rfc?: string;
           status?: Database['public']['Enums']['verification_status'];
           status_reason?: string | null;
+          taxpayer_type?: Database['public']['Enums']['taxpayer_type'];
           type?: Database['public']['Enums']['company_type'];
           updated_at?: string;
         };

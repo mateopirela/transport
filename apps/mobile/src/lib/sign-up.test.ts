@@ -90,10 +90,15 @@ describe('the sign-up of the app (D42, R2)', () => {
     expect(signUpStepOfField('address')).toBe('fiscal');
   });
 
-  it('refuses an RFC whose check digit is wrong (D58), on its field', () => {
-    const parsed = validateSignUp({ ...FILLED, rfc: 'SAMJ800101AB5' });
-    expect(parsed.ok ? {} : parsed.errors).toEqual({ rfc: validationMessages.rfcCheckDigit });
-    expect(companyErrorField('rfcCheckDigit')).toBe('rfc');
+  it('takes an RFC in any format, normalized, and keeps the chosen person type (D58-E1)', () => {
+    const parsed = validateSignUp({ ...FILLED, rfc: 'samj-800101 ab5' });
+    expect(parsed.ok && [parsed.data.rfc, parsed.data.personType]).toEqual([
+      'SAMJ800101AB5',
+      FILLED.personType,
+    ]);
+    const empty = validateSignUp({ ...FILLED, rfc: ' ' });
+    expect(empty.ok ? {} : empty.errors).toEqual({ rfc: validationMessages.required });
+    expect(companyErrorField('rfcTaken')).toBe('rfc');
   });
 
   it('lists every field once, step 1 first, in the order of the screen', () => {

@@ -1,6 +1,7 @@
 import {
   adminCopy,
   adminPanelCopy,
+  authCopy,
   companyAddressCopy,
   companyDecisions,
   companyFiscalFieldLabels,
@@ -16,6 +17,8 @@ import {
   ineQrState,
   OPERATOR_ID_REQUIREMENT,
   progressSummary,
+  rfcReviewCopy,
+  rfcReviewIssue,
   SELFIE_REQUIREMENT,
   toMexicoCityDate,
   userRoleLabels,
@@ -189,6 +192,8 @@ export default async function AdminCompanyPage({ params }: PageProps<'/admin/emp
         } satisfies IdentityDocument)
       : null;
   };
+  // D58-E1: any RFC is accepted at registration; the team reviews this one.
+  const rfcIssue = rfcReviewIssue(company.rfc, company.taxpayer_type);
   const summary = companyOwner ? progressSummary(companyOwner.progress) : null;
   const missing = summary ? summary.required - summary.approved : 0;
   const address = fiscalAddressLine(company) || '—';
@@ -226,6 +231,13 @@ export default async function AdminCompanyPage({ params }: PageProps<'/admin/emp
       />
 
       <DetailLayout rail={rail}>
+        {rfcIssue && (
+          <Notice tone="attention">
+            {rfcIssue === 'personType'
+              ? rfcReviewCopy.issues.personType(company.taxpayer_type)
+              : rfcReviewCopy.issues[rfcIssue]}
+          </Notice>
+        )}
         <SatListingAlerts rows={satLists.data} />
         {owners.map((owner) => (
           <PageSection
@@ -303,6 +315,13 @@ export default async function AdminCompanyPage({ params }: PageProps<'/admin/emp
           )}
           <ValueRow label={adminCopy.columns.rfc}>
             {company.rfc}
+            <span className="ml-2 text-text-dim">
+              (
+              {company.taxpayer_type === 'moral'
+                ? authCopy.fields.personTypeMoral
+                : authCopy.fields.personTypeFisica}
+              )
+            </span>
             {company.is_owner_operator && (
               <span className="ml-2 text-text-dim">({c.ownerOperator})</span>
             )}

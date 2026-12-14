@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { companyAddressCopy } from '../copy/identity';
 import { validationMessages as m } from '../copy/validation';
-import { hasValidRfcCheckDigit, parseRfc } from '../rfc';
+import { normalizeRfc, RFC_MAX_LENGTH } from '../rfc';
 import {
   emailField,
   enumField,
@@ -27,18 +27,19 @@ export const COMPANY_REGISTRATION_KINDS = ['shipper', 'carrier', 'owner_operator
 export type CompanyRegistrationKind = (typeof COMPANY_REGISTRATION_KINDS)[number];
 
 /**
- * Normalized RFC (uppercase, no spaces) to register a company with: its
- * structure, date and check digit (D58). register_company asks again.
+ * RFC to register a company with, in any format (D58-E1): normalized (upper
+ * case, no spaces or hyphens), required and at most 30 characters. The Fulmis
+ * team reviews it; register_company does the same.
  */
-export const rfcField = z.string({ error: m.rfcFormat }).transform((value, ctx) => {
-  const result = parseRfc(value);
-  if (result.ok && hasValidRfcCheckDigit(result.rfc)) return result.rfc;
-  const message = result.ok
-    ? m.rfcCheckDigit
-    : { format: m.rfcFormat, date: m.rfcDate, generic: m.rfcGeneric }[result.issue];
-  ctx.addIssue({ code: 'custom', message });
-  return z.NEVER;
-});
+export const rfcField = z
+  .string({ error: m.required })
+  .transform(normalizeRfc)
+  .pipe(
+    z
+      .string()
+      .min(1, { error: m.required })
+      .max(RFC_MAX_LENGTH, { error: m.tooLong(RFC_MAX_LENGTH) }),
+  );
 
 /** Limits of companies.address (companies_address_length). */
 export const COMPANY_ADDRESS_MIN = 10;
@@ -94,21 +95,6 @@ export function addressFromFiscal(parts: FiscalAddressParts): string | null {
     .join(', ')
     .slice(0, COMPANY_ADDRESS_MAX)
     .trim();
-}
-
-/** The RFC length must match the person type: 12 for moral, 13 for física. */
-export function checkRfcMatchesPersonType(
-  { personType, rfc }: { personType: PersonType; rfc: string },
-  ctx: z.RefinementCtx,
-): void {
-  const expected = personType === 'moral' ? 12 : 13;
-  if (rfc.length !== expected) {
-    ctx.addIssue({
-      code: 'custom',
-      message: personType === 'moral' ? m.rfcMoral : m.rfcFisica,
-      path: ['rfc'],
-    });
-  }
 }
 
 /** A persona moral names its legal representative; a persona física is their own. */
@@ -197,7 +183,6 @@ export const companyFiscalFields = {
 export const companyFiscalSchema = z
   .object(companyFiscalFields, formError)
   .superRefine((values, ctx) => {
-    checkRfcMatchesPersonType(values, ctx);
     checkLegalRepresentative(values, ctx);
   }, onlyWhenValid);
 export type CompanyFiscalValues = z.output<typeof companyFiscalSchema>;
@@ -231,7 +216,6 @@ export const companyRegistrationSchema = z
     formError,
   )
   .superRefine((values, ctx) => {
-    checkRfcMatchesPersonType(values, ctx);
     checkLegalRepresentative(values, ctx);
     checkBusinessUnitsKind(values, ctx);
   }, onlyWhenValid);
@@ -245,7 +229,6 @@ export type CompanyRegistrationValues = z.output<typeof companyRegistrationSchem
 export const companyRegistrationWithAddressSchema = z
   .object({ ...companyRegistrationFields, address: companyAddressField }, formError)
   .superRefine((values, ctx) => {
-    checkRfcMatchesPersonType(values, ctx);
     checkLegalRepresentative(values, ctx);
     checkBusinessUnitsKind(values, ctx);
   }, onlyWhenValid);
@@ -265,6 +248,8 @@ export function registerCompanyPayload(values: CompanyRegistrationValues) {
     ...businessUnits,
     ...(values.address ? { address: values.address } : {}),
     kind: values.kind,
+    // W7: the person type decides, not the length of the RFC (D58-E1).
+    personType: values.personType,
     legalName: values.legalName,
     rfc: values.rfc,
     fiscalStreet: values.fiscalStreet,

@@ -152,7 +152,6 @@ export function signUpErrorField(key: MobileErrorKey): keyof SignUpFormValues | 
 /** Likewise for `register_company`: a taken RFC goes on the RFC. */
 const COMPANY_ERROR_FIELDS: Partial<Record<MobileErrorKey, string>> = {
   rfcTaken: 'rfc',
-  rfcCheckDigit: 'rfc',
 };
 
 export function companyErrorField(key: MobileErrorKey): string | null {

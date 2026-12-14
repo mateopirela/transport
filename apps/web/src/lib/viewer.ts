@@ -6,6 +6,7 @@ import {
   TERMS_VERSION,
   type PhoneVerificationStep,
   type SessionAuthTimes,
+  type TaxpayerType,
   type Database,
   type UserRole,
   type VerificationStatus,
@@ -24,6 +25,8 @@ export interface ViewerDetails {
     id: string;
     legalName: string;
     rfc: string;
+    /** Persona moral or física, as registered (W7: not read from the RFC). */
+    taxpayerType: TaxpayerType;
     status: VerificationStatus;
     statusReason: string | null;
     /** A hombre-camión (D13): the Gerente also drives. */
@@ -61,7 +64,7 @@ export async function loadViewer(supabase: Supabase): Promise<ViewerDetails | nu
     supabase
       .from('profiles')
       .select(
-        'role, full_name, company:companies(id, legal_name, rfc, status, status_reason, is_owner_operator), terms_acceptances(terms_version)',
+        'role, full_name, company:companies(id, legal_name, rfc, taxpayer_type, status, status_reason, is_owner_operator), terms_acceptances(terms_version)',
       )
       .eq('id', userId)
       .eq('terms_acceptances.terms_version', TERMS_VERSION)
@@ -83,6 +86,7 @@ export async function loadViewer(supabase: Supabase): Promise<ViewerDetails | nu
       id: company.id,
       legalName: company.legal_name,
       rfc: company.rfc,
+      taxpayerType: company.taxpayer_type,
       status: company.status,
       statusReason: company.status_reason,
       isOwnerOperator: company.is_owner_operator,

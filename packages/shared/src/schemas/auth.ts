@@ -15,7 +15,6 @@ import {
   businessUnitNamesField,
   checkBusinessUnitsKind,
   checkLegalRepresentative,
-  checkRfcMatchesPersonType,
   COMPANY_REGISTRATION_KINDS,
   companyFiscalFields,
   type CompanyRegistrationValues,
@@ -94,7 +93,6 @@ export const registrationSignUpSchema = z
   )
   .superRefine((values, ctx) => {
     checkPasswordsMatch(values, ctx);
-    checkRfcMatchesPersonType(values, ctx);
     checkLegalRepresentative(values, ctx);
     checkBusinessUnitsKind(values, ctx);
   }, onlyWhenValid);

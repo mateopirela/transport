@@ -51,12 +51,29 @@ export const phoneVerificationCopy = {
   },
 } as const;
 
-/** The RFC in the registration forms (D58). */
+/** The RFC in the registration forms (D58, D58-E1: any format, the team reviews it). */
 export const rfcCopy = {
   mexicanOnly: 'Solo empresas mexicanas con RFC.',
   hint: 'Escríbelo como aparece en tu Constancia de Situación Fiscal.',
-  /** Next to the check digit error: some old RFCs do not satisfy it. */
-  support: '¿Tu RFC es correcto y no lo acepta? Escríbenos.',
+} as const;
+
+/**
+ * The admin's warning on an RFC to review by hand (D58-E1), by
+ * rfcReviewIssue. It blocks nothing: the admin decides.
+ */
+export const rfcReviewCopy = {
+  /** Short, next to the RFC in the queue. */
+  pill: 'RFC por revisar',
+  issues: {
+    format:
+      'RFC por revisar: no tiene el formato del SAT. Compáralo con la Constancia de Situación Fiscal.',
+    checkDigit:
+      'RFC por revisar: el último carácter no cuadra con los demás. Algunos RFC antiguos no lo cumplen; compáralo con la Constancia de Situación Fiscal.',
+    personType: (personType: 'moral' | 'fisica') =>
+      personType === 'moral'
+        ? 'RFC por revisar: la empresa se registró como persona moral, pero el RFC tiene la forma de una persona física (13 caracteres).'
+        : 'RFC por revisar: la empresa se registró como persona física, pero el RFC tiene la forma de una persona moral (12 caracteres).',
+  },
 } as const;
 
 /** The public lists of the SAT in the admin's detail of a company (D58). */

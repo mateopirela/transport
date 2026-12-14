@@ -46,7 +46,7 @@ El formato del Anexo 1 (personas morales en la página 18, personas físicas en 
 
 ### Lo que revisa el panel
 
-- RFC: forma, fecha y dígito verificador del SAT (el mismo cálculo del registro, D58). El panel pone el RFC de la empresa; si la constancia trae otro, escríbelo.
+- RFC: forma, fecha y dígito verificador del SAT (el mismo cálculo con el que el admin ve "RFC por revisar", D58-E1). El panel pone el RFC de la empresa; si la constancia trae otro, escríbelo.
 - idCIF: 11 dígitos, debajo del QR.
 - Fecha de emisión: no puede estar en el futuro. Si tiene más de 3 meses, pide una reciente.
 - QR: quien sube la constancia puede escanearlo (en la app con la cámara, en la web desde una foto). Solo se guarda si abre una página `https` de `sat.gob.mx` o de un subdominio; el validador del SAT está en `siat.sat.gob.mx` (revisado el 2026-12-13). Una dirección como `sat.gob.mx.otro.com` o `sat.gob.mx@otro.com` se rechaza. El panel muestra "Abrir en el SAT" y compara el idCIF y el RFC que trae el QR con los de la constancia. Que no coincidan es señal de una constancia alterada.

@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { hasValidRfcCheckDigit, isValidRfc, normalizeRfc, parseRfc, rfcCheckDigit } from './rfc';
+import {
+  hasValidRfcCheckDigit,
+  isValidRfc,
+  normalizeRfc,
+  parseRfc,
+  rfcCheckDigit,
+  rfcReviewIssue,
+} from './rfc';
 
 describe('parseRfc', () => {
   it.each([
@@ -92,5 +99,29 @@ describe('hasValidRfcCheckDigit', () => {
 
   it('is false for structurally invalid input', () => {
     expect(hasValidRfcCheckDigit('XYZ')).toBe(false);
+  });
+});
+
+describe('rfcReviewIssue (D58-E1)', () => {
+  it('is null for an RFC of the SAT that matches the person type', () => {
+    expect(rfcReviewIssue('SAT970701NN3')).toBeNull();
+    expect(rfcReviewIssue('SAT970701NN3', 'moral')).toBeNull();
+    expect(rfcReviewIssue('MUÑO800229ABA', 'fisica')).toBeNull();
+  });
+
+  it('flags the shape, the date and the generic RFCs as format', () => {
+    expect(rfcReviewIssue('NOPE')).toBe('format');
+    expect(rfcReviewIssue('SAT971301NN3')).toBe('format');
+    expect(rfcReviewIssue('XAXX010101000')).toBe('format');
+    expect(rfcReviewIssue('')).toBe('format');
+  });
+
+  it('flags a wrong check digit', () => {
+    expect(rfcReviewIssue('SAT970701NN4', 'moral')).toBe('checkDigit');
+  });
+
+  it('flags an RFC whose length is the other person type', () => {
+    expect(rfcReviewIssue('SAT970701NN3', 'fisica')).toBe('personType');
+    expect(rfcReviewIssue('MUÑO800229ABA', 'moral')).toBe('personType');
   });
 });

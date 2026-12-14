@@ -42,6 +42,7 @@ function approved(code: string, ownerType: Requirement['owner_type'], ownerId: s
     archived_at: null,
     file_name: null,
     ine_qr_url: null,
+    csf_qr_url: null,
     submitted_by: null,
   } satisfies FleetDocument;
 }

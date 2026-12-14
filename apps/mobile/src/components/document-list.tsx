@@ -1,6 +1,7 @@
 import {
-  acceptsIneQr,
   appIneQrCopy,
+  csfQrCopy,
+  documentQrKind,
   documentExpirySchema,
   onboardingStepsCopy,
   SELFIE_REQUIREMENT,
@@ -13,6 +14,7 @@ import {
   requirementStateLabels,
   requirementStateTone,
   type DocumentOwnerType,
+  type DocumentQrKind,
 } from '@transport/shared';
 import { useRef, useState } from 'react';
 
@@ -61,16 +63,37 @@ interface Target {
   name: string;
   requiresExpiry: boolean;
   selfie: boolean;
-  /** An official id, which may carry the QR of the INE (D16-E4). */
-  ineQr: boolean;
+  /** The QR the document may carry: the INE's (D16-E4) or the constancia's (X1). */
+  qrKind: DocumentQrKind | null;
 }
 
-/** The official id whose QR the sheet offers to scan, once it was sent. */
+/** The official id or constancia whose QR the sheet offers to scan, once it was sent. */
 interface QrTarget {
   documentId: string;
   name: string;
   scanned: boolean;
+  kind: DocumentQrKind;
 }
+
+/** What the app says about each QR. */
+const QR_COPY = {
+  ine: {
+    hint: ineQrCopy.hint,
+    scan: ineQrCopy.scan,
+    scanAgain: ineQrCopy.scanAgain,
+    saved: ineQrCopy.saved,
+    scanned: appIneQrCopy.scanned,
+    notScanned: appIneQrCopy.notScanned,
+  },
+  csf: {
+    hint: csfQrCopy.hint,
+    scan: csfQrCopy.scan,
+    scanAgain: csfQrCopy.scanAgain,
+    saved: csfQrCopy.saved,
+    scanned: csfQrCopy.scanned,
+    notScanned: csfQrCopy.notScanned,
+  },
+} satisfies Record<DocumentQrKind, Record<string, string>>;
 
 /**
  * Required documents of one owner (company, unit or operator) as a group,
@@ -99,7 +122,9 @@ export function DocumentList({
   const sheet = useRef<SheetHandle>(null);
   const [target, setTarget] = useState<Target | null>(null);
   const [qrTarget, setQrTarget] = useState<QrTarget | null>(null);
-  const [scanning, setScanning] = useState<string | null>(null);
+  const [scanning, setScanning] = useState<{ documentId: string; kind: DocumentQrKind } | null>(
+    null,
+  );
   const [notice, setNotice] = useState<string | null>(null);
   const { session, profile } = useSession();
   const progress = ownerProgress(context, owner).filter(
@@ -125,13 +150,15 @@ export function DocumentList({
       <Group>
         {progress.map(({ requirement, document, state }) => {
           const uploadable = !readOnly && state !== 'pending_review';
-          // The same people attach_ine_qr lets: the Gerente, or whoever sent it.
+          // The same people attach_ine_qr and attach_csf_qr let: the Gerente, or whoever sent it.
+          const qrKind = documentQrKind(requirement.code);
           const qr =
-            document && state === 'pending_review' && acceptsIneQr(requirement.code)
+            document && state === 'pending_review' && qrKind
               ? {
                   documentId: document.id,
                   name: requirement.name,
-                  scanned: document.ine_qr_url !== null,
+                  scanned: (qrKind === 'csf' ? document.csf_qr_url : document.ine_qr_url) !== null,
+                  kind: qrKind,
                 }
               : null;
           const canScan =
@@ -150,7 +177,7 @@ export function DocumentList({
                 state === 'approved' && document?.expires_at
                   ? copy.validUntil(formatDate(document.expires_at))
                   : null,
-                qr ? (qr.scanned ? appIneQrCopy.scanned : appIneQrCopy.notScanned) : null,
+                qr ? (qr.scanned ? QR_COPY[qr.kind].scanned : QR_COPY[qr.kind].notScanned) : null,
               ]}
               pill={{ label: requirementStateLabels[state], tone: requirementStateTone(state) }}
               onPress={
@@ -162,7 +189,7 @@ export function DocumentList({
                         name: requirement.name,
                         requiresExpiry: requirement.requires_expiry,
                         selfie: requirement.code === SELFIE_REQUIREMENT,
-                        ineQr: acceptsIneQr(requirement.code),
+                        qrKind,
                       });
                       sheet.current?.open();
                     }
@@ -184,11 +211,12 @@ export function DocumentList({
       >
         {qrTarget ? (
           <QrActions
+            kind={qrTarget.kind}
             scanned={qrTarget.scanned}
             onScan={() => {
               // The camera covers the screen; closing it comes back to the list.
               sheet.current?.close();
-              setScanning(qrTarget.documentId);
+              setScanning({ documentId: qrTarget.documentId, kind: qrTarget.kind });
             }}
             onLater={() => sheet.current?.close()}
           />
@@ -201,9 +229,9 @@ export function DocumentList({
             target={target}
             onUploaded={async (documentId) => {
               setNotice(copy.uploaded);
-              if (target.ineQr) {
+              if (target.qrKind) {
                 // Its QR comes next, in the same sheet; "Ahora no" leaves it for later.
-                setQrTarget({ documentId, name: target.name, scanned: false });
+                setQrTarget({ documentId, name: target.name, scanned: false, kind: target.qrKind });
                 setTarget(null);
               } else {
                 sheet.current?.close();
@@ -215,11 +243,13 @@ export function DocumentList({
       </Sheet>
       <IneQrScanner
         client={client}
-        documentId={scanning}
+        documentId={scanning?.documentId ?? null}
+        kind={scanning?.kind}
         onClose={() => setScanning(null)}
         onSaved={() => {
+          const kind = scanning?.kind ?? 'ine';
           setScanning(null);
-          setNotice(ineQrCopy.saved);
+          setNotice(QR_COPY[kind].saved);
           void onChanged();
         }}
       />
@@ -227,21 +257,23 @@ export function DocumentList({
   );
 }
 
-/** "Escanear QR del reverso", after sending an official id or from its row. Optional. */
+/** "Escanear QR", after sending an official id or a constancia, or from its row. Optional. */
 function QrActions({
+  kind,
   scanned,
   onScan,
   onLater,
 }: {
+  kind: DocumentQrKind;
   scanned: boolean;
   onScan: () => void;
   onLater: () => void;
 }) {
   return (
     <>
-      <Footnote>{ineQrCopy.hint}</Footnote>
+      <Footnote>{QR_COPY[kind].hint}</Footnote>
       <Button
-        label={scanned ? ineQrCopy.scanAgain : ineQrCopy.scan}
+        label={scanned ? QR_COPY[kind].scanAgain : QR_COPY[kind].scan}
         icon="camera"
         onPress={onScan}
       />

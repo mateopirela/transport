@@ -1,11 +1,12 @@
 'use client';
 
 import {
-  acceptsIneQr,
   authErrors,
+  csfQrCopy,
   DOCUMENT_MIME_TYPES,
   documentFileIssue,
   documentFileIssueMessages,
+  documentQrKind,
   documentStoragePath,
   onboardingCopy,
   waveWWebCopy,
@@ -46,7 +47,7 @@ export function DocumentUpload({
   ownerType: DocumentOwnerType;
   ownerId: string;
   requirementId: string;
-  /** An official id also offers to read the QR of the INE from a photo (D16-E4). */
+  /** An official id also offers to read the QR of the INE from a photo (D16-E4), a constancia its own (X1). */
   requirementCode: string;
   requiresExpiry: boolean;
   replacing: boolean;
@@ -57,8 +58,9 @@ export function DocumentUpload({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
-  // The page of the INE read from the photo of the back, until the document is sent.
-  const [ineQrUrl, setIneQrUrl] = useState<string | null>(null);
+  // The page read from the photo of its QR, until the document is sent.
+  const [qrUrl, setQrUrl] = useState<string | null>(null);
+  const qrKind = documentQrKind(requirementCode);
   // While a photo is being read the document waits: sent now, it would go without its QR.
   const [readingQr, setReadingQr] = useState(false);
 
@@ -92,7 +94,7 @@ export function DocumentUpload({
       storagePath,
       fileName: file.name,
       expiresOn: typeof expiresOn === 'string' && expiresOn ? expiresOn : undefined,
-      ...(ineQrUrl ? { ineQrUrl } : {}),
+      ...(qrUrl && qrKind ? { [qrKind === 'csf' ? 'csfQrUrl' : 'ineQrUrl']: qrUrl } : {}),
     });
     if (result.error) return setError(result.error);
     setDone(true);
@@ -136,14 +138,16 @@ export function DocumentUpload({
           </Field>
         )}
       </div>
-      {acceptsIneQr(requirementCode) && (
+      {qrKind && (
         <IneQrReader
-          label={waveWWebCopy.ineQr.photoLabel}
+          kind={qrKind}
+          label={qrKind === 'csf' ? csfQrCopy.photoLabel : waveWWebCopy.ineQr.photoLabel}
           disabled={pending}
           onReading={setReadingQr}
           onRead={(url) => {
-            setIneQrUrl(url);
-            return Promise.resolve(url ? { message: waveWWebCopy.ineQr.ready } : {});
+            setQrUrl(url);
+            const ready = qrKind === 'csf' ? csfQrCopy.ready : waveWWebCopy.ineQr.ready;
+            return Promise.resolve(url ? { message: ready } : {});
           }}
         />
       )}

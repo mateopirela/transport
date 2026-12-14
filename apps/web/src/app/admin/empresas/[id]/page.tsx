@@ -5,7 +5,10 @@ import {
   companyDecisions,
   companyFiscalFieldLabels,
   companyTypeLabels,
+  csfQrCopy,
+  csfQrState,
   documentOwnerTypeLabels,
+  documentQrKind,
   fiscalAddressLine,
   formatDateTime,
   freightCopy,
@@ -24,6 +27,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
+import { DocumentSignals } from '@/components/admin/document-signals';
 import { IdentityCompare, type IdentityDocument } from '@/components/admin/identity-compare';
 import { SatListingAlerts, SatListings } from '@/components/admin/sat-listings';
 import { CompanyCommissionForm, CompanyTermsForm } from '@/components/freight/admin-freight-forms';
@@ -48,18 +52,26 @@ const e = adminPanelCopy.companyDetail;
 
 export const metadata: Metadata = { title: adminCopy.queue.title };
 
-/** File link and, while pending, the review form; anchored for links from the queue. */
+/**
+ * File link, the QR links and, while pending, the signals of an INE or a
+ * constancia (X1) and the review form; anchored for links from the queue.
+ */
 function DocumentControls({
   document,
   requirementCode,
   requiresExpiry,
+  companyRfc,
 }: {
   document: WebDocument;
   requirementCode: string | null;
   requiresExpiry: boolean;
+  companyRfc: string;
 }) {
-  // D16-E4: the page the QR of an INE opens, checked again before it is a link.
+  // D16-E4 and X1: the page the QR of an INE or a constancia opens, checked
+  // again before it is a link.
   const ineQr = ineQrState(requirementCode, document.ine_qr_url);
+  const csfQr = csfQrState(requirementCode, document.csf_qr_url);
+  const qrKind = documentQrKind(requirementCode);
   const link = `inline-flex items-center gap-1 text-subhead ${textLink}`;
   return (
     <div id={`doc-${document.id}`} className="scroll-mt-32 space-y-3">
@@ -82,7 +94,23 @@ function DocumentControls({
         {ineQr.state === 'missing' && (
           <span className="text-subhead text-text-dim">{ineQrCopy.missing}</span>
         )}
+        {csfQr.state === 'scanned' && (
+          <a href={csfQr.url} target="_blank" rel="noopener noreferrer" className={link}>
+            {csfQrCopy.open}
+            <ExternalLink aria-hidden className="size-3.5" />
+          </a>
+        )}
+        {csfQr.state === 'missing' && (
+          <span className="text-subhead text-text-dim">{csfQrCopy.missing}</span>
+        )}
       </div>
+      {document.status === 'pending_review' && qrKind && (
+        <DocumentSignals
+          kind={qrKind}
+          companyRfc={companyRfc}
+          qrUrl={csfQr.state === 'scanned' ? csfQr.url : null}
+        />
+      )}
       {document.status === 'pending_review' && (
         <DocumentReviewForm
           documentId={document.id}
@@ -222,6 +250,7 @@ export default async function AdminCompanyPage({ params }: PageProps<'/admin/emp
                     document={document}
                     requirementCode={requirement.code}
                     requiresExpiry={requirement.requires_expiry}
+                    companyRfc={company.rfc}
                   />
                 )
               }
@@ -243,6 +272,7 @@ export default async function AdminCompanyPage({ params }: PageProps<'/admin/emp
                     document={item.document}
                     requirementCode={item.requirementCode}
                     requiresExpiry={item.requiresExpiry}
+                    companyRfc={company.rfc}
                   />
                 </li>
               ))}

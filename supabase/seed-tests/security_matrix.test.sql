@@ -686,6 +686,7 @@ insert into tests.rpc_calls values
   ('create_invitation', $$ (select count(*) from public.create_invitation('operator_access_reset', '{}', tests.val('operator'))) $$),
   ('revoke_invitation', $$ public.revoke_invitation(tests.val('link_invitation')) $$),
   ('attach_ine_qr', $$ public.attach_ine_qr(tests.val('pending_document'), 'https://ine.mx/b24') $$),
+  ('attach_csf_qr', $$ public.attach_csf_qr(tests.val('pending_document'), 'https://siat.sat.gob.mx/b24') $$),
   ('admin_company_sat_listings', $$ (select count(*) from public.admin_company_sat_listings(tests.val('carrier_company'))) $$),
   ('accept_coordinator_invitation', $$ public.accept_coordinator_invitation(rpad('b24coordinatorlink', 43, '0')) $$),
   ('rename_business_unit', $$ public.rename_business_unit(tests.val('corredor_unit'), 'Ajena') $$),

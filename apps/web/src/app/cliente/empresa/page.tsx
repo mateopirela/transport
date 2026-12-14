@@ -15,7 +15,7 @@ import { RequirementList } from '@/components/verification';
 import { shipperContext } from '@/lib/loads/queries';
 import { paths } from '@/lib/routing';
 import { registerShipperDocument } from '@/lib/verification/actions';
-import { canReadIneQr } from '@/lib/verification/document';
+import { documentQrScanned, readableDocumentQr } from '@/lib/verification/document';
 import { fiscalPartsOf } from '@/lib/verification/fiscal';
 import { loadCompanyVerification } from '@/lib/verification/queries';
 
@@ -42,8 +42,15 @@ export default async function ShipperCompanyPage() {
       <RequirementList
         progress={progress}
         action={({ requirement, document, state }) => {
-          if (document && canReadIneQr(requirement.code, document)) {
-            return <PendingIneQr documentId={document.id} scanned={Boolean(document.ine_qr_url)} />;
+          const qr = readableDocumentQr(requirement.code, document);
+          if (document && qr) {
+            return (
+              <PendingIneQr
+                kind={qr}
+                documentId={document.id}
+                scanned={documentQrScanned(qr, document)}
+              />
+            );
           }
           const renewable =
             requirement.code === CARGO_INSURANCE_POLICY_CODE && state === 'approved';

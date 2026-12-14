@@ -208,6 +208,8 @@ select set_eq(
     -- Identity (W1, 82_identity_base): the caller's own phone; the QR of an INE
     -- by its uploader or the Gerente; the SAT lists, admins only.
     'account_phone_status', 'attach_ine_qr', 'admin_company_sat_listings',
+    -- The QR of a constancia (X1, 86_csf_qr): its uploader or the Gerente.
+    'attach_csf_qr',
     -- Fleet (B04). The operator invitation codes were retired by G2.
     'set_vehicle_availability', 'clear_vehicle_availability',
     -- Invitations by link (G1b). invitation_preview is also granted to anon:

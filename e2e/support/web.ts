@@ -106,6 +106,20 @@ export const INE_QR_PHOTO = {
   ),
 };
 
+/** The page of the SAT in CSF_QR_PHOTO: made up (idCIF 00000000000), with the SAT's own RFC. */
+export const CSF_QR_URL =
+  'https://siat.sat.gob.mx/app/qr/faces/pages/mobile/validadorqr.jsf?D1=10&D2=1&D3=00000000000_SAT970701NN3';
+
+/** A picture of the QR of a Constancia de Situación Fiscal (X1), which holds CSF_QR_URL. */
+export const CSF_QR_PHOTO = {
+  name: 'constancia-qr.png',
+  mimeType: 'image/png',
+  buffer: Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAANQAAADUCAAAAADBtVLEAAAC5ElEQVR42u3cS5KDMAwAUe5/aWaVTSq2WrYBi+lsMhUyxI8q/JFkjvOFr0OUKFGiRIkSJUqUKFGiRIkSJUqUKFG/D3Ren+Pf3//+/Nf/tM7xfYy2Q5SoSqje57/eW41sXZQIQdohSlQ1VOtHeiftdTy9c5OLRn5flKiKqNYN22pkC9bqWLLtECWqOopOeHvIqCMRJeqNqN7nrQlqb6IaDeB0kBclqiKKdgRXv98eTRIl6gLUcHA++sGJAfqxrIcoUYvyU6TT6CHo5DUbkFmSIBAl6iFUL7jfWtBFi7vWpHhVRyJK1I6oKDhJAy09cHSsdR5RoiqiaNKZDNg0oTDSEYkSVQ1FkmbZ5DYJYpICElGiqqFoQJ4GV8gFyyQcRImqiIoKezMFh3QxmCnIEiWqEoou2KIFYNQoOqldlkkUJeoBFL3Zo6BLNND2AjW9TTKiRFVDRYF9GpzJLgpJZzKVyBYlagNUZlMXTSrQwfX2KjJRoi5EkZt7tIBktjhyKjsvStTDKLJYpMUcI5vClq58RYl6EJUthMok76KLkumkRImqhCIPm4kSClEnRDcuixL1BhRpzJkolhpp+NJEtihRD6GioAmduJIJLZnEZgpVRInaGTXSkdAiETJwZ4KookTtjsoWXY0kBeg5yURZlKjdUaRjOOAD1FKDZ+KBoqJEVUTRG/cYeHgaKf6NNoiJElUBRTfhk8nomSh4pN9dlvUQJepm1Ezh1RkUQ9LOY/kGFlGiNkCNBjxpAIYk85ZnEkWJegBFkmM0mEIXj1HHJEpURdTMwrF345MBeWZDmChRu6LIRJYGHmkSm25uuWSRKErUDaiRySv9mwZssoEgUaJ2R9GJaRSQyUBosEeUqLeiDriBfyRZcA4U3YsSVREVBSbJTU0S5CfcWCZKVBUUKYaaLdI6J4qJRYmqhMoE6ntBzOjmj4Kf2QIRUaJ2RFV+iRIlSpQoUaJEiRIlSpQoUaJEiRL1z1F/p3+dCPHrjzQAAAAASUVORK5CYII=',
+    'base64',
+  ),
+};
+
 /**
  * The address of the company in a registration form (D57), with "Igual que el
  * domicilio fiscal": the fiscal address has to be typed before.

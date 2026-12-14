@@ -2,7 +2,8 @@
 // over RGBA pixels, so it is tested without a browser. The back has three
 // QRs: two big ones only the INE's apps read, and the small one that opens a
 // page of ine.mx. The decoder returns one QR per image, so the whole photo is
-// tried first and then its parts, until one holds the page of the INE.
+// tried first and then its parts, until one holds the page of the INE. The
+// constancia's QR (X1) is read the same way, with its own `normalize`.
 import { normalizeIneQrUrl } from '@transport/shared';
 
 export interface Pixels {
@@ -62,18 +63,21 @@ export function crop(image: Pixels, region: Region): Pixels {
 
 /**
  * The page of the INE in a photo: `not_ine` when the only QRs read hold
- * something else. `pause` lets the page breathe between two regions.
+ * something else. `pause` lets the page breathe between two regions;
+ * `normalize` says which address counts (the INE's by default, the SAT's for
+ * a constancia).
  */
 export async function scanIneQr(
   image: Pixels,
   read: QrReader,
   pause: () => Promise<void> = () => Promise.resolve(),
+  normalize: (text: string) => string | null = normalizeIneQrUrl,
 ): Promise<IneQrScan> {
   let other = false;
   for (const region of scanRegions(image.width, image.height)) {
     const text = read(crop(image, region));
     if (text !== null) {
-      const url = normalizeIneQrUrl(text);
+      const url = normalize(text);
       if (url) return { status: 'found', url };
       other = true;
     }

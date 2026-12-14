@@ -4,16 +4,16 @@ Las 98 migraciones de `supabase/migrations` y la suite pgTAP corren en PostgreSQ
 
 ## Archivos
 
-| Archivo | Qué hace |
-| --- | --- |
-| `compat/*.sql` | La capa de compatibilidad: lo que las migraciones esperan de Supabase. Corre una vez, antes de las migraciones |
-| `rewrites/*.sed` | Cambios puntuales a una migración que usa algo que solo existe en Supabase. Hoy hay uno: quitar `create extension pg_net` |
-| `migrate.sh` | Aplica la capa y las migraciones pendientes, cada archivo en su transacción, y los registra en `supabase_migrations` |
-| `Dockerfile` | PostgreSQL 17 con PostGIS, pg_cron y pgTAP, para CI y para probar en local |
-| `tests/compat.test.sql` | pgTAP de la capa misma: `auth.uid()` con tokens de Supabase y de Cognito, roles sin login, `vault` vacío, `net.http_post` cerrado a la API |
-| `test.sh` | Levanta ese contenedor, aplica todo y corre `tests/` y la suite pgTAP de Supabase tres veces (base vacía, seed + `seed-tests`, base con seed) |
-| `migrator.Dockerfile`, `migrate-task.sh` | La imagen de la tarea de ECS que aplica las migraciones a Aurora |
-| `run-migration-task.sh` | Lo corre `deploy-aws.yml` después de `cdk deploy`: lanza la tarea, espera, imprime el log y falla si la tarea falla |
+| Archivo                                  | Qué hace                                                                                                                                      |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `compat/*.sql`                           | La capa de compatibilidad: lo que las migraciones esperan de Supabase. Corre una vez, antes de las migraciones                                |
+| `rewrites/*.sed`                         | Cambios puntuales a una migración que usa algo que solo existe en Supabase. Hoy hay uno: quitar `create extension pg_net`                     |
+| `migrate.sh`                             | Aplica la capa y las migraciones pendientes, cada archivo en su transacción, y los registra en `supabase_migrations`                          |
+| `Dockerfile`                             | PostgreSQL 17 con PostGIS, pg_cron y pgTAP, para CI y para probar en local                                                                    |
+| `tests/compat.test.sql`                  | pgTAP de la capa misma: `auth.uid()` con tokens de Supabase y de Cognito, roles sin login, `vault` vacío, `net.http_post` cerrado a la API    |
+| `test.sh`                                | Levanta ese contenedor, aplica todo y corre `tests/` y la suite pgTAP de Supabase tres veces (base vacía, seed + `seed-tests`, base con seed) |
+| `migrator.Dockerfile`, `migrate-task.sh` | La imagen de la tarea de ECS que aplica las migraciones a Aurora                                                                              |
+| `run-migration-task.sh`                  | Lo corre `deploy-aws.yml` después de `cdk deploy`: lanza la tarea, espera, imprime el log y falla si la tarea falla                           |
 
 ```sh
 sh infra/postgres/test.sh            # todo (unos 3 minutos con la imagen ya construida)
@@ -24,15 +24,15 @@ Solo necesita Docker. El contenedor no publica puertos y se borra al terminar (`
 
 ## La capa de compatibilidad
 
-| Archivo | Supabase | Aquí |
-| --- | --- | --- |
-| `00_roles.sql` | Roles `anon`, `authenticated`, `service_role`, `authenticator`, `supabase_auth_admin` | Los mismos, sin login. `service_role` con `BYPASSRLS` si el servidor lo permite (en Aurora, por verificar). `authenticator` recibe contraseña en AWS8 |
-| `01_extensions.sql` | Esquema `extensions` y `search_path = "$user", public, extensions` | Igual. En Aurora instala `aws_lambda` |
-| `02_auth.sql` | `auth.users`, `identities`, `sessions`, `refresh_tokens`, `mfa_factors`; `auth.uid()`, `auth.role()`, `auth.jwt()`, `auth.email()` | Las mismas columnas que GoTrue v2. Las funciones leen `request.jwt.claims` como PostgREST. `auth.uid()` usa `app_user_id` si viene; en un token de Cognito (tiene `token_use`) nunca usa `sub` |
-| `03_storage.sql` | `storage.buckets` y `storage.objects` con RLS y sus triggers | Las mismas columnas, permisos y triggers (incluido el que impide `delete` directo). En AWS6 la fila se crea cuando el archivo ya está en S3 |
-| `04_vault.sql` | `vault.secrets` y `vault.decrypted_secrets` | Siempre vacías: la tabla rechaza toda fila. Los secretos van en Secrets Manager (AWS9) |
-| `05_net.sql` | `net.http_post` de pg_net | Misma firma. En Aurora, con `aws_lambda` y una fila en `net.lambda_target`, invoca esa Lambda en modo `Event`; si no, no hace nada. No guarda la petición (los encabezados llevan secretos) |
-| `06_default_privileges.sql` | Lo que crea `postgres` en `public` se concede a los roles de la API | Igual. La migración `20261019000000_security_hardening` luego lo quita para tablas y secuencias |
+| Archivo                     | Supabase                                                                                                                           | Aquí                                                                                                                                                                                           |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `00_roles.sql`              | Roles `anon`, `authenticated`, `service_role`, `authenticator`, `supabase_auth_admin`                                              | Los mismos, sin login. `service_role` con `BYPASSRLS` si el servidor lo permite (en Aurora, por verificar). `authenticator` recibe contraseña en AWS8                                          |
+| `01_extensions.sql`         | Esquema `extensions` y `search_path = "$user", public, extensions`                                                                 | Igual. En Aurora instala `aws_lambda`                                                                                                                                                          |
+| `02_auth.sql`               | `auth.users`, `identities`, `sessions`, `refresh_tokens`, `mfa_factors`; `auth.uid()`, `auth.role()`, `auth.jwt()`, `auth.email()` | Las mismas columnas que GoTrue v2. Las funciones leen `request.jwt.claims` como PostgREST. `auth.uid()` usa `app_user_id` si viene; en un token de Cognito (tiene `token_use`) nunca usa `sub` |
+| `03_storage.sql`            | `storage.buckets` y `storage.objects` con RLS y sus triggers                                                                       | Las mismas columnas, permisos y triggers (incluido el que impide `delete` directo). En AWS6 la fila se crea cuando el archivo ya está en S3                                                    |
+| `04_vault.sql`              | `vault.secrets` y `vault.decrypted_secrets`                                                                                        | Siempre vacías: la tabla rechaza toda fila. Los secretos van en Secrets Manager (AWS9)                                                                                                         |
+| `05_net.sql`                | `net.http_post` de pg_net                                                                                                          | Misma firma. En Aurora, con `aws_lambda` y una fila en `net.lambda_target`, invoca esa Lambda en modo `Event`; si no, no hace nada. No guarda la petición (los encabezados llevan secretos)    |
+| `06_default_privileges.sql` | Lo que crea `postgres` en `public` se concede a los roles de la API                                                                | Igual. La migración `20261019000000_security_hardening` luego lo quita para tablas y secuencias                                                                                                |
 
 Los archivos de `compat/` no se editan después de aplicarse: `migrate.sh` guarda su checksum y se detiene si uno cambió. Un cambio va en un archivo nuevo (`07_…`), porque volver a correr uno viejo podría deshacer lo que cambió una migración (`06` concede lo que la migración de B24 revoca).
 
@@ -54,22 +54,22 @@ Stack `TransportDatabase`:
 - La tarea de migraciones: ECS Fargate (0.25 vCPU, 512 MB) en las subredes aisladas, con la imagen de `migrator.Dockerfile`. La contraseña entra desde Secrets Manager; la conexión exige TLS verificado contra las CA de RDS. Solo corre cuando el workflow la lanza.
 - Parámetros SSM `/transport/database/*` (endpoint, puerto, ARN del secreto, security group, ARN del cluster) para los bloques que siguen.
 
-| | Staging | Producción |
-| --- | --- | --- |
-| Capacidad | 0 a 2 ACU; se pausa tras 10 minutos sin conexiones | 0.5 a 8 ACU |
-| Instancias | Escritora | Escritora y lectora en la otra AZ |
-| Respaldos | 7 días | 30 días |
-| Al borrar el stack | Snapshot final | Se conserva |
+|                    | Staging                                            | Producción                        |
+| ------------------ | -------------------------------------------------- | --------------------------------- |
+| Capacidad          | 0 a 2 ACU; se pausa tras 10 minutos sin conexiones | 0.5 a 8 ACU                       |
+| Instancias         | Escritora                                          | Escritora y lectora en la otra AZ |
+| Respaldos          | 7 días                                             | 30 días                           |
+| Al borrar el stack | Snapshot final                                     | Se conserva                       |
 
 ### Costo y comparación con RDS
 
 Precios de us-east-1 de la guía de Aurora consultada el 2026-12-13: US$0.12 por ACU-hora, US$0.10 por GB al mes y US$0.20 por millón de operaciones de E/S.
 
-| Opción | Cómputo al mes | Nota |
-| --- | --- | --- |
-| Aurora Serverless v2, staging (mínimo 0) | US$0 en pausa; US$43.80 si nunca se pausa (0.5 ACU todo el mes) | pg_cron corre una tarea cada minuto. Si Aurora cuenta esas conexiones, la escritora no se pausa nunca (**por verificar** en staging con la métrica `ServerlessDatabaseCapacity`) |
-| Aurora Serverless v2, producción (mínimo 0.5, dos instancias) | desde US$87.60 | Crece con la carga |
-| RDS PostgreSQL db.t4g.micro, una AZ | unos US$12 más disco | Precio aproximado, **por verificar** en la calculadora de AWS. Sin pausa y sin escalar; producción necesitaría Multi-AZ (el doble) |
+| Opción                                                        | Cómputo al mes                                                  | Nota                                                                                                                                                                             |
+| ------------------------------------------------------------- | --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Aurora Serverless v2, staging (mínimo 0)                      | US$0 en pausa; US$43.80 si nunca se pausa (0.5 ACU todo el mes) | pg_cron corre una tarea cada minuto. Si Aurora cuenta esas conexiones, la escritora no se pausa nunca (**por verificar** en staging con la métrica `ServerlessDatabaseCapacity`) |
+| Aurora Serverless v2, producción (mínimo 0.5, dos instancias) | desde US$87.60                                                  | Crece con la carga                                                                                                                                                               |
+| RDS PostgreSQL db.t4g.micro, una AZ                           | unos US$12 más disco                                            | Precio aproximado, **por verificar** en la calculadora de AWS. Sin pausa y sin escalar; producción necesitaría Multi-AZ (el doble)                                               |
 
 Staging, en el peor caso: unos US$44 de Aurora más los US$37 de los endpoints de AWS1, por debajo de la alerta de US$100 al mes. Si la escritora no se pausa y el gasto molesta, RDS db.t4g.micro baja el cómputo a una cuarta parte; el cambio es de este stack y no toca las migraciones.
 

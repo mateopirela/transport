@@ -1,6 +1,11 @@
 import 'server-only';
 
-import { PHONE_VERIFICATION_SETTING, uuidField } from '@transport/shared';
+import {
+  DIRECT_PUBLISHING_SETTING,
+  isDirectPublishingOpen,
+  PHONE_VERIFICATION_SETTING,
+  uuidField,
+} from '@transport/shared';
 import { notFound } from 'next/navigation';
 
 import { requireAccess } from '../session';
@@ -25,6 +30,21 @@ export async function loadPhoneVerificationSetting(supabase: Supabase): Promise<
     .maybeSingle();
   if (error) throw new Error(`Phone setting query failed: ${error.message}`);
   return data?.value === true;
+}
+
+/**
+ * Whether the clients publish their loads directly (loads.direct_publishing;
+ * X3, D39-E1). Unlike the clients' screens, a failed query is an error here:
+ * the admin must not see "off" when it might be on.
+ */
+export async function loadDirectPublishingSetting(supabase: Supabase): Promise<boolean> {
+  const { data, error } = await supabase
+    .from('platform_settings')
+    .select('value')
+    .eq('key', DIRECT_PUBLISHING_SETTING)
+    .maybeSingle();
+  if (error) throw new Error(`Direct publishing setting query failed: ${error.message}`);
+  return isDirectPublishingOpen(data?.value);
 }
 
 /** Rows per page of the supervision lists. */

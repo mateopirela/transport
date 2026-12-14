@@ -2,6 +2,7 @@ import {
   adminPanelCopy,
   adminSettingsCopy,
   centsToPesosInput,
+  directPublishingCopy,
   freightCopy,
   freightInvoicesCopy,
   phoneVerificationCopy,
@@ -12,6 +13,7 @@ import {
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 
+import { DirectPublishingSetting } from '@/components/admin/direct-publishing-setting';
 import { PhoneVerificationSetting } from '@/components/admin/phone-verification-setting';
 import {
   FulmisSettingsForms,
@@ -22,7 +24,7 @@ import { QuickPaySettingsForm } from '@/components/admin/quick-pay-forms';
 import { CommissionSettingForm } from '@/components/freight/admin-freight-forms';
 import { PageSection } from '@/components/page-section';
 import { PageHeader } from '@/components/ui/page-header';
-import { loadPhoneVerificationSetting } from '@/lib/admin/queries';
+import { loadDirectPublishingSetting, loadPhoneVerificationSetting } from '@/lib/admin/queries';
 import { loadFulmisFiscalData } from '@/lib/freight/invoices';
 import { loadCommissionSetting, loadQuickPayAdmin } from '@/lib/freight/queries';
 import { paths } from '@/lib/routing';
@@ -40,6 +42,7 @@ export const metadata: Metadata = { title: c.title };
 const SECTIONS = [
   { id: 'soporte', title: c.sections.support },
   { id: 'telefono', title: waveWWebCopy.phoneSetting.section },
+  { id: 'publicacion-directa', title: directPublishingCopy.section },
   { id: 'datos-fiscales', title: s.fiscal },
   { id: 'comision', title: s.commission },
   { id: 'pago-rapido', title: s.quickPay },
@@ -70,23 +73,32 @@ function SettingsSection({
  * (docs/plan-fulmis.md §2 V5). The pilot's support (I2, D41); Fulmis' fiscal
  * data (I5), with which the CFDI of the freight are validated; the general
  * commission (I3); and the quick pay fee and limit (I4). The subscription's
- * section is gone (T2, D24-E2); T5 adds the thresholds of the route deviation. Every change that moves money asks first,
+ * section is gone (T2, D24-E2); T5 adds the thresholds of the route deviation; X3, the
+ * switch of the clients' direct publishing (D39-E1). Every change that moves money asks first,
  * and every change is an RPC that checks the admin and is audited.
  */
 export default async function AdminSettingsPage() {
   await requireAccess(paths.adminSettings);
   const supabase = await createClient();
-  const [support, phoneVerification, fulmis, commissionBps, quickPay, deviationKm] =
-    await Promise.all([
-      loadSupportSettings(),
-      supabase ? loadPhoneVerificationSetting(supabase) : false,
-      supabase
-        ? loadFulmisFiscalData(supabase)
-        : { rfc: null, legalName: null, taxRegime: null, zip: null },
-      supabase ? loadCommissionSetting(supabase) : null,
-      supabase ? loadQuickPayAdmin(supabase) : null,
-      supabase ? loadRouteDeviationThresholds(supabase) : null,
-    ]);
+  const [
+    support,
+    phoneVerification,
+    directPublishing,
+    fulmis,
+    commissionBps,
+    quickPay,
+    deviationKm,
+  ] = await Promise.all([
+    loadSupportSettings(),
+    supabase ? loadPhoneVerificationSetting(supabase) : false,
+    supabase ? loadDirectPublishingSetting(supabase) : false,
+    supabase
+      ? loadFulmisFiscalData(supabase)
+      : { rfc: null, legalName: null, taxRegime: null, zip: null },
+    supabase ? loadCommissionSetting(supabase) : null,
+    supabase ? loadQuickPayAdmin(supabase) : null,
+    supabase ? loadRouteDeviationThresholds(supabase) : null,
+  ]);
   return (
     <>
       <PageHeader title={c.title} description={s.description} />
@@ -117,6 +129,14 @@ export default async function AdminSettingsPage() {
             description={phoneVerificationCopy.setting.description}
           >
             <PhoneVerificationSetting on={phoneVerification} />
+          </SettingsSection>
+
+          <SettingsSection
+            id="publicacion-directa"
+            title={directPublishingCopy.section}
+            description={directPublishingCopy.description}
+          >
+            <DirectPublishingSetting on={directPublishing} />
           </SettingsSection>
 
           <SettingsSection

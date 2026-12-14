@@ -170,14 +170,14 @@ check "same rows after a second restore" "$(sql "$counts_query")" "$source_count
 echo "==> Production: confirmed copy, pg_cron paused until resumed"
 # A job stopped by hand before the copy must stay stopped after resuming.
 stopped_job=$(sql "select jobid from cron.job where active order by jobid limit 1")
-sql "select cron.alter_job($stopped_job, active := false)" >/dev/null
+sql "update cron.job set active = false where jobid = $stopped_job" >/dev/null
 restore production production -e ALLOW_PRODUCTION=1 >/dev/null
 check "a confirmed production copy loads" "$(sql "$counts_query")" "$source_counts"
 check "pg_cron jobs stay paused after a production copy" "$(sql "select count(*) from cron.job where active")" 0
 restore production production -e ALLOW_PRODUCTION=1 -e RESUME_CRON=1 >/dev/null
 check "RESUME_CRON turns back on the jobs the copy paused" "$(sql "select count(*) from cron.job where active")" "$((source_cron - 1))"
 check "a job stopped by hand stays stopped" "$(sql "select active from cron.job where jobid = $stopped_job")" f
-sql "select cron.alter_job($stopped_job, active := true)" >/dev/null
+sql "update cron.job set active = true where jobid = $stopped_job" >/dev/null
 
 echo "==> Refusals"
 # A sequence ahead of the dump: a failed load must not move it back.

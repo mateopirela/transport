@@ -218,4 +218,4 @@ Se llena con cada corrida de §3.1 (fecha, commit, duración de la copia, result
 
 | Fecha | Commit | Copia | E2E | Job |
 | --- | --- | --- | --- | --- |
-| Pendiente de la primera corrida después del merge | | | | |
+| 2026-12-14 | `029df62` | Dump, archivos y subida del dump bien; la tarea falló sin cambiar nada: `permission denied for function alter_job` (el usuario maestro de Aurora no puede ejecutar `cron.alter_job`). Corregido con `update cron.job` | No corrió | [49366110520](https://github.com/mateopirela/transport/actions/runs/49366110520) |

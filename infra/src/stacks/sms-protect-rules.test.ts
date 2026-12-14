@@ -107,7 +107,24 @@ describe('SMS protect rules handler', () => {
 
   it('fails when a country is still open after the update', async () => {
     const { api } = fakeApi(COUNTRIES, { ignoreUpdatesFor: 'AB' });
-    await expect(handler.run(create, api)).rejects.toThrow(/still open after the update: AB/);
+    await expect(handler.run(create, api)).rejects.toThrow(/not as expected after the update: AB/);
+  });
+
+  it('fails when the second read leaves out countries', async () => {
+    const { api } = fakeApi(COUNTRIES);
+    let reads = 0;
+    const shortRead: Api = {
+      ...api,
+      get: async (id) => {
+        reads += 1;
+        const rules = await api.get(id);
+        // Only Mexico comes back on the check.
+        return reads === 1 ? rules : { MX: rules.MX ?? { ProtectStatus: 'ALLOW' } };
+      },
+    };
+    await expect(handler.run(create, shortRead)).rejects.toThrow(
+      /not as expected after the update: AA,/,
+    );
   });
 
   it('leaves the rules alone on delete', async () => {

@@ -51,9 +51,12 @@ async function run(event, api) {
     await api.update(id, updates);
   }
   const after = await api.get(id);
-  const open = Object.keys(after).filter((c) => c !== allowed && after[c].ProtectStatus !== 'BLOCK');
-  if (open.length > 0 || (after[allowed] || {}).ProtectStatus !== 'ALLOW') {
-    throw new Error('Countries still open after the update: ' + open.join(','));
+  // Every country of the first read must come back with its status, and
+  // nothing new may be open: a short second read is not a pass.
+  const known = new Set(countries.concat(Object.keys(after)));
+  const open = [...known].filter((c) => (after[c] || {}).ProtectStatus !== wanted(c));
+  if (open.length > 0) {
+    throw new Error('Countries not as expected after the update: ' + open.join(','));
   }
   console.log('Protect configuration ' + id + ': ' + allowed + ' allowed, ' +
     (countries.length - 1) + ' countries blocked, ' + pending.length + ' changed');

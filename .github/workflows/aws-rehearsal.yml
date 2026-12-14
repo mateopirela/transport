@@ -67,6 +67,10 @@ jobs:
     concurrency:
       group: aws-rehearsal-${{ inputs.environment }}
       cancel-in-progress: false
+    outputs:
+      # "<email> <uuid>" of the demo accounts the rehearsal signs in with
+      # (not secret: the seed's fixed ids).
+      demo_accounts: ${{ steps.demo_accounts.outputs.pairs }}
     env:
       STAGE: ${{ inputs.environment }}
       SOURCE: ${{ inputs.source }}
@@ -74,14 +78,6 @@ jobs:
       AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
       AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
       COPY_ID: ${{ github.run_id }}-${{ github.run_attempt }}
-      AMPLIFY_APP: transport-web
-      # The plan of the staging Amplify app allows two environments (preview
-      # and production); the first rehearsal could not create a third. The
-      # rehearsal uses preview, the test environment of deploy-aws.yml, and
-      # removes its runtime variables at the end, so the next Deploy AWS
-      # leaves preview as AWS4 made it.
-      AMPLIFY_ENV: preview
-      AWS_AMPLIFY_TELEMETRY: '0'
     steps:
       - name: Check the inputs and the environment variables
         env:
@@ -264,7 +260,7 @@ jobs:
           RESUME_CRON: '1'
         run: bash infra/datacopy/run-restore-task.sh
 
-      - name: Assume the deploy role again for the files and the rehearsal
+      - name: Assume the deploy role again for the files
         if: inputs.step == 'copy'
         uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
@@ -281,23 +277,90 @@ jobs:
         if: always()
         run: rm -rf "$WORK/dump" "$WORK/files"
 
-      # ------------------------------------------------------------------
-      # Rehearsal (demo source, staging): web on Amplify + E2E
-      # ------------------------------------------------------------------
-
-      - name: Cognito users for the demo accounts
+      - name: Demo accounts for the rehearsal
         if: inputs.step == 'copy' && inputs.source == 'demo'
+        id: demo_accounts
         run: |
           db_url=$(sed -n 's/^SOURCE_DB_URL=//p' "$RUNNER_TEMP/source.env")
-          docker run --rm --network host \
-            public.ecr.aws/docker/library/postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67 \
-            psql "$db_url" -X -At -F ' ' -c "select email, id from auth.users where email in (
-              'ana.garza@demo.test', 'luis.ramirez@demo.test', 'jorge.villarreal@demo.test',
-              'andrea.cavazos@demo.test', 'hector.ibarra@demo.test', 'jose.sanchez@demo.test') order by email" \
-            | bash infra/datacopy/rehearsal-accounts.sh "$RUNNER_TEMP/aws-accounts.json"
+          {
+            echo 'pairs<<EOF'
+            docker run --rm --network host \
+              public.ecr.aws/docker/library/postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67 \
+              psql "$db_url" -X -At -F ' ' -c "select email, id from auth.users where email in (
+                'ana.garza@demo.test', 'luis.ramirez@demo.test', 'jorge.villarreal@demo.test',
+                'andrea.cavazos@demo.test', 'hector.ibarra@demo.test', 'jose.sanchez@demo.test') order by email"
+            echo 'EOF'
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Summary
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/source.env"
+          {
+            echo "### ${STEP}: ${SOURCE} to ${STAGE} (${COPY_ID})"
+            echo "Status: ${{ job.status }}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Rehearsal (demo source, staging): the web on Amplify with every backend on
+  # AWS, and the E2E of e2e/aws against it. Its own job so it can share the
+  # concurrency group of the web job of deploy-aws.yml: both deploy to the
+  # same Amplify environment and must never overlap.
+  rehearsal:
+    name: rehearsal web and E2E (staging)
+    needs: copy
+    if: inputs.step == 'copy' && inputs.source == 'demo' && inputs.environment == 'staging'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: staging
+    concurrency:
+      group: deploy-aws-web-staging
+      cancel-in-progress: false
+    env:
+      STAGE: staging
+      AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+      AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+      AMPLIFY_APP: transport-web
+      # The plan of the staging Amplify app allows two environments (preview
+      # and production); the first rehearsal could not create a third. The
+      # rehearsal uses preview, the test environment of deploy-aws.yml, and
+      # removes its runtime variables at the end, so the next Deploy AWS
+      # leaves preview as AWS4 made it.
+      AMPLIFY_ENV: preview
+      AWS_AMPLIFY_TELEMETRY: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Assume the deploy role (OIDC)
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: transport-rehearsal-${{ github.run_id }}
+          role-duration-seconds: 3600
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Check the AWS account
+        run: |
+          account=$(aws sts get-caller-identity --query Account --output text)
+          if [ "$account" != "$AWS_ACCOUNT_ID" ] || [ "$account" != "319698060311" ]; then
+            echo "::error::The rehearsal runs in transport-staging (319698060311), not in $account."
+            exit 1
+          fi
+
+      - name: Cognito users for the demo accounts
+        env:
+          PAIRS: ${{ needs.copy.outputs.demo_accounts }}
+        run: printf '%s\n' "$PAIRS" | bash infra/datacopy/rehearsal-accounts.sh "$RUNNER_TEMP/aws-accounts.json"
 
       - name: Read the AWS settings of the web
-        if: inputs.step == 'copy' && inputs.source == 'demo'
         id: settings
         run: |
           parameter() { aws ssm get-parameter --name "$1" --query Parameter.Value --output text; }
@@ -313,7 +376,6 @@ jobs:
       # public settings above reach it. No Supabase settings: in the
       # rehearsal nothing talks to Supabase.
       - name: Build the web for Amplify (AWS backends)
-        if: inputs.step == 'copy' && inputs.source == 'demo'
         env:
           NEXT_PUBLIC_REALTIME_HOST: ${{ steps.settings.outputs.realtime_host }}
           NEXT_PUBLIC_STORAGE_BACKEND: aws
@@ -324,7 +386,6 @@ jobs:
             sh scripts/amplify-web-build.sh
 
       - name: Install the latest AWS CLI v2
-        if: inputs.step == 'copy' && inputs.source == 'demo'
         run: |
           cd "$RUNNER_TEMP"
           curl -sSfo awscliv2.zip https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip
@@ -335,7 +396,6 @@ jobs:
       # The server-side settings are variables of the Amplify environment,
       # read at runtime (public identifiers and URLs, no secrets).
       - name: Deploy the rehearsal web to Amplify
-        if: inputs.step == 'copy' && inputs.source == 'demo'
         id: amplify
         working-directory: apps/web
         env:
@@ -359,11 +419,9 @@ jobs:
           echo "url=$url" >> "$GITHUB_OUTPUT"
 
       - name: Install the Playwright browser
-        if: inputs.step == 'copy' && inputs.source == 'demo'
         run: pnpm --filter @transport/e2e exec playwright install --with-deps chromium
 
       - name: E2E on AWS (Playwright)
-        if: inputs.step == 'copy' && inputs.source == 'demo'
         env:
           CI: 'true'
           E2E_BASE_URL: ${{ steps.amplify.outputs.url }}
@@ -372,16 +430,23 @@ jobs:
         run: pnpm --filter @transport/e2e exec playwright test -c playwright.aws.config.ts
 
       - name: Remove the rehearsal variables from Amplify
-        if: always() && inputs.step == 'copy' && inputs.source == 'demo'
+        if: always()
         working-directory: apps/web
+        # A variable left behind would reach the next Deploy AWS of preview, so
+        # a failed removal fails the job (after trying every one).
         run: |
+          failed=0
           for name in AUTH_BACKEND COGNITO_REGION COGNITO_WEB_CLIENT_ID DATA_BACKEND DATA_URL; do
-            aws amplifygen3 var unset "$name" -e "$AMPLIFY_ENV" || echo "::warning::Could not remove $name from $AMPLIFY_ENV."
+            if ! aws amplifygen3 var unset "$name" -e "$AMPLIFY_ENV"; then
+              echo "::error::Could not remove $name from $AMPLIFY_ENV: remove it by hand (aws amplifygen3 var unset $name -e $AMPLIFY_ENV)."
+              failed=1
+            fi
           done
+          exit "$failed"
 
       # Demo data only (the seed of supabase/seed.sql), never production's.
       - name: Upload the report and the screenshots
-        if: always() && inputs.step == 'copy' && inputs.source == 'demo'
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: aws-rehearsal-${{ github.run_id }}
@@ -396,9 +461,9 @@ jobs:
         env:
           URL: ${{ steps.amplify.outputs.url }}
         run: |
-          rm -f "$RUNNER_TEMP/source.env" "$RUNNER_TEMP/aws-accounts.json"
+          rm -f "$RUNNER_TEMP/aws-accounts.json"
           {
-            echo "### ${STEP}: ${SOURCE} to ${STAGE} (${COPY_ID})"
+            echo "### Rehearsal web and E2E (staging)"
             echo "Status: ${{ job.status }}"
             if [ -n "$URL" ]; then echo "Rehearsal web on Amplify: $URL"; fi
           } >> "$GITHUB_STEP_SUMMARY"

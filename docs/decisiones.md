@@ -146,6 +146,12 @@ Lo que quedó pendiente de la reunión con JP del 2026-12-03; Mateo pidió const
 | D39-E1 | **Toda carga de un cliente pasa por Logística (JP).** Un rol nuevo, **Logística**, lo asigna el admin (a JP). El cliente ya no publica directo a los transportistas: su carga llega a Logística, que le pone precio, la publica a los transportistas con su tarifa cuando el cliente acepta ese precio, y negocia, como en D39. Logística solo ve lo intermediado; no ve documentos, usuarios ni ajustes. Las cargas ya publicadas siguen su curso | Confirmada (Mateo) |
 | D31-E3 | **Ruta para camión.** El trazo de la ruta asignada se pide a HERE en modo camión (dimensiones, peso y ejes de la unidad), con sus casetas por ejes; sin llave de HERE, Google Routes, y sin esa, el trazo aproximado; estos dos se marcan como no validados para camión. "Abrir en Waze" se suma a Google Maps, con el aviso de que no consideran restricciones para camión. La navegación paso a paso nativa de camión (SDK de HERE, Sygic o CoPilot) requiere contrato y queda fuera | Confirmada (JP y Mateo); el proveedor, por la investigación |
 
+## Enmiendas del 2026-12-13
+
+| # | Decisión o enmienda | Estado |
+|---|---|---|
+| D60 | **Migración completa a AWS.** La plataforma deja Supabase y Vercel por AWS en us-east-1, conservando la autorización en Postgres: Aurora o RDS PostgreSQL con las mismas migraciones, PostgREST, Cognito, S3, Lambda, AppSync Events, Amplify Hosting y Amazon Location (reemplaza Google y HERE). Cuentas `transport-staging` y `transport-prod` en la Organization de Fulmis, desplegadas solo desde GitHub Actions con OIDC. Producción sigue en Supabase hasta un corte que aprueba Mateo. Plan: [plan-aws.md](plan-aws.md). Reemplaza D27 (despliegue a Supabase y Vercel) cuando se haga el corte | Confirmada (Mateo) |
+
 ## D16 · Documentos por perfil (lista de JP)
 
 | Perfil | Datos del registro | Documentos |

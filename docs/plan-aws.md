@@ -1,6 +1,6 @@
 # Plan de migración a AWS
 
-Mateo pidió el 2026-12-13 "un plan para migrar todo a AWS". Este documento es la propuesta; nada se construye hasta que Mateo apruebe el alcance y las decisiones de §6. Las verificaciones de servicios de AWS salen de su documentación oficial consultada ese día; lo que no se pudo confirmar está marcado como **por verificar**.
+Mateo pidió el 2026-12-13 "un plan para migrar todo a AWS" y ese mismo día eligió la **migración completa** (opción A, fases 1–5) con workflow. Las decisiones quedan en [decisiones.md](decisiones.md), "Enmiendas del 2026-12-13" (D60). Los bloques están en §8. Las verificaciones de servicios de AWS salen de su documentación oficial consultada ese día; lo que no se pudo confirmar está marcado como **por verificar**.
 
 ## 1. Qué hay hoy (inventario de `main` en `a3ec61d`)
 
@@ -48,7 +48,7 @@ Mateo pidió el 2026-12-13 "un plan para migrar todo a AWS". Este documento es l
 | Sentry | Se queda (o CloudWatch, opcional) |
 | GitHub Actions | Se queda: despliega con **AWS CDK** (TypeScript, carpeta `infra/`) usando OIDC, sin llaves de larga duración |
 
-Región: **us-east-1** por defecto (donde está hoy). Existe la región **México (Central)**; antes de elegirla hay que confirmar que tenga Aurora PostgreSQL con las extensiones, Cognito, Amplify Hosting, Location Service y End User Messaging (**por verificar**).
+Región: **us-east-1**. La región México (Central) tiene RDS, Cognito, ECS, Lambda y End User Messaging, pero **no** Amplify Hosting, Amazon Location ni AppSync (consultado el 2026-12-13), así que se descarta por ahora.
 
 ## 4. Fases
 
@@ -68,15 +68,15 @@ Cada fase es una ola con su plan, bloques y gate de Greptile, como las anteriore
 
 | Paso | Cuándo |
 |---|---|
-| Crear la cuenta de AWS (u Organization con cuentas de staging y producción), con facturación y alertas de presupuesto | Antes de AWS-1 |
+| ~~Crear las cuentas~~ Hecho el 2026-12-13: cuentas `transport-staging` (319698060311) y `transport-prod` (972602748525) en la Organization de Fulmis, con el rol `transport-github-deploy` (OIDC, solo el environment de GitHub de cada una) y alertas de presupuesto (US$100 y US$300 al mes) desde `infra/bootstrap/account-baseline.yaml` | — |
 | Activar Amazon Location Service y End User Messaging; registrar un sender ID para México si se quiere un remitente con nombre | AWS-1 |
 | Dominio propio (lo tiene pendiente JP) para la web en Amplify | AWS-1 |
 | Aprobar la ventana de corte y avisar a los usuarios | AWS-5 |
 
 ## 6. Decisiones para Mateo
 
-1. **Alcance:** ¿migración completa (opción A, fases 1–5) o solo periféricos (opción D, fase 1)?
-2. **Región:** us-east-1 o México (Central), si tiene todos los servicios.
+1. ~~Alcance~~: migración completa (Mateo, 2026-12-13).
+2. ~~Región~~: us-east-1 (México Central no tiene Amplify, Location ni AppSync).
 3. **Base:** Aurora Serverless v2 o RDS PostgreSQL (se decide con el costo estimado en AWS-2).
 4. **Pipeline de solicitudes (Blaxel):** se queda donde está o se mueve después.
 
@@ -88,3 +88,26 @@ Cada fase es una ola con su plan, bloques y gate de Greptile, como las anteriore
 - **Amplify y Next.js 16.4:** soporte por confirmar en un despliegue de prueba (fase 1).
 - **Casetas de Amazon Location en México:** por confirmar en el corredor.
 - **Costo:** Aurora Multi-AZ, Fargate y NAT pueden costar más que Supabase Pro para el volumen del piloto; se estima con la calculadora de AWS antes de AWS-2.
+
+## 8. Bloques (workflow)
+
+**Reglas de la ola, además de las de §4:**
+
+- **Producción sigue en Supabase y Vercel hasta el corte.** Todo lo de AWS entra detrás de variables de entorno (`DATA_BACKEND`, `AUTH_BACKEND`, `MAPS_PROVIDER`…) con el valor actual por defecto: cada merge a `main` sigue desplegando lo de hoy y no cambia nada para los usuarios.
+- **Despliegues a AWS solo desde GitHub Actions** con el rol OIDC de cada cuenta (`vars.AWS_DEPLOY_ROLE_ARN` del environment). Ningún agente usa credenciales de AWS locales ni las de la cuenta principal. `staging` se despliega en cada merge; `production` solo con ejecución manual hasta el corte.
+- **Costo de staging bajo:** sin NAT Gateway (endpoints de VPC), Aurora Serverless v2 con el mínimo de capacidad (o RDS t4g pequeño), una tarea de Fargate, y apagar lo que no se use.
+- **CDK en TypeScript** en `infra/` (paquete del workspace), con `cdk-nag` y pruebas de aserciones; cada bloque agrega su propio stack en su archivo.
+
+| Bloque | Qué | Depende de |
+|---|---|---|
+| AWS1 🔒 | Base de la infraestructura: paquete `infra/`, VPC, convención de stacks, `deploy-aws.yml` (OIDC, `cdk bootstrap` y `cdk deploy` a staging en cada merge; producción manual), `cdk-nag` | AWS0 |
+| AWS2 | Amazon Location: mapas (web y app), lugares y rutas de camión con casetas en `trip-route-path`; reemplaza Google y HERE con `MAPS_PROVIDER=aws` y deja el respaldo actual | AWS1 |
+| AWS3 | SMS por End User Messaging: proveedor del *Send SMS Hook* de Supabase (sirve desde ya) y configuración lista para Cognito | AWS1 |
+| AWS4 | Web en Amplify Hosting (staging), apuntando todavía a Supabase; verificar Next.js 16.4 y el middleware | AWS1 |
+| AWS5 🔒 | Base de datos: Aurora/RDS PostgreSQL con PostGIS, pg_cron y `aws_lambda`; capa de compatibilidad (`auth.users`, `auth.uid()`, `auth.jwt()`, roles `anon`/`authenticated`/`service_role`); las 98 migraciones y pgTAP corriendo sobre Postgres sin Supabase en CI | AWS1 |
+| AWS6 🔒 | Archivos en S3 con URLs firmadas tras la misma autorización de hoy; la web y la app eligen con `STORAGE_BACKEND` | AWS5 |
+| AWS7 🔒 | Cognito: grupo de usuarios, *Pre token generation*, *Migrate user* contra Supabase Auth, TOTP, SMS, bloqueo por intentos; capa de acceso en web y app con `AUTH_BACKEND` | AWS5 |
+| AWS8 🔒 | PostgREST en Fargate detrás de un balanceador, con el JWT de Cognito; `supabase-js` apunta ahí con `DATA_BACKEND=aws` | AWS7 |
+| AWS9 | Las 12 funciones a Lambda (los `handler.ts` se reutilizan), pg_cron con `aws_lambda`, Secrets Manager en lugar de Vault | AWS8 |
+| AWS10 | Tiempo real con AppSync Events para chat, avisos y refresco | AWS8 |
+| AWS11 | Ensayo en staging de punta a punta (copia de datos desde Supabase, archivos a S3, E2E contra AWS) y el runbook del corte y del regreso. **El corte de producción no lo hace el workflow:** lo aprueba y lo agenda Mateo | AWS2–AWS10 |

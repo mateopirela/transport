@@ -5,6 +5,7 @@ import {
   DEFAULT_TOP_N,
   matchExplanation,
   recommend,
+  refreshChannel,
   returnTripDwells,
   toRecommendation,
   type CityPreset,
@@ -16,6 +17,7 @@ import {
 } from '@transport/shared';
 
 import { siteDwellEstimate } from './dwell-api';
+import { realtimeOnAws, watchAwsChannel } from './realtime';
 import { roadSuggesterFor } from './roads-api';
 import type { Supabase } from './supabase';
 
@@ -388,7 +390,19 @@ export async function withdrawOffer(client: Supabase, offerId: string) {
  * each time the channel (re)joins, so changes made while it was disconnected
  * are not missed. Returns the unsubscribe function.
  */
-export function watchLoadOffers(client: Supabase, loadId: string, onChange: () => void) {
+export function watchLoadOffers(
+  client: Supabase,
+  loadId: string,
+  onChange: () => void,
+  carrierCompanyId: string,
+) {
+  if (realtimeOnAws()) {
+    // AWS10: only the carrier's own offers on the load (never its competitors').
+    return watchAwsChannel(refreshChannel('offers', 'load_id', loadId, carrierCompanyId), {
+      onSignal: onChange,
+      onJoin: onChange,
+    });
+  }
   const channel = client
     .channel(`carrier-offers:${loadId}`)
     .on(

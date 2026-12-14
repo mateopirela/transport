@@ -1,43 +1,64 @@
 'use client';
 
-import { notificationsInboxCopy as c } from '@transport/shared';
+import { notificationsInboxCopy as c, userChannel } from '@transport/shared';
 import { useCallback, useSyncExternalStore } from 'react';
 
 import { createSharedCounts } from '@/lib/notifications/shared-count';
+import { unreadNotificationsNow } from '@/lib/realtime/actions';
+import { subscribeRealtime } from '@/lib/realtime/browser';
 import { channelTopic, createBrowserSupabase, subscribeAsUser } from '@/lib/supabase/browser';
 
 /**
  * The unread notifications of each user, live: one Realtime subscription
  * however many badges show the count (the sidebar and, while it is open, the
  * menu panel), recounted when Realtime reports a change to their
- * notifications (RLS: only their own rows reach them).
+ * notifications (RLS: only their own rows reach them). On AWS (AWS10) the
+ * signal comes from the user's own AppSync Events channel, which only they
+ * may subscribe to, and the server recounts.
  */
-const unreadCounts = createSharedCounts((userId, set) => {
-  const supabase = createBrowserSupabase();
-  if (!supabase) {
-    return () => {
-      // Without Supabase nothing was opened: the count stays as the server rendered it.
-    };
-  }
-  const recount = async () => {
-    const { count: unread, error } = await supabase
-      .from('notifications')
-      .select('id', { count: 'exact', head: true })
-      .eq('user_id', userId)
-      .is('read_at', null);
-    if (!error && unread !== null) set(unread);
-  };
-  return subscribeAsUser(supabase, () =>
-    supabase
-      .channel(channelTopic(`notifications:${userId}`))
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'notifications', filter: `user_id=eq.${userId}` },
-        () => void recount(),
-      )
-      .subscribe(),
-  );
-});
+const unreadCounts = createSharedCounts((userId, set) =>
+  subscribeRealtime(
+    userChannel(userId),
+    {
+      onSignal: () => {
+        void unreadNotificationsNow().then((unread) => {
+          if (unread !== null) set(unread);
+        });
+      },
+    },
+    () => {
+      const supabase = createBrowserSupabase();
+      if (!supabase) {
+        return () => {
+          // Without Supabase nothing was opened: the count stays as the server rendered it.
+        };
+      }
+      const recount = async () => {
+        const { count: unread, error } = await supabase
+          .from('notifications')
+          .select('id', { count: 'exact', head: true })
+          .eq('user_id', userId)
+          .is('read_at', null);
+        if (!error && unread !== null) set(unread);
+      };
+      return subscribeAsUser(supabase, () =>
+        supabase
+          .channel(channelTopic(`notifications:${userId}`))
+          .on(
+            'postgres_changes',
+            {
+              event: '*',
+              schema: 'public',
+              table: 'notifications',
+              filter: `user_id=eq.${userId}`,
+            },
+            () => void recount(),
+          )
+          .subscribe(),
+      );
+    },
+  ),
+);
 
 /**
  * Unread notifications of the signed-in user. Starts from the count the

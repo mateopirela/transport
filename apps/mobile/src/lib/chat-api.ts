@@ -1,5 +1,6 @@
 import {
   chatAttachmentPath,
+  chatChannel,
   internalChatCopy,
   toChatMessage,
   type ChatMessage,
@@ -9,6 +10,7 @@ import { File as LocalFile } from 'expo-file-system';
 
 import type { Supabase } from './supabase';
 import { fileStorage } from './file-storage';
+import { realtimeOnAws, watchAwsChannel } from './realtime';
 
 // Chat of a negotiation or a trip in the app (B19, H1), over the B07 schema: RLS limits the
 // messages to the conversation's participants, writes go through
@@ -114,6 +116,14 @@ export function watchMessages(
   onUpdate: (message: ChatMessage) => void,
   onJoin: () => void,
 ) {
+  if (realtimeOnAws()) {
+    // AWS10: a signal only says that the conversation changed; the caller
+    // reloads the latest messages (RLS applies), as after a (re)join.
+    return watchAwsChannel(chatChannel(conversationId), {
+      onSignal: () => onJoin(),
+      onJoin: () => onJoin(),
+    });
+  }
   const filter = `conversation_id=eq.${conversationId}`;
   const toMessage = (row: unknown) => toChatMessage(row as Parameters<typeof toChatMessage>[0]);
   const channel = client

@@ -10,6 +10,7 @@ import { AppState, Platform } from 'react-native';
 
 import { cognitoSessions } from './auth-backend-select';
 import { readMobileEnv } from './env';
+import { configureAwsRealtime } from './realtime';
 import { sessionStorage } from './secure-store';
 
 // EXPO_PUBLIC_* values are inlined at build time, so each one is read with a
@@ -57,6 +58,8 @@ function createSupabase(): Supabase | null {
     // A failed refresh (offline) reads as signed out for that request.
     const accessToken = async () =>
       (await sessions.current().catch(() => null))?.accessToken ?? null;
+    // AWS10: realtime through AppSync Events with the same token.
+    configureAwsRealtime(process.env.EXPO_PUBLIC_REALTIME_HOST, accessToken);
     const aws = createClient<Database>(dataConfig.url, AWS_DATA_PLACEHOLDER_KEY, {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
       global: { fetch: createAwsDataFetch({ url: dataConfig.url, accessToken }) },

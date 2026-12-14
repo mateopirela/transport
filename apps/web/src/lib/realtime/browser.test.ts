@@ -1,3 +1,4 @@
+import type * as Shared from '@transport/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const realtimeAccessToken = vi.fn<() => Promise<string | null>>();
@@ -5,7 +6,7 @@ vi.mock('./actions', () => ({ realtimeAccessToken: () => realtimeAccessToken() }
 
 const subscribe = vi.fn(() => vi.fn());
 vi.mock('@transport/shared', async (original) => ({
-  ...(await original<typeof import('@transport/shared')>()),
+  ...(await original<typeof Shared>()),
   createRealtimeClient: vi.fn(() => ({ subscribe, close: vi.fn() })),
 }));
 

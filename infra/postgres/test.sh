@@ -73,6 +73,11 @@ prove() {
 }
 
 prove infra/postgres/tests
+
+# AWS13: the real PostgREST with the JWT settings of AWS and throwaway keys.
+echo "==> PostgREST and the service credential"
+sh "$repo/infra/postgrest/test.sh" "$container"
+
 prove supabase/tests/database
 
 if [ "$seed" = "1" ]; then

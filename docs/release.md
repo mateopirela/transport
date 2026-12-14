@@ -502,7 +502,7 @@ El stack `TransportDataCopy` ([data-copy-stack.ts](../infra/src/stacks/data-copy
 
 | `source` | `environment` | Qué hace |
 | --- | --- | --- |
-| `demo` | `staging` | Ensayo: Supabase local con la seed en el runner, copia a Aurora y S3 de staging, web en el entorno `rehearsal` de Amplify con todos los backends en AWS y las pruebas de `e2e/aws` |
+| `demo` | `staging` | Ensayo: Supabase local con la seed en el runner, copia a Aurora y S3 de staging, web en el entorno `preview` de Amplify (el de AWS4; al terminar quita las variables del ensayo) con todos los backends en AWS y las pruebas de `e2e/aws` |
 | `supabase` | `staging` | Copia de producción a staging, en solo lectura, para medir tiempos con datos reales |
 | `supabase` | `production` | La copia del corte. Pide `confirm = copiar-a-produccion` |
 

@@ -181,7 +181,13 @@ export class AuthStack extends Stack {
         tempPasswordValidity: Duration.days(3),
       },
       mfa: cognito.Mfa.OPTIONAL,
-      mfaSecondFactor: { otp: true, sms: false, email: false },
+      // Cognito refuses a pool with an SMS configuration and optional MFA
+      // unless SMS MFA is on too ("Can't turn off SMS_MFA when SMS
+      // configuration is set", first staging deploy). The apps never turn it
+      // on for an account, and the pre token trigger only gives aal2 to
+      // accounts whose only MFA method is TOTP, so an account with SMS MFA
+      // on gets aal1.
+      mfaSecondFactor: { otp: true, sms: true, email: false },
       // The wording of the Supabase SMS hook (packages/shared/src/copy/identity.ts).
       userVerification: {
         emailStyle: cognito.VerificationEmailStyle.CODE,

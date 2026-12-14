@@ -67,6 +67,12 @@ describe('pre token generation', () => {
 
     const sms = await createPreTokenHandler(async () => ['SMS_MFA'])(event({ sub: COGNITO_SUB }));
     expect(access(sms)?.aal).toBe('aal1');
+
+    // With SMS MFA on as well, the sign-in may have answered an SMS code.
+    const both = await createPreTokenHandler(async () => ['SMS_MFA', 'SOFTWARE_TOKEN_MFA'])(
+      event({ sub: COGNITO_SUB }),
+    );
+    expect(access(both)?.aal).toBe('aal1');
   });
 
   it('issues aal1 to refreshed tokens, which never passed the code', async () => {

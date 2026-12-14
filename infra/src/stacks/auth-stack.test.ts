@@ -54,7 +54,8 @@ describe('AuthStack', () => {
           PasswordPolicy: Match.objectLike({ MinimumLength: 8, RequireNumbers: true }),
         },
         MfaConfiguration: 'OPTIONAL',
-        EnabledMfas: ['SOFTWARE_TOKEN_MFA'],
+        // SMS_MFA is required by Cognito with an SMS configuration and optional MFA.
+        EnabledMfas: Match.arrayEquals(['SMS_MFA', 'SOFTWARE_TOKEN_MFA']),
         // Remembered devices would skip the TOTP challenge, and the pre token
         // trigger relies on every sign-in of a TOTP account passing it.
         DeviceConfiguration: Match.absent(),

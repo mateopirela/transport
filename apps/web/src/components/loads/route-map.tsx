@@ -7,11 +7,11 @@ import {
   roadsCopy,
   type LatLng,
 } from '@transport/shared';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 
 import { NavigationLinks, UncheckedRouteNotice } from '@/components/carrier/truck-route';
-import { googleMapId, googleMapsKey, loadGoogleMaps } from '@/lib/google-maps';
 import { mapColors } from '@/lib/map-colors';
+import { useMapSurface } from '@/lib/maps/use-map-surface';
 
 import { useRouteTrace } from './use-route-trace';
 
@@ -38,10 +38,11 @@ export interface MapRoute {
 }
 
 /**
- * Route preview: origin and destination on a Google map. With an assigned
- * route (T2, D31-E1) the map draws its trace by road (Directions through the
- * ends of its segments; those points joined by straight lines when that API
- * is not active), its kilometres from the catalog and the links to Google
+ * Route preview: origin and destination on the map (Google's, or Amazon
+ * Location's with NEXT_PUBLIC_MAPS_PROVIDER=aws). With an assigned
+ * route (T2, D31-E1) the map draws its trace by road (the server's, or
+ * Google's Directions through the ends of its segments; those points joined
+ * by straight lines when neither is there), its kilometres from the catalog and the links to Google
  * Maps and Waze. Without one, a geodesic line and the estimated road distance
  * (haversine × factor). Without a key, or if Maps fails, a simple diagram
  * replaces the map.
@@ -57,85 +58,38 @@ export function RouteMap({
   roadFactor: number;
   route?: MapRoute | null;
 }) {
-  const key = googleMapsKey();
   const container = useRef<HTMLDivElement>(null);
-  const [map, setMap] = useState<google.maps.Map | null>(null);
-  const [failed, setFailed] = useState(false);
   const ready = origin !== null && destination !== null;
   const hasRoute = route !== null && route.points.length > 1;
-  const traced = useRouteTrace(map, hasRoute ? route.points : null, {
+  // One map per screen (each map load is billed), created once the route exists.
+  const { surface, failed, configured } = useMapSurface(container, { enabled: ready });
+  const traced = useRouteTrace(surface, hasRoute ? route.points : null, {
     fit: true,
     road: hasRoute ? route.road : null,
   });
 
-  // One map per screen (each map load is billed), created once the route exists.
-  useEffect(() => {
-    if (!key || !ready || map) return;
-    let cancelled = false;
-    loadGoogleMaps(key)
-      .then(() => google.maps.importLibrary('maps'))
-      .then(({ Map }) => {
-        if (cancelled || !container.current) return;
-        setMap(
-          new Map(container.current, {
-            mapId: googleMapId(),
-            disableDefaultUI: true,
-            zoomControl: true,
-            gestureHandling: 'cooperative',
-          }),
-        );
-      })
-      .catch(() => {
-        if (!cancelled) setFailed(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [key, ready, map]);
-
   const [oLat, oLng, oLabel] = [origin?.lat, origin?.lng, origin?.label];
   const [dLat, dLng, dLabel] = [destination?.lat, destination?.lng, destination?.label];
   useEffect(() => {
-    if (!map || oLat === undefined || oLng === undefined) return;
+    if (!surface || oLat === undefined || oLng === undefined) return;
     if (dLat === undefined || dLng === undefined) return;
-    let cancelled = false;
-    const cleanup: (() => void)[] = [];
-    google.maps
-      .importLibrary('marker')
-      .then(({ AdvancedMarkerElement }) => {
-        if (cancelled) return;
-        const from = { lat: oLat, lng: oLng };
-        const to = { lat: dLat, lng: dLng };
-        for (const [position, title] of [
-          [from, oLabel],
-          [to, dLabel],
-        ] as const) {
-          const marker = new AdvancedMarkerElement({ map, position, title });
-          cleanup.push(() => (marker.map = null));
-        }
-        // The assigned route draws its own trace (useRouteTrace).
-        if (!hasRoute) {
-          const line = new google.maps.Polyline({
-            map,
-            path: [from, to],
-            geodesic: true,
-            strokeColor: mapColors.route,
-            strokeWeight: 4,
-          });
-          cleanup.push(() => line.setMap(null));
-        }
-        map.fitBounds(new google.maps.LatLngBounds(from).extend(to), 48);
-      })
-      .catch(() => {
-        if (!cancelled) setFailed(true);
-      });
+    const from = { lat: oLat, lng: oLng };
+    const to = { lat: dLat, lng: dLng };
+    const cleanup = [
+      surface.addMarker(from, { title: oLabel }),
+      surface.addMarker(to, { title: dLabel }),
+    ];
+    // The assigned route draws its own trace (useRouteTrace).
+    if (!hasRoute) {
+      cleanup.push(surface.addLine([from, to], { color: mapColors.route, geodesic: true }));
+    }
+    surface.fitBounds([from, to]);
     return () => {
-      cancelled = true;
       for (const fn of cleanup) fn();
     };
-  }, [map, oLat, oLng, oLabel, dLat, dLng, dLabel, hasRoute]);
+  }, [surface, oLat, oLng, oLabel, dLat, dLng, dLabel, hasRoute]);
 
-  const showMap = Boolean(key) && !failed && ready;
+  const showMap = configured && !failed && ready;
   return (
     <div className="space-y-2">
       <div

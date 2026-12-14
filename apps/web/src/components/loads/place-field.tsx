@@ -1,22 +1,26 @@
 'use client';
 
 import { CITY_PRESETS, cityPreset, findCityPreset, loadsCopy } from '@transport/shared';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import { ErrorText } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
-import { googleMapsKey, loadGoogleMaps } from '@/lib/google-maps';
+import { loadGoogleMaps } from '@/lib/google-maps';
 import { PLACE_FIELDS, type PlaceKey, type PlaceValue } from '@/lib/loads/form';
 import { placeFromGoogle, placeFromPreset } from '@/lib/loads/places';
+import { mapsConfig } from '@/lib/maps/provider';
+
+import { AmazonPlaceSearch } from './amazon-place-search';
 
 const c = loadsCopy.form;
 
 /**
  * Origin or destination. With a Maps key it is Google Places Autocomplete
- * (restricted to Mexico); without one, or if Maps fails to load, a preset
- * city plus a typed street. Either way the hidden inputs carry the address,
+ * (restricted to Mexico), or Amazon Location Places with
+ * NEXT_PUBLIC_MAPS_PROVIDER=aws (AWS2); without the key of the chosen
+ * provider, or if its search fails, a preset city plus a typed street. Either way the hidden inputs carry the address,
  * point, city and state that the load stores.
  */
 export function PlaceField({
@@ -32,7 +36,9 @@ export function PlaceField({
   onChange: (value: PlaceValue | null) => void;
   error?: string;
 }) {
-  const key = googleMapsKey();
+  const config = mapsConfig();
+  const key = config?.provider === 'google' ? config.key : null;
+  const awsKey = config?.provider === 'aws' ? config.key : null;
   const [failed, setFailed] = useState(false);
   const [issue, setIssue] = useState<string | null>(null);
   const container = useRef<HTMLDivElement>(null);
@@ -44,6 +50,15 @@ export function PlaceField({
     setIssue(problem);
     onChange(place);
   });
+  // The same, for Amazon's search (a child component: not an effect event).
+  const select = useCallback(
+    (place: PlaceValue | null, problem: string | null) => {
+      setIssue(problem);
+      onChange(place);
+    },
+    [onChange],
+  );
+  const onFailure = useCallback(() => setFailed(true), []);
 
   useEffect(() => {
     if (!key) return;
@@ -108,7 +123,15 @@ export function PlaceField({
       {PLACE_FIELDS.map((field) => (
         <input key={field} type="hidden" name={`${name}.${field}`} value={value?.[field] ?? ''} />
       ))}
-      {key && !failed ? (
+      {awsKey && !failed ? (
+        <AmazonPlaceSearch
+          id={id}
+          apiKey={awsKey}
+          invalid={Boolean(message)}
+          onSelect={select}
+          onFailure={onFailure}
+        />
+      ) : key && !failed ? (
         <div ref={container} aria-invalid={message ? true : undefined} />
       ) : (
         <PresetPlace id={id} value={value} onChange={onChange} invalid={Boolean(message)} />

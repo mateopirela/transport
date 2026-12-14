@@ -45,6 +45,10 @@ export const loadsCopy = {
     placeSelected: (address: string) => `Seleccionado: ${address}`,
     placeIncomplete: 'Elige una dirección más precisa (con ciudad y estado).',
     placeError: 'No pudimos obtener esa dirección. Intenta con otra.',
+    /** Amazon Location's search (AWS2): the list under the field. */
+    placeSuggestions: 'Direcciones sugeridas',
+    placeNoResults: 'Sin resultados. Escribe calle, número y ciudad.',
+    placeSearching: 'Buscando…',
     presetHint: 'Sin búsqueda de direcciones por ahora: elige la ciudad y escribe la dirección.',
     city: 'Ciudad',
     cityPlaceholder: 'Selecciona una ciudad',

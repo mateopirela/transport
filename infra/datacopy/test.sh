@@ -112,6 +112,9 @@ check "the dump has no password column" \
   "$(grep -c encrypted_password "$repo/infra/datacopy/auth-users.columns" || true)" 0
 source_counts=$(run env PGOPTIONS='-c copy.side=source' psql -X -At -v ON_ERROR_STOP=1 -c "$counts_query")
 source_accounts=$(sql "select count(*) from auth.users")
+sequences_query="select string_agg(format('%s=%s', sequencename, coalesce(last_value::text, 'unset')), ',' order by sequencename) from pg_sequences where schemaname = 'public'"
+source_sequences=$(sql "$sequences_query")
+source_cron=$(sql "select count(*) from cron.job where active")
 source_factors=$(sql "select count(*) from auth.mfa_factors")
 echo "     (source: $source_accounts accounts, $source_factors second factors)"
 
@@ -155,6 +158,8 @@ check "no token reaches the target" \
   "$(sql "select count(*) from auth.users where coalesce(confirmation_token, '') <> '' or coalesce(recovery_token, '') <> ''")" 0
 check "no second factor reaches the target" "$(sql "select count(*) from auth.mfa_factors")" 0
 check "the file row is copied" "$(sql "select count(*) from storage.objects where name = 'rehearsal/aws11.pdf'")" 1
+check "the sequences have the source's values" "$(sql "$sequences_query")" "$source_sequences"
+check "pg_cron jobs are back on in staging" "$(sql "select count(*) from cron.job where active")" "$source_cron"
 check "every user trigger is back on" \
   "$(sql "select count(*) from pg_trigger t join pg_class c on c.oid = t.tgrelid join pg_namespace n on n.oid = c.relnamespace where not t.tgisinternal and t.tgenabled <> 'O' and n.nspname in ('public', 'auth', 'storage')")" 0
 
@@ -162,7 +167,17 @@ echo "==> Restoring twice replaces"
 restore staging staging >/dev/null
 check "same rows after a second restore" "$(sql "$counts_query")" "$source_counts"
 
+echo "==> Production: confirmed copy, pg_cron paused until resumed"
+restore production production -e ALLOW_PRODUCTION=1 >/dev/null
+check "a confirmed production copy loads" "$(sql "$counts_query")" "$source_counts"
+check "pg_cron jobs stay paused after a production copy" "$(sql "select count(*) from cron.job where active")" 0
+restore production production -e ALLOW_PRODUCTION=1 -e RESUME_CRON=1 >/dev/null
+check "RESUME_CRON turns them back on" "$(sql "select count(*) from cron.job where active")" "$source_cron"
+
 echo "==> Refusals"
+# A sequence ahead of the dump: a failed load must not move it back.
+first_sequence=$(sql "select format('%I.%I', schemaname, sequencename) from pg_sequences where schemaname = 'public' order by sequencename limit 1")
+sql "select setval('$first_sequence', 999999)" >/dev/null
 before=$(sql "$counts_query")
 check "a dump for staging is refused by production" "$(refused "is for 'staging'" staging production -e ALLOW_PRODUCTION=1)" refused
 check "production without the confirmed run is refused" "$(refused "needs the confirmed production run" production production)" refused
@@ -183,6 +198,8 @@ sed -i.bak 1d "$work/broken/auth_users.tsv" && rm -f "$work/broken/auth_users.ts
   shasum -a 256 data.sql auth_users.tsv storage_objects.tsv counts.tsv manifest.json; } > SHA256SUMS)
 check "a load that breaks a foreign key fails" "$(refused "violates foreign key constraint" broken staging)" refused
 check "a refused or failed restore changes nothing" "$(sql "$counts_query")" "$before"
+check "a failed load leaves the sequences alone" "$(sql "select last_value from $first_sequence")" 999999
+check "a failed load leaves pg_cron as it was" "$(sql "select count(*) from cron.job where active")" "$source_cron"
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures check(s) failed." >&2

@@ -37,6 +37,12 @@ on:
         type: choice
         options: [staging, production]
         default: staging
+      step:
+        description: 'copy (the copy, and in the demo the rehearsal) or resume-cron (turn pg_cron back on after a checked production copy)'
+        required: true
+        type: choice
+        options: [copy, resume-cron]
+        default: copy
       confirm:
         description: 'Production only: type copiar-a-produccion (it REPLACES the data of the production database on AWS)'
         required: false
@@ -52,7 +58,7 @@ env:
 
 jobs:
   copy:
-    name: copy (${{ inputs.source }} to ${{ inputs.environment }})
+    name: ${{ inputs.step }} (${{ inputs.source }} to ${{ inputs.environment }})
     runs-on: ubuntu-latest
     timeout-minutes: 120
     environment: ${{ inputs.environment }}
@@ -64,6 +70,7 @@ jobs:
     env:
       STAGE: ${{ inputs.environment }}
       SOURCE: ${{ inputs.source }}
+      STEP: ${{ inputs.step }}
       AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
       AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
       COPY_ID: ${{ github.run_id }}-${{ github.run_attempt }}
@@ -77,7 +84,7 @@ jobs:
           AWS_DEPLOY_ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
         run: |
           if [ "$STAGE" = "production" ]; then
-            if [ "$SOURCE" != "supabase" ]; then
+            if [ "$SOURCE" != "supabase" ] && [ "$STEP" = "copy" ]; then
               echo "::error::Production only receives the copy of Supabase, never the demo seed."
               exit 1
             fi
@@ -120,12 +127,12 @@ jobs:
       # ------------------------------------------------------------------
 
       - uses: supabase/setup-cli@45a513f8c64c0bc8e0e3dfe572b5c95be85f6359 # v3.0.1
-        if: inputs.source == 'demo'
+        if: inputs.step == 'copy' && inputs.source == 'demo'
         with:
           version: 2.121.0
 
       - name: 'Demo source: local stack with the seed and one test file'
-        if: inputs.source == 'demo'
+        if: inputs.step == 'copy' && inputs.source == 'demo'
         run: |
           supabase start --exclude studio,imgproxy,vector,logflare,supavisor,postgres-meta
           supabase status -o env > "$RUNNER_TEMP/supabase.env"
@@ -149,16 +156,17 @@ jobs:
             -H 'Content-Type: application/pdf' --data-binary "@$RUNNER_TEMP/aws11.pdf"
 
       - name: 'Supabase source: check the secrets'
-        if: inputs.source == 'supabase'
+        if: inputs.step == 'copy' && inputs.source == 'supabase'
         env:
           SOURCE_DB_URL: ${{ secrets.SUPABASE_SOURCE_DB_URL }}
           SOURCE_S3_ACCESS_KEY_ID: ${{ secrets.SUPABASE_SOURCE_S3_ACCESS_KEY_ID }}
           SOURCE_S3_SECRET_ACCESS_KEY: ${{ secrets.SUPABASE_SOURCE_S3_SECRET_ACCESS_KEY }}
           SOURCE_S3_ENDPOINT: ${{ vars.SUPABASE_SOURCE_S3_ENDPOINT }}
+          SOURCE_DB_CA_CERT: ${{ vars.SUPABASE_SOURCE_DB_CA_CERT }}
         run: |
-          for name in SOURCE_DB_URL SOURCE_S3_ACCESS_KEY_ID SOURCE_S3_SECRET_ACCESS_KEY SOURCE_S3_ENDPOINT; do
+          for name in SOURCE_DB_URL SOURCE_DB_CA_CERT SOURCE_S3_ACCESS_KEY_ID SOURCE_S3_SECRET_ACCESS_KEY SOURCE_S3_ENDPOINT; do
             if [ -z "${!name}" ]; then
-              echo "::error::Missing $name: set the SUPABASE_SOURCE_* secrets and variable of the '$STAGE' environment (docs/runbook-corte-aws.md §2)."
+              echo "::error::Missing $name: set the SUPABASE_SOURCE_* secrets and variables of the '$STAGE' environment (docs/runbook-corte-aws.md §2)."
               exit 1
             fi
           done
@@ -168,8 +176,11 @@ jobs:
           esac
 
       - name: Dump the source (read only)
+        if: inputs.step == 'copy'
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_SOURCE_DB_URL }}
+          # Public CA certificate of the Supabase database (verify-full).
+          SOURCE_DB_CA_CERT: ${{ vars.SUPABASE_SOURCE_DB_CA_CERT }}
         run: |
           if [ "$SOURCE" = "demo" ]; then
             SOURCE_DB_URL=$(sed -n 's/^SOURCE_DB_URL=//p' "$RUNNER_TEMP/source.env")
@@ -182,6 +193,7 @@ jobs:
             bash infra/datacopy/dump-source.sh
 
       - name: Download the files of the source (read only)
+        if: inputs.step == 'copy'
         env:
           SUPABASE_S3_ENDPOINT: ${{ vars.SUPABASE_SOURCE_S3_ENDPOINT }}
           SUPABASE_S3_REGION: ${{ vars.SUPABASE_SOURCE_S3_REGION || 'us-east-1' }}
@@ -223,12 +235,41 @@ jobs:
             *) echo "::error::$STAGE does not live in account $account."; exit 1 ;;
           esac
 
+      # The role session lasts one hour at most (account baseline), and the
+      # steps above can take a while: a fresh session before each AWS phase.
+      - name: Assume the deploy role again for the restore
+        if: inputs.step == 'copy'
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: transport-restore-${{ github.run_id }}
+          role-duration-seconds: 3600
+          aws-region: ${{ env.AWS_REGION }}
+
       - name: Restore the dump into Aurora
+        if: inputs.step == 'copy'
         env:
           ALLOW_PRODUCTION: ${{ inputs.environment == 'production' && inputs.confirm == 'copiar-a-produccion' && '1' || '0' }}
         run: bash infra/datacopy/run-restore-task.sh "$WORK/dump"
 
+      - name: Resume the pg_cron jobs
+        if: inputs.step == 'resume-cron'
+        env:
+          ALLOW_PRODUCTION: ${{ inputs.environment == 'production' && inputs.confirm == 'copiar-a-produccion' && '1' || '0' }}
+          RESUME_CRON: '1'
+        run: bash infra/datacopy/run-restore-task.sh
+
+      - name: Assume the deploy role again for the files and the rehearsal
+        if: inputs.step == 'copy'
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: transport-files-${{ github.run_id }}
+          role-duration-seconds: 3600
+          aws-region: ${{ env.AWS_REGION }}
+
       - name: Copy the files to S3
+        if: inputs.step == 'copy'
         run: bash infra/datacopy/copy-storage.sh upload "$WORK/files" "$WORK/dump/storage_objects.tsv"
 
       - name: Remove the local copy
@@ -240,7 +281,7 @@ jobs:
       # ------------------------------------------------------------------
 
       - name: Cognito users for the demo accounts
-        if: inputs.source == 'demo'
+        if: inputs.step == 'copy' && inputs.source == 'demo'
         run: |
           db_url=$(sed -n 's/^SOURCE_DB_URL=//p' "$RUNNER_TEMP/source.env")
           docker run --rm --network host \
@@ -251,7 +292,7 @@ jobs:
             | bash infra/datacopy/rehearsal-accounts.sh "$RUNNER_TEMP/aws-accounts.json"
 
       - name: Read the AWS settings of the web
-        if: inputs.source == 'demo'
+        if: inputs.step == 'copy' && inputs.source == 'demo'
         id: settings
         run: |
           parameter() { aws ssm get-parameter --name "$1" --query Parameter.Value --output text; }
@@ -267,7 +308,7 @@ jobs:
       # public settings above reach it. No Supabase settings: in the
       # rehearsal nothing talks to Supabase.
       - name: Build the web for Amplify (AWS backends)
-        if: inputs.source == 'demo'
+        if: inputs.step == 'copy' && inputs.source == 'demo'
         env:
           NEXT_PUBLIC_REALTIME_HOST: ${{ steps.settings.outputs.realtime_host }}
           NEXT_PUBLIC_STORAGE_BACKEND: aws
@@ -278,7 +319,7 @@ jobs:
             sh scripts/amplify-web-build.sh
 
       - name: Install the latest AWS CLI v2
-        if: inputs.source == 'demo'
+        if: inputs.step == 'copy' && inputs.source == 'demo'
         run: |
           cd "$RUNNER_TEMP"
           curl -sSfo awscliv2.zip https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip
@@ -289,7 +330,7 @@ jobs:
       # The server-side settings are variables of the Amplify environment,
       # read at runtime (public identifiers and URLs, no secrets).
       - name: Deploy the rehearsal web to Amplify
-        if: inputs.source == 'demo'
+        if: inputs.step == 'copy' && inputs.source == 'demo'
         id: amplify
         working-directory: apps/web
         env:
@@ -316,11 +357,11 @@ jobs:
           echo "url=$url" >> "$GITHUB_OUTPUT"
 
       - name: Install the Playwright browser
-        if: inputs.source == 'demo'
+        if: inputs.step == 'copy' && inputs.source == 'demo'
         run: pnpm --filter @transport/e2e exec playwright install --with-deps chromium
 
       - name: E2E on AWS (Playwright)
-        if: inputs.source == 'demo'
+        if: inputs.step == 'copy' && inputs.source == 'demo'
         env:
           CI: 'true'
           E2E_BASE_URL: ${{ steps.amplify.outputs.url }}
@@ -330,7 +371,7 @@ jobs:
 
       # Demo data only (the seed of supabase/seed.sql), never production's.
       - name: Upload the report and the screenshots
-        if: always() && inputs.source == 'demo'
+        if: always() && inputs.step == 'copy' && inputs.source == 'demo'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: aws-rehearsal-${{ github.run_id }}
@@ -347,7 +388,7 @@ jobs:
         run: |
           rm -f "$RUNNER_TEMP/source.env" "$RUNNER_TEMP/aws-accounts.json"
           {
-            echo "### Copy ${SOURCE} to ${STAGE} (${COPY_ID})"
+            echo "### ${STEP}: ${SOURCE} to ${STAGE} (${COPY_ID})"
             echo "Status: ${{ job.status }}"
             if [ -n "$URL" ]; then echo "Rehearsal web on Amplify: $URL"; fi
           } >> "$GITHUB_STEP_SUMMARY"

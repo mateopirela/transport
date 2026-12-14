@@ -13,8 +13,9 @@
 #   manifest.json      source label, target stage, latest migration, time;
 #   SHA256SUMS         checksums of the files above.
 #
-#   SOURCE_DB_URL=postgresql://... OUT_DIR=/tmp/copy TARGET_STAGE=staging \
-#     SOURCE_LABEL=supabase-production bash infra/datacopy/dump-source.sh
+#   SOURCE_DB_URL=postgresql://... SOURCE_DB_CA_CERT="$(cat prod-ca.crt)" \
+#     OUT_DIR=/tmp/copy TARGET_STAGE=staging SOURCE_LABEL=supabase-production \
+#     bash infra/datacopy/dump-source.sh
 #
 # Read only, three ways: every session runs with default_transaction_read_only
 # (the script checks it before reading), pg_dump takes a read-only snapshot,
@@ -69,12 +70,30 @@ trap 'rm -f "$env_file"' EXIT
 
 # postgresql://user:password@host:port/db?sslmode=... -> PG* variables.
 node "$here/pg-env.mjs" > "$env_file"
+
+# A remote source is verified against its CA (SOURCE_DB_CA_CERT, the PEM of
+# the certificate Supabase gives in Database settings), mounted read only.
+ca_dir=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/datacopy-ca.XXXXXX")
+trap 'rm -f "$env_file"; rm -rf "$ca_dir"' EXIT
+if grep -q '^PGSSLROOTCERT=' "$env_file"; then
+  if [ -z "${SOURCE_DB_CA_CERT:-}" ]; then
+    echo "SOURCE_DB_CA_CERT is required for a remote source (the CA certificate of the database)." >&2
+    exit 1
+  fi
+  printf '%s\n' "$SOURCE_DB_CA_CERT" > "$ca_dir/root.crt"
+  if ! grep -q 'BEGIN CERTIFICATE' "$ca_dir/root.crt"; then
+    echo "SOURCE_DB_CA_CERT is not a PEM certificate." >&2
+    exit 1
+  fi
+fi
+chmod 755 "$ca_dir"
+chmod 644 "$ca_dir"/* 2>/dev/null || true
 # Read only for every statement of every session.
 echo 'PGOPTIONS=-c default_transaction_read_only=on -c statement_timeout=0' >> "$env_file"
 
 pg() {
   docker run --rm -i --network "${DOCKER_NETWORK:-host}" --env-file "$env_file" \
-    --user "$(id -u):$(id -g)" -v "$out:/out" -w /out "$image" "$@"
+    --user "$(id -u):$(id -g)" -v "$out:/out" -v "$ca_dir:/ca:ro" -w /out "$image" "$@"
 }
 
 read_only=$(pg psql -X -At -c 'show transaction_read_only')

@@ -26,6 +26,11 @@ Scripts para copiar los datos de la plataforma de Supabase a Aurora y los archiv
 
 En una sola transacción: desactiva los triggers de usuario de las tablas que copia (para que no se creen perfiles, filas de auditoría ni avisos de tiempo real), quita las llaves foráneas entre ellas, vacía esas tablas, carga, vuelve a poner las llaves (lo que revisa cada fila) y los triggers, y compara el conteo de cada tabla con `counts.tsv`. Si algo falla, la base queda como estaba. Solo usa permisos del dueño de las tablas (el usuario maestro de Aurora), sin superusuario ni `session_replication_role`.
 
+Dos cosas quedan fuera de esa transacción a propósito:
+
+- Los valores de las secuencias (`setval` de `data.sql`) se aplican después del `commit`, porque PostgreSQL no deshace un `setval`: una carga que falla deja las secuencias como estaban.
+- Las tareas de pg_cron se pausan al empezar. En staging vuelven a quedar activas al terminar; en producción se quedan pausadas hasta que se revisa la copia y se corre el workflow con `step = resume-cron`.
+
 Las llaves foráneas se quitan porque `loads`, `offers` y `negotiations` se apuntan entre sí: ningún orden de un dump de solo datos las cumple fila por fila. Es lo mismo que hace `pg_restore` en una restauración completa.
 
 La tarea se niega si:
@@ -37,16 +42,17 @@ La tarea se niega si:
 
 ## Solo lectura sobre producción
 
-`dump-source.sh` corre cada sesión con `default_transaction_read_only=on` y se detiene si la sesión no lo confirma. `pg_dump` usa una foto de solo lectura (`--serializable-deferrable`). Ningún paso escribe en el origen. Para los archivos, `aws s3 sync` del origen a una carpeta local solo lista y descarga.
+`dump-source.sh` se conecta a un origen remoto con `sslmode=verify-full` contra la CA de `SUPABASE_SOURCE_DB_CA_CERT` y rechaza una URL que pida menos. Corre cada sesión con `default_transaction_read_only=on` y se detiene si la sesión no lo confirma. `pg_dump` usa una foto de solo lectura (`--serializable-deferrable`). Ningún paso escribe en el origen. Para los archivos, `aws s3 sync` del origen a una carpeta local solo lista y descarga.
 
 Las credenciales que hacen falta (las crea Mateo, runbook §2):
 
-| Dónde                    | Nombre                                                                     | Qué es                                                                                                                                                                                                                                  |
-| ------------------------ | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Secreto del environment  | `SUPABASE_SOURCE_DB_URL`                                                   | URL del _session pooler_ de Supabase (puerto 5432 de `aws-0-us-east-1.pooler.supabase.com`; la conexión directa `db.<proyecto>.supabase.co` es solo IPv6 y los runners de GitHub no la alcanzan) con el rol de solo lectura del runbook |
-| Secreto del environment  | `SUPABASE_SOURCE_S3_ACCESS_KEY_ID`, `SUPABASE_SOURCE_S3_SECRET_ACCESS_KEY` | Llave de acceso S3 de Storage (Storage → S3 Connection). Supabase no ofrece llaves S3 de solo lectura: se crea una solo para la copia y se revoca al terminar                                                                           |
-| Variable del environment | `SUPABASE_SOURCE_S3_ENDPOINT`                                              | `https://<proyecto>.supabase.co/storage/v1/s3`                                                                                                                                                                                          |
-| Variable del environment | `SUPABASE_SOURCE_S3_REGION`                                                | Región que muestra esa misma pantalla (por defecto `us-east-1`)                                                                                                                                                                         |
+| Dónde                    | Nombre                                                                     | Qué es                                                                                                                                                                                                                                                                      |
+| ------------------------ | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Secreto del environment  | `SUPABASE_SOURCE_DB_URL`                                                   | URL del _session pooler_ de Supabase (puerto 5432 de `aws-0-us-east-1.pooler.supabase.com`; la conexión directa `db.<proyecto>.supabase.co` es solo IPv6 y los runners de GitHub no la alcanzan) con el rol de solo lectura del runbook                                     |
+| Secreto del environment  | `SUPABASE_SOURCE_S3_ACCESS_KEY_ID`, `SUPABASE_SOURCE_S3_SECRET_ACCESS_KEY` | Llave de acceso S3 de Storage (Storage → S3 Connection). Supabase no ofrece llaves S3 de solo lectura: se crea una solo para la copia y se revoca al terminar                                                                                                               |
+| Variable del environment | `SUPABASE_SOURCE_DB_CA_CERT`                                               | El certificado de la CA de la base (Database settings → SSL Configuration → Download certificate), en PEM. La conexión usa `verify-full`: la contraseña solo va al servidor que esa CA firmó. Por verificar que el _session pooler_ presente un certificado de esa misma CA |
+| Variable del environment | `SUPABASE_SOURCE_S3_ENDPOINT`                                              | `https://<proyecto>.supabase.co/storage/v1/s3`                                                                                                                                                                                                                              |
+| Variable del environment | `SUPABASE_SOURCE_S3_REGION`                                                | Región que muestra esa misma pantalla (por defecto `us-east-1`)                                                                                                                                                                                                             |
 
 ## Probar en local
 

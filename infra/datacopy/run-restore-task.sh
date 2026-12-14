@@ -12,7 +12,10 @@
 # and counts, never rows.
 set -euo pipefail
 
-dump=${1:?the dump folder is required}
+# RESUME_CRON=1 uploads nothing: the task only turns the pg_cron jobs back
+# on (after a production copy was checked, runbook §4).
+resume=${RESUME_CRON:-0}
+if [ "$resume" = "1" ]; then dump=; else dump=${1:?the dump folder is required}; fi
 region=${AWS_REGION:?AWS_REGION is required}
 stage=${STAGE:?STAGE is required}
 copy_id=${COPY_ID:?COPY_ID is required}
@@ -38,13 +41,16 @@ for value in "$bucket" "$cluster" "$task_definition" "$log_group" "$subnets" "$s
 done
 
 prefix="runs/$copy_id"
-echo "Uploading the dump to s3://$bucket/$prefix/"
-for file in data.sql auth_users.tsv storage_objects.tsv counts.tsv manifest.json SHA256SUMS; do
-  aws s3 cp --region "$region" --only-show-errors "$dump/$file" "s3://$bucket/$prefix/$file"
-done
+if [ "$resume" != "1" ]; then
+  echo "Uploading the dump to s3://$bucket/$prefix/"
+  for file in data.sql auth_users.tsv storage_objects.tsv counts.tsv manifest.json SHA256SUMS; do
+    aws s3 cp --region "$region" --only-show-errors "$dump/$file" "s3://$bucket/$prefix/$file"
+  done
+fi
 
-environment=$(jq -cn --arg prefix "$prefix" --arg production "$([ "$stage" = production ] && echo "${ALLOW_PRODUCTION:-0}" || echo 0)" \
-  '[{name: "COPY_PREFIX", value: $prefix}, {name: "ALLOW_PRODUCTION", value: $production}]')
+environment=$(jq -cn --arg prefix "$prefix" --arg resume "$resume" \
+  --arg production "$([ "$stage" = production ] && echo "${ALLOW_PRODUCTION:-0}" || echo 0)" \
+  '[{name: "COPY_PREFIX", value: $prefix}, {name: "ALLOW_PRODUCTION", value: $production}, {name: "RESUME_CRON", value: $resume}]')
 overrides=$(jq -cn --argjson env "$environment" '{containerOverrides: [{name: "restore", environment: $env}]}')
 
 echo "Starting the restore task in $cluster"
@@ -64,13 +70,15 @@ fi
 task_id=${task_arn##*/}
 echo "Task $task_id"
 
-deadline=$((SECONDS + 3600))
+# 45 minutes: the role session of the job lasts one hour (account baseline)
+# and the workflow assumes it again right before this step.
+deadline=$((SECONDS + 2700))
 while :; do
   status=$(aws ecs describe-tasks --region "$region" --cluster "$cluster" --tasks "$task_arn" \
     --query 'tasks[0].lastStatus' --output text)
   [ "$status" = "STOPPED" ] && break
   if [ "$SECONDS" -ge "$deadline" ]; then
-    echo "::error::The restore task did not finish in 60 minutes (status $status); stopping it."
+    echo "::error::The restore task did not finish in 45 minutes (status $status); stopping it."
     aws ecs stop-task --region "$region" --cluster "$cluster" --task "$task_arn" \
       --reason 'aws-rehearsal timeout' >/dev/null
     exit 1
@@ -90,4 +98,4 @@ if [ "$exit_code" != "0" ]; then
   echo "::error::The restore task failed (exit code $exit_code): $stop_reason. The database is as it was."
   exit 1
 fi
-echo "Data restored into $stage."
+if [ "$resume" = "1" ]; then echo "pg_cron jobs resumed in $stage."; else echo "Data restored into $stage."; fi

@@ -21,6 +21,12 @@ where c.relkind in ('r', 'p')
 
 create temporary table copy_foreign_keys (rel regclass, name name, definition text) on commit drop;
 
+-- pg_cron jobs that were on: paused for the load (restore-task.sh decides
+-- whether they come back at the end, with resume_cron).
+create temporary table copy_cron_jobs on commit drop as
+select jobid from cron.job where active;
+select cron.alter_job(jobid, active := false) from copy_cron_jobs \g /dev/null
+
 -- Rows per table in the dump (counts.tsv of dump-source.sh).
 create temporary table expected_counts (name text primary key, rows bigint not null) on commit drop;
 \copy expected_counts from 'counts.tsv'
@@ -59,7 +65,7 @@ end;
 $$;
 
 \i load-auth.sql
-\i data.sql
+\i load-data.sql
 -- data.sql empties search_path; put it back for the rest.
 set search_path = public, extensions;
 \i load-storage.sql
@@ -88,5 +94,9 @@ begin
   end if;
 end;
 $$;
+
+\if :resume_cron
+select cron.alter_job(jobid, active := true) from copy_cron_jobs \g /dev/null
+\endif
 
 commit;

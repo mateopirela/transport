@@ -506,6 +506,8 @@ El stack `TransportDataCopy` ([data-copy-stack.ts](../infra/src/stacks/data-copy
 | `supabase` | `staging` | Copia de producción a staging, en solo lectura, para medir tiempos con datos reales |
 | `supabase` | `production` | La copia del corte. Pide `confirm = copiar-a-produccion` |
 
+Con `step = resume-cron` no copia nada: vuelve a encender las tareas de pg_cron, que una copia a producción deja pausadas hasta que se revisa (runbook §4). En producción también pide la confirmación.
+
 La copia reemplaza todos los datos de la plataforma en el destino (en una transacción: si falla, no cambia nada). Scripts y credenciales: [infra/datacopy/README.md](../infra/datacopy/README.md). Pasos del corte, regreso y baja: [runbook-corte-aws.md](runbook-corte-aws.md).
 
 Si falla:

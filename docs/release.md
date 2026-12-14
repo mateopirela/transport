@@ -318,7 +318,7 @@ pnpm --filter @transport/infra synth   # cdk synth --strict de staging y producc
 
 El stack `TransportSms` ([sms-stack.ts](../infra/src/stacks/sms-stack.ts)) se despliega con los demás. Crea:
 
-- La *protect configuration* que solo deja salir SMS a México y el configuration set `transport-verification` que la usa.
+- La *protect configuration* que solo deja salir SMS a México (un recurso personalizado con una Lambda bloquea los demás países con la lista del propio servicio) y el configuration set `transport-verification` que la usa.
 - El usuario de IAM de solo envío (ruta `/transport/`, nombre `TransportSms-SupabaseSender…`) en un grupo con la política `SendTextMessage` sobre ese configuration set. **Sin llave**: la crea Mateo.
 - Alarmas de gasto (50 % y 90 % del límite), de volumen por hora y de mensajes bloqueados, en un tema de SNS cifrado.
 - Parámetros de SSM en `/transport/sms/*` para Cognito (AWS7).

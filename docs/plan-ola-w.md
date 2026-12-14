@@ -165,5 +165,5 @@ Faltaban las cuentas o un teléfono para probarlo al construirlo:
 - **Medidas reales de cada unidad** en Flota, para que la ruta de camión no use las típicas del tipo.
 - **Hora de salida en la petición a HERE.** Sin ella, las restricciones por horario podrían no considerarse.
 - **Teléfono de un operador sin correo.** Si lo cambia al confirmarlo, sigue entrando con el anterior; la pantalla lo avisa. Hace falta trabajo en el servidor.
-- **Pantalla para `loads.direct_publishing`.** Hoy se cambia por RPC.
+- **Pantalla para `loads.direct_publishing`.** Hecha en X3: se cambia en `/admin/ajustes`, sección "Publicación directa".
 - **Next.js 16.4.1** tiene avisos de seguridad moderados, corregidos en 16.4.5. Va en su propio PR.

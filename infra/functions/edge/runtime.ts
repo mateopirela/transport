@@ -80,11 +80,11 @@ export const DISPATCH_SECRET_NAME = 'NOTIFICATIONS_DISPATCH_SECRET';
 /**
  * Variables that only the Lambda runtime or CDK set: a secret can never
  * replace them (the region, the role's temporary credentials, the handler…,
- * and AWS13's DATA_URL and SERVICE_TOKEN_KEY_ARN: whoever could write a
+ * and AWS13's DATA_URL, DATA_URL_PARAMETER and SERVICE_TOKEN_KEY_ARN: whoever could write a
  * secret must not be able to send the service token to another host).
  */
 const RUNTIME_ONLY =
-  /^(AWS_(REGION|DEFAULT_REGION|ACCESS_KEY_ID|SECRET_ACCESS_KEY|SESSION_TOKEN|LAMBDA_.*|EXECUTION_ENV|XRAY_.*)|LAMBDA_.*|_HANDLER|_X_AMZN_TRACE_ID|NODE_OPTIONS|TZ|DATA_URL|SERVICE_TOKEN_KEY_ARN)$/u;
+  /^(AWS_(REGION|DEFAULT_REGION|ACCESS_KEY_ID|SECRET_ACCESS_KEY|SESSION_TOKEN|LAMBDA_.*|EXECUTION_ENV|XRAY_.*)|LAMBDA_.*|_HANDLER|_X_AMZN_TRACE_ID|NODE_OPTIONS|TZ|DATA_URL|DATA_URL_PARAMETER|SERVICE_TOKEN_KEY_ARN)$/u;
 
 export function isRuntimeOnly(name: string): boolean {
   return RUNTIME_ONLY.test(name);
@@ -123,9 +123,11 @@ export async function withDataBackend(
   env: Env,
   serviceToken: (() => Promise<string>) | undefined,
   warn: (message: string, fields: Record<string, unknown>) => void,
+  dataUrlSource?: () => Promise<string | undefined>,
 ): Promise<Env> {
   if (!isAwsDataBackend(env('DATA_BACKEND'))) return env;
-  const dataUrl = parseDataUrl(env('DATA_URL'));
+  // The URL of the SSM parameter (data-url.ts) or, without one, DATA_URL.
+  const dataUrl = parseDataUrl(dataUrlSource ? await dataUrlSource() : env('DATA_URL'));
   let token: string | undefined;
   if (!dataUrl) {
     warn('DATA_URL is missing or invalid', {});
@@ -291,6 +293,8 @@ export interface RuntimeOptions {
   plainEnv: Readonly<Record<string, string | undefined>>;
   /** Mints the service token for DATA_BACKEND=aws (AWS13); undefined without a key. */
   serviceToken?: (() => Promise<string>) | undefined;
+  /** The URL of PostgREST on AWS, read at run time (AWS13, data-url.ts). */
+  dataUrl?: (() => Promise<string | undefined>) | undefined;
   fetch?: FetchLike | undefined;
   sink?: ((level: string, line: string) => void) | undefined;
 }
@@ -346,6 +350,7 @@ export function createLambdaHandler(
       mergeEnv(await options.loadSecrets(), plain),
       options.serviceToken,
       (msg, fields) => refusalLog.warn(msg, fields),
+      options.dataUrl,
     );
     const observed = observe(
       options.name,

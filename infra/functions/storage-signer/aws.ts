@@ -150,8 +150,8 @@ export function parseStoredDataApi(raw: string | undefined): StoredDataApi | nul
 
 /** The AWS side of DATA_BACKEND=aws: set by CDK, never read from the secret. */
 export interface AwsDataApi {
-  /** DATA_URL, the origin of PostgREST on AWS (AWS8). */
-  readonly dataUrl: string | undefined;
+  /** The origin of PostgREST on AWS (AWS8), read at run time (data-url.ts). */
+  readonly dataUrl: () => Promise<string | undefined>;
   /** Mints the service token (AWS13); undefined without a signing key. */
   readonly serviceToken: (() => Promise<string>) | undefined;
 }
@@ -163,7 +163,7 @@ export interface AwsDataApi {
  * the secret.
  */
 export async function awsDataApiConfig(aws: AwsDataApi): Promise<DataApiConfig | null> {
-  const origin = parseDataUrl(aws.dataUrl);
+  const origin = parseDataUrl(await aws.dataUrl());
   if (!origin || !aws.serviceToken) return null;
   try {
     return {
@@ -182,7 +182,7 @@ const CONFIG_TTL_MS = 5 * 60 * 1000;
 export function secretConfigLoader(
   client: SecretsManagerClient,
   secretId: string,
-  aws: AwsDataApi = { dataUrl: undefined, serviceToken: undefined },
+  aws: AwsDataApi = { dataUrl: () => Promise.resolve(undefined), serviceToken: undefined },
 ): () => Promise<DataApiConfig | null> {
   let cached: { at: number; value: StoredDataApi | null } | null = null;
   return async () => {

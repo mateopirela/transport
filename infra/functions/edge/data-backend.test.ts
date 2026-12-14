@@ -8,6 +8,8 @@ import { AWS_DATA_PLACEHOLDER_KEY } from '../service-token/data-backend.ts';
 import {
   createLambdaHandler,
   isRuntimeOnly,
+  ORIGIN_SECRET_HEADER,
+  ORIGIN_SECRET_NAME,
   mergeEnv,
   withDataBackend,
   type CronResult,
@@ -19,6 +21,8 @@ import {
 const DATA_URL = 'https://d111111abcdef8.cloudfront.net';
 const SERVICE_TOKEN = 'eyJhbGciOiJSUzI1NiJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.c2lnbmF0dXJl';
 const quiet = () => undefined;
+/** The origin secret CloudFront adds (AWS15). */
+const EDGE = 'edge-origin-secret-for-tests';
 
 function urlEvent(authorization?: string): LambdaFunctionURLEvent {
   return {
@@ -28,6 +32,7 @@ function urlEvent(authorization?: string): LambdaFunctionURLEvent {
     rawQueryString: '',
     headers: {
       'content-type': 'application/json',
+      [ORIGIN_SECRET_HEADER]: EDGE,
       ...(authorization ? { authorization } : {}),
     },
     isBase64Encoded: false,
@@ -66,7 +71,7 @@ function harness(
   return createLambdaHandler(handler, {
     name: 'test-function',
     kind,
-    loadSecrets: () => Promise.resolve(options.secrets ?? {}),
+    loadSecrets: () => Promise.resolve({ [ORIGIN_SECRET_NAME]: EDGE, ...options.secrets }),
     plainEnv: { AWS_REGION: 'us-east-1', LOG_LEVEL: 'error', ...options.plain },
     serviceToken: options.serviceToken,
     fetch: options.fetch ?? (() => Promise.reject(new Error('no network in tests'))),
@@ -127,7 +132,26 @@ describe('withDataBackend', () => {
     expect(JSON.stringify(warn.mock.calls)).not.toContain(SERVICE_TOKEN);
   });
 
+  it('takes the URL from the SSM source when there is one', async () => {
+    const env = mergeEnv({ DATA_BACKEND: 'aws' }, {});
+    const aws = await withDataBackend(
+      env,
+      () => Promise.resolve(SERVICE_TOKEN),
+      quiet,
+      () => Promise.resolve(DATA_URL),
+    );
+    expect(aws('SUPABASE_URL')).toBe(DATA_URL);
+    const unreadable = await withDataBackend(
+      env,
+      () => Promise.resolve(SERVICE_TOKEN),
+      quiet,
+      () => Promise.resolve(undefined),
+    );
+    expect(unreadable('SUPABASE_SERVICE_ROLE_KEY')).toBeUndefined();
+  });
+
   it('never lets a secret replace DATA_URL or the signing key', () => {
+    expect(isRuntimeOnly('DATA_URL_PARAMETER')).toBe(true);
     expect(isRuntimeOnly('DATA_URL')).toBe(true);
     expect(isRuntimeOnly('SERVICE_TOKEN_KEY_ARN')).toBe(true);
     const env = mergeEnv(

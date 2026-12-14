@@ -145,8 +145,9 @@ describe('ServiceTokenStack', () => {
       const stack = staging.stacks.find((s) => s.stackName === id);
       expect(stack?.dependencies.map((s) => s.stackName)).toContain('TransportServiceToken');
     }
+    // The API deploys after the functions (AWS15): they read its URL at run time.
     const functions = staging.stacks.find((s) => s.stackName === 'TransportFunctions');
-    expect(functions?.dependencies.map((s) => s.stackName)).toContain('TransportApi');
+    expect(functions?.dependencies.map((s) => s.stackName)).not.toContain('TransportApi');
   });
 
   it('refuses a key list without exactly one signing key or with repeated versions', () => {

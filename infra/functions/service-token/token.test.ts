@@ -174,3 +174,24 @@ describe('data backend of the functions', () => {
     expect(AWS_DATA_PLACEHOLDER_KEY).not.toContain('.');
   });
 });
+
+describe('DATA_URL from SSM (AWS13)', () => {
+  it('reads the parameter once every five minutes and never caches a failure', async () => {
+    const { createDataUrlSource, DATA_URL_TTL_MS } = await import('./data-url.ts');
+    let now = 0;
+    const read = vi
+      .fn<(name: string) => Promise<string | undefined>>()
+      .mockRejectedValueOnce(new Error('AccessDenied'))
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValue('https://d111.cloudfront.net');
+    const source = createDataUrlSource('/transport/api/url', read, () => now);
+    expect(await source()).toBeUndefined();
+    expect(await source()).toBeUndefined();
+    expect(await source()).toBe('https://d111.cloudfront.net');
+    now += DATA_URL_TTL_MS - 1;
+    expect(await source()).toBe('https://d111.cloudfront.net');
+    expect(read).toHaveBeenCalledTimes(3);
+    expect(read).toHaveBeenCalledWith('/transport/api/url');
+    expect(await createDataUrlSource(undefined, read)()).toBeUndefined();
+  });
+});

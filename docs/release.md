@@ -558,9 +558,9 @@ Por qué KMS y no otra cosa: un secreto HS256 en Secrets Manager tendría que es
 
 Cómo se activa: con `DATA_BACKEND=aws`. Nada cambia mientras no se ponga.
 
-- Lambdas de AWS9: agregar `"DATA_BACKEND": "aws"` al secreto del API de datos (`/transport/functions/data-api-secret-arn`). Con eso las funciones llaman a `DATA_URL` (la URL de AWS8, que pone CDK) con el token firmado, sin llave anon, y no usan lo que tenga el secreto en `SUPABASE_URL` ni en `SUPABASE_SERVICE_ROLE_KEY`. Si falta la URL o KMS falla, responden `not_configured`; nunca vuelven a la llave de Supabase.
+- Lambdas de AWS9: agregar `"DATA_BACKEND": "aws"` al secreto del API de datos (`/transport/functions/data-api-secret-arn`). Con eso las funciones llaman a la URL de AWS8 (la leen del parámetro `/transport/api/url`, que solo escribe CDK; no se pasa en el despliegue porque desde AWS15 `TransportApi` se despliega después de ellas) con el token firmado, sin llave anon, y no usan lo que tenga el secreto en `SUPABASE_URL` ni en `SUPABASE_SERVICE_ROLE_KEY`. Si falta la URL o KMS falla, responden `not_configured`; nunca vuelven a la llave de Supabase.
 - `storage-signer`: poner el secreto (`/transport/storage/data-api-secret-arn`) en `{ "dataBackend": "aws" }`. Sin URL o sin KMS responde 503.
-- Un secreto no puede cambiar `DATA_URL` ni `SERVICE_TOKEN_KEY_ARN`: los pone CDK y quien escribe un secreto no puede mandar el token a otro host.
+- Un secreto no puede cambiar `DATA_URL_PARAMETER` ni `SERVICE_TOKEN_KEY_ARN`: los pone CDK y quien escribe un secreto no puede mandar el token a otro host. Cada rol solo puede leer ese parámetro de SSM.
 - Las funciones con URL rechazan con 401, antes del handler, una petición cuyo token sea de servicio (el nuestro o una llave `service_role` de Supabase).
 
 Rotación (cada año, o de inmediato si se sospecha de la llave), con `SERVICE_TOKEN_KEYS` en `service-token-stack.ts` y un PR por paso:

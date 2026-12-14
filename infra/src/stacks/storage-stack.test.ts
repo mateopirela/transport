@@ -223,7 +223,7 @@ describe('StorageStack', () => {
     template.hasResourceProperties('AWS::Lambda::Function', {
       Environment: {
         Variables: Match.objectLike({
-          DATA_URL: { Ref: Match.stringLikeRegexp('^SsmParameterValue.*api.*url') },
+          DATA_URL_PARAMETER: '/transport/api/url',
           SERVICE_TOKEN_KEY_ARN: {
             Ref: Match.stringLikeRegexp('^SsmParameterValue.*servicetoken.*signing'),
           },

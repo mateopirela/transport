@@ -4,9 +4,9 @@ import { buildApp } from '../app.js';
 import { resolveStageConfig, type Stage } from '../config.js';
 import { testApp, validationViolations } from '../test-utils.js';
 import { CRON_FUNCTION_PREFIX, EDGE_FUNCTIONS } from '../../functions/edge/catalog.ts';
-import { API_PARAMETERS, API_STACK_ID } from './api-stack.js';
-import { API_REFERENCE, FunctionsStack, functionsStacks } from './functions-stack.js';
-import { SERVICE_TOKEN_SIGNER_TAG } from './service-token-stack.js';
+import { API_PARAMETERS } from './api-stack.js';
+import { FunctionsStack, functionsStacks } from './functions-stack.js';
+import { DATA_URL_PARAMETER, SERVICE_TOKEN_SIGNER_TAG } from './service-token-stack.js';
 
 function build(stage: Stage) {
   const app = testApp();
@@ -54,16 +54,16 @@ describe('FunctionsStack', () => {
       expect(fn.Properties.VpcConfig).toBeUndefined();
       const variables = (fn.Properties.Environment as { Variables: Record<string, unknown> })
         .Variables;
-      // Only references to the secrets, the API URL and the signing key
-      // (AWS13, both from SSM); never a value.
+      // Only references to the secrets, the name of the API URL parameter
+      // and the signing key (AWS13); never a value.
       expect(Object.keys(variables).sort()).toEqual([
-        'DATA_URL',
+        'DATA_URL_PARAMETER',
         'FUNCTION_SECRET_ARNS',
         'LOG_LEVEL',
         'NODE_OPTIONS',
         'SERVICE_TOKEN_KEY_ARN',
       ]);
-      expect(JSON.stringify(variables.DATA_URL)).toContain('Ref');
+      expect(variables.DATA_URL_PARAMETER).toBe('/transport/api/url');
       expect(JSON.stringify(variables.SERVICE_TOKEN_KEY_ARN)).toContain('Ref');
     }
   });
@@ -98,6 +98,7 @@ describe('FunctionsStack', () => {
       'secretsmanager:GetSecretValue',
       'secretsmanager:DescribeSecret',
       'kms:Sign',
+      'ssm:GetParameter',
     ]);
     const policies = resources(staging.template, 'AWS::IAM::Policy');
     expect(policies.length).toBeGreaterThanOrEqual(EDGE_FUNCTIONS.length);
@@ -135,7 +136,18 @@ describe('FunctionsStack', () => {
         ]),
       );
     }
-    expect(API_REFERENCE).toEqual({ stackId: API_STACK_ID, urlParameter: API_PARAMETERS.url });
+    expect(DATA_URL_PARAMETER).toBe(API_PARAMETERS.url);
+    // And they read the API URL parameter, nothing else of SSM.
+    const reads = resources(staging.template, 'AWS::IAM::Policy').flatMap((policy) =>
+      (policy.Properties.PolicyDocument as { Statement: Statement[] }).Statement.filter((s) =>
+        actionsOf(s).some((a) => a.startsWith('ssm:')),
+      ),
+    );
+    expect(reads).toHaveLength(EDGE_FUNCTIONS.length);
+    for (const statement of reads) {
+      expect(actionsOf(statement)).toEqual(['ssm:GetParameter']);
+      expect(JSON.stringify(statement.Resource)).toContain(':parameter/transport/api/url');
+    }
   });
 
   it('keeps no secret value in the template', () => {

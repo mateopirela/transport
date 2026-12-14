@@ -118,22 +118,34 @@ describe('data API on AWS (AWS13)', () => {
   });
 
   it('uses DATA_URL, no anon key and a minted token for confirm', async () => {
-    expect(await awsDataApiConfig({ dataUrl, serviceToken: () => Promise.resolve(token) })).toEqual(
-      {
-        dataApiUrl: `${dataUrl}/rest/v1`,
-        anonKey: AWS_DATA_PLACEHOLDER_KEY,
-        serviceRoleKey: token,
-      },
-    );
+    expect(
+      await awsDataApiConfig({
+        dataUrl: () => Promise.resolve(dataUrl),
+        serviceToken: () => Promise.resolve(token),
+      }),
+    ).toEqual({
+      dataApiUrl: `${dataUrl}/rest/v1`,
+      anonKey: AWS_DATA_PLACEHOLDER_KEY,
+      serviceRoleKey: token,
+    });
   });
 
   it('is not configured without DATA_URL, a signing key or a working KMS', async () => {
     const ok = () => Promise.resolve(token);
-    expect(await awsDataApiConfig({ dataUrl: undefined, serviceToken: ok })).toBeNull();
-    expect(await awsDataApiConfig({ dataUrl: 'http://x.test', serviceToken: ok })).toBeNull();
-    expect(await awsDataApiConfig({ dataUrl, serviceToken: undefined })).toBeNull();
     expect(
-      await awsDataApiConfig({ dataUrl, serviceToken: () => Promise.reject(new Error('denied')) }),
+      await awsDataApiConfig({ dataUrl: () => Promise.resolve(undefined), serviceToken: ok }),
+    ).toBeNull();
+    expect(
+      await awsDataApiConfig({ dataUrl: () => Promise.resolve('http://x.test'), serviceToken: ok }),
+    ).toBeNull();
+    expect(
+      await awsDataApiConfig({ dataUrl: () => Promise.resolve(dataUrl), serviceToken: undefined }),
+    ).toBeNull();
+    expect(
+      await awsDataApiConfig({
+        dataUrl: () => Promise.resolve(dataUrl),
+        serviceToken: () => Promise.reject(new Error('denied')),
+      }),
     ).toBeNull();
   });
 });

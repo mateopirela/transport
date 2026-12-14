@@ -57,7 +57,11 @@ export async function loadFleetContext(
   companyId: string,
 ): Promise<FleetContext> {
   const [company, ownerOperator, requirements, documents] = await Promise.all([
-    supabase.from('companies').select('id, type, rfc, legal_name').eq('id', companyId).single(),
+    supabase
+      .from('companies')
+      .select('id, type, rfc, taxpayer_type, legal_name')
+      .eq('id', companyId)
+      .single(),
     supabase.rpc('carrier_owner_operator_gate'),
     supabase.from('document_requirements').select(REQUIREMENT_COLUMNS).is('archived_at', null),
     selectAll((from, to) =>

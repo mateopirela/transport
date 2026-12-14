@@ -58,7 +58,13 @@ const requirements = [
 
 function context(documents: FleetDocument[]): CompanyContext {
   return {
-    company: { id: COMPANY, type: 'carrier', rfc: 'SAMJ800101AB4', legal_name: 'José Sánchez' },
+    company: {
+      id: COMPANY,
+      type: 'carrier',
+      rfc: 'SAMJ800101AB4',
+      taxpayer_type: 'fisica',
+      legal_name: 'José Sánchez',
+    },
     requirements,
     documents,
   };

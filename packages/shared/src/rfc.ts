@@ -1,6 +1,10 @@
-// RFC (Registro Federal de Contribuyentes) validation.
+// RFC (Registro Federal de Contribuyentes).
 // Persona moral: 3 letters + YYMMDD + 3-char homoclave = 12 characters.
 // Persona física: 4 letters + YYMMDD + 3-char homoclave = 13 characters.
+//
+// A company registers with its RFC in any format (D58-E1): the forms and
+// register_company only normalize it. These checks tell the admin which RFCs
+// to review (rfcReviewIssue) and back the signals of a constancia.
 
 export type RfcKind = 'moral' | 'fisica';
 
@@ -28,10 +32,8 @@ function isValidRfcDate(yy: number, mm: number, dd: number): boolean {
 }
 
 /**
- * Validates structure and embedded date. The check digit is not enforced here
- * (some older RFCs do not satisfy it, and companies from before W1 may carry
- * one); registering an RFC asks for it too, in `rfcField` and in
- * register_company (D58).
+ * Validates structure and embedded date. The check digit is apart
+ * (hasValidRfcCheckDigit): some older RFCs do not satisfy it.
  */
 export function parseRfc(input: string): RfcResult {
   const rfc = normalizeRfc(input);
@@ -47,6 +49,9 @@ export function isValidRfc(input: string, kind?: RfcKind): boolean {
   const result = parseRfc(input);
   return result.ok && (kind === undefined || result.kind === kind);
 }
+
+/** Longest RFC a company may register (companies_rfc_normalized). */
+export const RFC_MAX_LENGTH = 30;
 
 const CHECK_DIGIT_ALPHABET = '0123456789ABCDEFGHIJKLMN&OPQRSTUVWXYZ Ñ';
 
@@ -69,4 +74,20 @@ export function rfcCheckDigit(rfc: string): string {
 export function hasValidRfcCheckDigit(input: string): boolean {
   const result = parseRfc(input);
   return result.ok && result.rfc.slice(-1) === rfcCheckDigit(result.rfc);
+}
+
+/**
+ * Why the admin should review a company's RFC (D58-E1), or null when it has
+ * the shape of the SAT, its check digit and the length of its person type:
+ * `format` (shape, date or a generic RFC), `checkDigit`, or `personType` (12
+ * characters is a persona moral, 13 a física, and the company chose the other).
+ */
+export type RfcReviewIssue = 'format' | 'checkDigit' | 'personType';
+
+export function rfcReviewIssue(input: string, personType?: RfcKind): RfcReviewIssue | null {
+  const result = parseRfc(input);
+  if (!result.ok) return 'format';
+  if (result.rfc.slice(-1) !== rfcCheckDigit(result.rfc)) return 'checkDigit';
+  if (personType && result.kind !== personType) return 'personType';
+  return null;
 }

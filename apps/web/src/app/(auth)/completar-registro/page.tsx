@@ -1,10 +1,4 @@
-import {
-  authCopy,
-  authErrors,
-  supportRoleLabel,
-  supportWhatsappUrl,
-  type CompanyRegistrationKind,
-} from '@transport/shared';
+import { authCopy, authErrors, type CompanyRegistrationKind } from '@transport/shared';
 import type { Metadata } from 'next';
 
 import { SignOutButton } from '@/components/app-shell';
@@ -16,7 +10,6 @@ import { pendingCompany } from '@/lib/auth/company';
 import { paths } from '@/lib/routing';
 import { requireAccess } from '@/lib/session';
 import { createClient } from '@/lib/supabase/server';
-import { loadSupportSettings } from '@/lib/support/queries';
 
 const c = authCopy.completeCompany;
 
@@ -35,10 +28,6 @@ export default async function CompleteCompanyPage({
   const { error } = await searchParams;
   const supabase = await createClient();
   const pending = supabase ? await pendingCompany(supabase) : null;
-  const supportHref = supportWhatsappUrl({
-    whatsapp: (await loadSupportSettings()).whatsapp,
-    roleLabel: supportRoleLabel(viewer.role),
-  });
   const kinds: readonly CompanyRegistrationKind[] =
     viewer.role === 'shipper' ? ['shipper'] : ['carrier', 'owner_operator'];
   const values: Record<string, string> = {};
@@ -63,7 +52,6 @@ export default async function CompleteCompanyPage({
     >
       <CompleteCompanyForm
         kinds={kinds}
-        supportHref={supportHref}
         initial={{
           values,
           ...(reason && field

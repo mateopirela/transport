@@ -43,7 +43,7 @@ export interface UnlistedDocument {
  * (admin_company_commission_bps; I3).
  */
 export const COMPANY_COLUMNS =
-  'id, type, legal_name, rfc, status, status_reason, contact_name, contact_email, contact_phone, created_by, created_at, updated_at, archived_at, is_owner_operator, fiscal_street, fiscal_exterior_number, fiscal_interior_number, fiscal_neighborhood, fiscal_postal_code, fiscal_municipality, fiscal_state, legal_representative_name, address, payment_terms_days' as const;
+  'id, type, legal_name, rfc, taxpayer_type, status, status_reason, contact_name, contact_email, contact_phone, created_by, created_at, updated_at, archived_at, is_owner_operator, fiscal_street, fiscal_exterior_number, fiscal_interior_number, fiscal_neighborhood, fiscal_postal_code, fiscal_municipality, fiscal_state, legal_representative_name, address, payment_terms_days' as const;
 
 export type ReadableCompany = Omit<Tables<'companies'>, 'commission_bps'>;
 

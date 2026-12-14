@@ -47,7 +47,7 @@ export async function loadPendingCompanies(supabase: Supabase, page: number) {
   const from = (page - 1) * QUEUE_PAGE_SIZE;
   const result = await supabase
     .from('companies')
-    .select('id, legal_name, rfc, type, created_at', { count: 'exact' })
+    .select('id, legal_name, rfc, taxpayer_type, type, created_at', { count: 'exact' })
     .eq('status', 'pending_review')
     .is('archived_at', null)
     .order('created_at')

@@ -22,7 +22,7 @@ export type FleetProgress = RequirementProgress<Requirement, WebDocument>[];
 
 /** The company, the active requirement catalog and the company's documents. */
 export interface FleetContext {
-  company: Pick<Tables<'companies'>, 'id' | 'type' | 'rfc' | 'legal_name'>;
+  company: Pick<Tables<'companies'>, 'id' | 'type' | 'rfc' | 'taxpayer_type' | 'legal_name'>;
   requirements: Requirement[];
   documents: WebDocument[];
   /**

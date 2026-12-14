@@ -64,7 +64,7 @@ export type FleetDocument = SubmittedDocument &
   Pick<Tables<'documents'>, 'ine_qr_url' | 'csf_qr_url' | 'submitted_by'>;
 
 export interface CompanyContext {
-  company: Pick<Tables<'companies'>, 'id' | 'type' | 'rfc' | 'legal_name'>;
+  company: Pick<Tables<'companies'>, 'id' | 'type' | 'rfc' | 'taxpayer_type' | 'legal_name'>;
   requirements: Requirement[];
   documents: FleetDocument[];
 }
@@ -82,7 +82,11 @@ export async function loadCompanyContext(
   companyId: string,
 ): Promise<CompanyContext> {
   const [company, requirements, documents] = await Promise.all([
-    client.from('companies').select('id, type, rfc, legal_name').eq('id', companyId).single(),
+    client
+      .from('companies')
+      .select('id, type, rfc, taxpayer_type, legal_name')
+      .eq('id', companyId)
+      .single(),
     client.from('document_requirements').select('*').is('archived_at', null),
     selectAll<FleetDocument>((from, to) =>
       client

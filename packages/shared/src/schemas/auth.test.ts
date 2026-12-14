@@ -118,14 +118,14 @@ describe('registrationSignUpSchema (G2)', () => {
     });
   });
 
-  it('checks the RFC against the person type and the password confirmation', () => {
+  it('checks the password confirmation, and not the RFC against the person type (D58-E1)', () => {
     expect(
       issues(registrationSignUpSchema, {
         ...SIGN_UP,
         personType: 'fisica',
         passwordConfirmation: 'otra2026',
       }),
-    ).toEqual({ rfc: m.rfcFisica, passwordConfirmation: a.passwordMismatch });
+    ).toEqual({ passwordConfirmation: a.passwordMismatch });
   });
 
   it('carries the business units of a carrier to its company registration, and refuses them for a client (D19-E1)', () => {
@@ -167,7 +167,7 @@ describe('registrationSignUpSchema (G2)', () => {
       acceptTerms: m.acceptTerms,
       personType: m.invalidOption,
       legalName: m.required,
-      rfc: m.rfcFormat,
+      rfc: m.required,
       fiscalStreet: m.required,
       fiscalExteriorNumber: m.required,
       fiscalNeighborhood: m.required,
@@ -189,6 +189,7 @@ describe('registrationSignUpSchema (G2)', () => {
     expect(companyRegistrationSchema.parse(company)).toEqual(company);
     expect(registerCompanyPayload(company)).toEqual({
       kind: 'shipper',
+      personType: 'moral',
       legalName: 'Transportes del Norte SA de CV',
       rfc: 'TNO850101AB0',
       fiscalStreet: 'Av. Constitución',

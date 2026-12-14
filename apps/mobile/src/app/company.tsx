@@ -9,7 +9,6 @@ import {
   PLATFORM_NAME,
   rfcCopy,
   SIGN_UP_STEPS,
-  validationMessages,
   type CarrierSignUpKind,
   type CompanyRegistrationValues,
   type MobileErrorKey,
@@ -22,7 +21,6 @@ import { BusinessUnitNamesField } from '../components/business-unit-names';
 import { CarrierKindChoice } from '../components/carrier-kind-choice';
 import { CompanyAddressField } from '../components/company-address';
 import { useFieldScroll } from '../components/field-scroll';
-import { HelpCell } from '../components/help-cell';
 import { KeyboardBottomBar } from '../components/keyboard-bar';
 import { StatePicker } from '../components/state-picker';
 import {
@@ -76,12 +74,6 @@ const FIELD_ORDER: readonly (keyof CompanyFormValues)[] = [
   'contactEmail',
   'contactPhone',
   'businessUnits',
-];
-
-/** What the form and register_company say about a wrong check digit. */
-const RFC_CHECK_DIGIT_ERRORS: readonly string[] = [
-  validationMessages.rfcCheckDigit,
-  mobileErrorCopy.rfcCheckDigit,
 ];
 
 /** The company saved at sign-up (D42, R2), if it is a carrier's and still valid. */
@@ -272,13 +264,6 @@ export default function CompanySetup() {
           ) : null}
         </Group>
         <Footnote>{`${rfcCopy.mexicanOnly} ${rfcCopy.hint}`}</Footnote>
-        {/* Some old RFCs do not satisfy the check digit (D58): support looks at them. */}
-        {RFC_CHECK_DIGIT_ERRORS.includes(errors.rfc ?? '') ? (
-          <>
-            <Footnote>{rfcCopy.support}</Footnote>
-            <HelpCell />
-          </>
-        ) : null}
         <SectionHeader title={copy.fiscalAddressTitle} />
         <Group>
           <FieldCell

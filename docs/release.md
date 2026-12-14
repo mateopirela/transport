@@ -212,7 +212,7 @@ Sin la llave, la ruta asignada sale de Google Routes (o del trazo aproximado) y 
 
 ### 3.12 Ola W: los pasos de Mateo, en orden
 
-Todo está desplegado y funciona sin estos pasos. Cada uno prende lo que dice la última columna. Los pasos 4 a 7 no dependen del SMS: si Twilio tarda, se pueden hacer antes.
+Todo está desplegado y funciona sin estos pasos. Cada uno prende lo que dice la última columna. Los pasos 4 a 6 no dependen del SMS: si Twilio tarda, se pueden hacer antes.
 
 | # | Paso | Dónde | Mientras no se haga |
 | --- | --- | --- | --- |
@@ -222,7 +222,7 @@ Todo está desplegado y funciona sin estos pasos. Cada uno prende lo que dice la
 | 4 | `HERE_API_KEY` en los secretos de Supabase | [§3.11](#311-ruta-de-camión-con-here-w5-d31-e3) | La ruta es la de auto, con su aviso |
 | 5 | Dar el rol de Logística a una cuenta de JP sin empresa; JP inscribe su segundo factor al entrar | [§3.9.1](#391-logística-w2-d39-e1) | El administrador cotiza cada carga en `/admin/intermediadas` |
 | 6 | Comprobar que la carga diaria de las listas del SAT llega desde producción | [§3.10](#310-listas-públicas-del-sat-w1-d58) | Si falla, el admin no ve avisos del SAT |
-| 7 | Decidir si se paga una validación del RFC con nombre y régimen (Facturama u otro). Hoy se revisan la forma, la fecha, el dígito verificador y las listas públicas; nada confirma que el RFC exista | Respuesta de Mateo | El admin lo compara con la Constancia de Situación Fiscal |
+| 7 | ~~Decidir si se paga una validación del RFC~~. Resuelto el 2026-12-14 (D58-E1): no se paga. El RFC se acepta en cualquier formato y el admin ve "RFC por revisar" cuando no tiene el formato del SAT | — | — |
 
 ## 4. Liberar una versión
 

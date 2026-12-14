@@ -11,11 +11,6 @@ export type DocumentOwnerType = (typeof DOCUMENT_OWNER_TYPES)[number];
 
 export type TaxpayerType = Tables<'document_requirements'>['taxpayer_type'] & string;
 
-/** Mirrors `taxpayer_type_for_rfc` in SQL: 12 characters = moral, else física. */
-export function taxpayerTypeForRfc(rfc: string): TaxpayerType {
-  return rfc.length === 12 ? 'moral' : 'fisica';
-}
-
 export type Requirement = Pick<
   Tables<'document_requirements'>,
   | 'id'
@@ -66,9 +61,10 @@ export function isRequiredFor(
 export function applicableRequirements<R extends Requirement>(
   requirements: readonly R[],
   ownerType: DocumentOwnerType,
-  company: { type: CompanyType; rfc: string },
+  company: { type: CompanyType; taxpayer_type: TaxpayerType },
 ): R[] {
-  const taxpayer = taxpayerTypeForRfc(company.rfc);
+  // As registered (companies.taxpayer_type, W7), not read from the RFC.
+  const taxpayer = company.taxpayer_type;
   return requirements
     .filter(
       (r) =>

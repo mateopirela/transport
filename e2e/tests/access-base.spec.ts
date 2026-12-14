@@ -38,8 +38,6 @@ const SUBJECT_CONFIRM = 'Confirma tu correo';
 const SUBJECT_RECOVER = 'Recupera tu contraseña';
 /** Transportes Regios del Norte (seed): an RFC that is already registered. */
 const TAKEN_RFC = 'TRN120210LP4';
-/** The same with a typo in its check digit (W1, D58). */
-const MISTYPED_RFC = 'TRN120210LP5';
 
 function anonClient(flowType: 'implicit' | 'pkce' = 'implicit') {
   const { url, anonKey } = supabaseSettings();
@@ -171,7 +169,7 @@ test('an account created in the app confirms on the web, on any device, and a re
   await test.step('a repeated RFC is said on the field, and nothing typed is lost', async () => {
     await page.getByLabel(f.personTypeMoral).check();
     await page.getByLabel(f.legalName).fill(`Fletes App ${run}, S.A. de C.V.`);
-    await page.getByLabel(f.rfc).fill(MISTYPED_RFC);
+    await page.getByLabel(f.rfc).fill(TAKEN_RFC);
     await page.getByLabel(f.legalRepresentativeName).fill('Gerardo App');
     await page.getByLabel(f.fiscalStreet).fill('Av. Constitución');
     await page.getByLabel(f.fiscalExteriorNumber).fill('400');
@@ -199,10 +197,6 @@ test('an account created in the app confirms on the web, on any device, and a re
     );
     await page.getByLabel(units.nameLabel(2), { exact: true }).fill('Bajío');
     const rfc = page.getByLabel(f.rfc);
-    // D58: a wrong check digit is said on the field too.
-    await expect(rfc).toHaveAccessibleDescription(validationMessages.rfcCheckDigit);
-    await expect(rfc).toHaveValue(MISTYPED_RFC);
-    await rfc.fill(TAKEN_RFC);
     await page.getByRole('button', { name: authCopy.completeCompany.submit }).click();
 
     await expect(rfc).toHaveAttribute('aria-invalid', 'true');

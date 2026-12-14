@@ -129,13 +129,12 @@ describe('company setup (D42, R2)', () => {
     expect(labels(root)).not.toContain(mobileCompanyCopy.legalRepresentativeLabel);
   });
 
-  it('offers support next to the check digit of the RFC (D58), with the address to fill (D57)', async () => {
+  it('keeps the RFC as typed and asks for the address to fill (D57)', async () => {
     metadata = { pending_company: SAVED };
-    registerPendingCompany.mockResolvedValue({ ok: false, error: 'rfcCheckDigit' });
+    registerPendingCompany.mockResolvedValue({ ok: false, error: 'unknown' });
     const root = await render(<CompanySetup />);
-    expect(texts(root)).toEqual(
-      expect.arrayContaining([mobileErrorCopy.rfcCheckDigit, rfcCopy.support, 'Ayuda (WhatsApp)']),
-    );
+    expect(texts(root)).toContain(`${rfcCopy.mexicanOnly} ${rfcCopy.hint}`);
+    expect(input(root, mobileCompanyCopy.rfcLabel).props.value).toBe('SAMJ800101AB4');
     // Saved by a version from before W4: it has no address yet.
     expect(input(root, companyAddressCopy.label).props.value).toBe('');
   });

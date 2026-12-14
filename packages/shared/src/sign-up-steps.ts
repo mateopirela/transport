@@ -65,11 +65,6 @@ export function fiscalFieldsFor(personType: PersonType): {
     : { legalNameLabel: authCopy.fields.legalName, withLegalRepresentative: true };
 }
 
-/** The person type a stored RFC tells: 12 characters moral, 13 física. */
-export function personTypeOfRfc(rfc: string): PersonType {
-  return rfc.trim().length === 13 ? 'fisica' : 'moral';
-}
-
 /**
  * Key in the user metadata where a sign-up keeps the company registration
  * (kind, fiscal data and contact, G2) until the email is confirmed and there

@@ -10,7 +10,6 @@ import {
 import {
   firstSignUpStepWithError,
   fiscalFieldsFor,
-  personTypeOfRfc,
   SIGN_UP_STEPS,
   signUpStepOfField,
   signUpStepStates,
@@ -123,12 +122,5 @@ describe('fiscalFieldsFor', () => {
       legalNameLabel: 'Razón social',
       withLegalRepresentative: true,
     });
-  });
-});
-
-describe('personTypeOfRfc', () => {
-  it('tells the person type by the RFC length', () => {
-    expect(personTypeOfRfc('TNO850101AB0')).toBe('moral');
-    expect(personTypeOfRfc('GAPJ800101AB8')).toBe('fisica');
   });
 });

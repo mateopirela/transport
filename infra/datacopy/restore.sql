@@ -1,0 +1,92 @@
+-- The load of restore-task.sh (AWS11), run with psql from the folder of the
+-- downloaded dump. One transaction: an error anywhere leaves the database as
+-- it was. See restore-task.sh for what it replaces and why.
+\set ON_ERROR_STOP on
+begin;
+set local lock_timeout = '2min';
+
+-- The tables this copy owns: public (minus extension tables), auth, and
+-- storage.objects.
+create temporary table copy_tables on commit drop as
+select c.oid::regclass as rel, n.nspname || '.' || c.relname as name
+from pg_class c
+join pg_namespace n on n.oid = c.relnamespace
+where c.relkind in ('r', 'p')
+  and not c.relispartition
+  and (n.nspname in ('public', 'auth') or (n.nspname = 'storage' and c.relname = 'objects'))
+  and not exists (
+    select 1 from pg_depend d
+    where d.classid = 'pg_class'::regclass and d.objid = c.oid and d.deptype = 'e'
+  );
+
+create temporary table copy_foreign_keys (rel regclass, name name, definition text) on commit drop;
+
+-- Rows per table in the dump (counts.tsv of dump-source.sh).
+create temporary table expected_counts (name text primary key, rows bigint not null) on commit drop;
+\copy expected_counts from 'counts.tsv'
+
+do $$
+declare
+  missing text;
+  t record;
+begin
+  -- A table of the dump that this database lacks means the schemas differ.
+  select string_agg(e.name, ', ') into missing
+  from expected_counts e
+  where not exists (select 1 from copy_tables c where c.name = e.name);
+  if missing is not null then
+    raise exception 'the dump has tables this database does not: %', missing;
+  end if;
+  for t in select rel from copy_tables loop
+    execute format('alter table %s disable trigger user', t.rel);
+  end loop;
+  -- The foreign keys among these tables go away during the load and come
+  -- back (validated) at the end: loads, offers and negotiations point to
+  -- each other, so no order of a data-only dump satisfies them row by row.
+  -- This is what pg_restore does in a full restore, with the owner's rights
+  -- only (no superuser, no session_replication_role).
+  insert into copy_foreign_keys (rel, name, definition)
+  select k.conrelid::regclass, k.conname, pg_get_constraintdef(k.oid)
+  from pg_constraint k
+  where k.contype = 'f'
+    and k.conrelid in (select rel from copy_tables)
+    and k.confrelid in (select rel from copy_tables);
+  for t in select rel, name from copy_foreign_keys loop
+    execute format('alter table %s drop constraint %I', t.rel, t.name);
+  end loop;
+  execute (select 'truncate ' || string_agg(rel::text, ', ') from copy_tables);
+end;
+$$;
+
+\i load-auth.sql
+\i data.sql
+-- data.sql empties search_path; put it back for the rest.
+set search_path = public, extensions;
+\i load-storage.sql
+
+do $$
+declare
+  t record;
+  actual bigint;
+  wanted bigint;
+  bad text := '';
+begin
+  -- Back with their own definitions; adding one checks every row.
+  for t in select rel, name, definition from copy_foreign_keys loop
+    execute format('alter table %s add constraint %I %s', t.rel, t.name, t.definition);
+  end loop;
+  for t in select rel, name from copy_tables loop
+    execute format('alter table %s enable trigger user', t.rel);
+    execute format('select count(*) from %s', t.rel) into actual;
+    select e.rows into wanted from expected_counts e where e.name = t.name;
+    if actual <> coalesce(wanted, 0) then
+      bad := bad || format(' %s (%s, expected %s)', t.name, actual, coalesce(wanted, 0));
+    end if;
+  end loop;
+  if bad <> '' then
+    raise exception 'row counts differ from the dump:%', bad;
+  end if;
+end;
+$$;
+
+commit;

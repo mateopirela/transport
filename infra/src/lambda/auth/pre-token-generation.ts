@@ -24,8 +24,11 @@ import { APP_USER_ID_ATTRIBUTE, APP_USER_ID_CLAIM, isUuid } from './claims.js';
  *     ask for the code, so a refresh token issued before TOTP was turned on
  *     would also get aal2: enrolling therefore ends with GlobalSignOut,
  *     which revokes every earlier refresh token of the account
- *     (verifyTotpEnrollment in packages/shared/src/auth/cognito.ts). Only
- *     refresh tokens from a sign-in with the code are left.
+ *     (verifyTotpEnrollment in packages/shared/src/auth/cognito.ts); if that
+ *     sign-out fails, TOTP is turned off again. Only refresh tokens from a
+ *     sign-in with the code are left. The event carries nothing about the
+ *     session being refreshed (no auth_time or origin_jti), so this trigger
+ *     cannot tell the sessions apart itself.
  *
  * Any doubt fails closed: no valid id means no token, and a failed lookup
  * means `aal1`.

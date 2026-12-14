@@ -391,8 +391,9 @@ export function createCognitoClient(settings: CognitoSettings, fetchImpl: Cognit
      * refresh tokens). The pre token trigger gives aal2 to any token of an
      * account with TOTP on, and a refresh does not ask for the code, so a
      * refresh token issued before this point must not survive it: the person
-     * signs in again with the code and only that new session is aal2. The
-     * caller drops the local session after this resolves.
+     * signs in again with the code and only that new session is aal2. If
+     * the sign-out fails twice, TOTP is turned off again before the error
+     * is thrown. The caller drops the local session after this resolves.
      */
     async verifyTotpEnrollment(accessToken: string, code: string, deviceName = 'Autenticador') {
       const answer = await call<{ Status?: string }>(
@@ -403,20 +404,35 @@ export function createCognitoClient(settings: CognitoSettings, fetchImpl: Cognit
       if (answer.Status !== 'SUCCESS') {
         throw new CognitoAuthError('mfa_verification_failed', 'VerifyFailed', 400, 'Wrong code');
       }
-      await call(
-        'SetUserMFAPreference',
-        {
-          AccessToken: accessToken,
-          SoftwareTokenMfaSettings: { Enabled: true, PreferredMfa: true },
-        },
-        'mfa',
-      );
-      // Retried once: if it still fails, the error reaches the caller, which
-      // shows it and keeps asking the person to sign in again.
+      const setTotp = (enabled: boolean) =>
+        call(
+          'SetUserMFAPreference',
+          {
+            AccessToken: accessToken,
+            SoftwareTokenMfaSettings: { Enabled: enabled, PreferredMfa: enabled },
+          },
+          'mfa',
+        );
+      const signOutEverywhere = () => call('GlobalSignOut', { AccessToken: accessToken });
+
+      await setTotp(true);
       try {
-        await call('GlobalSignOut', { AccessToken: accessToken });
+        await signOutEverywhere();
       } catch {
-        await call('GlobalSignOut', { AccessToken: accessToken });
+        try {
+          await signOutEverywhere();
+        } catch (error) {
+          // Earlier sessions are still alive: turn TOTP off again so none of
+          // them refreshes into aal2, then report the failure. The person
+          // tries the enrollment again. (The access token still works:
+          // GlobalSignOut did not go through.)
+          try {
+            await setTotp(false);
+          } catch {
+            await setTotp(false);
+          }
+          throw error;
+        }
       }
     },
 

@@ -387,6 +387,28 @@ describe('Cognito client', () => {
     ]);
   });
 
+  it('turns TOTP off again when the sign-out of every device fails', async () => {
+    const { calls, client } = fakeCognito({
+      VerifySoftwareToken: { Status: 'SUCCESS' },
+      SetUserMFAPreference: {},
+      GlobalSignOut: cognitoError('InternalErrorException'),
+    });
+    await expect(client.verifyTotpEnrollment('token', '123456')).rejects.toBeInstanceOf(
+      CognitoAuthError,
+    );
+    expect(calls.map((c) => c.operation)).toEqual([
+      'VerifySoftwareToken',
+      'SetUserMFAPreference',
+      'GlobalSignOut',
+      'GlobalSignOut',
+      'SetUserMFAPreference',
+    ]);
+    expect(calls[4]?.body).toEqual({
+      AccessToken: 'token',
+      SoftwareTokenMfaSettings: { Enabled: false, PreferredMfa: false },
+    });
+  });
+
   it('does not turn TOTP on after a wrong first code', async () => {
     const failed = fakeCognito({ VerifySoftwareToken: { Status: 'ERROR' } });
     await expect(failed.client.verifyTotpEnrollment('token', '000000')).rejects.toMatchObject({

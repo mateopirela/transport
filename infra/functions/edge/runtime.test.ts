@@ -9,7 +9,12 @@ import {
   createLambdaHandler,
   DISPATCH_SECRET_HEADER,
   isCronEvent,
+  isFromEdge,
   mergeEnv,
+  ORIGIN_SECRET_HEADER,
+  ORIGIN_SECRET_NAME,
+  VIEWER_IP_HEADER,
+  viewerIpFrom,
   requestFromUrlEvent,
   urlResultFromResponse,
   type CronResult,
@@ -18,13 +23,16 @@ import {
   type UrlResult,
 } from './runtime.ts';
 
+/** The origin secret of the tests: CloudFront adds it to every request. */
+const EDGE = 'edge-origin-secret-of-the-tests';
+
 function urlEvent(overrides: Partial<LambdaFunctionURLEvent> = {}): LambdaFunctionURLEvent {
   return {
     version: '2.0',
     routeKey: '$default',
     rawPath: '/',
     rawQueryString: '',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', [ORIGIN_SECRET_HEADER]: EDGE },
     isBase64Encoded: false,
     body: '{}',
     requestContext: {
@@ -61,7 +69,7 @@ function harness(
     name: 'test-function',
     kind,
     errorHeaders: CORS_HEADERS,
-    loadSecrets: () => Promise.resolve(secrets),
+    loadSecrets: () => Promise.resolve({ [ORIGIN_SECRET_NAME]: EDGE, ...secrets }),
     plainEnv: { AWS_REGION: 'us-east-1', LOG_LEVEL: 'error' },
     fetch: fetchImpl,
     sink: quiet,
@@ -129,6 +137,23 @@ describe('requestFromUrlEvent', () => {
     expect(request.headers.get('forwarded')).toBeNull();
   });
 
+  it('uses the viewer address CloudFront saw and drops the edge headers', () => {
+    const request = requestFromUrlEvent(
+      urlEvent({
+        headers: {
+          [ORIGIN_SECRET_HEADER]: EDGE,
+          [VIEWER_IP_HEADER]: '198.51.100.20',
+          'cf-connecting-ip': '198.51.100.7',
+        },
+      }),
+      '198.51.100.20',
+    );
+    expect(request.headers.get('cf-connecting-ip')).toBe('198.51.100.20');
+    expect(request.headers.get('x-forwarded-for')).toBe('198.51.100.20');
+    expect(request.headers.get(ORIGIN_SECRET_HEADER)).toBeNull();
+    expect(request.headers.get(VIEWER_IP_HEADER)).toBeNull();
+  });
+
   it('drops the body of a GET', () => {
     const event = urlEvent({ body: 'ignored' });
     event.requestContext.http.method = 'GET';
@@ -155,6 +180,26 @@ describe('urlResultFromResponse', () => {
   });
 });
 
+describe('isFromEdge and viewerIpFrom', () => {
+  it('needs the exact secret, and a secret at all', () => {
+    expect(isFromEdge(EDGE, EDGE)).toBe(true);
+    expect(isFromEdge(`${EDGE}x`, EDGE)).toBe(false);
+    expect(isFromEdge('', EDGE)).toBe(false);
+    expect(isFromEdge(undefined, EDGE)).toBe(false);
+    expect(isFromEdge(EDGE, undefined)).toBe(false);
+    expect(isFromEdge(undefined, undefined)).toBe(false);
+  });
+
+  it('accepts IPv4 and IPv6 addresses only', () => {
+    expect(viewerIpFrom('198.51.100.20')).toBe('198.51.100.20');
+    expect(viewerIpFrom(' 2001:DB8::1 ')).toBe('2001:db8::1');
+    expect(viewerIpFrom('999.1.1.1')).toBeNull();
+    expect(viewerIpFrom('198.51.100.20, 10.0.0.1')).toBeNull();
+    expect(viewerIpFrom('localhost')).toBeNull();
+    expect(viewerIpFrom(undefined)).toBeNull();
+  });
+});
+
 describe('isCronEvent', () => {
   it('accepts only { body: {…} }', () => {
     expect(isCronEvent({ body: {} })).toBe(true);
@@ -174,6 +219,54 @@ describe('createLambdaHandler', () => {
     const cron = harness(handler, 'invoke', { NOTIFICATIONS_DISPATCH_SECRET: 's' });
     await expect(cron(urlEvent())).rejects.toThrow('unexpected event');
     expect(handler).not.toHaveBeenCalled();
+  });
+
+  it('refuses a URL request without the origin secret, or with a wrong one', async () => {
+    const handler = vi.fn<EdgeHandler>(() => Promise.resolve(new Response('{}')));
+    const run = harness(handler, 'url');
+    const direct = (await run(
+      urlEvent({ headers: { 'content-type': 'application/json' } }),
+    )) as UrlResult;
+    expect(direct.statusCode).toBe(403);
+    const wrong = (await run(
+      urlEvent({ headers: { [ORIGIN_SECRET_HEADER]: 'guess' } }),
+    )) as UrlResult;
+    expect(wrong.statusCode).toBe(403);
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it('refuses every URL request while the origin secret is not set', async () => {
+    const handler = vi.fn<EdgeHandler>(() => Promise.resolve(new Response('{}')));
+    const run = createLambdaHandler(handler, {
+      name: 'test-function',
+      kind: 'url',
+      loadSecrets: () => Promise.resolve({ [ORIGIN_SECRET_NAME]: '' }),
+      plainEnv: { LOG_LEVEL: 'error' },
+      sink: quiet,
+    });
+    expect(await run(urlEvent())).toMatchObject({ statusCode: 403 });
+    expect(await run(urlEvent({ headers: { [ORIGIN_SECRET_HEADER]: '' } }))).toMatchObject({
+      statusCode: 403,
+    });
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it('gives the handler the viewer address from CloudFront, not a forged one', async () => {
+    let seen: string | null = null;
+    const run = harness((request) => {
+      seen = request.headers.get('cf-connecting-ip');
+      return Promise.resolve(new Response('{}'));
+    }, 'url');
+    await run(
+      urlEvent({
+        headers: {
+          [ORIGIN_SECRET_HEADER]: EDGE,
+          [VIEWER_IP_HEADER]: '198.51.100.30',
+          'cf-connecting-ip': '198.51.100.7',
+        },
+      }),
+    );
+    expect(seen).toBe('198.51.100.30');
   });
 
   it('answers an unexpected exception with the JSON 500 of observe() and the CORS headers', async () => {
@@ -205,7 +298,7 @@ describe('createLambdaHandler', () => {
       const run = createLambdaHandler(() => Promise.resolve(new Response('{}')), {
         name: 'test-function',
         kind: 'url',
-        loadSecrets: () => Promise.resolve(secrets),
+        loadSecrets: () => Promise.resolve({ [ORIGIN_SECRET_NAME]: EDGE, ...secrets }),
         plainEnv: { LOG_LEVEL: 'error' },
         sink: (_level, line) => seen.push(line),
       });

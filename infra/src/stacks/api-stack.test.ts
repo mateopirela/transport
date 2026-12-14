@@ -13,7 +13,15 @@ import {
 } from './api-stack.js';
 import { authStacks } from './auth-stack.js';
 import { databaseStacks } from './database-stack.js';
+import {
+  EDGE_PROTECTION_SETTINGS,
+  FUNCTION_ROUTES,
+  MULTIPART_FUNCTIONS,
+  VIEWER_IP_FUNCTION,
+} from './edge-protection.js';
+import { functionsStacks } from './functions-stack.js';
 import { smsStacks } from './sms-stack.js';
+import { storageStacks } from './storage-stack.js';
 
 function build(stage: Stage) {
   const app = testApp();
@@ -62,6 +70,24 @@ describe('ApiStack', () => {
     staging.app.synth();
     expect(staging.stack.dependencies.map((s) => s.stackName).sort()).toEqual(
       expect.arrayContaining(['TransportAuth', 'TransportDatabase']),
+    );
+  });
+
+  it('deploys after the stacks that publish the function URLs and their origin secrets (AWS15)', () => {
+    const app = testApp();
+    const { stacks } = buildApp(app, resolveStageConfig('staging'), {
+      apiStacks,
+      authStacks,
+      databaseStacks,
+      functionsStacks,
+      smsStacks,
+      storageStacks,
+    });
+    const api = stacks.find((s) => s instanceof ApiStack);
+    if (!api) throw new Error('no api stack');
+    app.synth();
+    expect(api.dependencies.map((s) => s.stackName)).toEqual(
+      expect.arrayContaining(['TransportFunctions', 'TransportStorage']),
     );
   });
 
@@ -203,6 +229,115 @@ describe('ApiStack', () => {
     expect(run('/rest/v10/profiles')).toMatchObject({ statusCode: 404 });
     expect(run('/auth/v1/user')).toMatchObject({ statusCode: 404 });
     expect(run('/')).toMatchObject({ statusCode: 404 });
+  });
+
+  it('routes /functions/v1/<name> of supabase-js to each function URL, over HTTPS, uncached (AWS15)', () => {
+    const config = staging.template.findResources('AWS::CloudFront::Distribution');
+    const [distribution] = Object.values(config) as {
+      Properties: {
+        DistributionConfig: {
+          CacheBehaviors: Record<string, unknown>[];
+          Origins: Record<string, unknown>[];
+        };
+      };
+    }[];
+    if (!distribution) throw new Error('no distribution');
+    const { CacheBehaviors: behaviors, Origins: originsOf } =
+      distribution.Properties.DistributionConfig;
+    expect(behaviors.map((b) => b.PathPattern).sort()).toEqual(
+      FUNCTION_ROUTES.map((r) => `/functions/v1/${r.name}`).sort(),
+    );
+    expect(FUNCTION_ROUTES.map((r) => r.name).sort()).toEqual([
+      'issue-client-cfdi',
+      'recommendations',
+      'redeem-invitation',
+      'shared-document-url',
+      'storage-signer',
+      'trip-route-path',
+      'validate-carrier-cfdi',
+    ]);
+    for (const behavior of behaviors) {
+      expect(behavior).toMatchObject({
+        ViewerProtocolPolicy: 'https-only',
+        CachePolicyId: '4135ea2d-6df8-44a3-9df3-4b5a84be39ad',
+        // A function URL needs its own Host header.
+        OriginRequestPolicyId: 'b689b0a8-53d0-40ab-baf2-68738e2966ac',
+        AllowedMethods: ['GET', 'HEAD', 'OPTIONS', 'PUT', 'PATCH', 'POST', 'DELETE'],
+      });
+      expect(behavior.FunctionAssociations).toEqual([
+        expect.objectContaining({ EventType: 'viewer-request' }),
+      ]);
+    }
+    const functionOrigins = originsOf.filter((o) => o.CustomOriginConfig !== undefined);
+    expect(functionOrigins).toHaveLength(FUNCTION_ROUTES.length);
+    for (const origin of functionOrigins) {
+      expect(origin.CustomOriginConfig).toMatchObject({
+        OriginProtocolPolicy: 'https-only',
+        OriginSSLProtocols: ['TLSv1.2'],
+      });
+      // The origin secret is a dynamic reference to Secrets Manager,
+      // resolved by CloudFormation: never a value in the template.
+      const headers = origin.OriginCustomHeaders as { HeaderName: string; HeaderValue: unknown }[];
+      expect(headers).toHaveLength(1);
+      expect(headers[0]?.HeaderName).toBe('x-transport-origin');
+      const value = JSON.stringify(headers[0]?.HeaderValue);
+      expect(value).toContain('{{resolve:secretsmanager:');
+      expect(value).toContain(':SecretString:EDGE_ORIGIN_SECRET::}}');
+    }
+  });
+
+  it('passes the viewer address, overwriting what the viewer sent', () => {
+    const handler = new Function(`${VIEWER_IP_FUNCTION}; return handler;`)() as (event: {
+      request: { headers: Record<string, { value: string }> };
+      viewer: { ip: string };
+    }) => { headers: Record<string, { value: string }> };
+    const request = handler({
+      request: { headers: { 'x-transport-viewer-ip': { value: '10.0.0.1' } } },
+      viewer: { ip: '198.51.100.40' },
+    });
+    expect(request.headers['x-transport-viewer-ip']).toEqual({ value: '198.51.100.40' });
+  });
+
+  it('puts AWS WAF in front: rate limits and the managed rule groups (AWS15)', () => {
+    const acl = only(staging.template, 'AWS::WAFv2::WebACL');
+    expect(acl.Properties).toMatchObject({ Scope: 'CLOUDFRONT', DefaultAction: { Allow: {} } });
+    const rules = acl.Properties.Rules as {
+      Name: string;
+      Priority: number;
+      Action?: unknown;
+      Statement: Record<string, Record<string, unknown>>;
+    }[];
+    expect(rules.map((r) => r.Name)).toEqual([
+      'PerSession',
+      'PerIp',
+      'FunctionsPerSession',
+      'AWSManagedRulesAmazonIpReputationList',
+      'AWSManagedRulesKnownBadInputsRuleSet',
+      'AWSManagedRulesCommonRuleSet',
+    ]);
+    const settings = EDGE_PROTECTION_SETTINGS.staging;
+    expect(rules[0]?.Statement.RateBasedStatement).toMatchObject({
+      AggregateKeyType: 'CUSTOM_KEYS',
+      Limit: settings.perSessionLimit,
+      EvaluationWindowSec: 300,
+    });
+    expect(rules[1]?.Statement.RateBasedStatement).toMatchObject({
+      AggregateKeyType: 'IP',
+      Limit: settings.perIpLimit,
+    });
+    expect(JSON.stringify(rules[2]?.Statement)).toContain('/functions/v1/');
+    for (const rule of rules.slice(0, 3)) {
+      expect(rule.Action).toMatchObject({ Block: { CustomResponse: { ResponseCode: 429 } } });
+    }
+    const common = JSON.stringify(rules[5]?.Statement);
+    expect(common).toContain('SizeRestrictions_BODY');
+    for (const name of MULTIPART_FUNCTIONS) expect(common).toContain(`/functions/v1/${name}`);
+    // The distribution uses it.
+    staging.template.hasResourceProperties('AWS::CloudFront::Distribution', {
+      DistributionConfig: Match.objectLike({
+        WebACLId: { 'Fn::GetAtt': [Match.stringLikeRegexp('^WebAcl'), 'Arn'] },
+      }),
+    });
   });
 
   it('copies the JWKS of the user pool into its own secret, with write access to that secret only', () => {

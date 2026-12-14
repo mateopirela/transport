@@ -18,6 +18,7 @@ import * as ssm from 'aws-cdk-lib/aws-ssm';
 import type { Construct } from 'constructs';
 import type { Stage, StageConfig } from '../config.js';
 import { API_PARAMETERS } from './api-stack.js';
+import { reserveConcurrency } from './concurrency.js';
 import { databaseLambdaName, REALTIME_PUBLISHER } from './database-stack.js';
 import type { StackFactory } from './types.js';
 
@@ -126,6 +127,7 @@ export class RealtimeStack extends Stack {
       logGroup: authorizerLogs,
       environment: { DATA_URL: dataUrl, NODE_OPTIONS: '--enable-source-maps' },
     });
+    reserveConcurrency(this.authorizer, 'realtime-authorizer', config.stage);
 
     // -----------------------------------------------------------------
     // Event API
@@ -214,6 +216,7 @@ export class RealtimeStack extends Stack {
         NODE_OPTIONS: '--enable-source-maps',
       },
     });
+    reserveConcurrency(this.publisher, 'realtime-publisher', config.stage);
     // Signals are best effort: a failed asynchronous invocation is not retried
     // (a late signal is worth nothing; clients reload when they reconnect).
     this.publisher.configureAsyncInvoke({ retryAttempts: 0, maxEventAge: Duration.minutes(1) });

@@ -2,17 +2,30 @@
 // URL. Configuration comes from the environment set by
 // infra/src/stacks/storage-stack.ts; the data API keys from Secrets Manager.
 
-import { SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
+import { GetSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
 import type { LambdaFunctionURLEvent, LambdaFunctionURLResult } from 'aws-lambda';
 import { createS3Client, headObject, presignGet, presignPut, secretConfigLoader } from './aws.js';
 import { handleRequest, type SignerDeps } from './core.js';
+import {
+  isFromEdge,
+  ORIGIN_SECRET_HEADER,
+  originSecretLoader,
+  VIEWER_IP_HEADER,
+} from '../edge/origin.js';
 
 const region = process.env.AWS_REGION ?? 'us-east-1';
 const bucket = process.env.FILES_BUCKET ?? '';
 const secretArn = process.env.DATA_API_SECRET_ARN ?? '';
 
 const s3 = createS3Client(region);
-const loadSecret = secretConfigLoader(new SecretsManagerClient({ region }), secretArn);
+const secrets = new SecretsManagerClient({ region });
+const loadSecret = secretConfigLoader(secrets, secretArn);
+// AWS15: the signer answers only requests that came through the data API's
+// CloudFront distribution and AWS WAF (`<DATA_URL>/functions/v1/storage-signer`).
+const loadOriginSecret = originSecretLoader(
+  async (id) => (await secrets.send(new GetSecretValueCommand({ SecretId: id }))).SecretString,
+  process.env.ORIGIN_SECRET_ARN ?? '',
+);
 
 const deps: SignerDeps = {
   loadConfig: async () => (bucket && secretArn ? loadSecret() : null),
@@ -27,8 +40,21 @@ const deps: SignerDeps = {
 
 export async function handler(event: LambdaFunctionURLEvent): Promise<LambdaFunctionURLResult> {
   const headers: Record<string, string | undefined> = {};
-  for (const [name, value] of Object.entries(event.headers ?? {}))
-    headers[name.toLowerCase()] = value;
+  let origin: string | undefined;
+  for (const [name, value] of Object.entries(event.headers ?? {})) {
+    const key = name.toLowerCase();
+    // The edge headers never reach the signer's logic.
+    if (key === ORIGIN_SECRET_HEADER) origin = value;
+    else if (key !== VIEWER_IP_HEADER) headers[key] = value;
+  }
+  if (!isFromEdge(origin, await loadOriginSecret())) {
+    deps.log({ action: 'unknown', bucket: 'unknown', status: 403, reason: 'not_from_edge', ms: 0 });
+    return {
+      statusCode: 403,
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ error: 'forbidden' }),
+    };
+  }
   const body =
     event.body === undefined
       ? null

@@ -10,9 +10,13 @@
 //
 // Two kinds of function:
 //
-//   * `url`: browsers, the app or a webhook call it through its function URL.
-//     The event is a function URL event (payload format 2.0) and the handler
-//     checks the caller exactly as on Supabase (user token, signature…).
+//   * `url`: browsers and the app call it through the data API's CloudFront
+//     distribution (`<DATA_URL>/functions/v1/<name>`, AWS15), which sits
+//     behind AWS WAF and forwards to the function URL. The event is a function
+//     URL event (payload format 2.0). This layer refuses any request that
+//     does not carry the distribution's origin secret (so nobody skips WAF by
+//     calling the function URL directly), and then the handler checks the
+//     caller exactly as on Supabase (user token, signature…).
 //   * `invoke`: only pg_cron calls it, from Aurora with the aws_lambda
 //     extension (supabase/migrations/20261216000000_lambda_cron_invocations).
 //     It has no URL; IAM is the credential (only the database's role may
@@ -30,6 +34,21 @@ import {
   type Logger,
 } from '../../../packages/shared/src/observability/logger.ts';
 import { observe } from '../../../supabase/functions/_shared/observability.ts';
+import {
+  isFromEdge,
+  ORIGIN_SECRET_HEADER,
+  ORIGIN_SECRET_NAME,
+  VIEWER_IP_HEADER,
+  viewerIpFrom,
+} from './origin.ts';
+
+export {
+  isFromEdge,
+  ORIGIN_SECRET_HEADER,
+  ORIGIN_SECRET_NAME,
+  VIEWER_IP_HEADER,
+  viewerIpFrom,
+} from './origin.ts';
 
 /** A function URL result (payload format 2.0), always the structured form. */
 export type UrlResult = APIGatewayProxyStructuredResultV2;
@@ -107,16 +126,28 @@ export function isUrlEvent(event: unknown): event is LambdaFunctionURLEvent {
 }
 
 /**
- * Client address headers a caller could forge. A function URL has no edge in
- * front that sets them, so they are dropped and replaced with the source IP
- * Lambda saw (requestContext.http.sourceIp): redeem-invitation keys its
- * per-address limit on `cf-connecting-ip`, and a forged value would give a
- * caller a fresh bucket on every request.
+ * Client address headers a caller could forge. They are dropped and replaced
+ * with the viewer address CloudFront saw (`viewerIp`, AWS15) or, without it,
+ * the source IP Lambda saw (requestContext.http.sourceIp, which behind
+ * CloudFront is an edge server): redeem-invitation keys its per-address limit
+ * on `cf-connecting-ip`, and a forged value would give a caller a fresh
+ * bucket on every request. The origin secret and the viewer address headers
+ * never reach the handler.
  */
-const CLIENT_ADDRESS_HEADERS = ['cf-connecting-ip', 'x-forwarded-for', 'x-real-ip', 'forwarded'];
+const CLIENT_ADDRESS_HEADERS = [
+  'cf-connecting-ip',
+  'x-forwarded-for',
+  'x-real-ip',
+  'forwarded',
+  ORIGIN_SECRET_HEADER,
+  VIEWER_IP_HEADER,
+];
 
 /** A function URL event (payload format 2.0) as a web Request. */
-export function requestFromUrlEvent(event: LambdaFunctionURLEvent): Request {
+export function requestFromUrlEvent(
+  event: LambdaFunctionURLEvent,
+  viewerIp: string | null = null,
+): Request {
   const method = event.requestContext.http.method.toUpperCase();
   const host = event.requestContext.domainName || 'lambda.invalid';
   const query = event.rawQueryString ? `?${event.rawQueryString}` : '';
@@ -126,7 +157,7 @@ export function requestFromUrlEvent(event: LambdaFunctionURLEvent): Request {
   }
   if (event.cookies?.length) headers.set('cookie', event.cookies.join('; '));
   for (const name of CLIENT_ADDRESS_HEADERS) headers.delete(name);
-  const sourceIp = event.requestContext.http.sourceIp;
+  const sourceIp = viewerIp ?? event.requestContext.http.sourceIp;
   if (sourceIp) {
     headers.set('cf-connecting-ip', sourceIp);
     headers.set('x-forwarded-for', sourceIp);
@@ -211,6 +242,21 @@ const BAD_EVENT: UrlResult = {
   body: JSON.stringify({ error: 'bad_request' }),
 };
 
+/** A request that did not come through CloudFront (AWS15). */
+const NOT_FROM_EDGE: UrlResult = {
+  statusCode: 403,
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ error: 'forbidden' }),
+};
+
+/** A header of a function URL event, whatever its case. */
+function headerOf(event: LambdaFunctionURLEvent, name: string): string | undefined {
+  for (const [key, value] of Object.entries(event.headers ?? {})) {
+    if (key.toLowerCase() === name) return value;
+  }
+  return undefined;
+}
+
 /**
  * The Lambda entry point of one Edge Function. Events of the other kind are
  * refused before the handler runs: a cron function never answers a URL event
@@ -249,7 +295,15 @@ export function createLambdaHandler(
       const response = await observed(requestFromCronEvent(options.name, event as CronEvent, env));
       return cronResultFromResponse(response);
     }
-    const response = await observed(requestFromUrlEvent(event as LambdaFunctionURLEvent));
+    const urlEvent = event as LambdaFunctionURLEvent;
+    // AWS15: only requests that went through CloudFront and WAF. The secret
+    // comes from Secrets Manager (merged env), never from the request.
+    if (!isFromEdge(headerOf(urlEvent, ORIGIN_SECRET_HEADER), env(ORIGIN_SECRET_NAME))) {
+      refusalLog.warn('request without the edge origin secret refused');
+      return NOT_FROM_EDGE;
+    }
+    const viewerIp = viewerIpFrom(headerOf(urlEvent, VIEWER_IP_HEADER));
+    const response = await observed(requestFromUrlEvent(urlEvent, viewerIp));
     return urlResultFromResponse(response);
   };
 }

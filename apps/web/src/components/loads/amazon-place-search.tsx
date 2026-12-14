@@ -130,7 +130,10 @@ export function AmazonPlaceSearch({
           setQuery(event.target.value);
           setSearch(event.target.value);
           setOpen(true);
-          if (event.target.value.trim().length < MIN_QUERY_LENGTH) setSuggestions([]);
+          // The suggestions of the previous text must not be picked (Enter,
+          // arrows) while the new search waits or loads.
+          setSuggestions([]);
+          setActive(-1);
         }}
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}

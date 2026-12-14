@@ -23,6 +23,9 @@ const AUTH_CODES: Record<string, MobileErrorKey> = {
   weak_password: 'weakPassword',
   over_request_rate_limit: 'rateLimited',
   over_email_send_rate_limit: 'rateLimited',
+  // Codes of the Cognito access layer (AWS7, packages/shared/src/auth/cognito.ts).
+  mfa_required: 'mfaRequired',
+  password_reset_required: 'passwordResetRequired',
 };
 
 /** JSON error codes of the Edge Function redeem-invitation (G2). */

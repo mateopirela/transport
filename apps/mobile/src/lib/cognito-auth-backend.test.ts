@@ -82,10 +82,11 @@ describe('Cognito auth backend (app)', () => {
       code: 'mfa_required',
     });
     expect(totp.sessions.save).not.toHaveBeenCalled();
+    expect(toErrorKey((await totp.backend.signIn('a@b.co', 'x')).error)).toBe('mfaRequired');
     const reset = setup({ signIn: async () => ({ kind: 'password_reset_required' as const }) });
-    expect((await reset.backend.signIn('a@b.co', 'x')).error).toMatchObject({
-      code: 'password_reset_required',
-    });
+    const outcome = await reset.backend.signIn('a@b.co', 'x');
+    expect(outcome.error).toMatchObject({ code: 'password_reset_required' });
+    expect(toErrorKey(outcome.error)).toBe('passwordResetRequired');
   });
 
   it('keeps registration and its confirmation link on Supabase until the cutover', async () => {

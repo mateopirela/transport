@@ -3,7 +3,6 @@ import {
   attributesOf,
   createMigrateUserHandler,
   loginOf,
-  meetsPasswordPolicy,
   parseSupabaseSecret,
   type MigrateUserEvent,
 } from './migrate-user.js';
@@ -192,33 +191,15 @@ describe('migrate user', () => {
     ).rejects.toThrow('Bad credentials');
   });
 
-  it('asks for a new password when the old one is weak and a code can reach the person', async () => {
-    const reachable = await handlerWith(
+  it('keeps a password that predates the current policy', async () => {
+    const weak = await handlerWith(
       supabase(200, session({ id: ID, email: 'ana@example.com', email_confirmed_at: NOW })),
     )(event('ana@example.com', 'corta'));
-    expect(reachable.response.finalUserStatus).toBe('RESET_REQUIRED');
-
-    // An operator with only the synthetic email: no code could reach them.
-    const operator = await handlerWith(
-      supabase(
-        200,
-        session({ id: ID, email: '5218112345678@tel.transport.invalid', email_confirmed_at: NOW }),
-      ),
-    )(event('5218112345678@tel.transport.invalid', 'corta'));
-    expect(operator.response.finalUserStatus).toBe('CONFIRMED');
+    expect(weak.response.finalUserStatus).toBe('CONFIRMED');
   });
 });
 
 describe('helpers', () => {
-  it('applies the platform password policy', () => {
-    expect(meetsPasswordPolicy('secreta123')).toBe(true);
-    expect(meetsPasswordPolicy('contraseña1')).toBe(true);
-    expect(meetsPasswordPolicy('12345678')).toBe(false);
-    expect(meetsPasswordPolicy('abcdefgh')).toBe(false);
-    expect(meetsPasswordPolicy('abc1')).toBe(false);
-    expect(meetsPasswordPolicy(`a1${'x'.repeat(71)}`)).toBe(false);
-  });
-
   it('reads the sign-in field', () => {
     expect(loginOf(' Ana@Example.com ')).toEqual({ email: 'ana@example.com' });
     expect(loginOf('+5218112345678')).toEqual({ phone: '+5218112345678' });

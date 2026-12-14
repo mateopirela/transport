@@ -348,10 +348,9 @@ export async function acceptTerms(_prev: FormState, formData: FormData): Promise
 }
 
 export async function signOut(): Promise<void> {
-  if (webAuthBackend() === 'cognito') {
-    await signOutCognito();
-    redirect(paths.signIn);
-  }
+  // With Cognito, registration and its confirmation link still open a
+  // Supabase session (until the cutover): close both.
+  if (webAuthBackend() === 'cognito') await signOutCognito();
   const supabase = await createClient();
   await supabase?.auth.signOut();
   redirect(paths.signIn);

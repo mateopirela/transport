@@ -58,19 +58,6 @@ export interface MigrateUserDeps {
   timeoutMs?: number;
 }
 
-/**
- * The password policy of new passwords (packages/shared/src/schemas/password.ts,
- * the same rule as supabase/config.toml): 8 to 72 characters with a letter and
- * a digit. Cognito does not apply its own policy to migrated passwords.
- */
-export function meetsPasswordPolicy(password: string): boolean {
-  return (
-    password.length >= 8 && password.length <= 72 && /\p{L}/u.test(password) && /\d/u.test(password)
-  );
-}
-
-/** Synthetic email of a phone-only operator (packages/shared/src/phone.ts). */
-const PHONE_AUTH_EMAIL_DOMAIN = 'tel.transport.invalid';
 const E164 = /^\+[1-9]\d{7,14}$/u;
 const EMAIL = /^[^\s@]+@[^\s@]+$/u;
 
@@ -145,18 +132,6 @@ export function attributesOf(
   return attributes;
 }
 
-/**
- * Whether Cognito can send this account a reset code: a real verified email
- * or a verified phone. Without one, a weak password is kept (CONFIRMED) so
- * the person is not locked out; with one, they must set a new password.
- */
-function canReset(attributes: Record<string, string>): boolean {
-  const realEmail =
-    attributes.email_verified === 'true' &&
-    !String(attributes.email).endsWith(`@${PHONE_AUTH_EMAIL_DOMAIN}`);
-  return realEmail || attributes.phone_number_verified === 'true';
-}
-
 export function createMigrateUserHandler(deps: MigrateUserDeps) {
   const timeoutMs = deps.timeoutMs ?? 3500;
 
@@ -206,8 +181,10 @@ export function createMigrateUserHandler(deps: MigrateUserDeps) {
 
     const attributes = attributesOf(login, user);
     event.response.userAttributes = attributes;
-    event.response.finalUserStatus =
-      meetsPasswordPolicy(password) || !canReset(attributes) ? 'CONFIRMED' : 'RESET_REQUIRED';
+    // The password Supabase just accepted keeps working, even if it predates
+    // the current policy: asking for a new one here would send the person to
+    // a recovery flow the apps still run on Supabase until the cutover.
+    event.response.finalUserStatus = 'CONFIRMED';
     event.response.messageAction = 'SUPPRESS';
     event.response.forceAliasCreation = false;
     return event;

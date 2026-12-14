@@ -31,7 +31,7 @@ Cuando estén, se repite el ensayo de §3 con datos reales (§3.2) y se agenda l
 - Duración: 2 horas, con 1 hora extra de margen para regresar (§6). Propuesta: domingo de 22:00 a 00:00 hora de Monterrey, cuando no hay viajes en curso que reporten estados. La fija Mateo con JP.
 - Aviso a los usuarios: 72 horas antes y el mismo día, por el canal de soporte (WhatsApp de JP). Durante la ventana la web y la app quedan en solo lectura.
 - Quién: Mateo (aprueba cada paso marcado "Mateo" y hace los de consola) y quien opere los workflows. Nadie hace merge a `main` durante la ventana.
-- Tiempo medido en el ensayo: la copia con la seed tarda lo que reporte el job de §3 (ver §10). Con datos reales se mide en el ensayo de §3.2 y se ajusta la ventana.
+- Tiempo medido en el ensayo con la seed (§10): la copia, de punta a punta, 3 minutos 38 segundos. Con datos reales se mide en el ensayo de §3.2 y se ajusta la ventana.
 
 ## 2. Preparación (días antes)
 
@@ -221,3 +221,4 @@ Se llena con cada corrida de §3.1 (fecha, commit, duración de la copia, result
 | 2026-12-14 | `029df62` | Dump, archivos y subida del dump bien; la tarea falló sin cambiar nada: `permission denied for function alter_job` (el usuario maestro de Aurora no puede ejecutar `cron.alter_job`). Corregido con `update cron.job` | No corrió | [49366110520](https://github.com/mateopirela/transport/actions/runs/49366110520) |
 | 2026-12-14 | `#161` | Bien: 15 cuentas, 1 archivo, 7 tareas de pg_cron activas al terminar; el archivo en S3 con su tamaño; 6 usuarios de Cognito | No corrió: Amplify no dejó crear el entorno `rehearsal` (límite de entornos del plan). Se usa `preview` | [49371147852](https://github.com/mateopirela/transport/actions/runs/49371147852) |
 | 2026-12-14 | `#162` | Bien (como la anterior) | Web desplegada en `preview` (`https://preview-x3h3--transport-web.amplify.app`) con Cognito, PostgREST y Aurora. 5 de 6 pruebas bien: anónimo, Gerente, coordinadores (RLS por unidad de negocio), hombre-camión y sesión falsificada. La del cliente esperaba 404 en la carga de otra empresa y la página responde 200 con la pantalla de no encontrada (la ruta tiene `loading.tsx`); se corrigió la prueba | [49379845195](https://github.com/mateopirela/transport/actions/runs/49379845195) |
+| 2026-12-14 | `#163` | Bien: 15 cuentas y 1 archivo en Aurora y S3, 7 de 7 tareas de pg_cron activas; 3 min 38 s | 6 de 6 en `preview` con Cognito, PostgREST y Aurora; web y E2E en 3 min 8 s; variables del ensayo quitadas de `preview` al terminar | [49388316041](https://github.com/mateopirela/transport/actions/runs/49388316041) |

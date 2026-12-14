@@ -118,8 +118,10 @@ describe('AuthStack', () => {
         PreSignUp: { 'Fn::GetAtt': [Match.stringLikeRegexp('^PreSignUp'), 'Arn'] },
       },
     });
-    // The three triggers (the fourth function is the AwsCustomResource one that
-    // sets the account default protect configuration).
+    // The three triggers (pre token, migrate user, pre sign-up; the fourth
+    // function is the AwsCustomResource one that sets the account default
+    // protect configuration). Without SES_DOMAIN there is no custom message
+    // trigger (AWS19, email-stack.test.ts).
     const functions = Object.entries(staging.template.findResources('AWS::Lambda::Function'))
       .filter(([id]) => !id.startsWith('AWS679f53fac002430cb0da5b7982bd2287'))
       .map(([, fn]) => fn as Resource);

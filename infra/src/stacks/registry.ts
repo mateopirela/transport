@@ -45,3 +45,6 @@ export { dataCopyStacks } from './data-copy-stack.js';
 
 // AWS13 · Service credential for PostgREST (KMS-signed service_role tokens)
 export { serviceTokenStacks } from './service-token-stack.js';
+
+// AWS19 · Cognito emails through SES with the platform's domain (nothing until SES_DOMAIN is set)
+export { emailStacks } from './email-stack.js';

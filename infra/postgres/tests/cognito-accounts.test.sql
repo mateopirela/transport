@@ -1,4 +1,4 @@
--- public.cognito_sync_account (compat/08_cognito_accounts.sql, AWS12): the
+-- public.cognito_sync_account (compat/09_cognito_accounts.sql, AWS12): the
 -- auth.users row of an account created in Cognito, and the phones Cognito
 -- verified.
 begin;

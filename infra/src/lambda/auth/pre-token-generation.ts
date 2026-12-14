@@ -35,7 +35,7 @@ import {
  *     when their access token (1 hour) expires.
  *   - `app_email` and `app_phone` (AWS12): the account's email and phone,
  *     each only when Cognito verified it. public.cognito_sync_account
- *     (infra/postgres/compat/08_cognito_accounts.sql) writes them into
+ *     (infra/postgres/compat/09_cognito_accounts.sql) writes them into
  *     auth.users, so Postgres learns of a new account and of a confirmed
  *     phone from claims Cognito signed, never from what the app sends.
  *

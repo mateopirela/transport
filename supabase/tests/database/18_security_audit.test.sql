@@ -291,7 +291,7 @@ select set_eq(
     -- nothing else of them (73_pipeline_changelog).
     'pipeline_changelog'
   ])
-  -- AWS12: on AWS only (infra/postgres/compat/08_cognito_accounts.sql), the
+  -- AWS12: on AWS only (infra/postgres/compat/09_cognito_accounts.sql), the
   -- caller's own auth.users row from the verified claims of its Cognito
   -- token; infra/postgres/tests/cognito-accounts.test.sql checks it. It does
   -- not exist on Supabase, where Auth writes auth.users itself.

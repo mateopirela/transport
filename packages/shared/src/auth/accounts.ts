@@ -3,7 +3,7 @@ import { decodeJwtPayload, SIGNUP_ATTRIBUTE } from './cognito';
 
 // Accounts created or changed in Cognito reach Postgres (AWS12). Supabase
 // Auth wrote auth.users itself; on AWS the apps call
-// public.cognito_sync_account (infra/postgres/compat/08_cognito_accounts.sql)
+// public.cognito_sync_account (infra/postgres/compat/09_cognito_accounts.sql)
 // with the user's access token after a sign-in and after confirming a
 // phone. The id, the email and the phone come from the token; what travels
 // here is only the sign-up form's metadata, which Supabase also took from the

@@ -47,6 +47,7 @@ import {
   parseDataUrl,
 } from '../service-token/data-backend.ts';
 import { isServiceToken } from '../service-token/token.ts';
+import type { ObjectStore } from '../../../supabase/functions/_shared/object-store.ts';
 
 export {
   isFromEdge,
@@ -67,6 +68,8 @@ export interface HandlerDeps {
   env: Env;
   fetch: FetchLike;
   log: Logger;
+  /** The files bucket (AWS14), for the functions that touch files directly. */
+  files?: ObjectStore;
 }
 
 export type EdgeHandler = (request: Request, deps: HandlerDeps) => Promise<Response>;
@@ -80,11 +83,12 @@ export const DISPATCH_SECRET_NAME = 'NOTIFICATIONS_DISPATCH_SECRET';
 /**
  * Variables that only the Lambda runtime or CDK set: a secret can never
  * replace them (the region, the role's temporary credentials, the handler…,
- * and AWS13's DATA_URL, DATA_URL_PARAMETER and SERVICE_TOKEN_KEY_ARN: whoever could write a
- * secret must not be able to send the service token to another host).
+ * AWS13's DATA_URL, DATA_URL_PARAMETER and SERVICE_TOKEN_KEY_ARN: whoever could write a
+ * secret must not be able to send the service token to another host; and
+ * AWS14's FILES_BUCKET, the bucket the S3 store signs for).
  */
 const RUNTIME_ONLY =
-  /^(AWS_(REGION|DEFAULT_REGION|ACCESS_KEY_ID|SECRET_ACCESS_KEY|SESSION_TOKEN|LAMBDA_.*|EXECUTION_ENV|XRAY_.*)|LAMBDA_.*|_HANDLER|_X_AMZN_TRACE_ID|NODE_OPTIONS|TZ|DATA_URL|DATA_URL_PARAMETER|SERVICE_TOKEN_KEY_ARN)$/u;
+  /^(AWS_(REGION|DEFAULT_REGION|ACCESS_KEY_ID|SECRET_ACCESS_KEY|SESSION_TOKEN|LAMBDA_.*|EXECUTION_ENV|XRAY_.*)|LAMBDA_.*|_HANDLER|_X_AMZN_TRACE_ID|NODE_OPTIONS|TZ|DATA_URL|DATA_URL_PARAMETER|SERVICE_TOKEN_KEY_ARN|FILES_BUCKET)$/u;
 
 export function isRuntimeOnly(name: string): boolean {
   return RUNTIME_ONLY.test(name);
@@ -295,6 +299,8 @@ export interface RuntimeOptions {
   serviceToken?: (() => Promise<string>) | undefined;
   /** The URL of PostgREST on AWS, read at run time (AWS13, data-url.ts). */
   dataUrl?: (() => Promise<string | undefined>) | undefined;
+  /** The files bucket (AWS14, files.ts); the handler uses it with STORAGE_BACKEND=aws. */
+  files?: ObjectStore | undefined;
   fetch?: FetchLike | undefined;
   sink?: ((level: string, line: string) => void) | undefined;
 }
@@ -354,7 +360,13 @@ export function createLambdaHandler(
     );
     const observed = observe(
       options.name,
-      (request, log) => handler(request, { env, fetch: fetchImpl, log }),
+      (request, log) =>
+        handler(request, {
+          env,
+          fetch: fetchImpl,
+          log,
+          ...(options.files ? { files: options.files } : {}),
+        }),
       // The merged env, so LOG_LEVEL in the function's secret applies.
       { env, reporter: null, errorHeaders: options.errorHeaders, sink: options.sink },
     );

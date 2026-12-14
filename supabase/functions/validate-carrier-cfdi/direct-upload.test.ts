@@ -27,7 +27,10 @@ type Answer = () => Response | Promise<Response>;
 
 /** An S3 folder in memory: objects with their owner, type and pending tag. */
 function memoryStore() {
-  const objects = new Map<string, StoredFile & { bytes: Uint8Array<ArrayBuffer>; pending: boolean }>();
+  const objects = new Map<
+    string,
+    StoredFile & { bytes: Uint8Array<ArrayBuffer>; pending: boolean }
+  >();
   const signed: { key: string; contentType: string; size: number; owner: string }[] = [];
   const events: string[] = [];
   const store: ObjectStore = {
@@ -156,7 +159,10 @@ Deno.test('sign: refuses files over the limits, an empty XML and another trip sh
   );
   assert.equal(big.status, 422);
   assert.deepEqual((await big.json()).failures, ['too_large', 'pdf_too_large']);
-  const empty = await handleValidateCarrierCfdi(step({ step: 'sign', tripId: TRIP, xmlSize: 0 }), deps);
+  const empty = await handleValidateCarrierCfdi(
+    step({ step: 'sign', tripId: TRIP, xmlSize: 0 }),
+    deps,
+  );
   assert.deepEqual((await empty.json()).failures, ['xml_missing']);
   for (const body of [
     { step: 'sign', tripId: 'nope', xmlSize: 10 },
@@ -180,54 +186,60 @@ Deno.test('on S3 the multipart upload is refused: the files never travel to Lamb
   assert.equal(calls.length, 0);
 });
 
-Deno.test('submit: reads the files from S3, confirms, registers them and records the invoice', async () => {
-  const { deps, s3, calls } = setup();
-  s3.put(XML_PATH, XML, 'application/xml');
-  s3.put(PDF_PATH, PDF, 'application/pdf');
-  const response = await handleValidateCarrierCfdi(
-    step({ step: 'submit', tripId: TRIP, xmlPath: XML_PATH, pdfPath: PDF_PATH }),
-    deps,
-  );
-  assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { invoiceId: INVOICE, validation: 'validated' });
-  assert.equal(s3.objects.get(`invoices/${XML_PATH}`)?.pending, false);
-  assert.equal(s3.objects.get(`invoices/${PDF_PATH}`)?.pending, false);
+Deno.test(
+  'submit: reads the files from S3, confirms, registers them and records the invoice',
+  async () => {
+    const { deps, s3, calls } = setup();
+    s3.put(XML_PATH, XML, 'application/xml');
+    s3.put(PDF_PATH, PDF, 'application/pdf');
+    const response = await handleValidateCarrierCfdi(
+      step({ step: 'submit', tripId: TRIP, xmlPath: XML_PATH, pdfPath: PDF_PATH }),
+      deps,
+    );
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { invoiceId: INVOICE, validation: 'validated' });
+    assert.equal(s3.objects.get(`invoices/${XML_PATH}`)?.pending, false);
+    assert.equal(s3.objects.get(`invoices/${PDF_PATH}`)?.pending, false);
 
-  const registered = calls.filter((c) => c.url.endsWith('storage_register_object_service'));
-  assert.deepEqual(
-    registered.map((c) => c.body),
-    [
-      {
-        p_bucket: 'invoices',
-        p_name: XML_PATH,
-        p_owner: USER,
-        p_size: XML.byteLength,
-        p_mimetype: 'application/xml',
-        p_etag: 'etag',
-      },
-      {
-        p_bucket: 'invoices',
-        p_name: PDF_PATH,
-        p_owner: USER,
-        p_size: PDF.byteLength,
-        p_mimetype: 'application/pdf',
-        p_etag: 'etag',
-      },
-    ],
-  );
-  const recorded = calls.find((c) => c.url.endsWith('record_freight_invoice_service'))?.body as {
-    p_xml_path: string;
-    p_pdf_path: string;
-    p_user_id: string;
-  };
-  assert.equal(recorded.p_xml_path, XML_PATH);
-  assert.equal(recorded.p_pdf_path, PDF_PATH);
-  assert.equal(recorded.p_user_id, USER);
-  // The tag goes before the row, so a registered file is never deleted.
-  const order = calls.map((c) => c.url.split('/').pop());
-  assert.ok(order.indexOf('storage_register_object_service') > order.indexOf('check_freight_invoice_service'));
-  assert.deepEqual(s3.events, [`confirm invoices/${XML_PATH}`, `confirm invoices/${PDF_PATH}`]);
-});
+    const registered = calls.filter((c) => c.url.endsWith('storage_register_object_service'));
+    assert.deepEqual(
+      registered.map((c) => c.body),
+      [
+        {
+          p_bucket: 'invoices',
+          p_name: XML_PATH,
+          p_owner: USER,
+          p_size: XML.byteLength,
+          p_mimetype: 'application/xml',
+          p_etag: 'etag',
+        },
+        {
+          p_bucket: 'invoices',
+          p_name: PDF_PATH,
+          p_owner: USER,
+          p_size: PDF.byteLength,
+          p_mimetype: 'application/pdf',
+          p_etag: 'etag',
+        },
+      ],
+    );
+    const recorded = calls.find((c) => c.url.endsWith('record_freight_invoice_service'))?.body as {
+      p_xml_path: string;
+      p_pdf_path: string;
+      p_user_id: string;
+    };
+    assert.equal(recorded.p_xml_path, XML_PATH);
+    assert.equal(recorded.p_pdf_path, PDF_PATH);
+    assert.equal(recorded.p_user_id, USER);
+    // The tag goes before the row, so a registered file is never deleted.
+    const order = calls.map((c) => c.url.split('/').pop());
+    assert.ok(
+      order.indexOf('storage_register_object_service') >
+        order.indexOf('check_freight_invoice_service'),
+    );
+    assert.deepEqual(s3.events, [`confirm invoices/${XML_PATH}`, `confirm invoices/${PDF_PATH}`]);
+  },
+);
 
 Deno.test('submit: a broken rule leaves the files pending and records nothing', async () => {
   const { deps, s3, calls } = setup({ check: () => ok({ failures: ['issuer_mismatch'] }) });
@@ -290,38 +302,41 @@ Deno.test('submit: when the record call throws, the files stay confirmed', async
   assert.equal(s3.objects.get(`invoices/${XML_PATH}`)?.pending, false);
 });
 
-Deno.test('submit: another user\'s file, a wrong type or a foreign path is refused untouched', async () => {
-  const { deps, s3, calls } = setup();
-  s3.put(XML_PATH, XML, 'application/xml', OTHER);
-  const foreign = await handleValidateCarrierCfdi(
-    step({ step: 'submit', tripId: TRIP, xmlPath: XML_PATH }),
-    deps,
-  );
-  assert.equal(foreign.status, 404);
-  s3.put(XML_PATH, XML, 'text/plain');
-  const typed = await handleValidateCarrierCfdi(
-    step({ step: 'submit', tripId: TRIP, xmlPath: XML_PATH }),
-    deps,
-  );
-  assert.equal(typed.status, 404);
-  for (const xmlPath of [
-    `${TRIP}/fulmis_to_client/${XML_NAME}.xml`,
-    `b3600000-0000-4000-8000-000000000009/carrier_to_fulmis/${XML_NAME}.xml`,
-    `${TRIP}/carrier_to_fulmis/../${XML_NAME}.xml`,
-    `${TRIP}/carrier_to_fulmis/${XML_NAME}.pdf`,
-  ]) {
-    assert.equal(
-      (await handleValidateCarrierCfdi(step({ step: 'submit', tripId: TRIP, xmlPath }), deps))
-        .status,
-      400,
+Deno.test(
+  "submit: another user's file, a wrong type or a foreign path is refused untouched",
+  async () => {
+    const { deps, s3, calls } = setup();
+    s3.put(XML_PATH, XML, 'application/xml', OTHER);
+    const foreign = await handleValidateCarrierCfdi(
+      step({ step: 'submit', tripId: TRIP, xmlPath: XML_PATH }),
+      deps,
     );
-  }
-  assert.equal(s3.events.length, 0);
-  assert.equal(
-    calls.some((c) => c.url.endsWith('check_freight_invoice_service')),
-    false,
-  );
-});
+    assert.equal(foreign.status, 404);
+    s3.put(XML_PATH, XML, 'text/plain');
+    const typed = await handleValidateCarrierCfdi(
+      step({ step: 'submit', tripId: TRIP, xmlPath: XML_PATH }),
+      deps,
+    );
+    assert.equal(typed.status, 404);
+    for (const xmlPath of [
+      `${TRIP}/fulmis_to_client/${XML_NAME}.xml`,
+      `b3600000-0000-4000-8000-000000000009/carrier_to_fulmis/${XML_NAME}.xml`,
+      `${TRIP}/carrier_to_fulmis/../${XML_NAME}.xml`,
+      `${TRIP}/carrier_to_fulmis/${XML_NAME}.pdf`,
+    ]) {
+      assert.equal(
+        (await handleValidateCarrierCfdi(step({ step: 'submit', tripId: TRIP, xmlPath }), deps))
+          .status,
+        400,
+      );
+    }
+    assert.equal(s3.events.length, 0);
+    assert.equal(
+      calls.some((c) => c.url.endsWith('check_freight_invoice_service')),
+      false,
+    );
+  },
+);
 
 Deno.test('submit: a missing XML or a PDF that is not one is told with the rules', async () => {
   const { deps, s3 } = setup();

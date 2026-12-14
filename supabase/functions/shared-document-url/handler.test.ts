@@ -248,13 +248,16 @@ Deno.test('with STORAGE_BACKEND=aws, presigns the S3 object for 60 seconds', asy
   assert.ok(calls.some((c) => c.url.endsWith('authorize_shared_document_view_service')));
 });
 
-Deno.test('with STORAGE_BACKEND=aws, a file missing in S3 is a 404 and nothing is signed', async () => {
-  const { deps } = setup({ env: { STORAGE_BACKEND: 'aws' } });
-  const { files, seen } = fakeFiles(false);
-  const response = await handleSharedDocumentUrl(request(), { ...deps, files });
-  assert.equal(response.status, 404);
-  assert.equal(seen.get.length, 0);
-});
+Deno.test(
+  'with STORAGE_BACKEND=aws, a file missing in S3 is a 404 and nothing is signed',
+  async () => {
+    const { deps } = setup({ env: { STORAGE_BACKEND: 'aws' } });
+    const { files, seen } = fakeFiles(false);
+    const response = await handleSharedDocumentUrl(request(), { ...deps, files });
+    assert.equal(response.status, 404);
+    assert.equal(seen.get.length, 0);
+  },
+);
 
 Deno.test('with STORAGE_BACKEND=aws, a refused share never reaches S3', async () => {
   const { deps } = setup({

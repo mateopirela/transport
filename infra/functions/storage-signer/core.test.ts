@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { uploadHeaders } from './aws.js';
 import {
   bearerToken,
   contentDisposition,
@@ -73,6 +74,9 @@ function harness(options: {
         ? { size: 1000, contentType: 'application/pdf', etag: 'etag', owner: USER }
         : options.stored,
     ),
+    confirmObject: vi.fn(async () => undefined),
+    releaseObject: vi.fn(async () => undefined),
+    uploadHeaders,
     log: (entry) => logs.push(entry),
   };
   return { deps, calls, logs };
@@ -218,6 +222,7 @@ describe('storage signer: Postgres decides', () => {
     expect(JSON.parse(response.body).headers).toEqual({
       'Content-Type': 'application/pdf',
       'If-None-Match': '*',
+      'x-amz-tagging': 'transport-upload=pending',
     });
 
     const denied = harness({ access: { result: 'denied', userId: USER } });
@@ -251,9 +256,41 @@ describe('storage signer: confirm creates the row only for a file that arrived',
     });
   });
 
-  it('is idempotent for the same uploader (exists)', async () => {
+  it('removes the pending tag before the row exists (AWS14)', async () => {
+    const { deps } = harness({});
+    let taggedBeforeRow = false;
+    (deps.confirmObject as ReturnType<typeof vi.fn>).mockImplementation(async () => {
+      taggedBeforeRow = (deps.fetch as ReturnType<typeof vi.fn>).mock.calls.length === 1;
+    });
+    expect((await handleRequest(request(confirm), deps)).statusCode).toBe(200);
+    expect(deps.confirmObject).toHaveBeenCalledWith(`documents/${PATH}`);
+    expect(taggedBeforeRow).toBe(true);
+    expect(deps.releaseObject).not.toHaveBeenCalled();
+  });
+
+  it('is idempotent for the same uploader (exists) and never releases that file', async () => {
     const { deps } = harness({ access: { result: 'exists' }, register: { body: 'exists' } });
     expect((await handleRequest(request(confirm), deps)).statusCode).toBe(200);
+    expect(deps.releaseObject).not.toHaveBeenCalled();
+  });
+
+  it('puts the pending tag back only when the database refused the file', async () => {
+    const refused = harness({ register: { body: 'too_large' } });
+    await handleRequest(request(confirm), refused.deps);
+    expect(refused.deps.releaseObject).toHaveBeenCalledWith(`documents/${PATH}`);
+    // An unclear failure may have made the row: the file is kept.
+    for (const register of [{ status: 500, body: { message: 'boom' } }, { body: 'something' }]) {
+      const unclear = harness({ register });
+      await handleRequest(request(confirm), unclear.deps);
+      expect(unclear.deps.releaseObject).not.toHaveBeenCalled();
+    }
+  });
+
+  it('never registers a file whose tag could not be removed', async () => {
+    const { deps, calls } = harness({});
+    (deps.confirmObject as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('AccessDenied'));
+    expect((await handleRequest(request(confirm), deps)).statusCode).toBe(502);
+    expect(calls).toHaveLength(1);
   });
 
   it('refuses a file that is not in S3, or that someone else uploaded', async () => {

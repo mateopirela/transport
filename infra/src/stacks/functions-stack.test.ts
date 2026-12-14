@@ -56,13 +56,19 @@ describe('FunctionsStack', () => {
         .Variables;
       // Only references to the secrets, the name of the API URL parameter
       // and the signing key (AWS13); never a value.
-      expect(Object.keys(variables).sort()).toEqual([
+      // AWS14: and the files bucket, only for the functions that take files.
+      const expected = [
         'DATA_URL_PARAMETER',
         'FUNCTION_SECRET_ARNS',
         'LOG_LEVEL',
         'NODE_OPTIONS',
         'SERVICE_TOKEN_KEY_ARN',
-      ]);
+      ];
+      const keys = Object.keys(variables).sort();
+      expect(keys.filter((key) => key !== 'FILES_BUCKET')).toEqual(expected);
+      if (variables.FILES_BUCKET !== undefined) {
+        expect(JSON.stringify(variables.FILES_BUCKET)).toContain('Ref');
+      }
       expect(variables.DATA_URL_PARAMETER).toBe('/transport/api/url');
       expect(JSON.stringify(variables.SERVICE_TOKEN_KEY_ARN)).toContain('Ref');
     }
@@ -105,14 +111,70 @@ describe('FunctionsStack', () => {
     for (const policy of policies) {
       const statements = (policy.Properties.PolicyDocument as { Statement: Statement[] }).Statement;
       for (const statement of statements) {
+        expect(statement.Resource).not.toBe('*');
+        // AWS14: S3 is checked per function below.
+        if (actionsOf(statement).every((action) => action.startsWith('s3:'))) continue;
         expect(statement.Effect).toBe('Allow');
         for (const action of actionsOf(statement)) expect(allowed).toContain(action);
-        expect(statement.Resource).not.toBe('*');
       }
     }
     for (const role of resources(staging.template, 'AWS::IAM::Role')) {
       expect(role.Properties.ManagedPolicyArns).toBeUndefined();
     }
+  });
+
+  it('gives S3 only to the functions that take files, each on its own folder (AWS14)', () => {
+    const { template } = staging;
+    const functions = template.findResources('AWS::Lambda::Function');
+    const policies = Object.values(template.findResources('AWS::IAM::Policy')) as Resource[];
+    const statementsOfRole = (roleId: string) =>
+      policies
+        .filter((policy) => JSON.stringify(policy.Properties.Roles).includes(`"${roleId}"`))
+        .flatMap(
+          (policy) => (policy.Properties.PolicyDocument as { Statement: Statement[] }).Statement,
+        );
+    for (const spec of EDGE_FUNCTIONS) {
+      const entry = Object.entries(functions).find(([, fn]) =>
+        JSON.stringify(fn).includes(`Edge Function ${spec.name} on Lambda`),
+      );
+      expect(entry, spec.name).toBeDefined();
+      const roleId = (
+        (entry?.[1] as Resource).Properties.Role as { 'Fn::GetAtt': [string, string] }
+      )['Fn::GetAtt'][0];
+      const s3 = statementsOfRole(roleId).filter((st) =>
+        actionsOf(st).some((action) => action.startsWith('s3:')),
+      );
+      if (!spec.files) {
+        expect(s3, spec.name).toEqual([]);
+        continue;
+      }
+      for (const statement of s3) {
+        expect(JSON.stringify(statement.Resource)).toContain(`/${spec.files.folder}/*`);
+      }
+      const allows = s3
+        .filter((st) => st.Effect === 'Allow')
+        .flatMap(actionsOf)
+        .sort();
+      expect(allows, spec.name).toEqual(
+        spec.files.write
+          ? ['s3:DeleteObjectTagging', 's3:GetObject', 's3:PutObject', 's3:PutObjectTagging']
+          : ['s3:GetObject'],
+      );
+      const denies = s3.filter((st) => st.Effect === 'Deny');
+      expect(denies.map((st) => st.Condition)).toEqual(
+        spec.files.write
+          ? [
+              { Null: { 's3:if-none-match': 'true' } },
+              { StringNotEquals: { 's3:RequestObjectTag/transport-upload': 'pending' } },
+            ]
+          : [],
+      );
+    }
+    expect(EDGE_FUNCTIONS.filter((spec) => spec.files).map((spec) => spec.name)).toEqual([
+      'shared-document-url',
+      'issue-client-cfdi',
+      'validate-carrier-cfdi',
+    ]);
   });
 
   it('signs service tokens with the signing key only, RS256 only, from tagged roles (AWS13)', () => {

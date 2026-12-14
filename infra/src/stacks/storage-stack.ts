@@ -19,6 +19,7 @@ import type { Construct } from 'constructs';
 import type { Stage, StageConfig } from '../config.js';
 import { ORIGIN_SECRET_NAME } from '../../functions/edge/origin.ts';
 import { BUCKETS } from '../../functions/storage-signer/core.js';
+import { PENDING_UPLOAD_DAYS, PENDING_UPLOAD_TAG } from '../../functions/storage-signer/pending.ts';
 import { reserveConcurrency } from './concurrency.js';
 import {
   dependOnStacks,
@@ -45,6 +46,14 @@ export interface StorageSettings {
   /** Days the S3 server access logs are kept. */
   readonly accessLogDays: number;
   readonly logRetention: logs.RetentionDays;
+  /**
+   * AWS14: whether the signer's data API secret starts as
+   * `{ "dataBackend": "aws" }` (PostgREST on AWS with the service token of
+   * AWS13) instead of an empty placeholder. Staging has no other database
+   * than Aurora; production keeps the placeholder until the cutover
+   * (docs/runbook-corte-aws.md §4, T+38).
+   */
+  readonly awsDataBackendByDefault: boolean;
 }
 
 export const STORAGE_SETTINGS: Record<Stage, StorageSettings> = {
@@ -62,6 +71,7 @@ export const STORAGE_SETTINGS: Record<Stage, StorageSettings> = {
     noncurrentVersionDays: 7,
     accessLogDays: 30,
     logRetention: logs.RetentionDays.ONE_MONTH,
+    awsDataBackendByDefault: true,
   },
   production: {
     // The web of the users today (Vercel). The own domain is added with it.
@@ -69,6 +79,7 @@ export const STORAGE_SETTINGS: Record<Stage, StorageSettings> = {
     noncurrentVersionDays: 30,
     accessLogDays: 365,
     logRetention: logs.RetentionDays.ONE_YEAR,
+    awsDataBackendByDefault: false,
   },
 };
 
@@ -80,6 +91,55 @@ export const STORAGE_PARAMETERS = {
   /** AWS15: the secret CloudFront sends to the signer (api-stack.ts). */
   originSecretArn: '/transport/storage/origin-secret-arn',
 } as const;
+
+/**
+ * Lets `role` sign uploads to and read one folder of the files bucket
+ * (`objects` is that folder's object ARN pattern, `<bucket ARN>/<folder>/*`),
+ * with the rules every presigned PUT must follow (AWS6, AWS14): it carries
+ * If-None-Match (never overwrites a file) and the pending tag (the lifecycle
+ * rule removes it if nobody confirms it). A presigned URL runs with the
+ * signer's role, so these denies bind every URL it signs. Used by the storage
+ * signer and by the Edge Functions on Lambda that take files
+ * (functions-stack.ts).
+ */
+export function grantFileFolder(
+  role: iam.Role,
+  objects: readonly string[],
+  access: { write: boolean },
+): void {
+  role.addToPolicy(
+    new iam.PolicyStatement({
+      sid: access.write ? 'PutAndGetFiles' : 'GetFiles',
+      actions: access.write
+        ? ['s3:PutObject', 's3:GetObject', 's3:PutObjectTagging', 's3:DeleteObjectTagging']
+        : ['s3:GetObject'],
+      resources: [...objects],
+    }),
+  );
+  if (!access.write) return;
+  role.addToPolicy(
+    new iam.PolicyStatement({
+      sid: 'NeverOverwrite',
+      effect: iam.Effect.DENY,
+      actions: ['s3:PutObject'],
+      resources: [...objects],
+      conditions: { Null: { 's3:if-none-match': 'true' } },
+    }),
+  );
+  role.addToPolicy(
+    new iam.PolicyStatement({
+      sid: 'UploadsArePending',
+      effect: iam.Effect.DENY,
+      actions: ['s3:PutObject'],
+      resources: [...objects],
+      conditions: {
+        StringNotEquals: {
+          [`s3:RequestObjectTag/${PENDING_UPLOAD_TAG.key}`]: PENDING_UPLOAD_TAG.value,
+        },
+      },
+    }),
+  );
+}
 
 const FUNCTIONS_DIR = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..', 'functions');
 const REPO_ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..', '..');
@@ -154,7 +214,7 @@ export class StorageStack extends Stack {
           // Browsers only PUT (the upload URL); downloads are redirects.
           allowedMethods: [s3.HttpMethods.PUT],
           allowedOrigins: [...settings.webOrigins],
-          allowedHeaders: ['content-type', 'if-none-match'],
+          allowedHeaders: ['content-type', 'if-none-match', 'x-amz-tagging'],
           maxAge: 3600,
         },
       ],
@@ -164,6 +224,16 @@ export class StorageStack extends Stack {
           noncurrentVersionExpiration: Duration.days(settings.noncurrentVersionDays),
           abortIncompleteMultipartUploadAfter: Duration.days(1),
         },
+        {
+          // AWS14: uploads signed and never confirmed (no storage.objects
+          // row, nobody can read them). Confirming removes the tag. The
+          // current version expires after a day and its noncurrent version
+          // a day later, so the file is gone in about two days.
+          id: 'unconfirmed-uploads',
+          tagFilters: { [PENDING_UPLOAD_TAG.key]: PENDING_UPLOAD_TAG.value },
+          expiration: Duration.days(PENDING_UPLOAD_DAYS),
+          noncurrentVersionExpiration: Duration.days(PENDING_UPLOAD_DAYS),
+        },
       ],
       // Documents of companies: never deleted with the stack.
       removalPolicy: RemovalPolicy.RETAIN,
@@ -171,14 +241,23 @@ export class StorageStack extends Stack {
 
     this.dataApiSecret = new secretsmanager.Secret(this, 'DataApiSecret', {
       description:
-        'Data API of the storage signer: dataApiUrl, anonKey and serviceRoleKey (AWS6). Filled in by hand.',
+        'Data API of the storage signer: dataApiUrl, anonKey and serviceRoleKey (AWS6), or dataBackend aws (AWS13). Filled in by hand.',
       // A placeholder the signer rejects (empty URL): it answers 503 until
-      // Mateo stores the real values. No key is ever in the template.
-      generateSecretString: {
-        secretStringTemplate: JSON.stringify({ dataApiUrl: '', anonKey: '' }),
-        generateStringKey: 'serviceRoleKey',
-        excludePunctuation: true,
-      },
+      // Mateo stores the real values. No key is ever in the template. AWS14:
+      // in staging it starts as { "dataBackend": "aws" }, which holds no key
+      // (the signer signs a service token in KMS); the generated value is an
+      // unused filler that Secrets Manager requires.
+      generateSecretString: settings.awsDataBackendByDefault
+        ? {
+            secretStringTemplate: JSON.stringify({ dataBackend: 'aws' }),
+            generateStringKey: 'unused',
+            excludePunctuation: true,
+          }
+        : {
+            secretStringTemplate: JSON.stringify({ dataApiUrl: '', anonKey: '' }),
+            generateStringKey: 'serviceRoleKey',
+            excludePunctuation: true,
+          },
       removalPolicy: production ? RemovalPolicy.RETAIN : RemovalPolicy.DESTROY,
     });
     Validations.of(this.dataApiSecret).acknowledge({
@@ -224,24 +303,9 @@ export class StorageStack extends Stack {
     // AWS13: confirm signs a service token for PostgREST on AWS.
     const serviceTokenKeyArn = grantServiceTokenSigning(role);
     const folders = BUCKETS.map((bucket) => this.bucket.arnForObjects(`${bucket}/*`));
-    role.addToPolicy(
-      new iam.PolicyStatement({
-        sid: 'PutAndGetFiles',
-        actions: ['s3:PutObject', 's3:GetObject'],
-        resources: folders,
-      }),
-    );
-    // A presigned upload runs with this role: refuse it unless it carries
-    // If-None-Match, so no URL this function signs can overwrite a file.
-    role.addToPolicy(
-      new iam.PolicyStatement({
-        sid: 'NeverOverwrite',
-        effect: iam.Effect.DENY,
-        actions: ['s3:PutObject'],
-        resources: [this.bucket.arnForObjects('*')],
-        conditions: { Null: { 's3:if-none-match': 'true' } },
-      }),
-    );
+    // A presigned upload runs with this role: refused unless it carries
+    // If-None-Match and the pending tag (grantFileFolder).
+    grantFileFolder(role, folders, { write: true });
     const filesId = this.getLogicalId(this.bucket.node.defaultChild as s3.CfnBucket);
     Validations.of(role).acknowledge(
       ...BUCKETS.map((bucket) => ({
@@ -330,8 +394,11 @@ export class StorageStack extends Stack {
   }
 }
 
+/** The id of the storage stack, for stacks that read its SSM parameters. */
+export const STORAGE_STACK_ID = 'TransportStorage';
+
 export const storageStacks: StackFactory = (scope, { config, env }) => {
-  const stack = new StorageStack(scope, 'TransportStorage', {
+  const stack = new StorageStack(scope, STORAGE_STACK_ID, {
     env,
     config,
     settings: STORAGE_SETTINGS[config.stage],

@@ -3,10 +3,12 @@
 // presigning itself is tested offline (aws.test.ts) with fake credentials.
 
 import {
+  DeleteObjectTaggingCommand,
   GetObjectCommand,
   HeadObjectCommand,
   NotFound,
   PutObjectCommand,
+  PutObjectTaggingCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
 import { GetSecretValueCommand, type SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
@@ -17,6 +19,7 @@ import {
   parseDataUrl,
 } from '../service-token/data-backend.ts';
 import { contentDisposition, type DataApiConfig, type StoredObject } from './core.js';
+import { PENDING_UPLOAD_TAG, PENDING_UPLOAD_TAGGING } from './pending.ts';
 
 /**
  * S3 client for presigning. Checksums only when an operation requires them:
@@ -31,12 +34,24 @@ export function createS3Client(region: string): S3Client {
   });
 }
 
+/** Headers the client sends with a presigned PUT; all of them are signed. */
+export function uploadHeaders(contentType: string): Record<string, string> {
+  return {
+    'Content-Type': contentType,
+    'If-None-Match': '*',
+    'x-amz-tagging': PENDING_UPLOAD_TAGGING,
+  };
+}
+
 /**
- * Presigned PUT. The signature covers the content type, the exact length and
- * If-None-Match (signed headers) and the uploader's id (x-amz-meta-owner,
- * moved to the query string): changing any of them breaks the signature, so
- * the client cannot upload something else, a bigger file, overwrite an
- * existing object or claim another uploader.
+ * Presigned PUT. The signature covers the content type, the exact length,
+ * If-None-Match and the pending tag (signed headers, AWS14) and the
+ * uploader's id (x-amz-meta-owner, moved to the query string): changing or
+ * leaving out any of them breaks the signature, so the client cannot upload
+ * something else, a bigger file, overwrite an existing object, skip the
+ * cleanup of unconfirmed uploads or claim another uploader. S3 reads object
+ * tags only from the x-amz-tagging header, so it is never hoisted to the
+ * query string.
  */
 export async function presignPut(
   s3: S3Client,
@@ -49,12 +64,58 @@ export async function presignPut(
     ContentType: input.contentType,
     ContentLength: input.size,
     IfNoneMatch: '*',
+    Tagging: PENDING_UPLOAD_TAGGING,
     Metadata: { owner: input.owner },
   });
   return getSignedUrl(s3, command, {
     expiresIn: input.expiresIn,
-    signableHeaders: new Set(['content-type', 'content-length', 'if-none-match']),
+    signableHeaders: new Set(['content-type', 'content-length', 'if-none-match', 'x-amz-tagging']),
+    unhoistableHeaders: new Set(['x-amz-tagging']),
   });
+}
+
+/** Confirms an upload: without the pending tag the lifecycle rule keeps it. */
+export async function confirmObject(s3: S3Client, bucket: string, key: string): Promise<void> {
+  await s3.send(new DeleteObjectTaggingCommand({ Bucket: bucket, Key: key }));
+}
+
+/** Puts the pending tag back on an object nobody will use: the lifecycle rule removes it. */
+export async function releaseObject(s3: S3Client, bucket: string, key: string): Promise<void> {
+  await s3.send(
+    new PutObjectTaggingCommand({
+      Bucket: bucket,
+      Key: key,
+      Tagging: { TagSet: [{ Key: PENDING_UPLOAD_TAG.key, Value: PENDING_UPLOAD_TAG.value }] },
+    }),
+  );
+}
+
+/**
+ * The bytes of an object, or null when it is missing or larger than
+ * `maxBytes` (the read stops there: a large object is never buffered).
+ */
+export async function readObject(
+  s3: S3Client,
+  bucket: string,
+  key: string,
+  maxBytes: number,
+): Promise<Uint8Array<ArrayBuffer> | null> {
+  let output;
+  try {
+    output = await s3.send(
+      new GetObjectCommand({ Bucket: bucket, Key: key, Range: `bytes=0-${maxBytes}` }),
+    );
+  } catch (error) {
+    const status = (error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
+    if (status === 404 || (error as { name?: string }).name === 'NoSuchKey') return null;
+    throw error;
+  }
+  // The range asks one byte more than allowed: getting it means the object is too large.
+  const bytes = output.Body ? await output.Body.transformToByteArray() : new Uint8Array();
+  if (bytes.byteLength > maxBytes) return null;
+  const copy = new Uint8Array(new ArrayBuffer(bytes.byteLength));
+  copy.set(bytes);
+  return copy;
 }
 
 /** Presigned GET, never cached by the browser; as a download when named. */

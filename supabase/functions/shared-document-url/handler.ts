@@ -23,11 +23,7 @@
 //
 // Paths, tokens, URLs and user ids never reach the logs.
 import { createLogger, type Logger } from '../../../packages/shared/src/observability/logger.ts';
-import {
-  isAwsStorageBackend,
-  objectKeyOf,
-  type ObjectStore,
-} from '../_shared/object-store.ts';
+import { isAwsStorageBackend, objectKeyOf, type ObjectStore } from '../_shared/object-store.ts';
 
 type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 

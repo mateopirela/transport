@@ -53,7 +53,12 @@ import {
   type CfdiIssue,
 } from '../../../packages/shared/src/freight/cfdi.ts';
 import { createLogger, type Logger } from '../../../packages/shared/src/observability/logger.ts';
-import { isAwsStorageBackend, objectKeyOf, type ObjectStore, type StoredFile } from './object-store.ts';
+import {
+  isAwsStorageBackend,
+  objectKeyOf,
+  type ObjectStore,
+  type StoredFile,
+} from './object-store.ts';
 
 type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 
@@ -449,7 +454,8 @@ async function multipartUpload(
         body: JSON.stringify({ prefixes: stored }),
       })
       .catch(() => null);
-    if (!removed?.ok) log.warn('could not remove the stored invoice files', { count: stored.length });
+    if (!removed?.ok)
+      log.warn('could not remove the stored invoice files', { count: stored.length });
   };
   // A failed or thrown upload is cleaned up with the files stored before it.
   // Storage may have kept the object of a request that threw: it is removed
@@ -503,9 +509,10 @@ function parseStep(raw: unknown, trip: string, direction: InvoiceDirection): Dir
     const shape = (value: unknown, extension: 'xml' | 'pdf') =>
       typeof value === 'string' &&
       value.startsWith(folder) &&
-      new RegExp(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.${extension}$`, 'u').test(
-        value.slice(folder.length),
-      );
+      new RegExp(
+        `^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.${extension}$`,
+        'u',
+      ).test(value.slice(folder.length));
     if (!shape(body.xmlPath, 'xml')) return null;
     const pdfPath = body.pdfPath === undefined || body.pdfPath === null ? null : body.pdfPath;
     if (pdfPath !== null && !shape(pdfPath, 'pdf')) return null;

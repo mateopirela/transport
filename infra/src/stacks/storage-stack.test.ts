@@ -118,7 +118,7 @@ describe('StorageStack', () => {
           {
             AllowedMethods: ['PUT'],
             AllowedOrigins: origins,
-            AllowedHeaders: ['content-type', 'if-none-match'],
+            AllowedHeaders: ['content-type', 'if-none-match', 'x-amz-tagging'],
             MaxAge: 3600,
           },
         ],
@@ -137,6 +137,42 @@ describe('StorageStack', () => {
     );
   });
 
+  it('deletes uploads never confirmed, and only those (AWS14)', () => {
+    for (const { template } of [staging, production]) {
+      const rules = (
+        filesBucket(template).Properties.LifecycleConfiguration as {
+          Rules: Record<string, unknown>[];
+        }
+      ).Rules;
+      expect(rules).toContainEqual({
+        Id: 'unconfirmed-uploads',
+        Status: 'Enabled',
+        TagFilters: [{ Key: 'transport-upload', Value: 'pending' }],
+        ExpirationInDays: 1,
+        NoncurrentVersionExpiration: { NoncurrentDays: 1 },
+      });
+      // The rule of old versions keeps no tag filter and no expiration of
+      // current versions: a confirmed file is never expired.
+      const others = rules.filter((rule) => rule.Id !== 'unconfirmed-uploads');
+      for (const rule of others) {
+        expect(rule.ExpirationInDays).toBeUndefined();
+        expect(rule.TagFilters).toBeUndefined();
+      }
+    }
+  });
+
+  it('starts the signer on PostgREST on AWS in staging and on a placeholder in production', () => {
+    staging.template.hasResourceProperties('AWS::SecretsManager::Secret', {
+      GenerateSecretString: Match.objectLike({
+        SecretStringTemplate: JSON.stringify({ dataBackend: 'aws' }),
+      }),
+    });
+    production.template.hasResourceProperties('AWS::SecretsManager::Secret', {
+      GenerateSecretString: Match.objectLike({ GenerateStringKey: 'serviceRoleKey' }),
+    });
+    expect(JSON.stringify(production.template.toJSON())).not.toContain('{\\"dataBackend');
+  });
+
   it('gives the signer only put and get in the five folders, and never an overwrite', () => {
     const { template } = staging;
     const policy = Object.values(template.findResources('AWS::IAM::Policy'))[0] as Resource;
@@ -145,7 +181,12 @@ describe('StorageStack', () => {
       (s) => s.Effect === 'Allow' && [s.Action].flat().some((a) => a.startsWith('s3:')),
     );
     expect(s3Allows).toHaveLength(1);
-    expect([s3Allows[0]?.Action].flat().sort()).toEqual(['s3:GetObject', 's3:PutObject']);
+    expect([s3Allows[0]?.Action].flat().sort()).toEqual([
+      's3:DeleteObjectTagging',
+      's3:GetObject',
+      's3:PutObject',
+      's3:PutObjectTagging',
+    ]);
     const folders = JSON.stringify(s3Allows[0]?.Resource);
     for (const folder of [
       '/chat/*',
@@ -162,6 +203,15 @@ describe('StorageStack', () => {
         Effect: 'Deny',
         Action: 's3:PutObject',
         Condition: { Null: { 's3:if-none-match': 'true' } },
+      }),
+    );
+    // AWS14: every upload it signs carries the pending tag.
+    expect(statements).toContainEqual(
+      expect.objectContaining({
+        Sid: 'UploadsArePending',
+        Effect: 'Deny',
+        Action: 's3:PutObject',
+        Condition: { StringNotEquals: { 's3:RequestObjectTag/transport-upload': 'pending' } },
       }),
     );
     // Nothing else of S3, no wildcard actions, no Resource "*".
@@ -191,7 +241,7 @@ describe('StorageStack', () => {
     const env = JSON.stringify(template.findResources('AWS::Lambda::Function'));
     expect(env).not.toMatch(/serviceRoleKey|anonKey|eyJ/u);
     template.hasResourceProperties('AWS::SecretsManager::Secret', {
-      GenerateSecretString: Match.objectLike({ GenerateStringKey: 'serviceRoleKey' }),
+      GenerateSecretString: Match.objectLike({ GenerateStringKey: 'unused' }),
     });
     template.hasResourceProperties('AWS::SecretsManager::Secret', {
       GenerateSecretString: Match.objectLike({ GenerateStringKey: 'EDGE_ORIGIN_SECRET' }),

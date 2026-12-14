@@ -8,12 +8,14 @@
 // "allowed" answer is signed. A token PostgREST rejects never gets a URL.
 //
 //   upload   -> presigned PUT (5 minutes) with the content type, the exact
-//               size, If-None-Match: * (never overwrites) and the uploader's
-//               id in the object metadata, all covered by the signature.
-//   confirm  -> after the PUT: HeadObject, same uploader, then the row of
-//               storage.objects through storage_register_object_service
-//               (service role). Until then the file cannot be read and
-//               submit_document refuses it.
+//               size, If-None-Match: * (never overwrites), the pending tag
+//               (AWS14) and the uploader's id in the object metadata, all
+//               covered by the signature.
+//   confirm  -> after the PUT: HeadObject, same uploader, the pending tag
+//               removed, then the row of storage.objects through
+//               storage_register_object_service (service role). Until then
+//               the file cannot be read and submit_document refuses it; if
+//               nobody confirms, the bucket's lifecycle rule deletes it.
 //   download -> presigned GET (1 to 300 seconds) of a file the user can read.
 
 import { isServiceToken } from '../service-token/token.ts';
@@ -64,6 +66,12 @@ export interface SignerDeps {
   }): Promise<string>;
   presignGet(input: { key: string; expiresIn: number; download?: string }): Promise<string>;
   headObject(key: string): Promise<StoredObject | null>;
+  /** Removes the pending tag (AWS14): the lifecycle rule keeps the object. */
+  confirmObject(key: string): Promise<void>;
+  /** Puts the pending tag back: the lifecycle rule removes the object. */
+  releaseObject(key: string): Promise<void>;
+  /** The headers the client must send with the presigned PUT (all signed). */
+  uploadHeaders(contentType: string): Record<string, string>;
   /** One JSON line per request. Never receives tokens, keys, paths or URLs. */
   log(entry: Record<string, unknown>): void;
 }
@@ -307,13 +315,7 @@ export async function handleRequest(
         owner: userId,
         expiresIn: UPLOAD_URL_SECONDS,
       });
-      return done(
-        respond(200, {
-          url,
-          headers: { 'Content-Type': parsed.contentType, 'If-None-Match': '*' },
-        }),
-        'signed',
-      );
+      return done(respond(200, { url, headers: deps.uploadHeaders(parsed.contentType) }), 'signed');
     }
 
     // confirm
@@ -321,6 +323,9 @@ export async function handleRequest(
     if (!stored) return done(respond(404, { error: 'not_uploaded' }), 'not_in_s3');
     if (stored.owner !== userId)
       return done(respond(403, { error: 'forbidden' }), 'other_uploader');
+    // The tag first (AWS14): a file with a row must never be removed by the
+    // lifecycle rule of unconfirmed uploads. Removing it twice is harmless.
+    await deps.confirmObject(key);
     const registered = await rpc(
       deps,
       config,
@@ -337,6 +342,12 @@ export async function handleRequest(
     );
     const outcome = typeof registered.body === 'string' ? registered.body : '';
     const status = registered.status === 200 ? REGISTER_STATUS[outcome] : undefined;
+    // The database refused the file (size or type of the bucket): no row was
+    // made, so it goes back to pending and the lifecycle rule removes it. On
+    // an unclear failure the tag stays off: a row may exist.
+    if (status !== undefined && status !== 200) {
+      await deps.releaseObject(key).catch(() => undefined);
+    }
     if (status === undefined) {
       const forbidden = registered.status === 403 || registered.status === 401;
       return done(

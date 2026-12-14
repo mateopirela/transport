@@ -22,6 +22,7 @@ export { smsStacks } from './sms-stack.js';
 // (no stack: the web deploys with the Amplify CLI in deploy-aws.yml, docs/release.md §7.5)
 
 // AWS5 · Database (Aurora or RDS PostgreSQL)
+export { databaseStacks } from './database-stack.js';
 
 // AWS6 · Files in S3
 
@@ -32,5 +33,3 @@ export { smsStacks } from './sms-stack.js';
 // AWS9 · Lambda functions
 
 // AWS10 · Realtime with AppSync Events
-
-export {};

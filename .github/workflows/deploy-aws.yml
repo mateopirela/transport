@@ -1,0 +1,143 @@
+name: Deploy AWS
+
+# AWS1 (docs/plan-aws.md §8, docs/release.md §7). Deploys the CDK app in
+# infra/ to the AWS account of a GitHub environment:
+#   - every push to main  -> staging (account transport-staging);
+#   - production only from a manual run (workflow_dispatch), never on push.
+# Production users stay on Supabase and Vercel until the cutover (D60): this
+# workflow does not touch them.
+#
+# Credentials: GitHub OIDC only, no long-lived keys. The job assumes the
+# environment's role (vars.AWS_DEPLOY_ROLE_ARN, created by
+# infra/bootstrap/account-baseline.yaml), which trusts only this repository
+# in that environment.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: AWS environment to deploy
+        required: true
+        type: choice
+        options: [staging, production]
+        default: staging
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  TURBO_TELEMETRY_DISABLED: 1
+
+jobs:
+  deploy:
+    name: deploy (${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'staging' }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # A push always deploys staging; only a manual run can pick production.
+    environment: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'staging' }}
+    # Never cancel a deployment halfway; runs of one environment queue up.
+    concurrency:
+      group: deploy-aws-${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'staging' }}
+      cancel-in-progress: false
+    env:
+      STAGE: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'staging' }}
+      # infra/src/config.ts deploys every stage to us-east-1; the bootstrap and
+      # the credentials must use the same region (checked below).
+      AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+      AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+    steps:
+      - name: Check the environment variables
+        env:
+          AWS_DEPLOY_ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+        run: |
+          if [ -z "$AWS_DEPLOY_ROLE_ARN" ] || [ -z "$AWS_ACCOUNT_ID" ]; then
+            echo "::error::Set AWS_DEPLOY_ROLE_ARN and AWS_ACCOUNT_ID in the '$STAGE' environment (docs/release.md §7)."
+            exit 1
+          fi
+          if [ "$AWS_REGION" != "us-east-1" ]; then
+            echo "::error::AWS_REGION is '$AWS_REGION', but the stacks deploy to us-east-1 (infra/src/config.ts). Change both together."
+            exit 1
+          fi
+          case "$AWS_DEPLOY_ROLE_ARN" in
+            "arn:aws:iam::$AWS_ACCOUNT_ID:role/"*) ;;
+            *)
+              echo "::error::AWS_DEPLOY_ROLE_ARN is not a role of account $AWS_ACCOUNT_ID."
+              exit 1
+              ;;
+          esac
+
+      # Third-party actions are pinned to full commit SHAs (tag in the comment).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # Same checks as the PR (cdk-nag and assertions) before touching the account.
+      - name: Test the infrastructure
+        run: pnpm --filter @transport/infra test
+
+      - name: Assume the deploy role (OIDC)
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: transport-deploy-${{ github.run_id }}
+          role-duration-seconds: 3600
+          aws-region: ${{ env.AWS_REGION }}
+
+      # The role must belong to the environment's account: a wrong variable
+      # can never deploy staging into production or the other way round.
+      - name: Check the AWS account
+        run: |
+          account=$(aws sts get-caller-identity --query Account --output text)
+          if [ "$account" != "$AWS_ACCOUNT_ID" ]; then
+            echo "::error::The credentials belong to account $account, not to $AWS_ACCOUNT_ID ($STAGE)."
+            exit 1
+          fi
+
+      # CDK needs its bootstrap stack (CDKToolkit) once per account and region.
+      # It is created only when missing; a broken one stops the run so a person
+      # looks at it (docs/release.md §7.3) instead of being deleted here.
+      - name: Bootstrap CDK if missing
+        working-directory: infra
+        run: |
+          if out=$(aws cloudformation describe-stacks --stack-name CDKToolkit \
+              --query 'Stacks[0].StackStatus' --output text 2>&1); then
+            status=$out
+          elif printf '%s' "$out" | grep -q 'does not exist'; then
+            status=MISSING
+          else
+            echo "::error::Could not read the CDKToolkit stack: $out"
+            exit 1
+          fi
+          echo "CDKToolkit: $status"
+          case "$status" in
+            MISSING)
+              pnpm exec cdk bootstrap "aws://$AWS_ACCOUNT_ID/$AWS_REGION" \
+                --termination-protection -c stage="$STAGE"
+              ;;
+            CREATE_COMPLETE | UPDATE_COMPLETE | UPDATE_ROLLBACK_COMPLETE | IMPORT_COMPLETE) ;;
+            *)
+              aws cloudformation describe-stack-events --stack-name CDKToolkit \
+                --query 'StackEvents[?contains(ResourceStatus, `FAILED`)].[Timestamp,LogicalResourceId,ResourceStatusReason]' \
+                --output text | head -20
+              echo "::error::CDKToolkit is in state $status. See docs/release.md §7.3."
+              exit 1
+              ;;
+          esac
+
+      - name: Deploy every stack
+        working-directory: infra
+        run: |
+          pnpm exec cdk deploy --all --require-approval never --strict \
+            --progress events -c stage="$STAGE"

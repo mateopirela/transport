@@ -68,6 +68,36 @@ jobs:
 
       - run: pnpm audit --audit-level high
 
+  # AWS infrastructure (AWS1): synthesizes the CDK app in infra/ for staging
+  # and production with cdk-nag (an error or, with --strict, a warning fails)
+  # and runs its assertion tests. No AWS credentials: stacks are synthesized
+  # without an account and nothing is deployed (that is deploy-aws.yml).
+  infra:
+    name: infra (cdk synth)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      AWS_EC2_METADATA_DISABLED: 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Test the infrastructure (assertions and cdk-nag)
+        run: pnpm --filter @transport/infra test
+
+      - name: Synthesize staging and production
+        run: pnpm --filter @transport/infra synth
+
   # Mobile app (B17): bundles the Expo app for iOS and Android so a broken
   # import, route or config plugin fails the PR, not the next native build.
   mobile:

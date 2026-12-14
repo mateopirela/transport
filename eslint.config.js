@@ -16,6 +16,7 @@ export default defineConfig(
       '**/build/**',
       '**/coverage/**',
       '**/.turbo/**',
+      '**/cdk.out/**',
       '.claude/**',
       'apps/mobile/.expo/**',
       'apps/mobile/ios/**',

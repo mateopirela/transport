@@ -1,0 +1,26 @@
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { App } from 'aws-cdk-lib';
+
+/** An app that synthesizes into its own temporary folder (tests only). */
+export function testApp(): App {
+  return new App({ outdir: mkdtempSync(join(tmpdir(), 'transport-infra-')) });
+}
+
+interface ValidationReport {
+  readonly pluginReports: readonly {
+    readonly pluginName: string;
+    readonly violations: readonly { readonly ruleName: string; readonly severity: string }[];
+  }[];
+}
+
+/** Rule names reported by the validation plugins (cdk-nag and others). */
+export function validationViolations(app: App): string[] {
+  const report = JSON.parse(
+    readFileSync(join(app.outdir, 'validation-report.json'), 'utf8'),
+  ) as ValidationReport;
+  return report.pluginReports.flatMap((plugin) =>
+    plugin.violations.map((v) => `${plugin.pluginName}:${v.ruleName}:${v.severity}`),
+  );
+}

@@ -2,6 +2,7 @@ packages:
   - apps/*
   - packages/*
   - e2e
+  - infra
 
 # Single source of truth for versions shared by several workspaces.
 catalog:
@@ -29,9 +30,11 @@ minimumReleaseAgeExclude:
 
 # Install scripts are denied unless listed. @sentry/cli (B25, via
 # @sentry/react-native) gets its binary from a platform optional dependency;
-# its postinstall download is not needed.
+# its postinstall download is not needed. esbuild (AWS1, via tsx in infra/)
+# also gets its binary from a platform optional dependency.
 allowBuilds:
   '@sentry/cli': false
+  esbuild: false
 
 # Patched releases of transitive dependencies (Expo and React Native tooling):
 # cross-spawn GHSA-ghv9-86vm-4v8m, ws GHSA-37g9-w4hg-h9qr.

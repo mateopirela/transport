@@ -44,6 +44,8 @@ jobs:
       cancel-in-progress: false
     env:
       STAGE: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'staging' }}
+      # infra/src/config.ts deploys every stage to us-east-1; the bootstrap and
+      # the credentials must use the same region (checked below).
       AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
       AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
     steps:
@@ -53,6 +55,10 @@ jobs:
         run: |
           if [ -z "$AWS_DEPLOY_ROLE_ARN" ] || [ -z "$AWS_ACCOUNT_ID" ]; then
             echo "::error::Set AWS_DEPLOY_ROLE_ARN and AWS_ACCOUNT_ID in the '$STAGE' environment (docs/release.md §7)."
+            exit 1
+          fi
+          if [ "$AWS_REGION" != "us-east-1" ]; then
+            echo "::error::AWS_REGION is '$AWS_REGION', but the stacks deploy to us-east-1 (infra/src/config.ts). Change both together."
             exit 1
           fi
           case "$AWS_DEPLOY_ROLE_ARN" in

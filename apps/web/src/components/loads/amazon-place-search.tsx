@@ -1,7 +1,7 @@
 'use client';
 
 import { loadsCopy } from '@transport/shared';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 
 import { Input } from '@/components/ui/input';
 import {
@@ -11,6 +11,7 @@ import {
   isPermanentPlacesError,
   type PlaceSuggestion,
 } from '@/lib/maps/amazon-places';
+import { createPickGuard } from '@/lib/maps/pick-guard';
 import { amazonLocationRegion } from '@/lib/maps/provider';
 import type { PlaceValue } from '@/lib/loads/form';
 import { placeFromAmazon } from '@/lib/loads/places';
@@ -42,16 +43,23 @@ export function AmazonPlaceSearch({
 }) {
   const listId = useId();
   const [query, setQuery] = useState('');
+  // What is searched: only what the person types (a pick fills `query` with
+  // the suggestion's title and must not search it again, each request is billed).
+  const [search, setSearch] = useState('');
   const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const [searching, setSearching] = useState(false);
-  // Only the latest pick may update the field (details load asynchronously).
-  const latest = useRef(0);
+  // Only the latest pick, while this search is on screen, may update the field
+  // (details load asynchronously; see pick-guard.ts).
+  const [guard] = useState(createPickGuard);
   const region = amazonLocationRegion();
 
+  // Leaving the screen, or giving way to the presets, drops any pending pick.
+  useEffect(() => () => guard.invalidate(), [guard]);
+
   useEffect(() => {
-    const typed = query.trim();
+    const typed = search.trim();
     if (typed.length < MIN_QUERY_LENGTH) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
@@ -77,10 +85,10 @@ export function AmazonPlaceSearch({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query, apiKey, region, onFailure]);
+  }, [search, apiKey, region, onFailure]);
 
   async function pick(suggestion: PlaceSuggestion) {
-    const request = ++latest.current;
+    const request = guard.start();
     setQuery(suggestion.title);
     setOpen(false);
     setSuggestions([]);
@@ -88,9 +96,9 @@ export function AmazonPlaceSearch({
     try {
       const fields = await getPlace(suggestion.id, { key: apiKey, region });
       const place = placeFromAmazon(fields);
-      if (request === latest.current) onSelect(place, place ? null : c.placeIncomplete);
+      if (guard.isCurrent(request)) onSelect(place, place ? null : c.placeIncomplete);
     } catch (error: unknown) {
-      if (request !== latest.current) return;
+      if (!guard.isCurrent(request)) return;
       onSelect(null, c.placeError);
       // A refused GetPlace (the key allows Autocomplete but not details) fails
       // every pick: use the presets. A transient error lets the person pick again.
@@ -98,7 +106,8 @@ export function AmazonPlaceSearch({
     }
   }
 
-  const showList = open && query.trim().length >= MIN_QUERY_LENGTH;
+  // After a pick the field shows its title, not something to search.
+  const showList = open && query === search && search.trim().length >= MIN_QUERY_LENGTH;
   return (
     <div className="relative">
       <Input
@@ -116,9 +125,10 @@ export function AmazonPlaceSearch({
         maxLength={200}
         onChange={(event) => {
           // Typing again discards the picked place (and any details still loading).
-          latest.current += 1;
+          guard.invalidate();
           onSelect(null, null);
           setQuery(event.target.value);
+          setSearch(event.target.value);
           setOpen(true);
           if (event.target.value.trim().length < MIN_QUERY_LENGTH) setSuggestions([]);
         }}

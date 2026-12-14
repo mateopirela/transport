@@ -70,7 +70,7 @@ Actions → AWS rehearsal and data copy → Run workflow → `source = demo`, `e
 1. Levanta Supabase en el runner con las migraciones, la seed y un PDF en `trip-documents`.
 2. Copia con los mismos scripts del corte: `dump-source.sh` en solo lectura, la tarea de restauración en Aurora de staging y `copy-storage.sh` al bucket de archivos.
 3. Crea usuarios de Cognito para seis cuentas demo (`rehearsal-accounts.sh`, contraseñas al azar en cada corrida).
-4. Compila la web con todos los backends en AWS (Cognito, PostgREST, AppSync Events y S3; sin Supabase) y la despliega al entorno `rehearsal` de la app de Amplify de staging.
+4. Compila la web con todos los backends en AWS (Cognito, PostgREST, AppSync Events y S3; sin Supabase) y la despliega al entorno `preview` de la app de Amplify de staging (el plan de la app admite dos entornos, `preview` y `production`, y no se pudo crear un tercero). Al terminar quita las variables del ensayo de `preview`, así el siguiente Deploy AWS lo deja como lo dejó AWS4. No hacer merge a `main` durante el ensayo: el job `web` de Deploy AWS usa el mismo entorno.
 5. Corre [e2e/aws/rehearsal.spec.ts](../e2e/aws/rehearsal.spec.ts): anónimo redirigido a iniciar sesión; cliente, Gerente, coordinadores y hombre-camión entran con Cognito y leen por PostgREST; RLS en Aurora separa unidades de negocio y empresas; una sesión con un token que Cognito no firmó no recibe datos.
 
 El reporte y las capturas quedan como artefacto del job (solo datos demo).
@@ -219,3 +219,4 @@ Se llena con cada corrida de §3.1 (fecha, commit, duración de la copia, result
 | Fecha | Commit | Copia | E2E | Job |
 | --- | --- | --- | --- | --- |
 | 2026-12-14 | `029df62` | Dump, archivos y subida del dump bien; la tarea falló sin cambiar nada: `permission denied for function alter_job` (el usuario maestro de Aurora no puede ejecutar `cron.alter_job`). Corregido con `update cron.job` | No corrió | [49366110520](https://github.com/mateopirela/transport/actions/runs/49366110520) |
+| 2026-12-14 | `#161` | Bien: 15 cuentas, 1 archivo, 7 tareas de pg_cron activas al terminar; el archivo en S3 con su tamaño; 6 usuarios de Cognito | No corrió: Amplify no dejó crear el entorno `rehearsal` (límite de entornos del plan). Se usa `preview` | [49371147852](https://github.com/mateopirela/transport/actions/runs/49371147852) |

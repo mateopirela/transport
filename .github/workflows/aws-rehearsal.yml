@@ -6,7 +6,7 @@ name: AWS rehearsal and data copy
 #   source = demo (default; staging only): a local Supabase stack in this
 #     runner with the migrations and the demo seed, plus one test file, is
 #     the source. The copy runs exactly as it will from production; then the
-#     web is deployed to the Amplify environment `rehearsal` with every
+#     web is deployed to the Amplify environment `preview` with every
 #     backend on AWS (Cognito, PostgREST, AppSync Events, S3) and the
 #     Playwright specs of e2e/aws run against it.
 #
@@ -75,7 +75,12 @@ jobs:
       AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
       COPY_ID: ${{ github.run_id }}-${{ github.run_attempt }}
       AMPLIFY_APP: transport-web
-      AMPLIFY_ENV: rehearsal
+      # The plan of the staging Amplify app allows two environments (preview
+      # and production); the first rehearsal could not create a third. The
+      # rehearsal uses preview, the test environment of deploy-aws.yml, and
+      # removes its runtime variables at the end, so the next Deploy AWS
+      # leaves preview as AWS4 made it.
+      AMPLIFY_ENV: preview
       AWS_AMPLIFY_TELEMETRY: '0'
     steps:
       - name: Check the inputs and the environment variables
@@ -338,9 +343,6 @@ jobs:
           DATA_URL: ${{ steps.settings.outputs.data_url }}
         run: |
           set -o pipefail
-          if ! aws amplifygen3 env get --env "$AMPLIFY_ENV" > /dev/null 2>&1; then
-            aws amplifygen3 env create --name "$AMPLIFY_ENV"
-          fi
           aws amplifygen3 var set AUTH_BACKEND cognito -e "$AMPLIFY_ENV"
           aws amplifygen3 var set COGNITO_REGION "$AWS_REGION" -e "$AMPLIFY_ENV"
           aws amplifygen3 var set COGNITO_WEB_CLIENT_ID "$CLIENT_ID" -e "$AMPLIFY_ENV"
@@ -368,6 +370,14 @@ jobs:
           E2E_AWS_ACCOUNTS: ${{ runner.temp }}/aws-accounts.json
           E2E_SCREENSHOTS_DIR: ${{ github.workspace }}/e2e/aws-screenshots
         run: pnpm --filter @transport/e2e exec playwright test -c playwright.aws.config.ts
+
+      - name: Remove the rehearsal variables from Amplify
+        if: always() && inputs.step == 'copy' && inputs.source == 'demo'
+        working-directory: apps/web
+        run: |
+          for name in AUTH_BACKEND COGNITO_REGION COGNITO_WEB_CLIENT_ID DATA_BACKEND DATA_URL; do
+            aws amplifygen3 var unset "$name" -e "$AMPLIFY_ENV" || echo "::warning::Could not remove $name from $AMPLIFY_ENV."
+          done
 
       # Demo data only (the seed of supabase/seed.sql), never production's.
       - name: Upload the report and the screenshots

@@ -182,6 +182,24 @@ describe('SmsStack', () => {
     });
   });
 
+  it('lets only the alarms of this account publish to the alarm topic', () => {
+    staging.hasResourceProperties('AWS::SNS::TopicPolicy', {
+      PolicyDocument: {
+        Statement: Match.arrayWith([
+          Match.objectLike({
+            Effect: 'Allow',
+            Principal: { Service: 'cloudwatch.amazonaws.com' },
+            Action: 'sns:Publish',
+            Condition: {
+              StringEquals: { 'aws:SourceAccount': { Ref: 'AWS::AccountId' } },
+              ArnLike: { 'aws:SourceArn': Match.anyValue() },
+            },
+          }),
+        ]),
+      },
+    });
+  });
+
   it('publishes the names Cognito (AWS7) needs in SSM', () => {
     for (const name of Object.values(SMS_PARAMETERS)) {
       staging.hasResourceProperties('AWS::SSM::Parameter', { Name: name, Type: 'String' });

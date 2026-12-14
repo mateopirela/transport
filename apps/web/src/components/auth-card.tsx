@@ -1,7 +1,7 @@
 import { authErrors } from '@transport/shared';
 
 import { Notice } from '@/components/ui/notice';
-import { supabaseEnv } from '@/lib/env';
+import { authConfigured } from '@/lib/auth/cognito';
 import { cn } from '@/lib/utils';
 
 /**
@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils';
  * form straight on the page (its fields are the cells) and, under a hairline,
  * the links. `wide` for the long forms (registration). It centres itself in
  * the column while it fits and starts at the top when it does not. Warns
- * when Supabase is not configured.
+ * when the access service (Supabase or Cognito, AUTH_BACKEND) is not configured.
  */
 export function AuthCard({
   title,
@@ -31,7 +31,7 @@ export function AuthCard({
         <p className="text-callout text-text-dim">{description}</p>
       </div>
       <div className="space-y-5">
-        {!supabaseEnv() && <Notice tone="info">{authErrors.notConfigured}</Notice>}
+        {!authConfigured() && <Notice tone="info">{authErrors.notConfigured}</Notice>}
         {children}
       </div>
       {footer && (

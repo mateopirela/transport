@@ -23,13 +23,20 @@ export { PENDING_COMPANY_KEY };
 export async function registerCompany(
   supabase: Supabase,
   company: CompanyRegistrationValues,
+  options: {
+    /** Drops the saved company (Cognito keeps it in custom:signup, AWS12). */
+    clearPending?: () => Promise<unknown>;
+  } = {},
 ): Promise<{ error?: AuthErrorKey }> {
   const { error } = await supabase.rpc('register_company', {
     p_payload: registerCompanyPayload(company),
   });
   if (error) return { error: authErrorKey(error) };
   // Best effort: a stale copy is harmless because the RPC refuses a second company.
-  await supabase.auth.updateUser({ data: { [PENDING_COMPANY_KEY]: null } });
+  const clear =
+    options.clearPending ??
+    (() => supabase.auth.updateUser({ data: { [PENDING_COMPANY_KEY]: null } }));
+  await clear().catch(() => undefined);
   return {};
 }
 

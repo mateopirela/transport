@@ -2,7 +2,20 @@ import { createServerClient } from '@supabase/ssr';
 import type { Database } from '@transport/shared';
 import { NextResponse, type NextRequest } from 'next/server';
 
-import { COGNITO_COOKIES, joinSession } from './lib/auth/cognito-cookies';
+import {
+  cognitoSettings,
+  CognitoAuthError,
+  createCognitoClient,
+  type CognitoSession,
+} from '@transport/shared';
+
+import {
+  COGNITO_COOKIES,
+  cookieOptions,
+  joinSession,
+  SESSION_MAX_AGE_SECONDS,
+  splitSession,
+} from './lib/auth/cognito-cookies';
 import { createAwsDataClient, webDataConfig } from './lib/data-backend';
 import { supabaseEnv } from './lib/env';
 import { resolveRoute } from './lib/routing';
@@ -34,11 +47,36 @@ export async function proxy(request: NextRequest) {
   const data = webDataConfig();
   if (data.backend === 'aws') {
     // PostgREST on AWS (AWS8): the Cognito session of the httpOnly cookies.
-    // The proxy only reads it; refreshing belongs to Server Actions and
-    // Route Handlers (lib/auth/cognito.ts). With an expired access token
-    // and a refresh token, the page decides (requireAccess refreshes for
-    // its own render), so no optimistic redirect is made here.
-    const stored = cognitoStoredSession(request);
+    // An expired access token is refreshed here (AWS12) and the new cookies
+    // go both to this request (so the page renders with them) and to the
+    // browser. If Cognito cannot be reached the page decides (requireAccess
+    // refreshes for its own render), so no optimistic redirect is made.
+    let stored = cognitoStoredSession(request);
+    if (stored && !stored.fresh) {
+      const refreshed = await refreshCognitoSession(stored.refreshToken);
+      if (refreshed === 'ended') {
+        request.cookies.delete(COGNITO_COOKIES.session);
+        request.cookies.delete(COGNITO_COOKIES.refresh);
+        response = NextResponse.next({ request });
+        response.cookies.delete(COGNITO_COOKIES.session);
+        response.cookies.delete(COGNITO_COOKIES.refresh);
+        stored = null;
+      } else if (refreshed) {
+        const parts = splitSession(JSON.stringify(refreshed));
+        if (parts) {
+          request.cookies.set(COGNITO_COOKIES.session, parts.session);
+          request.cookies.set(COGNITO_COOKIES.refresh, parts.refresh);
+          response = NextResponse.next({ request });
+          const options = cookieOptions(
+            SESSION_MAX_AGE_SECONDS,
+            process.env.NODE_ENV === 'production',
+          );
+          response.cookies.set(COGNITO_COOKIES.session, parts.session, options);
+          response.cookies.set(COGNITO_COOKIES.refresh, parts.refresh, options);
+          stored = { accessToken: refreshed.accessToken, refreshToken: parts.refresh, fresh: true };
+        }
+      }
+    }
     if (stored?.fresh) {
       viewer = await loadViewer(createAwsDataClient(data.url, async () => stored.accessToken));
       const end =
@@ -106,22 +144,66 @@ export async function proxy(request: NextRequest) {
   return redirect;
 }
 
+/** Cognito's answers that end a session (as in packages/shared/src/auth/session.ts). */
+const SESSION_ENDED = new Set([
+  'NotAuthorizedException',
+  'UserNotFoundException',
+  'UserNotConfirmedException',
+  'PasswordResetRequiredException',
+]);
+
+/**
+ * A new access token for the refresh token of the cookies (AWS12): the new
+ * session, 'ended' when Cognito says the refresh token is no longer valid
+ * (revoked, expired, account gone), or null when it could not be asked
+ * (not configured, network, rate limit), so the cookies stay.
+ */
+async function refreshCognitoSession(
+  refreshToken: string,
+): Promise<CognitoSession | 'ended' | null> {
+  const settings = cognitoSettings({
+    region: process.env.COGNITO_REGION,
+    clientId: process.env.COGNITO_WEB_CLIENT_ID,
+  });
+  if (!settings) return null;
+  try {
+    return await createCognitoClient(settings, (url, init) => fetch(url, init)).refresh(
+      refreshToken,
+    );
+  } catch (error) {
+    return error instanceof CognitoAuthError && SESSION_ENDED.has(error.cognitoType)
+      ? 'ended'
+      : null;
+  }
+}
+
 /** The Cognito session in the request's cookies, and whether its access token is still usable. */
 function cognitoStoredSession(
   request: NextRequest,
-): { accessToken: string; fresh: boolean } | null {
+): { accessToken: string; refreshToken: string; fresh: boolean } | null {
   const json = joinSession(
     request.cookies.get(COGNITO_COOKIES.session)?.value,
     request.cookies.get(COGNITO_COOKIES.refresh)?.value,
   );
   if (!json) return null;
   try {
-    const { accessToken, expiresAt } = JSON.parse(json) as {
+    const { accessToken, refreshToken, expiresAt } = JSON.parse(json) as {
       accessToken?: unknown;
+      refreshToken?: unknown;
       expiresAt?: unknown;
     };
-    if (typeof accessToken !== 'string' || typeof expiresAt !== 'number') return null;
-    return { accessToken, fresh: expiresAt - 30 > Math.floor(Date.now() / 1000) };
+    if (
+      typeof accessToken !== 'string' ||
+      typeof refreshToken !== 'string' ||
+      typeof expiresAt !== 'number'
+    ) {
+      return null;
+    }
+    return {
+      accessToken,
+      refreshToken,
+      fresh: expiresAt - 30 > Math.floor(Date.now() / 1000),
+    };
   } catch {
     return null;
   }

@@ -10,6 +10,8 @@ import { authErrorMessage } from '../auth-errors';
 import { secondFactorErrorMessage } from './second-factor-errors';
 import {
   CHALLENGE_MAX_AGE_SECONDS,
+  decodePending,
+  encodePending,
   cookieOptions,
   decodeChallenge,
   encodeChallenge,
@@ -97,5 +99,37 @@ describe('Cognito errors in the web copy', () => {
     expect(
       secondFactorErrorMessage(toCognitoAuthError('CodeMismatchException', '', 400, 'mfa')),
     ).not.toBe(authErrors.generic);
+  });
+});
+
+describe('pending sign-up and recovery cookies (AWS12)', () => {
+  it('keeps the email, the next path and the masked destination', () => {
+    const value = encodePending('ana@example.com', '/invitacion/abc', 'a***@e***');
+    expect(decodePending(value)).toEqual({
+      email: 'ana@example.com',
+      next: '/invitacion/abc',
+      destination: 'a***@e***',
+    });
+    expect(decodePending(encodePending('ana@example.com'))).toEqual({
+      email: 'ana@example.com',
+      next: null,
+      destination: null,
+    });
+  });
+
+  it('reads a missing or broken cookie as nothing pending', () => {
+    expect(decodePending(undefined)).toBeNull();
+    expect(decodePending('not json')).toBeNull();
+    expect(decodePending(JSON.stringify({ email: '' }))).toBeNull();
+    expect(decodePending(JSON.stringify({ next: '/x' }))).toBeNull();
+  });
+
+  it('maps a Pre sign-up refusal to the taken email on its field', () => {
+    const error = toCognitoAuthError(
+      'UserLambdaValidationException',
+      'PreSignUp failed with error ACCOUNT_IN_SUPABASE.',
+      400,
+    );
+    expect(authErrorMessage(error)).toBe(authErrors.emailTaken);
   });
 });

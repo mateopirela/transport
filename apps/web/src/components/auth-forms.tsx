@@ -45,6 +45,11 @@ import {
   signUpCoordinator,
   updatePassword,
 } from '@/lib/auth/actions';
+import {
+  confirmCognitoPasswordReset,
+  confirmSignUpCode,
+  resendSignUpCode,
+} from '@/lib/auth/cognito-actions';
 import { formEntries, invalidForm, type FormState } from '@/lib/forms';
 import { paths } from '@/lib/routing';
 import { cn } from '@/lib/utils';
@@ -695,12 +700,88 @@ export function ForgotPasswordForm() {
   );
 }
 
-export function ResetPasswordForm() {
+/** `askCurrent` with Cognito (AWS12): changing the password asks for the current one. */
+export function ResetPasswordForm({ askCurrent = false }: { askCurrent?: boolean }) {
   const c = authCopy.resetPassword;
   return (
     <ActionForm action={updatePassword} submit={c.submit} pending={c.pending}>
       {(state) => (
         <>
+          {askCurrent && (
+            <Field
+              name="currentPassword"
+              type="password"
+              autoComplete="current-password"
+              label={f.currentPassword}
+              state={state}
+            />
+          )}
+          <Field
+            name="password"
+            type="password"
+            autoComplete="new-password"
+            label={f.newPassword}
+            hint={f.passwordHint}
+            state={state}
+          />
+          <Field
+            name="passwordConfirmation"
+            type="password"
+            autoComplete="new-password"
+            label={f.passwordConfirmation}
+            state={state}
+          />
+        </>
+      )}
+    </ActionForm>
+  );
+}
+
+/** The 6 digits of an email code (AWS12): the phone keyboard and the code to paste. */
+function EmailCodeField({ state }: { state: FormState }) {
+  return (
+    <Field
+      name="code"
+      label={f.emailCode}
+      hint={f.emailCodeHint}
+      state={state}
+      inputMode="numeric"
+      autoComplete="one-time-code"
+      maxLength={7}
+      required
+      autoFocus
+    />
+  );
+}
+
+/** /verificar-correo with Cognito: the sign-up code, and another one if it did not arrive. */
+export function SignUpCodeForm() {
+  const c = authCopy.emailCode;
+  return (
+    <div className="space-y-5">
+      <ActionForm action={confirmSignUpCode} submit={c.submit} pending={c.pending}>
+        {(state) => <EmailCodeField state={state} />}
+      </ActionForm>
+      <ActionForm
+        action={resendSignUpCode}
+        submit={c.resend}
+        pending={c.resending}
+        submitVariant="secondary"
+      >
+        {() => null}
+      </ActionForm>
+    </div>
+  );
+}
+
+/** /recuperar/codigo: the recovery code and the new password. */
+export function RecoveryCodeForm() {
+  const c = authCopy.recoveryCode;
+  return (
+    <ActionForm action={confirmCognitoPasswordReset} submit={c.submit} pending={c.pending}>
+      {(state) => (
+        <>
+          <EmailCodeField state={state} />
           <Field
             name="password"
             type="password"

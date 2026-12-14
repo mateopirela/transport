@@ -1,4 +1,9 @@
-import { createCognitoClient, createCognitoSessionStore } from '@transport/shared';
+import {
+  createCognitoClient,
+  createCognitoSessionStore,
+  resolveDataConfig,
+  syncCognitoAccountWithToken,
+} from '@transport/shared';
 
 import type { AuthBackend } from './auth';
 import { createSupabaseAuthBackend } from './auth-backend';
@@ -33,9 +38,34 @@ export const cognitoSessions = cognito
     })
   : null;
 
+/**
+ * AWS12: registration and its code on Cognito only with the data on AWS too
+ * (the same condition as usesAwsData in supabase.ts, read here without
+ * importing it, which imports this file).
+ */
+const dataConfig = resolveDataConfig(
+  process.env.EXPO_PUBLIC_DATA_BACKEND,
+  process.env.EXPO_PUBLIC_DATA_URL,
+);
+const accountFlows = cognito !== null && dataConfig.backend === 'aws';
+
 export function createAuthBackend(client: Supabase): AuthBackend {
   const data = createSupabaseAuthBackend(client);
   return cognito && cognitoSessions
-    ? createCognitoAuthBackend({ cognito, sessions: cognitoSessions, data })
+    ? createCognitoAuthBackend({
+        cognito,
+        sessions: cognitoSessions,
+        data,
+        accountFlows,
+        // The new session is not saved yet, so this call carries its own token.
+        sync: (session) =>
+          dataConfig.backend === 'aws'
+            ? syncCognitoAccountWithToken({
+                url: dataConfig.url,
+                accessToken: session.accessToken,
+                idToken: session.idToken,
+              })
+            : Promise.resolve({ error: null }),
+      })
     : data;
 }

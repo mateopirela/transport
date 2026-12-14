@@ -1,10 +1,22 @@
-import { CognitoAuthError, type CognitoClient, type CognitoSessionStore } from '@transport/shared';
+import {
+  CognitoAuthError,
+  encodeSignupMetadata,
+  signupMetadataFromIdToken,
+  withoutPendingCompany,
+  type CognitoClient,
+  type CognitoSession,
+  type CognitoSessionStore,
+} from '@transport/shared';
 
 import type { AuthBackend } from './auth';
 
 // The app's access flows on Amazon Cognito (AWS7, AUTH_BACKEND=cognito):
-// sign-in, sign-out and the phone code. Registration keeps going to
-// Supabase until the cutover. What is data and not
+// sign-in, sign-out and the phone code. With the data on AWS too (AWS12,
+// `accountFlows`) the registration is Cognito's as well: the email gets a
+// 6-digit code typed in the app, the sign-up's metadata waits in
+// custom:signup, and every sign-in and confirmed phone reaches Postgres
+// through `sync` (public.cognito_sync_account). With the data on Supabase
+// the registration keeps going to Supabase. What is data and not
 // access (invitations, the company, the terms, profiles.phone) keeps going
 // to the database through `data` (Supabase today, PostgREST on AWS with
 // DATA_BACKEND=aws in AWS8).
@@ -32,8 +44,13 @@ export function createCognitoAuthBackend(deps: {
   sessions: CognitoSessionStore;
   /** The backend that answers the data operations (createSupabaseAuthBackend). */
   data: AuthBackend;
+  /** AWS12: registration and its code on Cognito (the data on AWS too). */
+  accountFlows?: boolean;
+  /** AWS12: tells Postgres about the account of a new session (cognito_sync_account). */
+  sync?: (session: CognitoSession) => PromiseLike<{ error: unknown }>;
 }): AuthBackend {
-  const { cognito, sessions, data } = deps;
+  const { cognito, sessions, data, accountFlows = false } = deps;
+  const sync = deps.sync ?? (async () => ({ error: null }));
 
   async function accessToken(): Promise<string> {
     const session = await sessions.current();
@@ -46,6 +63,13 @@ export function createCognitoAuthBackend(deps: {
       try {
         const result = await cognito.signIn(email, password);
         if (result.kind === 'signed_in') {
+          // Postgres first: the screens read the profile as soon as the
+          // session is saved. Without it the sign-in does not go on.
+          const synced = await sync(result.session);
+          if (synced.error) {
+            await cognito.revoke(result.session.refreshToken).catch(() => undefined);
+            return { error: synced.error };
+          }
           await sessions.save(result.session);
           return { error: null };
         }
@@ -59,12 +83,34 @@ export function createCognitoAuthBackend(deps: {
       }
     },
 
-    // Registration stays on Supabase until the cutover (docs/release.md
-    // §7.6): the account, its metadata and the confirmation link work as
-    // today, and its first sign-in here moves it to Cognito (Migrate user)
-    // with the same uuid. Creating it in Cognito now would leave a second
-    // account that blocks that migration.
-    signUp: (input) => data.signUp(input),
+    // With the data on Supabase, registration stays there (docs/release.md
+    // §7.6): its first sign-in here moves it to Cognito (Migrate user) with
+    // the same uuid. With the data on AWS (AWS12) it is Cognito's; the Pre
+    // sign-up trigger refuses an email Supabase still has, so no second
+    // account blocks that migration.
+    async signUp(input) {
+      if (!accountFlows) return data.signUp(input);
+      try {
+        await cognito.signUp({
+          email: input.email,
+          password: input.password,
+          fullName: input.metadata.full_name,
+          // The email gets the code; the phone is confirmed afterwards (D15-E4).
+          metadata: encodeSignupMetadata(input.metadata),
+        });
+        return { error: null, hasSession: false };
+      } catch (error) {
+        return { error, hasSession: false };
+      }
+    },
+
+    ...(accountFlows
+      ? {
+          confirmSignUpCode: (email: string, code: string) =>
+            attempt(() => cognito.confirmSignUp(email, code)),
+          resendSignUpCode: (email: string) => attempt(() => cognito.resendSignUpCode(email)),
+        }
+      : {}),
     exchangeCode: (code) => data.exchangeCode(code),
 
     async signOut() {
@@ -85,13 +131,33 @@ export function createCognitoAuthBackend(deps: {
     acceptTerms: (version) => data.acceptTerms(version),
     updatePhone: (userId, phone) => data.updatePhone(userId, phone),
 
-    // The pending company lives in the Supabase account's metadata.
-    clearPendingCompany: () => data.clearPendingCompany(),
+    // The pending company lives in the Supabase account's metadata, or in
+    // custom:signup with the registration on Cognito (AWS12).
+    clearPendingCompany: () =>
+      accountFlows
+        ? attempt(async () => {
+            const session = await sessions.current();
+            if (!session) return;
+            const metadata = signupMetadataFromIdToken(session.idToken);
+            await cognito.updateSignupMetadata(
+              session.accessToken,
+              withoutPendingCompany(metadata),
+            );
+          })
+        : data.clearPendingCompany(),
 
     sendPhoneCode: (phone) =>
       attempt(async () => cognito.sendPhoneCode(await accessToken(), phone)),
 
     verifyPhoneCode: (_phone, code) =>
-      attempt(async () => cognito.verifyPhoneCode(await accessToken(), code)),
+      attempt(async () => {
+        await cognito.verifyPhoneCode(await accessToken(), code);
+        if (!accountFlows) return;
+        // A new token carries the verified phone; then Postgres takes it.
+        const fresh = await sessions.refreshNow();
+        if (!fresh) throw new CognitoAuthError('session_expired', 'NoSession', 401, 'Signed out');
+        const synced = await sync(fresh);
+        if (synced.error) throw synced.error;
+      }),
   };
 }

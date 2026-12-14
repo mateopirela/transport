@@ -21,6 +21,8 @@ const AUTH_CODES: Record<string, MobileErrorKey> = {
   // Codes of the Cognito access layer (AWS7, packages/shared/src/auth/cognito.ts).
   mfa_required: 'mfaRequired',
   password_reset_required: 'passwordResetRequired',
+  // AWS12: a wrong or expired code of the sign-up email (Cognito).
+  otp_expired: 'signUpCodeInvalid',
 };
 
 /** JSON error codes of the Edge Function redeem-invitation (G2). */

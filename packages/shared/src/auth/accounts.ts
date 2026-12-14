@@ -79,3 +79,40 @@ export async function syncCognitoAccount(
     p_metadata: Object.keys(metadata).length > 0 ? metadata : null,
   });
 }
+
+/**
+ * The same call straight to PostgREST on AWS with a given access token, for
+ * a session that is not stored yet (the app syncs before it saves the
+ * session, so its screens never see an account without a profile).
+ */
+export async function syncCognitoAccountWithToken(options: {
+  /** Base URL of the data API (resolveDataConfig). */
+  url: string;
+  accessToken: string;
+  idToken: string | null | undefined;
+  fetch?: (input: string, init: RequestInit) => Promise<Response>;
+}): Promise<{ error: { code?: string; message?: string } | null }> {
+  const send = options.fetch ?? ((input, init) => fetch(input, init));
+  const metadata = signupMetadataFromIdToken(options.idToken);
+  let response: Response;
+  try {
+    response = await send(`${options.url.replace(/\/+$/u, '')}/rpc/cognito_sync_account`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${options.accessToken}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ p_metadata: Object.keys(metadata).length > 0 ? metadata : null }),
+    });
+  } catch {
+    return { error: { code: 'network_error', message: 'Network request failed' } };
+  }
+  if (response.ok) return { error: null };
+  const body = (await response.json().catch(() => ({}))) as { code?: unknown; message?: unknown };
+  return {
+    error: {
+      code: typeof body.code === 'string' ? body.code : String(response.status),
+      message: typeof body.message === 'string' ? body.message : 'cognito_sync_account failed',
+    },
+  };
+}

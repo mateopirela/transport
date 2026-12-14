@@ -46,6 +46,14 @@ export const mobileAuthCopy = {
   checkEmailTitle: 'Confirma tu correo',
   checkEmailBody: (email: string) =>
     `Te enviamos un enlace a ${email}. Ábrelo desde este teléfono para activar tu cuenta.`,
+  /** AWS12 (Cognito): the email brings a code typed in the app. */
+  checkEmailCodeBody: (email: string) =>
+    `Te enviamos un código de 6 dígitos a ${email}. Escríbelo aquí para activar tu cuenta.`,
+  emailCodeLabel: authCopy.fields.emailCode,
+  confirmEmailAction: authCopy.emailCode.submit,
+  resendEmailCode: authCopy.emailCode.resend,
+  emailCodeResent: authCopy.emailCode.resent,
+  emailCodeConfirmed: authCopy.emailCode.confirmed,
   confirmingEmail: 'Confirmando tu correo…',
   confirmEmailFailed:
     'No pudimos confirmar tu correo. El enlace pudo haber vencido; inicia sesión o pide uno nuevo.',
@@ -250,6 +258,8 @@ export const mobileErrorCopy = {
   /** AWS7: Cognito asks this account for a new password (an administrator reset it). */
   passwordResetRequired:
     'Tu cuenta necesita una contraseña nueva. Escríbenos por soporte para restablecerla.',
+  /** AWS12: a wrong or expired code of the sign-up email. */
+  signUpCodeInvalid: authCopy.emailCode.wrongCode,
   unknown: 'Algo salió mal. Inténtalo de nuevo.',
 } as const;
 

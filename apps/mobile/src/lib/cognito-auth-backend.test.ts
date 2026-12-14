@@ -172,3 +172,97 @@ describe('resolveMobileAuth', () => {
     expect(missing).toMatchObject({ problem: expect.stringContaining('EXPO_PUBLIC_COGNITO') });
   });
 });
+
+describe('Cognito account flows in the app (AWS12)', () => {
+  function flows(cognito: Partial<CognitoClient>, sync = vi.fn(async () => ({ error: null }))) {
+    const sessions = {
+      save: vi.fn(async () => undefined),
+      current: vi.fn(async () => SESSION),
+      refreshNow: vi.fn(async () => ({ ...SESSION, accessToken: 'fresh' })),
+      signOut: vi.fn(async () => undefined),
+    } as unknown as CognitoSessionStore;
+    const data = {
+      signUp: vi.fn(async () => ({ error: null, hasSession: true })),
+      clearPendingCompany: vi.fn(async () => ({ error: null })),
+    } as unknown as AuthBackend;
+    const backend = createCognitoAuthBackend({
+      cognito: cognito as CognitoClient,
+      sessions,
+      data,
+      accountFlows: true,
+      sync,
+    });
+    return { backend, sessions, data, sync };
+  }
+
+  it('registers in Cognito with the metadata and asks for the email code', async () => {
+    const signUp = vi.fn(async () => ({
+      confirmed: false,
+      delivery: { medium: 'EMAIL' as const, destination: null },
+    }));
+    const { backend, data } = flows({ signUp });
+    const outcome = await backend.signUp({
+      email: 'ana@example.com',
+      password: 'secreta123',
+      redirectTo: 'x',
+      metadata: METADATA,
+    });
+    expect(outcome).toEqual({ error: null, hasSession: false });
+    expect(data.signUp).not.toHaveBeenCalled();
+    expect(signUp).toHaveBeenCalledWith({
+      email: 'ana@example.com',
+      password: 'secreta123',
+      fullName: 'Ana Peña',
+      metadata: JSON.stringify(METADATA),
+    });
+    expect(backend.confirmSignUpCode).toBeTypeOf('function');
+  });
+
+  it('confirms the code and sends another', async () => {
+    const confirmSignUp = vi.fn(async () => undefined);
+    const resendSignUpCode = vi.fn(async () => ({ medium: 'EMAIL' as const, destination: null }));
+    const { backend } = flows({ confirmSignUp, resendSignUpCode });
+    expect(await backend.confirmSignUpCode?.('ana@example.com', '123456')).toEqual({
+      error: null,
+    });
+    expect(confirmSignUp).toHaveBeenCalledWith('ana@example.com', '123456');
+    expect(await backend.resendSignUpCode?.('ana@example.com')).toEqual({ error: null });
+  });
+
+  it('tells Postgres about the account before it keeps the session', async () => {
+    const signIn = vi.fn(async () => ({ kind: 'signed_in' as const, session: SESSION }));
+    const { backend, sessions, sync } = flows({ signIn });
+    expect(await backend.signIn('ana@example.com', 'secreta123')).toEqual({ error: null });
+    expect(sync).toHaveBeenCalledWith(SESSION);
+    expect(sessions.save).toHaveBeenCalledWith(SESSION);
+  });
+
+  it('does not keep a session Postgres could not take', async () => {
+    const signIn = vi.fn(async () => ({ kind: 'signed_in' as const, session: SESSION }));
+    const revoke = vi.fn(async () => undefined);
+    const failure = { code: '23505', message: 'account conflict' };
+    const { backend, sessions } = flows(
+      { signIn, revoke },
+      vi.fn(async () => ({ error: failure })),
+    );
+    expect(await backend.signIn('ana@example.com', 'secreta123')).toEqual({ error: failure });
+    expect(sessions.save).not.toHaveBeenCalled();
+    expect(revoke).toHaveBeenCalledWith('refresh');
+  });
+
+  it('brings a confirmed phone to Postgres with a new token', async () => {
+    const verifyPhoneCode = vi.fn(async () => undefined);
+    const { backend, sync, sessions } = flows({ verifyPhoneCode });
+    expect(await backend.verifyPhoneCode('+5218112345678', '123456')).toEqual({ error: null });
+    expect(sessions.refreshNow).toHaveBeenCalled();
+    expect(sync).toHaveBeenCalledWith(expect.objectContaining({ accessToken: 'fresh' }));
+  });
+
+  it('drops the pending company from custom:signup once registered', async () => {
+    const updateSignupMetadata = vi.fn(async () => undefined);
+    const { backend, data } = flows({ updateSignupMetadata });
+    expect(await backend.clearPendingCompany()).toEqual({ error: null });
+    expect(updateSignupMetadata).toHaveBeenCalledWith('access', '{}');
+    expect(data.clearPendingCompany).not.toHaveBeenCalled();
+  });
+});

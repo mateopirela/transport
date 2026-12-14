@@ -471,6 +471,9 @@ importers:
       '@aws-sdk/s3-request-presigner':
         specifier: 3.1189.0
         version: 3.1189.0
+      '@smithy/signature-v4':
+        specifier: 5.7.6
+        version: 5.7.6
       aws-cdk-lib:
         specifier: 2.279.0
         version: 2.279.0(constructs@10.8.1)

@@ -6,7 +6,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(40);
+select plan(41);
 
 -- ---------------------------------------------------------------------------
 -- Table privileges
@@ -364,6 +364,14 @@ select ok(
   not (select p.prosecdef from pg_proc p where p.oid = 'public.storage_object_access(text, text, text)'::regprocedure)
   and not has_function_privilege('anon', 'public.storage_object_access(text, text, text)', 'execute'),
   'storage_object_access runs as the caller (RLS decides) and anon cannot call it'
+);
+-- AWS10: the AppSync authorizer asks with the user's token whether they may
+-- subscribe to a channel; the answer must come from the RLS policies of the
+-- rows behind it, so it never runs elevated.
+select ok(
+  not (select p.prosecdef from pg_proc p where p.oid = 'public.realtime_channel_allowed(text)'::regprocedure)
+  and not has_function_privilege('anon', 'public.realtime_channel_allowed(text)', 'execute'),
+  'realtime_channel_allowed runs as the caller (RLS decides) and anon cannot call it'
 );
 -- R5 (D46): Supabase Auth runs exactly the two lock hooks (66_auth_hardening);
 -- no API role does (they are not in the lists above).

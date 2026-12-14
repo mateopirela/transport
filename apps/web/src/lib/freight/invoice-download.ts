@@ -3,6 +3,7 @@ import 'server-only';
 import { freightInvoicesCopy } from '@transport/shared';
 import { NextResponse, type NextRequest } from 'next/server';
 
+import { fileStorage } from '../file-storage';
 import { createClient } from '../supabase/server';
 import { invoiceFileName, parseInvoiceFileRequest } from './invoice-links';
 
@@ -38,9 +39,11 @@ export async function invoiceDownload(request: NextRequest): Promise<NextRespons
   const path = parsed.kind === 'pdf' ? data.pdf_path : data.xml_path;
   if (!path) return unavailable(404);
 
-  const signed = await supabase.storage.from('invoices').createSignedUrl(path, SIGNED_SECONDS, {
-    download: invoiceFileName(data.cfdi_uuid, parsed.kind),
-  });
+  const signed = await fileStorage(supabase)
+    .from('invoices')
+    .createSignedUrl(path, SIGNED_SECONDS, {
+      download: invoiceFileName(data.cfdi_uuid, parsed.kind),
+    });
   if (signed.error || !signed.data?.signedUrl) return unavailable(404);
 
   const response = NextResponse.redirect(signed.data.signedUrl);

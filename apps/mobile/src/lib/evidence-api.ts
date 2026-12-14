@@ -13,6 +13,7 @@ import {
 } from './evidence-queue';
 import { currentPosition, type PositionResult } from './location';
 import type { Supabase } from './supabase';
+import { fileStorage } from './file-storage';
 
 // Capturing and uploading the operator's evidence photos (B23). Photos come
 // only from the camera (never the gallery, so no old photo passes as today's),
@@ -168,7 +169,7 @@ export async function uploadPhoto(client: Supabase, item: QueuedPhoto): Promise<
   if (!file.exists) throw new MissingPhotoFileError('the photo file is gone');
   const path = photoStoragePath(item);
   const bytes = await file.bytes();
-  const upload = await client.storage
+  const upload = await fileStorage(client)
     .from('evidence')
     .upload(path, bytes, { contentType: 'image/jpeg', upsert: false });
   if (upload.error && !isDuplicateUpload(upload.error)) throw upload.error;

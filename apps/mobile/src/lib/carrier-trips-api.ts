@@ -25,6 +25,7 @@ import type { PickedFile } from './document-upload';
 import { listOperators, listVehicles, loadCompanyContext, ownerDocumentIssue } from './fleet-api';
 import { unitLabel } from './loads-api';
 import type { Supabase } from './supabase';
+import { fileStorage } from './file-storage';
 
 // Data access of the carrier's trips screens (B20). Everything goes through
 // the user's JWT: RLS shows a carrier only the trips of its company (and their
@@ -579,7 +580,7 @@ export async function uploadTripDocument(
   const { tripId, kind, file } = input;
   const path = tripDocumentStoragePath({ tripId, fileId: randomUUID(), mimeType: file.mimeType });
   const bytes = await new LocalFile(file.uri).arrayBuffer();
-  const upload = await client.storage
+  const upload = await fileStorage(client)
     .from(TRIP_DOCUMENTS_BUCKET)
     .upload(path, bytes, { contentType: file.mimeType, upsert: false });
   if (upload.error) throw upload.error;
@@ -594,7 +595,7 @@ export async function uploadTripDocument(
 
 /** Short-lived link to open a trip document (the bucket policy checks the reader). */
 export async function tripDocumentUrl(client: Supabase, storagePath: string): Promise<string> {
-  const { data, error } = await client.storage
+  const { data, error } = await fileStorage(client)
     .from(TRIP_DOCUMENTS_BUCKET)
     .createSignedUrl(storagePath, 60);
   if (error) throw error;

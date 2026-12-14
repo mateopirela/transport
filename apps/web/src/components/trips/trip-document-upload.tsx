@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import { fileStorage } from '@/lib/file-storage';
 import { createBrowserSupabase } from '@/lib/supabase/browser';
 import { registerTripDocument } from '@/lib/trips/actions';
 
@@ -70,7 +71,7 @@ export function TripDocumentUpload({
       fileId: crypto.randomUUID(),
       mimeType: file.type,
     });
-    const uploaded = await supabase.storage
+    const uploaded = await fileStorage(supabase)
       .from('trip-documents')
       .upload(storagePath, file, { contentType: file.type, upsert: false });
     if (uploaded.error) return setError(clientTripsCopy.errors.uploadFailed);

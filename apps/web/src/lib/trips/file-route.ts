@@ -3,6 +3,7 @@ import 'server-only';
 import { clientTripsCopy } from '@transport/shared';
 import { NextResponse, type NextRequest } from 'next/server';
 
+import { fileStorage } from '../file-storage';
 import { createClient } from '../supabase/server';
 import { parseTripFile } from './tracking';
 
@@ -26,7 +27,7 @@ export async function tripFileRedirect(request: NextRequest): Promise<NextRespon
     return new NextResponse(clientTripsCopy.errors.fileUnavailable, { status: 404 });
   }
 
-  const { data, error } = await supabase.storage
+  const { data, error } = await fileStorage(supabase)
     .from(file.bucket)
     .createSignedUrl(file.path, SIGNED_URL_SECONDS);
   if (error) return new NextResponse(clientTripsCopy.errors.fileUnavailable, { status: 404 });

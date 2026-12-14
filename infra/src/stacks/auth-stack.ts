@@ -20,7 +20,11 @@ import * as ssm from 'aws-cdk-lib/aws-ssm';
 import * as cr from 'aws-cdk-lib/custom-resources';
 import type { Construct } from 'constructs';
 import type { Stage, StageConfig } from '../config.js';
-import { APP_USER_ID_ATTRIBUTE } from '../lambda/auth/claims.js';
+import {
+  APP_USER_ID_ATTRIBUTE,
+  SIGNUP_ATTRIBUTE,
+  SIGNUP_MAX_LENGTH,
+} from '../lambda/auth/claims.js';
 import { SMS_CONFIGURATION_SET, SMS_PARAMETERS, SMS_STACK_ID } from './sms-stack.js';
 import type { StackFactory } from './types.js';
 
@@ -88,6 +92,10 @@ export interface AuthStackProps extends StackProps {
  *   - Migrate user: moves each account from Supabase Auth the first time
  *     its owner signs in, keeping its uuid. The Supabase URL and anon key
  *     live in a secret Mateo fills (docs/release.md §7.6).
+ *   - Pre sign-up (AWS12): refuses a self sign-up with an email that still
+ *     lives only in Supabase, so it moves at sign-in instead of being
+ *     duplicated. The Migrate user trigger also moves an account when its
+ *     owner asks to recover the password (Supabase's admin API).
  *   - Two public app clients (web and app) with only the password flow
  *     (the one migration needs) and refresh tokens.
  *
@@ -100,6 +108,7 @@ export class AuthStack extends Stack {
   readonly mobileClient: cognito.UserPoolClient;
   readonly preTokenFunction: NodejsFunction;
   readonly migrateUserFunction: NodejsFunction;
+  readonly preSignUpFunction: NodejsFunction;
   readonly supabaseSecret: secretsmanager.Secret;
 
   constructor(scope: Construct, id: string, props: AuthStackProps) {
@@ -108,7 +117,7 @@ export class AuthStack extends Stack {
 
     this.supabaseSecret = new secretsmanager.Secret(this, 'SupabaseMigrationSecret', {
       description:
-        'Supabase project the Migrate user trigger checks passwords against: {"url","anonKey"} (AWS7). Filled by Mateo.',
+        'Supabase project the Cognito triggers look at until it is shut down: {"url","anonKey","serviceRoleKey"} (AWS7, AWS12). Filled by Mateo.',
       // A placeholder without values: the trigger refuses every account until
       // Mateo writes the URL and the anon key (never in the repository).
       generateSecretString: {
@@ -129,6 +138,13 @@ export class AuthStack extends Stack {
       environment: { SUPABASE_SECRET_ARN: this.supabaseSecret.secretArn },
     });
     this.supabaseSecret.grantRead(this.migrateUserFunction);
+    // AWS12: refuses a sign-up with an email Supabase still has (it moves at sign-in).
+    this.preSignUpFunction = this.triggerFunction('PreSignUp', 'pre-sign-up.ts', {
+      description: 'Cognito pre sign-up: refuses emails that still live in Supabase (AWS12)',
+      settings,
+      environment: { SUPABASE_SECRET_ARN: this.supabaseSecret.secretArn },
+    });
+    this.supabaseSecret.grantRead(this.preSignUpFunction);
 
     const smsRole = new iam.Role(this, 'SmsRole', {
       description: 'Lets Cognito send verification SMS through End User Messaging (AWS7)',
@@ -178,6 +194,14 @@ export class AuthStack extends Stack {
       customAttributes: {
         // Set once by Migrate user; never writable by an app client.
         app_user_id: new cognito.StringAttribute({ minLen: 36, maxLen: 36, mutable: false }),
+        // AWS12: the sign-up form's choices (JSON), Supabase's user metadata.
+        // User-controlled like it: Postgres keeps only the keys of a public
+        // sign-up and validates them (public.cognito_sync_account).
+        [SIGNUP_ATTRIBUTE.replace(/^custom:/u, '')]: new cognito.StringAttribute({
+          minLen: 0,
+          maxLen: SIGNUP_MAX_LENGTH,
+          mutable: true,
+        }),
       },
       passwordPolicy: {
         minLength: PASSWORD_MIN_LENGTH,
@@ -205,7 +229,10 @@ export class AuthStack extends Stack {
       accountRecovery: cognito.AccountRecovery.PHONE_WITHOUT_MFA_AND_EMAIL,
       deletionProtection: config.stage === 'production',
       removalPolicy: settings.removalPolicy,
-      lambdaTriggers: { userMigration: this.migrateUserFunction },
+      lambdaTriggers: {
+        userMigration: this.migrateUserFunction,
+        preSignUp: this.preSignUpFunction,
+      },
       // Given so CDK does not create its default role (sns:Publish on "*");
       // the SMS configuration is replaced below by the End User Messaging one.
       smsRole,
@@ -310,6 +337,7 @@ export class AuthStack extends Stack {
     // custom:app_user_id is readable but never writable: a user could
     // otherwise point their token at another account.
     const standard = { email: true, phoneNumber: true, fullname: true };
+    const signup = SIGNUP_ATTRIBUTE.replace(/^custom:/u, '');
     return this.userPool.addClient(id, {
       userPoolClientName: name,
       generateSecret: false,
@@ -321,8 +349,10 @@ export class AuthStack extends Stack {
       refreshTokenValidity: Duration.days(30),
       readAttributes: new cognito.ClientAttributes()
         .withStandardAttributes({ ...standard, emailVerified: true, phoneNumberVerified: true })
-        .withCustomAttributes(APP_USER_ID_ATTRIBUTE.replace(/^custom:/u, '')),
-      writeAttributes: new cognito.ClientAttributes().withStandardAttributes(standard),
+        .withCustomAttributes(APP_USER_ID_ATTRIBUTE.replace(/^custom:/u, ''), signup),
+      writeAttributes: new cognito.ClientAttributes()
+        .withStandardAttributes(standard)
+        .withCustomAttributes(signup),
       // Only the user pools API (InitiateAuth): no hosted UI or OAuth flows.
       disableOAuth: true,
     });

@@ -6,6 +6,8 @@ import { AuthCard } from '@/components/auth-card';
 import { CompleteCompanyForm } from '@/components/auth-forms';
 import { authErrorKeyField, isAuthErrorKey } from '@/lib/auth-errors';
 import { businessUnitRefill } from '@/lib/auth/business-units-form';
+import { cognitoAccountFlows } from '@/lib/auth/cognito';
+import { cognitoPendingCompany } from '@/lib/auth/cognito-account';
 import { pendingCompany } from '@/lib/auth/company';
 import { paths } from '@/lib/routing';
 import { requireAccess } from '@/lib/session';
@@ -26,12 +28,15 @@ export default async function CompleteCompanyPage({
 }: PageProps<'/completar-registro'>) {
   const viewer = await requireAccess(paths.completeCompany);
   const { error } = await searchParams;
-  const supabase = await createClient();
-  const pending = supabase ? await pendingCompany(supabase) : null;
+  // With Cognito (AWS12) the company saved at sign-up is in custom:signup,
+  // not in Supabase's user metadata.
+  const pending = cognitoAccountFlows()
+    ? await cognitoPendingCompany()
+    : await createClient().then((supabase) => (supabase ? pendingCompany(supabase) : null));
   const kinds: readonly CompanyRegistrationKind[] =
     viewer.role === 'shipper' ? ['shipper'] : ['carrier', 'owner_operator'];
   const values: Record<string, string> = {};
-  if (pending) {
+  if (pending?.company) {
     for (const [key, value] of Object.entries(pending.company)) {
       if (typeof value === 'string') values[key] = value;
     }

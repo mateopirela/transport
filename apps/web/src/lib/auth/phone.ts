@@ -20,6 +20,8 @@ import { formEntries, invalidForm, refillValues, type FormState } from '../forms
 import { homeFor, landingFor, paths, safeNextPath } from '../routing';
 import { createClient } from '../supabase/server';
 import { loadViewer, type Supabase } from '../viewer';
+import { cognitoAccess, cognitoAccountFlows } from './cognito';
+import { afterCognitoSignIn } from './cognito-account';
 import { readPhoneStatus } from './phone-status';
 
 const c = phoneVerificationCopy;
@@ -47,6 +49,7 @@ export async function sendPhoneCode(
   const status = await readPhoneStatus(supabase);
   if (!status?.phone) return { error: c.errors.generic };
   if (status.verified) return enter(supabase, formEntries(formData).next);
+  if (cognitoAccountFlows()) return sendCognitoPhoneCode(status.phone);
 
   const { error } = await supabase.auth.updateUser({ phone: status.phone });
   if (error) return { error: c.errors[phoneVerificationError(error)] };
@@ -63,7 +66,10 @@ export async function confirmPhoneCode(_prev: FormState, formData: FormData): Pr
   const status = await readPhoneStatus(supabase);
   if (!status?.phone) return { error: c.errors.generic };
 
-  if (!status.verified) {
+  if (!status.verified && cognitoAccountFlows()) {
+    const failed = await verifyCognitoPhoneCode(parsed.data.code);
+    if (failed) return failed;
+  } else if (!status.verified) {
     const { error } = await supabase.auth.verifyOtp({
       phone: status.phone,
       token: parsed.data.code,
@@ -101,4 +107,41 @@ export async function savePhone(_prev: FormState, formData: FormData): Promise<F
   if ((await readPhoneStatus(supabase))?.verified) return enter(supabase, entries.next);
   revalidatePath(paths.confirmPhone);
   return { message: parsed.data.phone };
+}
+
+// Cognito (AWS12): Cognito texts the code to the phone of the profile
+// (UpdateUserAttributes) and checks it (VerifyUserAttribute). Postgres learns
+// of the confirmation from a new access token, whose app_phone claim only
+// carries a phone Cognito verified (public.cognito_sync_account).
+
+async function sendCognitoPhoneCode(phone: string): Promise<PhoneCodeState> {
+  const access = await cognitoAccess();
+  const session = await access?.sessions.current().catch(() => null);
+  if (!access || !session) redirect(paths.signIn);
+  try {
+    await access.client.sendPhoneCode(session.accessToken, phone);
+  } catch (error) {
+    return { error: c.errors[phoneVerificationError(error as { code?: string })] };
+  }
+  return { sent: true, waitSeconds: RESEND_COOLDOWN_SECONDS };
+}
+
+/** Null when the phone is confirmed in Cognito and in Postgres; the form state otherwise. */
+async function verifyCognitoPhoneCode(code: string): Promise<FormState | null> {
+  const access = await cognitoAccess();
+  const session = await access?.sessions.current().catch(() => null);
+  if (!access || !session) redirect(paths.signIn);
+  try {
+    await access.client.verifyPhoneCode(session.accessToken, code);
+  } catch (error) {
+    const key = phoneVerificationError(error as { code?: string });
+    return key === 'code_rejected'
+      ? { fieldErrors: { code: c.errors.code_rejected } }
+      : { error: c.errors[key] };
+  }
+  // A new token carries the verified phone; then Postgres takes it.
+  const fresh = await access.sessions.refreshNow().catch(() => null);
+  if (!fresh) return { error: c.errors.generic };
+  const follow = await afterCognitoSignIn(access.client, fresh);
+  return follow.status === 'sync_failed' ? { error: c.errors.generic } : null;
 }

@@ -20,6 +20,10 @@ export const paths = {
   signIn: '/login',
   signUp: '/registro',
   forgotPassword: '/recuperar',
+  /** AWS12, Cognito: the recovery code and the new password (guest only, under /recuperar). */
+  recoveryCode: '/recuperar/codigo',
+  /** AWS12, Cognito: the authenticator code of a sign-in (guest only, under /login). */
+  signInCode: '/login/codigo',
   checkEmail: '/verificar-correo',
   /**
    * Where the confirmation link of an account created in the app ends (S1,
@@ -258,6 +262,16 @@ export function secondFactorPath(next?: string | null): string {
   return next && next !== paths.home
     ? `${paths.secondFactor}?next=${encodeURIComponent(next)}`
     : paths.secondFactor;
+}
+
+/** /login?factor=1: the authenticator app was just added; sign in with its code (AWS12). */
+export const SECOND_FACTOR_ENROLLED_PARAM = 'factor';
+
+/** /login/codigo, back to `next` after the authenticator code (AWS12, Cognito). */
+export function signInCodePath(next?: string | null): string {
+  return next && next !== paths.home
+    ? `${paths.signInCode}?next=${encodeURIComponent(next)}`
+    : paths.signInCode;
 }
 
 /** Whether the viewer has to confirm the phone before anything else (D15-E4). */

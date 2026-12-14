@@ -1,5 +1,13 @@
-import { GetSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
 import { APP_USER_ID_ATTRIBUTE, isUuid } from './claims.js';
+import {
+  findSupabaseUserByEmail,
+  hasVerifiedFactor,
+  secretLoader,
+  type SupabaseAuthConfig,
+  type SupabaseUser,
+} from './supabase.js';
+
+export { parseSupabaseSecret, type SupabaseAuthConfig } from './supabase.js';
 
 /**
  * Migrate user trigger (AWS7, docs/plan-aws.md §3 and §7, "Contraseñas").
@@ -12,9 +20,18 @@ import { APP_USER_ID_ATTRIBUTE, isUuid } from './claims.js';
  * (custom:app_user_id). Cognito then creates the account with that password.
  * Nothing is migrated in bulk.
  *
+ * Password recovery (AWS12): when someone asks Cognito for a recovery code
+ * and their account is still only in Supabase, Cognito calls this function
+ * with `UserMigration_ForgotPassword` and no password. The account is looked
+ * up with Supabase Auth's admin API (service role key) and created in
+ * Cognito with its uuid and its confirmed email; Cognito then sends the
+ * recovery code to that email and the person sets a new password. Only an
+ * email Supabase confirmed is used: the code must go to the owner.
+ *
  * Refused, so the person keeps using Supabase or an administrator steps in:
  *   - a wrong password, or any answer of Supabase other than a session;
- *   - the forgot-password flow (there is no password to check);
+ *   - a recovery for an account Supabase does not have, or whose email it
+ *     never confirmed, or without the service role key;
  *   - accounts with a second factor (the admin and Logística, D46): Cognito
  *     would create them without TOTP and whoever knows the password could
  *     enroll their own. They are moved by hand (docs/release.md §7.6).
@@ -44,12 +61,6 @@ export interface MigrateUserEvent {
   };
 }
 
-/** Supabase project of the accounts (URL and the public anon key). */
-export interface SupabaseAuthConfig {
-  url: string;
-  anonKey: string;
-}
-
 export interface MigrateUserDeps {
   /** null while the secret has no values (the trigger then refuses everyone). */
   loadConfig: () => Promise<SupabaseAuthConfig | null>;
@@ -60,15 +71,6 @@ export interface MigrateUserDeps {
 
 const E164 = /^\+[1-9]\d{7,14}$/u;
 const EMAIL = /^[^\s@]+@[^\s@]+$/u;
-
-interface SupabaseUser {
-  id?: unknown;
-  email?: unknown;
-  phone?: unknown;
-  email_confirmed_at?: unknown;
-  phone_confirmed_at?: unknown;
-  factors?: unknown;
-}
 
 interface SupabaseSession {
   access_token?: unknown;
@@ -81,13 +83,6 @@ export function loginOf(userName: string): { email: string } | { phone: string }
   if (E164.test(value)) return { phone: value };
   if (EMAIL.test(value)) return { email: value.toLowerCase() };
   return null;
-}
-
-function hasVerifiedFactor(user: SupabaseUser): boolean {
-  return (
-    Array.isArray(user.factors) &&
-    user.factors.some((f) => (f as { status?: unknown } | null)?.status === 'verified')
-  );
 }
 
 const confirmed = (value: unknown): boolean => typeof value === 'string' && value !== '';
@@ -135,9 +130,34 @@ export function attributesOf(
 export function createMigrateUserHandler(deps: MigrateUserDeps) {
   const timeoutMs = deps.timeoutMs ?? 3500;
 
+  async function forgotPassword(event: MigrateUserEvent): Promise<MigrateUserEvent> {
+    const login = loginOf(event.userName);
+    // Recovery is by email (the forms ask for one).
+    if (!login || !('email' in login)) throw new Error('Unknown account');
+    const config = await deps.loadConfig();
+    if (!config) throw new Error('Migration is not configured');
+    let user: SupabaseUser | null;
+    try {
+      user = await findSupabaseUserByEmail(config, login.email, deps.fetch, timeoutMs);
+    } catch (error) {
+      console.warn('Supabase lookup failed', (error as Error).name);
+      throw new Error('Unknown account', { cause: error });
+    }
+    // The same answer for every refusal (no account enumeration).
+    if (!user || !confirmed(user.email_confirmed_at)) throw new Error('Unknown account');
+    if (hasVerifiedFactor(user)) {
+      throw new Error('Accounts with a second factor are moved by an administrator');
+    }
+    event.response.userAttributes = attributesOf(login, user);
+    event.response.messageAction = 'SUPPRESS';
+    event.response.forceAliasCreation = false;
+    return event;
+  }
+
   return async (event: MigrateUserEvent): Promise<MigrateUserEvent> => {
+    if (event.triggerSource === 'UserMigration_ForgotPassword') return forgotPassword(event);
     if (event.triggerSource !== 'UserMigration_Authentication') {
-      throw new Error('Accounts move to Cognito only at sign-in');
+      throw new Error('Accounts move to Cognito only at sign-in or recovery');
     }
     const password = event.request.password;
     const login = loginOf(event.userName);
@@ -191,41 +211,7 @@ export function createMigrateUserHandler(deps: MigrateUserDeps) {
   };
 }
 
-const secrets = new SecretsManagerClient({});
-let cached: Promise<SupabaseAuthConfig | null> | undefined;
-
-/** The values of the secret, or null while it has none ("not configured"). */
-export function parseSupabaseSecret(value: string | undefined): SupabaseAuthConfig | null {
-  if (!value) return null;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(value);
-  } catch {
-    return null;
-  }
-  const { url, anonKey } = (parsed ?? {}) as { url?: unknown; anonKey?: unknown };
-  if (typeof url !== 'string' || typeof anonKey !== 'string' || anonKey === '') return null;
-  // Only HTTPS: the password travels in this request.
-  if (!/^https:\/\/[^/\s]+/u.test(url)) return null;
-  return { url, anonKey };
-}
-
 export const handler = createMigrateUserHandler({
   fetch: (...args) => fetch(...args),
-  loadConfig: () => {
-    cached ??= secrets
-      .send(new GetSecretValueCommand({ SecretId: process.env.SUPABASE_SECRET_ARN }))
-      .then((s) => {
-        const config = parseSupabaseSecret(s.SecretString);
-        // Not cached until it has values: filling the secret takes effect at once.
-        if (!config) cached = undefined;
-        return config;
-      })
-      .catch((error: unknown) => {
-        cached = undefined;
-        console.error('Could not read the Supabase secret', (error as Error).name);
-        return null;
-      });
-    return cached;
-  },
+  loadConfig: secretLoader(process.env.SUPABASE_SECRET_ARN),
 });

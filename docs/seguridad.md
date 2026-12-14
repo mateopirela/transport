@@ -423,6 +423,15 @@ El grupo de usuarios de Cognito ([auth-stack.ts](../infra/src/stacks/auth-stack.
 - **En la web, los tokens viven en cookies httpOnly** (`SameSite=Lax`, `Secure` en producción), que el JavaScript de la página no puede leer; el token de ID no se guarda. El reto de TOTP vive 3 minutos en su propia cookie httpOnly. En la app, en SecureStore como la sesión de Supabase.
 - **Sin enumeración de cuentas:** los app clients tienen `PreventUserExistenceErrors` y la migración responde lo mismo a una contraseña equivocada que a una cuenta que no existe.
 
+## Registro y recuperación con Cognito (AWS12)
+
+Con `AUTH_BACKEND=cognito` y `DATA_BACKEND=aws` ([09_cognito_accounts.sql](../infra/postgres/compat/09_cognito_accounts.sql), [pre-sign-up.ts](../infra/src/lambda/auth/pre-sign-up.ts)). Lo que se revisó en el bloque:
+
+- **`cognito_sync_account` decide la cuenta con el token, no con el cliente.** Es `security definer` y solo existe en AWS (suite 18 la exige en la lista revisada cuando existe). El id, el correo y el teléfono salen de los claims que PostgREST verificó (`app_email` y `app_phone` solo los pone el trigger de token si Cognito los verificó). Los metadatos del registro se filtran a las llaves de un registro público y `handle_new_user` los valida como en Supabase; nunca pasa `provisioning_nonce`. Un choque de correo o teléfono con otra fila da `account conflict`: nunca une dos cuentas. Probado en `infra/postgres/tests/cognito-accounts.test.sql`.
+- **La llave service role de Supabase solo la leen dos Lambdas que invoca Cognito** (*Pre sign-up* y *Migrate user*), solo para `GET /auth/v1/admin/users`, y nunca se registra. Las Lambdas guardan el secreto 5 minutos, así que vaciarlo al apagar Supabase surte efecto en ese tiempo.
+- **Falla cerrado.** Si Supabase no contesta o falta la llave, *Pre sign-up* rechaza el registro (dejarlo pasar podría duplicar una cuenta). La búsqueda lee todas las páginas antes de decir que no existe.
+- **Enumeración:** *Pre sign-up* dice que un correo ya tiene cuenta en Supabase, igual que el error de correo repetido de hoy.
+
 ## PostgREST en AWS (AWS8)
 
 PostgREST en Fargate ([api-stack.ts](../infra/src/stacks/api-stack.ts), [release.md §7.8](release.md#78-datos-con-postgrest-aws8)) queda listo en staging; producción sigue en Supabase. Lo que se revisó en el bloque (incluye pruebas contra un PostgreSQL y un PostgREST v16.8 locales con un JWKS propio):

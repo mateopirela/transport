@@ -74,6 +74,10 @@ export interface AuthBackend {
   sendPhoneCode(phone: string): PromiseLike<Outcome>;
   /** D15-E4: auth.verifyOtp of type phone_change with the code of the SMS. */
   verifyPhoneCode(phone: string, code: string): PromiseLike<Outcome>;
+  /** AWS12, Cognito: the 6-digit code of the sign-up email (absent with Supabase's link). */
+  confirmSignUpCode?(email: string, code: string): PromiseLike<Outcome>;
+  /** AWS12, Cognito: another sign-up code. */
+  resendSignUpCode?(email: string): PromiseLike<Outcome>;
 }
 
 export interface PendingInvitationStore {
@@ -285,6 +289,27 @@ export function createAuthActions(
     redeemAccessReset(input: { token: string; password: string }): Promise<Result> {
       return guarded(async () => {
         const { error } = await backend.redeemInvitation(input);
+        return error ? fail(error) : ok(undefined);
+      });
+    },
+
+    /** Whether the sign-up is confirmed with a code typed in the app (AWS12, Cognito). */
+    usesSignUpCode: typeof backend.confirmSignUpCode === 'function',
+
+    /** AWS12: the code of the sign-up email; then the person signs in. */
+    confirmSignUpCode(email: string, code: string): Promise<Result> {
+      return guarded(async () => {
+        if (!backend.confirmSignUpCode) return { ok: false, error: 'unknown' };
+        const { error } = await backend.confirmSignUpCode(email, code);
+        return error ? fail(error) : ok(undefined);
+      });
+    },
+
+    /** AWS12: another sign-up code. */
+    resendSignUpCode(email: string): Promise<Result> {
+      return guarded(async () => {
+        if (!backend.resendSignUpCode) return { ok: false, error: 'unknown' };
+        const { error } = await backend.resendSignUpCode(email);
         return error ? fail(error) : ok(undefined);
       });
     },

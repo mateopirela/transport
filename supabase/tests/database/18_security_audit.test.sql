@@ -195,7 +195,7 @@ select is_empty(
 select set_eq(
   $$ select p.proname::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace
      where n.nspname = 'public' and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute') $$,
-  array[
+  $$ select unnest(array[
     -- Context helpers (read only the caller's own row).
     'auth_role', 'auth_company_id', 'auth_shipper_company_id', 'auth_fleet_company_id', 'auth_operator_id',
     'is_admin', 'is_company_approved', 'has_location_consent', 'is_conversation_participant',
@@ -290,7 +290,13 @@ select set_eq(
     -- Novedades (P3): the summaries and dates of integrated change requests,
     -- nothing else of them (73_pipeline_changelog).
     'pipeline_changelog'
-  ],
+  ])
+  -- AWS12: on AWS only (infra/postgres/compat/09_cognito_accounts.sql), the
+  -- caller's own auth.users row from the verified claims of its Cognito
+  -- token; infra/postgres/tests/cognito-accounts.test.sql checks it. It does
+  -- not exist on Supabase, where Auth writes auth.users itself.
+  union all
+  select 'cognito_sync_account' where to_regprocedure('public.cognito_sync_account(jsonb)') is not null $$,
   'every client-callable security definer function is on the reviewed list'
 );
 -- anon reaches exactly the two sanitized share-link views (G7) and the

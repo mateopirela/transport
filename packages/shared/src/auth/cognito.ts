@@ -1,5 +1,8 @@
 import type { CognitoSettings } from './backend';
 
+/** Custom attribute with the sign-up form's choices (AWS12, infra/src/lambda/auth/claims.ts). */
+export const SIGNUP_ATTRIBUTE = 'custom:signup';
+
 // Access with Amazon Cognito (AWS7, docs/plan-aws.md §3): a small client of
 // the user pools API for public app clients, the same in the web (server
 // side) and the app. Every operation here is one Cognito allows without AWS
@@ -109,6 +112,12 @@ export function toCognitoAuthError(
       return make(context === 'code' ? 'sms_send_failed' : 'over_email_send_rate_limit');
     case 'InvalidParameterException':
       return make('validation_failed');
+    case 'UserLambdaValidationException':
+      // The Pre sign-up trigger (AWS12): the email still has an account in
+      // Supabase, which moves at sign-in; anything else is a failed check.
+      return make(
+        /ACCOUNT_IN_SUPABASE/u.test(message) ? 'user_already_exists' : 'unexpected_failure',
+      );
     default:
       return make('unexpected_failure');
   }
@@ -190,8 +199,21 @@ export interface SignUpInput {
   email: string;
   password: string;
   fullName?: string;
-  /** E.164; Cognito texts it a code once the account confirms it. */
+  /**
+   * E.164; becomes the account's phone_number (Cognito would then text the
+   * sign-up code to it). The apps leave it out: the email gets the sign-up
+   * code and the phone is confirmed afterwards (D15-E4, AWS12).
+   */
   phone?: string;
+  /** The sign-up form's choices, already encoded (encodeSignupMetadata). */
+  metadata?: string;
+}
+
+/** What GetUser says about the signed-in account. */
+export interface CognitoUserInfo {
+  /** The MFA methods turned on (e.g. SOFTWARE_TOKEN_MFA). */
+  mfa: readonly string[];
+  attributes: Readonly<Record<string, string>>;
 }
 
 export function createCognitoClient(settings: CognitoSettings, fetchImpl: CognitoFetch) {
@@ -313,6 +335,7 @@ export function createCognitoClient(settings: CognitoSettings, fetchImpl: Cognit
         { Name: 'email', Value: input.email },
         ...(input.fullName ? [{ Name: 'name', Value: input.fullName }] : []),
         ...(input.phone ? [{ Name: 'phone_number', Value: input.phone }] : []),
+        ...(input.metadata ? [{ Name: SIGNUP_ATTRIBUTE, Value: input.metadata }] : []),
       ];
       const answer = await call<{ UserConfirmed?: boolean; CodeDeliveryDetails?: unknown }>(
         'SignUp',
@@ -438,6 +461,30 @@ export function createCognitoClient(settings: CognitoSettings, fetchImpl: Cognit
         { AccessToken: accessToken, AttributeName: 'phone_number', Code: code },
         'code',
       );
+    },
+
+    /** The account's MFA methods and attributes (the second factor screen). */
+    async getUser(accessToken: string): Promise<CognitoUserInfo> {
+      const answer = await call<{
+        UserMFASettingList?: unknown;
+        UserAttributes?: { Name?: unknown; Value?: unknown }[];
+      }>('GetUser', { AccessToken: accessToken });
+      const attributes: Record<string, string> = {};
+      for (const { Name, Value } of answer.UserAttributes ?? []) {
+        if (typeof Name === 'string' && typeof Value === 'string') attributes[Name] = Value;
+      }
+      const mfa = Array.isArray(answer.UserMFASettingList)
+        ? answer.UserMFASettingList.filter((m): m is string => typeof m === 'string')
+        : [];
+      return { mfa, attributes };
+    },
+
+    /** Rewrites the sign-up's choices (the pending company, once registered). */
+    async updateSignupMetadata(accessToken: string, metadata: string): Promise<void> {
+      await call('UpdateUserAttributes', {
+        AccessToken: accessToken,
+        UserAttributes: [{ Name: SIGNUP_ATTRIBUTE, Value: metadata }],
+      });
     },
 
     /** Signs out every device of the account (Supabase's signOut() scope "global"). */

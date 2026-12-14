@@ -1,4 +1,9 @@
-import { decodeJwtPayload, type CognitoSession, type CognitoSessionStore } from '@transport/shared';
+import {
+  decodeJwtPayload,
+  signupMetadataFromIdToken,
+  type CognitoSession,
+  type CognitoSessionStore,
+} from '@transport/shared';
 
 // Where SessionProvider reads who is signed in (AWS7): Supabase Auth's
 // onAuthStateChange, or the Cognito session store with
@@ -26,9 +31,9 @@ export function appSessionFromCognito(session: CognitoSession | null): AppSessio
     user: {
       id: session.userId,
       ...(typeof email === 'string' ? { email } : {}),
-      // Cognito keeps no free-form metadata (the pending company is a
-      // Supabase registration detail).
-      user_metadata: {},
+      // The sign-up's choices (custom:signup, AWS12): company.tsx finds the
+      // pending company there, as in Supabase's user metadata.
+      user_metadata: signupMetadataFromIdToken(session.idToken),
     },
   };
 }

@@ -45,6 +45,12 @@ export const authCopy = {
     newPassword: 'Nueva contraseña',
     passwordConfirmation: 'Confirma la contraseña',
     passwordHint: 'Mínimo 8 caracteres, con al menos una letra y un número.',
+    currentPassword: 'Contraseña actual',
+    emailCode: 'Código del correo',
+    emailCodeHint: 'Son 6 dígitos. Si no llega en unos minutos, revisa tu carpeta de spam.',
+    /** AWS12: a recovery code Cognito sent by SMS to the account's confirmed phone. */
+    smsCode: 'Código del SMS',
+    smsCodeHint: 'Son 6 dígitos. Si no llega en unos minutos, pide otro código.',
     /** The button next to every password field (D42); `aria-pressed` says whether it is shown. */
     showPassword: 'Mostrar contraseña',
     personType: 'Tipo de persona',
@@ -162,6 +168,36 @@ export const authCopy = {
     description: 'Escribe tu nueva contraseña dos veces.',
     submit: 'Guardar contraseña',
     pending: 'Guardando…',
+  },
+  /**
+   * The same screens with codes instead of links (AWS12, AUTH_BACKEND=cognito):
+   * Cognito emails a 6-digit code that is typed on the web.
+   */
+  emailCode: {
+    title: 'Confirma tu correo',
+    description: (email: string) =>
+      `Te enviamos un código de 6 dígitos a ${email}. Escríbelo aquí.`,
+    noPending:
+      'No encontramos un registro pendiente en este navegador. Inicia sesión o regístrate otra vez.',
+    submit: 'Confirmar correo',
+    pending: 'Confirmando…',
+    resend: 'Enviar otro código',
+    resending: 'Enviando…',
+    resent: 'Te enviamos otro código.',
+    confirmed: 'Tu correo quedó confirmado. Entra con tu correo y tu contraseña.',
+    wrongCode: 'El código no es correcto o ya venció. Revisa el último correo o pide otro.',
+  },
+  recoveryCode: {
+    title: 'Crea una nueva contraseña',
+    description: (destination: string) =>
+      `Si hay una cuenta con ese correo, te enviamos un código a ${destination}. Escríbelo junto con tu nueva contraseña.`,
+    noPending: 'Pide primero el código con tu correo.',
+    submit: 'Guardar y entrar',
+    pending: 'Guardando…',
+    restart: 'Pedir otro código',
+  },
+  signInCode: {
+    noChallenge: 'Pasó demasiado tiempo. Vuelve a escribir tu correo y tu contraseña.',
   },
   completeCompany: {
     title: 'Completa el registro de tu empresa',

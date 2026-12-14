@@ -1,11 +1,11 @@
-import { accessSecurityCopy, authCopy, authErrors } from '@transport/shared';
+import { accessSecurityCopy, authCopy, authErrors, secondFactorCopy } from '@transport/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
 import { AuthCard } from '@/components/auth-card';
 import { InvitationEntry, SignInForm } from '@/components/auth-forms';
 import { Notice } from '@/components/ui/notice';
-import { paths, safeNextPath } from '@/lib/routing';
+import { paths, safeNextPath, SECOND_FACTOR_ENROLLED_PARAM } from '@/lib/routing';
 import { SESSION_END_PARAM, sessionEndFromParam } from '@/lib/session-limits';
 
 const c = authCopy.signIn;
@@ -43,6 +43,11 @@ export default async function SignInPage({ searchParams }: PageProps<'/login'>) 
     >
       {params.error === 'enlace' && <Notice tone="error">{authErrors.linkInvalid}</Notice>}
       {sessionEnd && <Notice tone="info">{accessSecurityCopy.session[sessionEnd]}</Notice>}
+      {/* AWS12 (Cognito): after the email code, and after adding the authenticator app. */}
+      {params.confirmado === '1' && <Notice tone="success">{authCopy.emailCode.confirmed}</Notice>}
+      {params[SECOND_FACTOR_ENROLLED_PARAM] === '1' && (
+        <Notice tone="success">{secondFactorCopy.cognito.enrolled}</Notice>
+      )}
       <SignInForm next={next} />
     </AuthCard>
   );

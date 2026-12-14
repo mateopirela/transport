@@ -79,6 +79,9 @@ describe('AuthStack', () => {
         expect.arrayContaining(['email', 'phone_number', 'name']),
       );
       expect(client.Properties.ReadAttributes).toContain('custom:app_user_id');
+      // AWS12: the sign-up's choices, user-controlled like Supabase's metadata.
+      expect(client.Properties.WriteAttributes).toContain('custom:signup');
+      expect(client.Properties.ReadAttributes).toContain('custom:signup');
       // Public clients with the password flow only (the one migration needs).
       expect(client.Properties.GenerateSecret).toBe(false);
       expect([...(client.Properties.ExplicitAuthFlows as string[])].sort()).toEqual([
@@ -91,7 +94,20 @@ describe('AuthStack', () => {
     }
   });
 
-  it('wires the pre token (version 2) and migrate user triggers', () => {
+  it('keeps the sign-up choices in a mutable custom attribute (AWS12)', () => {
+    staging.template.hasResourceProperties('AWS::Cognito::UserPool', {
+      Schema: Match.arrayWith([
+        Match.objectLike({
+          Name: 'signup',
+          Mutable: true,
+          AttributeDataType: 'String',
+          StringAttributeConstraints: { MinLength: '0', MaxLength: '2048' },
+        }),
+      ]),
+    });
+  });
+
+  it('wires the pre token (version 2), migrate user and pre sign-up triggers', () => {
     staging.template.hasResourceProperties('AWS::Cognito::UserPool', {
       LambdaConfig: {
         PreTokenGenerationConfig: {
@@ -99,20 +115,21 @@ describe('AuthStack', () => {
           LambdaVersion: 'V2_0',
         },
         UserMigration: { 'Fn::GetAtt': [Match.stringLikeRegexp('^MigrateUser'), 'Arn'] },
+        PreSignUp: { 'Fn::GetAtt': [Match.stringLikeRegexp('^PreSignUp'), 'Arn'] },
       },
     });
-    // The two triggers (the third function is the AwsCustomResource one that
+    // The three triggers (the fourth function is the AwsCustomResource one that
     // sets the account default protect configuration).
     const functions = Object.entries(staging.template.findResources('AWS::Lambda::Function'))
       .filter(([id]) => !id.startsWith('AWS679f53fac002430cb0da5b7982bd2287'))
       .map(([, fn]) => fn as Resource);
-    expect(functions).toHaveLength(2);
+    expect(functions).toHaveLength(3);
     for (const fn of functions) {
       expect(fn.Properties.Runtime).toBe('nodejs26.x');
       // Cognito waits 5 seconds for a trigger.
       expect(fn.Properties.Timeout).toBe(5);
-      // Out of the VPC: Migrate user reaches Supabase over the internet and
-      // the VPC has no NAT Gateway.
+      // Out of the VPC: Migrate user and Pre sign-up reach Supabase over the
+      // internet and the VPC has no NAT Gateway.
       expect(fn.Properties.VpcConfig).toBeUndefined();
     }
     // Only Cognito invokes them.
@@ -130,11 +147,12 @@ describe('AuthStack', () => {
     expect(adminGetUser[0]?.Resource).toEqual({
       'Fn::GetAtt': [expect.stringMatching(/^UserPool/u), 'Arn'],
     });
+    // Migrate user and Pre sign-up read the Supabase secret, and nothing else.
     const secretReads = all.filter((s) => actionsOf(s).includes('secretsmanager:GetSecretValue'));
-    expect(secretReads).toHaveLength(1);
-    expect(secretReads[0]?.Resource).toEqual({
-      Ref: expect.stringMatching(/^SupabaseMigrationSecret/u),
-    });
+    expect(secretReads).toHaveLength(2);
+    for (const read of secretReads) {
+      expect(read.Resource).toEqual({ Ref: expect.stringMatching(/^SupabaseMigrationSecret/u) });
+    }
     for (const s of all) {
       expect(actionsOf(s).some((a) => a.endsWith(':*') || a === '*')).toBe(false);
       // On "*" only the Cognito SMS send (next test) and removing the

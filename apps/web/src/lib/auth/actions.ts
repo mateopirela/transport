@@ -30,17 +30,29 @@ import { businessUnitRefill, businessUnitRows, withBusinessUnits } from './busin
 import {
   confirmPhonePath,
   coordinatorWelcomePath,
-  secondFactorPath,
   homeFor,
   invitationPath,
   invitationPathFromLink,
   landingFor,
   paths,
   safeNextPath,
+  signInCodePath,
 } from '../routing';
 import { createClient } from '../supabase/server';
 import { loadViewer, type Supabase } from '../viewer';
-import { signInWithCognito, signOutCognito, webAuthBackend } from './cognito';
+import {
+  cognitoAccess,
+  cognitoAccountFlows,
+  signInWithCognito,
+  signOutCognito,
+  webAuthBackend,
+} from './cognito';
+import { afterCognitoSignIn, cognitoPendingCompany } from './cognito-account';
+import {
+  requestCognitoPasswordReset,
+  resumeCognitoSignUp,
+  signUpWithCognito,
+} from './cognito-flows';
 import {
   completeCompanyPath,
   PENDING_COMPANY_KEY,
@@ -93,10 +105,11 @@ export async function signIn(_prev: FormState, formData: FormData): Promise<Form
 }
 
 /**
- * AUTH_BACKEND=cognito (AWS7): the same form against Cognito. The data of
- * the session (viewer, pending company) comes with PostgREST in AWS8
- * (DATA_BACKEND=aws), so this goes to `next` or the root, whose redirects
- * then pick the panel.
+ * AUTH_BACKEND=cognito (AWS7): the same form against Cognito. With the data
+ * on AWS (AWS12) the account reaches Postgres and the company saved at
+ * sign-up is registered (afterCognitoSignIn). Then `next` or the root, whose
+ * redirects pick the panel. The staff with TOTP type their code on
+ * /login/codigo; an account that never typed its email code gets a new one.
  */
 async function signInCognito(
   credentials: { email: string; password: string },
@@ -105,9 +118,21 @@ async function signInCognito(
   const outcome = await signInWithCognito(credentials.email, credentials.password);
   const next = safeNextPath(entries.next);
   if (outcome.status === 'error') {
+    if (outcome.error.code === 'email_not_confirmed' && cognitoAccountFlows()) {
+      await resumeCognitoSignUp(credentials.email, next);
+    }
     return { error: authErrorMessage(outcome.error), values: refillValues(entries) };
   }
-  if (outcome.status === 'totp_required') redirect(secondFactorPath(next));
+  if (outcome.status === 'totp_required') redirect(signInCodePath(next));
+  const access = await cognitoAccess();
+  if (access) {
+    const follow = await afterCognitoSignIn(access.client, outcome.session);
+    if (follow.status === 'sync_failed') {
+      await access.sessions.signOut();
+      return { error: authErrors.generic, values: refillValues(entries) };
+    }
+    if (follow.status === 'company_failed') redirect(completeCompanyPath(follow.error));
+  }
   redirect(next ?? '/');
 }
 
@@ -145,10 +170,28 @@ export async function signUp(_prev: FormState, formData: FormData): Promise<Form
   // D57: the sign-up asks for the address of the company too.
   const address = companyAddressSchema.safeParse({ address: entries.address });
   if (!parsed.success || !address.success) return signUpErrors(parsed, address, entries);
+  const values = parsed.data;
+  if (cognitoAccountFlows()) {
+    // AWS12: the same metadata, kept in Cognito until the first sign-in.
+    return signUpWithCognito(
+      {
+        email: values.email,
+        password: values.password,
+        fullName: values.fullName,
+        metadata: {
+          role: signUpRoleForKind(values.kind),
+          full_name: values.fullName,
+          phone: values.phone,
+          terms_version: TERMS_VERSION,
+          [PENDING_COMPANY_KEY]: { ...companyFromSignUp(values), address: address.data.address },
+        },
+      },
+      entries,
+    );
+  }
   const supabase = await createClient();
   if (!supabase) return notConfigured;
 
-  const values = parsed.data;
   const { data, error } = await supabase.auth.signUp({
     email: values.email,
     password: values.password,
@@ -186,6 +229,7 @@ export async function requestPasswordReset(
   const entries = formEntries(formData);
   const parsed = passwordResetRequestSchema.safeParse(entries);
   if (!parsed.success) return invalidForm(parsed.error, entries);
+  if (cognitoAccountFlows()) return requestCognitoPasswordReset(parsed.data.email);
   const supabase = await createClient();
   if (!supabase) return notConfigured;
 
@@ -202,11 +246,41 @@ export async function updatePassword(_prev: FormState, formData: FormData): Prom
   const entries = formEntries(formData);
   const parsed = newPasswordSchema.safeParse(entries);
   if (!parsed.success) return invalidForm(parsed.error, entries);
+  if (cognitoAccountFlows()) return changeCognitoPassword(parsed.data.password, entries);
   const supabase = await createClient();
   if (!supabase) return notConfigured;
 
   const { error } = await supabase.auth.updateUser({ password: parsed.data.password });
   if (error) return authFailureState(error, entries);
+  return redirectHome(supabase);
+}
+
+/**
+ * AWS12: a signed-in Cognito account changes its password; Cognito asks for
+ * the current one (Supabase's recovery link signed the person in instead).
+ */
+async function changeCognitoPassword(
+  password: string,
+  entries: Record<string, string>,
+): Promise<FormState> {
+  const current = entries.currentPassword ?? '';
+  if (current === '') {
+    return { fieldErrors: { currentPassword: authErrors.invalidCredentials } };
+  }
+  const access = await cognitoAccess();
+  const session = await access?.sessions.current().catch(() => null);
+  if (!access || !session) redirect(paths.signIn);
+  try {
+    await access.client.changePassword(session.accessToken, current, password);
+  } catch (error) {
+    const state = authFailureState(error as { code: string }, entries);
+    // A wrong current password goes on its field.
+    return (error as { code?: string }).code === 'invalid_credentials'
+      ? { fieldErrors: { currentPassword: authErrors.invalidCredentials } }
+      : state;
+  }
+  const supabase = await createClient();
+  if (!supabase) return notConfigured;
   return redirectHome(supabase);
 }
 
@@ -229,7 +303,13 @@ export async function completeCompany(_prev: FormState, formData: FormData): Pro
   const supabase = await createClient();
   if (!supabase) return notConfigured;
 
-  const { error } = await registerCompany(supabase, parsed.data);
+  // With Cognito (AWS12) the saved company is dropped from custom:signup.
+  const pending = cognitoAccountFlows() ? await cognitoPendingCompany() : null;
+  const { error } = await registerCompany(
+    supabase,
+    parsed.data,
+    pending ? { clearPending: pending.clear } : {},
+  );
   if (error) {
     // A repeated RFC goes on its field (D50-5); the rest, on the whole form.
     const field = authErrorKeyField(error);
@@ -252,10 +332,28 @@ export async function signUpCoordinator(_prev: FormState, formData: FormData): P
   if (!token.success) return { error: authErrors.invitationInvalid };
   const parsed = coordinatorSignUpSchema.safeParse(entries);
   if (!parsed.success) return invalidForm(parsed.error, entries);
+  const values = parsed.data;
+  if (cognitoAccountFlows()) {
+    // AWS12: after the email code and the sign-in, back to the invitation.
+    return signUpWithCognito(
+      {
+        email: values.email,
+        password: values.password,
+        fullName: values.fullName,
+        metadata: {
+          role: 'coordinator',
+          full_name: values.fullName,
+          phone: values.phone,
+          terms_version: TERMS_VERSION,
+        },
+      },
+      entries,
+      invitationPath(token.data),
+    );
+  }
   const supabase = await createClient();
   if (!supabase) return notConfigured;
 
-  const values = parsed.data;
   const { data, error } = await supabase.auth.signUp({
     email: values.email,
     password: values.password,

@@ -38,6 +38,14 @@ export const secondFactorCopy = {
     notEnrolled: 'Tu cuenta aún no tiene una app autenticadora. Configúrala primero.',
     notAllowed: 'Solo las cuentas de administrador y de Logística usan el segundo factor.',
   },
+  /** With Cognito (AWS12): the code is asked when signing in, not on this screen. */
+  cognito: {
+    signInAgain:
+      'Tu cuenta ya tiene una app autenticadora. Cierra sesión y vuelve a entrar: te pediremos el código al entrar.',
+    enrolled: 'Listo. Vuelve a entrar con tu contraseña y el código de tu app autenticadora.',
+    lostDevice:
+      '¿Perdiste tu teléfono? Pide a un administrador que quite tu app autenticadora en Cognito y vuelve a configurarla.',
+  },
 } as const;
 
 /** The temporary lock of an account and the end of a web session. */

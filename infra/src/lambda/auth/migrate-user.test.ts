@@ -152,7 +152,7 @@ describe('migrate user', () => {
     expect(result.response.finalUserStatus).toBe('CONFIRMED');
   });
 
-  it('refuses the forgot-password flow, empty passwords and odd usernames', async () => {
+  it('refuses a recovery without the service role key, empty passwords and odd usernames', async () => {
     const fetchMock = supabase(200, session({ id: ID }));
     const handler = handlerWith(fetchMock);
     await expect(
@@ -199,6 +199,67 @@ describe('migrate user', () => {
   });
 });
 
+describe('migrate user at password recovery (AWS12)', () => {
+  const FULL = { ...CONFIG, serviceRoleKey: 'service-key' };
+  const lookup = (users: unknown[], status = 200) =>
+    vi.fn(async () => new Response(JSON.stringify({ users }), { status }));
+  const recovery = (fetchMock: ReturnType<typeof lookup>, userName = 'Ana@Example.com') =>
+    createMigrateUserHandler({
+      fetch: fetchMock as unknown as typeof fetch,
+      loadConfig: async () => FULL,
+    })(event(userName, undefined, 'UserMigration_ForgotPassword'));
+
+  it('moves an account found with the admin API, with its confirmed email', async () => {
+    const fetchMock = lookup([
+      // The filter is a substring match: only the exact address counts.
+      { id: '11111111-1111-4111-8111-111111111111', email: 'xana@example.com' },
+      { id: ID, email: 'ana@example.com', email_confirmed_at: NOW, factors: [] },
+    ]);
+    const result = await recovery(fetchMock);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(
+      'https://project.supabase.co/auth/v1/admin/users?filter=ana%40example.com&page=1&per_page=100',
+    );
+    expect(init.headers).toMatchObject({
+      apikey: 'service-key',
+      authorization: 'Bearer service-key',
+    });
+    expect(result.response).toEqual({
+      userAttributes: {
+        'custom:app_user_id': ID,
+        email: 'ana@example.com',
+        email_verified: 'true',
+      },
+      messageAction: 'SUPPRESS',
+      forceAliasCreation: false,
+    });
+    // Cognito sets the password with the code: no final status here.
+    expect(result.response.finalUserStatus).toBeUndefined();
+  });
+
+  it('refuses an unknown account, an unconfirmed email, the staff and Supabase errors', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await expect(recovery(lookup([]))).rejects.toThrow('Unknown account');
+    await expect(
+      recovery(lookup([{ id: ID, email: 'ana@example.com', email_confirmed_at: null }])),
+    ).rejects.toThrow('Unknown account');
+    await expect(
+      recovery(
+        lookup([
+          {
+            id: ID,
+            email: 'ana@example.com',
+            email_confirmed_at: NOW,
+            factors: [{ status: 'verified' }],
+          },
+        ]),
+      ),
+    ).rejects.toThrow(/second factor/u);
+    await expect(recovery(lookup([], 500))).rejects.toThrow('Unknown account');
+    await expect(recovery(lookup([]), '+5218112345678')).rejects.toThrow('Unknown account');
+  });
+});
+
 describe('helpers', () => {
   it('reads the sign-in field', () => {
     expect(loginOf(' Ana@Example.com ')).toEqual({ email: 'ana@example.com' });
@@ -217,6 +278,11 @@ describe('helpers', () => {
 
   it('accepts only a complete HTTPS secret', () => {
     expect(parseSupabaseSecret(JSON.stringify(CONFIG))).toEqual(CONFIG);
+    expect(parseSupabaseSecret(JSON.stringify({ ...CONFIG, serviceRoleKey: 's' }))).toEqual({
+      ...CONFIG,
+      serviceRoleKey: 's',
+    });
+    expect(parseSupabaseSecret(JSON.stringify({ ...CONFIG, serviceRoleKey: '' }))).toEqual(CONFIG);
     expect(parseSupabaseSecret(undefined)).toBeNull();
     expect(parseSupabaseSecret('not json')).toBeNull();
     expect(parseSupabaseSecret(JSON.stringify({ url: '', anonKey: '', unused: 'x' }))).toBeNull();

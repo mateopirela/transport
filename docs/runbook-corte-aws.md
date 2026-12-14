@@ -14,13 +14,13 @@ El ensayo en staging prueba la copia de datos, el acceso con Cognito, la lectura
 
 | Falta | Por qué bloquea |
 | --- | --- |
-| Registro, confirmación de correo y teléfono, y recuperación de contraseña con Cognito en la web y la app | Hoy siguen en Supabase Auth (AWS7). Sin Supabase nadie podría registrarse ni recuperar su contraseña |
+| ~~Registro, confirmación de correo y teléfono, y recuperación de contraseña con Cognito en la web y la app~~ | Hecho en AWS12 con `AUTH_BACKEND=cognito` y `DATA_BACKEND=aws`. Falta: Mateo agrega `serviceRoleKey` a `SupabaseMigrationSecret` (release.md §7.6) y la recuperación en la app (hoy solo en la web, como en Supabase) |
 | ~~Una credencial de servicio que PostgREST en AWS acepte~~ Hecho en AWS13 ([release.md §7.13](release.md#713-credencial-de-servicio-para-postgrest-aws13)): tokens `service_role` firmados con KMS. El día del corte se activa con `DATA_BACKEND=aws` en el secreto del API de datos de las Lambdas y `{ "dataBackend": "aws" }` en el de `storage-signer` (§4, T+40) | Sin ella no funcionaban contra Aurora la confirmación de subidas a S3 (AWS6), las 8 Lambdas de AWS9 ni los avisos de `dispatch-notifications`. Falta aparte: `trip-route-path`, `shared-document-url` y las de CFDI verifican al usuario con `/auth/v1/user` de Supabase, y `redeem-invitation` crea usuarios en Supabase Auth |
 | `documents` e `invoices` en S3 y `shared-document-url` y CFDI sobre S3 | Hoy esas funciones usan Supabase Storage directo (AWS6, AWS9) |
 | ~~Ruta `/functions/v1/*` hacia las Lambdas (o `FUNCTIONS_URL`)~~ Hecho en AWS15: `<DATA_URL>/functions/v1/<nombre>` en el CloudFront de PostgREST; con `DATA_BACKEND=aws` la web y la app llaman ahí. Falta que los handlers acepten el token de Cognito (va con la credencial de servicio) | La web y la app armaban la URL de las funciones con `SUPABASE_URL` (AWS9) |
 | Web de producción en Amplify | El job `web` de deploy-aws.yml solo despliega a staging (AWS4) |
 | Build de la app con `EXPO_PUBLIC_AUTH_BACKEND=cognito`, `EXPO_PUBLIC_DATA_BACKEND=aws` y las URL de AWS, y una forma de obligar a actualizar | Las builds viejas siguen hablando con Supabase; después del corte sus escrituras fallarían |
-| Correos de Cognito con SES y dominio propio | El remitente de Cognito tiene un límite de 50 correos al día (AWS7). Mateo decidió el 2026-12-14 no tener dominio propio por ahora: Cognito sigue con su remitente por defecto (sin SES) y la web con la URL de Amplify. No bloquea el corte; el límite de 50 correos al día queda como riesgo conocido |
+| ~~Correos de Cognito con SES y dominio propio~~ | Decisión de Mateo (2026-12-14): no hay dominio propio. Cognito sigue con su remitente por defecto (sin SES, 50 correos al día) y la web con la URL de Amplify. No bloquea el corte; el límite de 50 correos al día queda como riesgo conocido |
 | ~~AWS WAF delante de CloudFront y de las function URL~~ Hecho en AWS15 (las function URL solo responden por CloudFront). Falta: Mateo pide subir la cuota de Lambda a 1,000 para aplicar la concurrencia reservada, y revisar las métricas de WAF en el ensayo (release.md §7.12) | Límite de peticiones antes de abrir tráfico (AWS8, AWS9) |
 | `send-sms` y Stripe | Se quedaron en Supabase a propósito (Cognito manda sus SMS; Stripe está apagado por D24-E2). Revisar que nada más dependa de ellas |
 
@@ -122,7 +122,7 @@ Mientras tanto Supabase queda en solo lectura y Vercel con la redirección, como
 
 1. Respaldo final: `pg_dump` completo del Supabase de producción (esquema y datos, con `auth`) y copia de los buckets, guardados en un bucket de `transport-prod` con retención (Glacier) y acceso solo de Mateo. Comprobar que el archivo restaura en una base local.
 2. Revocar la llave S3 de la copia y borrar el rol `aws_copy_reader`. Borrar los secretos `SUPABASE_SOURCE_*` de GitHub.
-3. Vaciar el secreto `SupabaseMigrationSecret` de Cognito: las cuentas que no entraron en 30 días tendrán que recuperar su contraseña (plan-aws.md §7).
+3. Vaciar el secreto `SupabaseMigrationSecret` de Cognito: las cuentas que no entraron en 30 días tendrán que recuperar su contraseña (plan-aws.md §7). Las Lambdas de Cognito guardan el secreto 5 minutos: esperar 5 minutos después de vaciarlo antes de pausar Supabase o rotar la llave service role; antes de eso el registro podría rechazarse.
 4. Rotar o borrar los secretos que vivían en Supabase (Twilio, HERE, Google, Resend, la llave de SMS de AWS3 si ya no se usa).
 5. Pausar el proyecto de Supabase y, una semana después, borrarlo. Borrar el proyecto de Vercel y su dominio.
 6. En el repo: quitar `deploy.yml`, `deploy-production.yml`, `deploy-staging.yml` y `release.yml` de Supabase/Vercel, marcar D27 como reemplazada por D60 y actualizar release.md.
@@ -164,15 +164,15 @@ Lo que dejaron pendiente los PR #146 a #159, agrupado. "Corte" quiere decir que 
 
 | Pendiente | Bloque |
 | --- | --- |
-| Registro, confirmación y recuperación de contraseña con Cognito en la web y la app; recuperación de cuentas no migradas (migrarlas con la API de administración de Supabase); *Pre sign-up* que rechace correos que existen en Supabase | AWS7 |
+| ~~Registro, confirmación y recuperación de contraseña con Cognito en la web y la app; recuperación de cuentas no migradas (migrarlas con la API de administración de Supabase); *Pre sign-up* que rechace correos que existen en Supabase~~ Hecho en AWS12. Falta: `serviceRoleKey` en el secreto (Mateo) y recuperación en la app | AWS7, AWS12 |
 | ~~Credencial de servicio aceptada por PostgREST para `storage-signer` (`confirm`), las Lambdas y `dispatch-notifications`~~ Hecho en AWS13. Queda: verificar el token de Cognito en los handlers que hoy llaman a `/auth/v1/user` y mover a Cognito la creación de usuarios de `redeem-invitation`; probar en staging una subida con `confirm` y una corrida de `dispatch-notifications` con `DATA_BACKEND=aws` | AWS6, AWS9, AWS10, AWS13 |
 | `documents` e `invoices` a S3; `shared-document-url` y CFDI sobre S3 (subir el XML y el PDF con URL firmada por el tope de 6 MB) | AWS6, AWS9 |
 | ~~Ruta `/functions/v1/*` en CloudFront o `FUNCTIONS_URL` en los clientes~~ Hecho (AWS15) | AWS9 |
 | Web de producción en Amplify y la URL de Amplify en `WEB_REFERERS` (Location) y `webOrigins` (S3) | AWS2, AWS4, AWS6 |
-| SES con dominio propio para los correos de Cognito | AWS7 |
+| ~~SES con dominio propio para los correos de Cognito~~ Sin dominio propio por decisión de Mateo (2026-12-14): se queda el remitente de Cognito | AWS7 |
 | ~~AWS WAF con límite de peticiones delante de CloudFront y de las function URL~~ Hecho (AWS15); concurrencia reservada lista, se aplica cuando Mateo suba la cuota de Lambda (hoy 10 en las dos cuentas) | AWS8, AWS9 |
-| Refrescar el token de Cognito y guardar las cookies en el proxy de la web | AWS8 |
-| Decidir con Mateo si el admin y Logística vuelven a escribir su código cada hora con Cognito | AWS7 |
+| ~~Refrescar el token de Cognito y guardar las cookies en el proxy de la web~~ Hecho en AWS12 | AWS8, AWS12 |
+| Decidir con Mateo si el admin y Logística vuelven a escribir su código cada hora con Cognito. AWS12 lo dejó igual (cada hora): D46 pide el código por sesión, pero un refresh no dice nada de la sesión y no hay forma segura de dar `aal2` a un token refrescado (release.md §7.6) | AWS7, AWS12 |
 | Control de acceso de la web de staging en Amplify antes de copiarle datos reales | AWS4 |
 
 ### Antes o poco después del corte
@@ -212,7 +212,7 @@ Lo que dejaron pendiente los PR #146 a #159, agrupado. "Corte" quiere decir que 
 | E2E del admin con TOTP en Cognito y de escrituras (chat en tiempo real, subida de archivos) en el ensayo | Seguimiento, después de la credencial de servicio |
 | Que `dump-source.sh` pueda tomar `pg_read_all_data` y `bypassrls` en Supabase (§2 paso 1) | Por verificar |
 | Que el PostgREST de Supabase aplique `default_transaction_read_only` por rol (§4, T-0) | Por verificar |
-| El aviso "no configurado" del inicio de sesión depende de las variables de Supabase aunque el acceso sea con Cognito | Seguimiento de la web |
+| ~~El aviso "no configurado" del inicio de sesión depende de las variables de Supabase aunque el acceso sea con Cognito~~ Hecho en AWS12 | AWS12 |
 
 ### De AWS15
 

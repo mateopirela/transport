@@ -2,6 +2,14 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { isAccountLockedError } from '../auth-security';
 import { phoneVerificationError } from '../phone-verification';
+import {
+  encodeSignupMetadata,
+  SIGNUP_METADATA_MAX_LENGTH,
+  signupMetadataFromIdToken,
+  syncCognitoAccount,
+  syncCognitoAccountWithToken,
+  withoutPendingCompany,
+} from './accounts';
 import { cognitoSettings, resolveAuthBackend } from './backend';
 import {
   CognitoAuthError,
@@ -561,5 +569,109 @@ describe('session store', () => {
     const g = store(memory(stored(5_000)), { signOutEverywhere: everywhere });
     await g.signOut({ everywhere: true });
     expect(everywhere).toHaveBeenCalledWith('a');
+  });
+});
+
+describe('Cognito accounts (AWS12)', () => {
+  const metadata = {
+    role: 'shipper',
+    full_name: 'Ana Pérez',
+    phone: '+528112345678',
+    terms_version: '2026-11-10',
+    pending_company: { kind: 'shipper', legalName: 'Ana SA' },
+  };
+
+  it('keeps the sign-up metadata in custom:signup and reads it back from the ID token', async () => {
+    const { calls, client } = fakeCognito({ SignUp: { UserConfirmed: false } });
+    await client.signUp({
+      email: 'ana@example.com',
+      password: 'secreta123',
+      metadata: encodeSignupMetadata(metadata),
+    });
+    const attributes = calls[0]?.body.UserAttributes as { Name: string; Value: string }[];
+    // No phone_number: the email gets the code; the phone is confirmed later.
+    expect(attributes.map((a) => a.Name)).toEqual(['email', 'custom:signup']);
+    const idToken = token({ 'custom:signup': attributes[1]?.Value });
+    expect(signupMetadataFromIdToken(idToken)).toEqual(metadata);
+    expect(signupMetadataFromIdToken(token({ 'custom:signup': 'not json' }))).toEqual({});
+    expect(signupMetadataFromIdToken(undefined)).toEqual({});
+  });
+
+  it('drops a company too long for the attribute, never the account fields', () => {
+    const long = { ...metadata, pending_company: { units: 'x'.repeat(3000) } };
+    const encoded = encodeSignupMetadata(long);
+    expect(encoded.length).toBeLessThanOrEqual(SIGNUP_METADATA_MAX_LENGTH);
+    expect(JSON.parse(encoded)).toEqual({
+      role: 'shipper',
+      full_name: 'Ana Pérez',
+      phone: '+528112345678',
+      terms_version: '2026-11-10',
+    });
+    expect(JSON.parse(withoutPendingCompany(metadata))).not.toHaveProperty('pending_company');
+  });
+
+  it('syncs the account with the metadata of the ID token', async () => {
+    const rpc = vi.fn(async () => ({ error: null }));
+    await syncCognitoAccount({ rpc }, token({ 'custom:signup': JSON.stringify(metadata) }));
+    expect(rpc).toHaveBeenCalledWith('cognito_sync_account', { p_metadata: metadata });
+    await syncCognitoAccount({ rpc }, token({}));
+    expect(rpc).toHaveBeenLastCalledWith('cognito_sync_account', { p_metadata: null });
+  });
+
+  it('maps the Pre sign-up refusal to a taken email', () => {
+    expect(
+      toCognitoAuthError(
+        'UserLambdaValidationException',
+        'PreSignUp failed with error ACCOUNT_IN_SUPABASE.',
+        400,
+      ).code,
+    ).toBe('user_already_exists');
+    expect(
+      toCognitoAuthError(
+        'UserLambdaValidationException',
+        'PreSignUp failed with error SIGN_UP_UNAVAILABLE.',
+        400,
+      ).code,
+    ).toBe('unexpected_failure');
+  });
+
+  it('reads the MFA methods of the account', async () => {
+    const { calls, client } = fakeCognito({
+      GetUser: {
+        UserMFASettingList: ['SOFTWARE_TOKEN_MFA'],
+        UserAttributes: [{ Name: 'email', Value: 'ana@example.com' }],
+      },
+      UpdateUserAttributes: {},
+    });
+    expect(await client.getUser('access')).toEqual({
+      mfa: ['SOFTWARE_TOKEN_MFA'],
+      attributes: { email: 'ana@example.com' },
+    });
+    await client.updateSignupMetadata('access', '{}');
+    expect(calls[1]?.body).toEqual({
+      AccessToken: 'access',
+      UserAttributes: [{ Name: 'custom:signup', Value: '{}' }],
+    });
+  });
+});
+
+describe('syncCognitoAccountWithToken (AWS12)', () => {
+  it('posts to the /rest/v1 route CloudFront forwards to PostgREST', async () => {
+    const send = vi.fn(async () => new Response(null, { status: 204 }));
+    const result = await syncCognitoAccountWithToken({
+      url: 'https://data.example.com/',
+      accessToken: 'access',
+      idToken: null,
+      fetch: send,
+    });
+    expect(result).toEqual({ error: null });
+    expect(send).toHaveBeenCalledWith(
+      'https://data.example.com/rest/v1/rpc/cognito_sync_account',
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({ authorization: 'Bearer access' }),
+        body: JSON.stringify({ p_metadata: null }),
+      }),
+    );
   });
 });

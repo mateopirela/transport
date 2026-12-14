@@ -1,0 +1,104 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  ACCOUNT_IN_SUPABASE,
+  createPreSignUpHandler,
+  SIGN_UP_UNAVAILABLE,
+  type PreSignUpEvent,
+} from './pre-sign-up.js';
+import type { SupabaseAuthConfig } from './supabase.js';
+
+const CONFIG: SupabaseAuthConfig = {
+  url: 'https://project.supabase.co',
+  anonKey: 'anon-key',
+  serviceRoleKey: 'service-key',
+};
+
+function event(email: string, triggerSource = 'PreSignUp_SignUp'): PreSignUpEvent {
+  return {
+    triggerSource,
+    userName: email,
+    request: { userAttributes: { email } },
+    response: { autoConfirmUser: false, autoVerifyEmail: false, autoVerifyPhone: false },
+  };
+}
+
+const users = (list: unknown[], status = 200) =>
+  vi.fn(async () => new Response(JSON.stringify({ users: list }), { status }));
+
+function handlerWith(
+  fetchMock: ReturnType<typeof users>,
+  loadConfig: () => Promise<SupabaseAuthConfig | null> = async () => CONFIG,
+) {
+  return createPreSignUpHandler({ fetch: fetchMock as unknown as typeof fetch, loadConfig });
+}
+
+afterEach(() => vi.restoreAllMocks());
+
+describe('pre sign-up', () => {
+  it('lets a new email sign up, without confirming anything', async () => {
+    const fetchMock = users([{ id: 'x', email: 'otra.ana@example.com' }]);
+    const result = await handlerWith(fetchMock)(event('Ana@Example.com'));
+    expect(result.response).toEqual({
+      autoConfirmUser: false,
+      autoVerifyEmail: false,
+      autoVerifyPhone: false,
+    });
+    const [url] = fetchMock.mock.calls[0] as unknown as [string];
+    expect(url).toContain('filter=ana%40example.com');
+  });
+
+  it('refuses an email that still lives in Supabase', async () => {
+    const fetchMock = users([{ id: 'x', email: 'ana@example.com' }]);
+    await expect(handlerWith(fetchMock)(event('ana@example.com'))).rejects.toThrow(
+      ACCOUNT_IN_SUPABASE,
+    );
+  });
+
+  it('fails closed when Supabase cannot answer or the key is missing', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await expect(handlerWith(users([], 500))(event('ana@example.com'))).rejects.toThrow(
+      SIGN_UP_UNAVAILABLE,
+    );
+    const offline = vi.fn(async () => {
+      throw new TypeError('fetch failed');
+    });
+    await expect(
+      createPreSignUpHandler({
+        fetch: offline as unknown as typeof fetch,
+        loadConfig: async () => CONFIG,
+      })(event('ana@example.com')),
+    ).rejects.toThrow(SIGN_UP_UNAVAILABLE);
+    const noKey = users([]);
+    await expect(
+      handlerWith(noKey, async () => ({ url: CONFIG.url, anonKey: 'a' }))(event('ana@example.com')),
+    ).rejects.toThrow(SIGN_UP_UNAVAILABLE);
+    expect(noKey).not.toHaveBeenCalled();
+    await expect(
+      handlerWith(users([]), async () => {
+        throw new Error('AccessDenied');
+      })(event('ana@example.com')),
+    ).rejects.toThrow(SIGN_UP_UNAVAILABLE);
+  });
+
+  it('lets everyone sign up while the secret has no values (no Supabase to look at)', async () => {
+    const fetchMock = users([{ email: 'ana@example.com' }]);
+    await expect(
+      handlerWith(fetchMock, async () => null)(event('ana@example.com')),
+    ).resolves.toBeDefined();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('does not check accounts an administrator creates', async () => {
+    const fetchMock = users([{ email: 'ana@example.com' }]);
+    await expect(
+      handlerWith(fetchMock)(event('ana@example.com', 'PreSignUp_AdminCreateUser')),
+    ).resolves.toBeDefined();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('never logs the email', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await expect(handlerWith(users([], 503))(event('ana@example.com'))).rejects.toThrow();
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('ana@example.com');
+  });
+});

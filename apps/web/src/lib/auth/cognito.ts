@@ -12,6 +12,9 @@ import {
 } from '@transport/shared';
 import { cookies } from 'next/headers';
 
+import { webDataConfig } from '../data-backend';
+import { supabaseEnv } from '../env';
+
 import {
   CHALLENGE_MAX_AGE_SECONDS,
   COGNITO_COOKIES,
@@ -33,6 +36,34 @@ export function webAuthBackend(): AuthBackendName {
   return resolveAuthBackend(process.env.AUTH_BACKEND);
 }
 
+function webCognitoSettings() {
+  return cognitoSettings({
+    region: process.env.COGNITO_REGION,
+    clientId: process.env.COGNITO_WEB_CLIENT_ID,
+  });
+}
+
+/**
+ * Whether the access screens can work: the Cognito pool with
+ * AUTH_BACKEND=cognito, Supabase's settings otherwise. The "not configured"
+ * notice of the access screens follows this (AWS12: it used to look at
+ * Supabase's settings only).
+ */
+export function authConfigured(): boolean {
+  return webAuthBackend() === 'cognito' ? webCognitoSettings() !== null : supabaseEnv() !== null;
+}
+
+/**
+ * Registration, its code and password recovery with Cognito (AWS12). Only
+ * with the data on AWS too: a Cognito account has no row in Supabase's
+ * database, so with AUTH_BACKEND=cognito and the data on Supabase the
+ * registration keeps going to Supabase Auth (AWS7) and the account moves at
+ * its first sign-in.
+ */
+export function cognitoAccountFlows(): boolean {
+  return webAuthBackend() === 'cognito' && webDataConfig().backend === 'aws';
+}
+
 export interface CognitoAccess {
   client: CognitoClient;
   sessions: CognitoSessionStore;
@@ -41,10 +72,7 @@ export interface CognitoAccess {
 /** The Cognito client and this browser's session, or null when the pool is not configured. */
 export async function cognitoAccess(): Promise<CognitoAccess | null> {
   const store = await cookies();
-  const settings = cognitoSettings({
-    region: process.env.COGNITO_REGION,
-    clientId: process.env.COGNITO_WEB_CLIENT_ID,
-  });
+  const settings = webCognitoSettings();
   if (!settings) return null;
   const secure = process.env.NODE_ENV === 'production';
   const client = createCognitoClient(settings, (url, init) => fetch(url, init));

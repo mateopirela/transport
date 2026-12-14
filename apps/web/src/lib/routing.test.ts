@@ -18,6 +18,7 @@ import {
   resolveRoute,
   safeNextPath,
   secondFactorPath,
+  signInCodePath,
   sharedPath,
   tripFileHref,
   type Viewer,
@@ -516,5 +517,22 @@ describe('landingFor', () => {
 
   it('is the home when the page belongs to someone else', () => {
     expect(landingFor('/admin', approvedShipper)).toBe(paths.shipper);
+  });
+});
+
+describe('the code screens of Cognito (AWS12)', () => {
+  const shipper = { role: 'shipper' as const, company: null };
+
+  it('opens the sign-in code and the recovery code to signed-out visitors only', () => {
+    for (const path of [paths.signInCode, paths.recoveryCode]) {
+      expect(resolveRoute(path, null)).toBeNull();
+      expect(resolveRoute(path, shipper)).toBe(homeFor(shipper));
+    }
+  });
+
+  it('keeps where the staff were going after the code', () => {
+    expect(signInCodePath('/admin')).toBe('/login/codigo?next=%2Fadmin');
+    expect(signInCodePath(null)).toBe(paths.signInCode);
+    expect(signInCodePath(paths.home)).toBe(paths.signInCode);
   });
 });

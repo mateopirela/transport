@@ -1,4 +1,9 @@
-import { isTruckRoute, roadsCopy, type AssignedRoute } from '@transport/shared';
+import {
+  isTruckPathProvider,
+  isTruckRoute,
+  roadsCopy,
+  type AssignedRoute,
+} from '@transport/shared';
 import { ExternalLink } from 'lucide-react';
 
 import { textLink } from '@/components/page-section';
@@ -19,14 +24,17 @@ export function UncheckedRouteNotice() {
   return <Notice tone="attention">{t.unchecked}</Notice>;
 }
 
-/** What a truck's trace took into account, and the tolls HERE counted for its axles. */
+/** What a truck's trace took into account, and the tolls its provider counted for its axles. */
 export function TruckRouteDetails({ route }: { route: Traced }) {
   if (!isTruckRoute(route)) return null;
   const tolls = route.path?.tolls;
+  const provider = route.path?.provider;
   return (
     <>
-      {tolls && (
-        <p className="text-footnote text-text-dim tabular-nums">{t.tolls(tolls.cents, tolls.at)}</p>
+      {tolls && isTruckPathProvider(provider) && (
+        <p className="text-footnote text-text-dim tabular-nums">
+          {t.tolls(tolls.cents, tolls.at, provider)}
+        </p>
       )}
       <p className="text-footnote text-text-dim">{t.profile}</p>
     </>

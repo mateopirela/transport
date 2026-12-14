@@ -3,6 +3,7 @@ import 'server-only';
 import { CHAT_ATTACHMENT_PATH, chatCopy } from '@transport/shared';
 import { NextResponse, type NextRequest } from 'next/server';
 
+import { fileStorage } from '../file-storage';
 import { createClient } from '../supabase/server';
 
 /** Signed URLs live just long enough to open the file. */
@@ -24,7 +25,7 @@ export async function chatAttachmentRedirect(request: NextRequest): Promise<Next
     return new NextResponse(chatCopy.errors.unavailable, { status: 404 });
   }
 
-  const { data, error } = await supabase.storage
+  const { data, error } = await fileStorage(supabase)
     .from('chat')
     .createSignedUrl(path, SIGNED_URL_SECONDS);
   if (error) return new NextResponse(chatCopy.errors.unavailable, { status: 404 });

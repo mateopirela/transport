@@ -3,6 +3,7 @@ import 'server-only';
 import { uuidField } from '@transport/shared';
 import { NextResponse } from 'next/server';
 
+import { fileStorage } from '../file-storage';
 import type { Supabase } from '../viewer';
 
 /** Signed URLs live just long enough to open the file. */
@@ -30,7 +31,7 @@ export async function documentFileRedirect(
     .maybeSingle();
   if (!document) return new NextResponse(unavailable, { status: 404 });
 
-  const { data, error } = await supabase.storage
+  const { data, error } = await fileStorage(supabase)
     .from('documents')
     .createSignedUrl(document.storage_path, SIGNED_URL_SECONDS);
   if (error) return new NextResponse(unavailable, { status: 404 });

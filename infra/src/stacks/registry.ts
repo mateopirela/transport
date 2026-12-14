@@ -14,6 +14,7 @@
 // parameters, never through the order of this file.
 
 // AWS2 · Amazon Location (maps, places and truck routes)
+export { locationStacks } from './location-stack.js';
 
 // AWS3 · SMS with AWS End User Messaging
 export { smsStacks } from './sms-stack.js';
@@ -25,6 +26,7 @@ export { smsStacks } from './sms-stack.js';
 export { databaseStacks } from './database-stack.js';
 
 // AWS6 · Files in S3
+export { storageStacks } from './storage-stack.js';
 
 // AWS7 · Cognito
 export { authStacks } from './auth-stack.js';

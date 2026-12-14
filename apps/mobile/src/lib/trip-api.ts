@@ -14,6 +14,7 @@ import {
 import { siteDwellEstimate } from './dwell-api';
 import type { Supabase } from './supabase';
 import type { QueuedAction } from './trip-queue';
+import { fileStorage } from './file-storage';
 
 // Data access of the operator's trip screen (B21). RLS limits every query to
 // the trips assigned to the signed-in operator, and every write goes through
@@ -239,7 +240,7 @@ export async function operatorTripDocumentUrl(
   client: Supabase,
   storagePath: string,
 ): Promise<string> {
-  const { data, error } = await client.storage
+  const { data, error } = await fileStorage(client)
     .from('trip-documents')
     .createSignedUrl(storagePath, 60);
   if (error) throw error;

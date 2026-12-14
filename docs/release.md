@@ -261,7 +261,7 @@ Si un despliegue falla a la mitad (p. ej. migraciones aplicadas pero falló la w
 - Antes del primer viaje real: aviso de privacidad y términos **revisados por un abogado** (hoy son borradores: `packages/shared/src/copy/legal.ts`, `draft: true`), empresa de JP aprobada por el Admin y sus documentos al día.
 - **Soporte por WhatsApp (I2, D41):** el número de soporte (el WhatsApp Business de JP) **no es una variable de entorno ni va en el repo**: es el ajuste `support.whatsapp` de `platform_settings`. Después de desplegar, el Admin lo captura en la web, **Admin → Ajustes** (`/admin/ajustes`), junto con el horario opcional (`support.hours`). Mientras esté vacío, "Ayuda" no aparece en la app ni en la web; cada cambio queda en la bitácora.
 
-## 7. AWS (D60, AWS1, AWS4, AWS7)
+## 7. AWS (D60, AWS1, AWS4, AWS6, AWS7)
 
 La migración a AWS ([plan-aws.md](plan-aws.md)) se prepara en paralelo. Producción sigue en Supabase y Vercel hasta el corte que aprueba Mateo; nada de esta sección cambia lo que ven los usuarios.
 
@@ -318,7 +318,7 @@ pnpm --filter @transport/infra synth   # cdk synth --strict de staging y producc
 
 El stack `TransportSms` ([sms-stack.ts](../infra/src/stacks/sms-stack.ts)) se despliega con los demás. Crea:
 
-- La *protect configuration* que solo deja salir SMS a México y el configuration set `transport-verification` que la usa.
+- La *protect configuration* que solo deja salir SMS a México (un recurso personalizado con una Lambda bloquea los demás países con la lista del propio servicio) y el configuration set `transport-verification` que la usa.
 - El usuario de IAM de solo envío (ruta `/transport/`, nombre `TransportSms-SupabaseSender…`) en un grupo con la política `SendTextMessage` sobre ese configuration set. **Sin llave**: la crea Mateo.
 - Alarmas de gasto (50 % y 90 % del límite), de volumen por hora y de mensajes bloqueados, en un tema de SNS cifrado.
 - Parámetros de SSM en `/transport/sms/*` para Cognito (AWS7).
@@ -397,3 +397,28 @@ Sin ellas la web se despliega igual y muestra su aviso de "sin configurar" (nadi
 **Costo:** el plan Basic de Amplify no cobra cuota fija; se paga por uso (solicitudes, cómputo y transferencia), casi cero sin tráfico (por verificar en la página de precios). La app crea su propio rol de IAM por entorno para compilar del lado de Amplify, que este repo no usa.
 
 **Para apagarlo:** Mateo borra la app `transport-web` en la consola de Amplify de la cuenta de staging (o `aws amplifygen3 app delete --app transport-web --yes`) y quita el job `web`.
+
+### 7.6 Amazon Location (AWS2)
+
+El stack `TransportLocation` ([location-stack.ts](../infra/src/stacks/location-stack.ts)) crea dos llaves de API de Amazon Location por cuenta. No crea mapas, índices ni calculadoras: Amazon Location v2 no los necesita. Producción sigue con Google y HERE mientras `MAPS_PROVIDER` no diga `aws`.
+
+| Llave | Acciones | Restricción | Dónde va |
+| --- | --- | --- | --- |
+| `transport-<stage>-web` | `geo-maps:GetTile`, `geo-places:Autocomplete`, `geo-places:GetPlace` | Referer: en staging `localhost:3020` y `127.0.0.1:3020`; en producción `transport-five-delta.vercel.app` | `NEXT_PUBLIC_AWS_LOCATION_API_KEY` de la web (Vercel o Amplify), con `NEXT_PUBLIC_MAPS_PROVIDER=aws` |
+| `transport-<stage>-server` | `geo-routes:CalculateRoutes` | Ninguna de origen: nunca sale del servidor | Secreto `AWS_LOCATION_API_KEY` de las Edge Functions, con `MAPS_PROVIDER=aws` |
+
+Pasos de Mateo para probarlo en staging (después del despliegue de este bloque):
+
+1. Si la cuenta lo pide, activar Amazon Location Service en la consola de `transport-staging` (us-east-1).
+2. Leer el valor de cada llave en la consola (Amazon Location → API keys) o con `aws location describe-key --key-name transport-staging-web --query Key --output text`, con una sesión de esa cuenta. No pegarlo en el repo ni en un issue.
+3. Web local o de staging: `NEXT_PUBLIC_MAPS_PROVIDER=aws` y `NEXT_PUBLIC_AWS_LOCATION_API_KEY=<llave web>`. Se compilan en el build: hay que volver a construir.
+4. Edge Functions del proyecto de Supabase de staging: secretos `MAPS_PROVIDER=aws` y `AWS_LOCATION_API_KEY=<llave de servidor>`. No hace falta volver a desplegar.
+5. Comprobar: el formulario de carga sugiere direcciones mientras se escribe; los mapas dibujan con el estilo de Amazon (con la capa de camión); un viaje asignado Monterrey ↔ Guadalajara dice "Ruta para camión" y, si Amazon da casetas para ese corredor (**por verificar**), "Casetas según Amazon Location". Si no, los registros de `trip-route-path` dicen por qué (el estado HTTP o el código del aviso) y el viaje usa HERE o Google.
+
+Cuando exista el dominio de Amplify (AWS4) o el propio, se agrega a `WEB_REFERERS` en `location-stack.ts` (máximo 5 por llave). Si una llave se filtra: cambiar su `keyName` en el stack (crea otra), poner el valor nuevo donde va y hacer merge; el despliegue borra la vieja. Cuando las funciones pasen a Lambda (AWS9), la llave de servidor se guarda en Secrets Manager.
+
+### 7.7 Archivos en S3 (AWS6)
+
+El stack `TransportStorage` crea un bucket privado de S3 para los archivos, la Lambda que firma las URL y un secreto con los datos del API de datos. La Lambda no decide permisos: le pregunta a Postgres (RPC `storage_object_access`) con el token del usuario. Mientras el secreto tenga el valor inicial, responde 503 y nada cambia. La web y la app siguen en Supabase Storage salvo que se ponga `STORAGE_BACKEND=aws` (variables en [.env.example](../.env.example)).
+
+Pasos para probarlo en staging y la advertencia de no llenarlo con el Supabase de producción: [infra/functions/storage-signer/README.md](../infra/functions/storage-signer/README.md).

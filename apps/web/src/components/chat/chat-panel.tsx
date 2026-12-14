@@ -30,6 +30,7 @@ import {
   type ChatRead,
 } from '@/lib/chat/messages';
 import { chatAttachmentHref, type WebArea } from '@/lib/routing';
+import { fileStorage } from '@/lib/file-storage';
 import { channelTopic, createBrowserSupabase, subscribeAsUser } from '@/lib/supabase/browser';
 import { cn } from '@/lib/utils';
 
@@ -198,7 +199,7 @@ export function ChatPanel({
         crypto.randomUUID(),
         draft.file.type as keyof typeof CHAT_ATTACHMENT_TYPES,
       );
-      const result = await supabase.storage
+      const result = await fileStorage(supabase)
         .from('chat')
         .upload(path, draft.file, { contentType: draft.file.type, upsert: false });
       if (result.error) {

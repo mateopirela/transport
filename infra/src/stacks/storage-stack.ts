@@ -1,0 +1,291 @@
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  CfnOutput,
+  Duration,
+  RemovalPolicy,
+  Stack,
+  type StackProps,
+  Validations,
+} from 'aws-cdk-lib';
+import * as iam from 'aws-cdk-lib/aws-iam';
+import * as lambda from 'aws-cdk-lib/aws-lambda';
+import * as nodejs from 'aws-cdk-lib/aws-lambda-nodejs';
+import * as logs from 'aws-cdk-lib/aws-logs';
+import * as s3 from 'aws-cdk-lib/aws-s3';
+import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager';
+import * as ssm from 'aws-cdk-lib/aws-ssm';
+import type { Construct } from 'constructs';
+import type { Stage, StageConfig } from '../config.js';
+import { BUCKETS } from '../../functions/storage-signer/core.js';
+import type { StackFactory } from './types.js';
+
+/**
+ * What changes between staging and production for files (AWS6). It lives
+ * here and not in config.ts so the AWS blocks never edit the same lines.
+ */
+export interface StorageSettings {
+  /**
+   * Web origins that may call the signer and PUT to the bucket from a
+   * browser (CORS). CORS is not what protects the files (every request needs
+   * a valid user token and a signature); it keeps other sites' scripts from
+   * reading the answers.
+   */
+  readonly webOrigins: readonly string[];
+  /** Days a replaced or deleted version is kept (versioning is on). */
+  readonly noncurrentVersionDays: number;
+  /** Days the S3 server access logs are kept. */
+  readonly accessLogDays: number;
+  readonly logRetention: logs.RetentionDays;
+}
+
+export const STORAGE_SETTINGS: Record<Stage, StorageSettings> = {
+  staging: {
+    // The local web only, for now. The Amplify test deployment (AWS4) gets a
+    // new URL per app and the function URL CORS takes exact origins only (no
+    // `*.amplifyapp.com`): add its URL here once it is stable (follow-up).
+    // Server-side calls (signed downloads) need no CORS.
+    webOrigins: [
+      'http://localhost:3000',
+      'http://127.0.0.1:3000',
+      'http://localhost:3020',
+      'http://127.0.0.1:3020',
+    ],
+    noncurrentVersionDays: 7,
+    accessLogDays: 30,
+    logRetention: logs.RetentionDays.ONE_MONTH,
+  },
+  production: {
+    // The web of the users today (Vercel). The own domain is added with it.
+    webOrigins: ['https://transport-five-delta.vercel.app'],
+    noncurrentVersionDays: 30,
+    accessLogDays: 365,
+    logRetention: logs.RetentionDays.ONE_YEAR,
+  },
+};
+
+/** SSM parameters for the web, the app and AWS11 (copy of the files). */
+export const STORAGE_PARAMETERS = {
+  bucketName: '/transport/storage/bucket-name',
+  signerUrl: '/transport/storage/signer-url',
+  dataApiSecretArn: '/transport/storage/data-api-secret-arn',
+} as const;
+
+const FUNCTIONS_DIR = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..', 'functions');
+const REPO_ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..', '..');
+
+export interface StorageStackProps extends StackProps {
+  readonly config: StageConfig;
+  readonly settings: StorageSettings;
+}
+
+/**
+ * Files in S3 with signed URLs (AWS6, docs/plan-aws.md §3 and §3.1).
+ *
+ * - One private bucket for the five Supabase buckets, each one a folder
+ *   (`documents/…`, `evidence/…`, `chat/…`, `trip-documents/…`,
+ *   `invoices/…`): public access blocked, ACLs off, SSE-S3 with bucket keys
+ *   and SSE-C blocked, TLS only, versioning, access logs.
+ * - The storage-signer Lambda behind a function URL. It holds no rules: it
+ *   asks Postgres (storage_object_access, the RLS policies of
+ *   storage.objects) with the user's token and signs only what Postgres
+ *   allows. Its role can only put and get objects in those five folders,
+ *   and every put must carry If-None-Match (files are never overwritten).
+ * - The data API secret (URL, anon key, service role key) the Lambda reads.
+ *   CDK creates it with a placeholder; Mateo fills it in
+ *   (infra/functions/storage-signer/README.md). Until then the signer
+ *   answers 503 and nothing else changes.
+ *
+ * Production users stay on Supabase Storage (STORAGE_BACKEND=supabase is the
+ * default of the web and the app) until the cutover (D60).
+ */
+export class StorageStack extends Stack {
+  readonly bucket: s3.Bucket;
+  readonly accessLogs: s3.Bucket;
+  readonly signer: nodejs.NodejsFunction;
+  readonly signerUrl: lambda.FunctionUrl;
+  readonly dataApiSecret: secretsmanager.Secret;
+
+  constructor(scope: Construct, id: string, props: StorageStackProps) {
+    super(scope, id, props);
+    const { config, settings } = props;
+    const production = config.stage === 'production';
+
+    this.accessLogs = new s3.Bucket(this, 'AccessLogs', {
+      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+      encryption: s3.BucketEncryption.S3_MANAGED,
+      enforceSSL: true,
+      objectOwnership: s3.ObjectOwnership.BUCKET_OWNER_ENFORCED,
+      lifecycleRules: [
+        { id: 'expire-access-logs', expiration: Duration.days(settings.accessLogDays) },
+      ],
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
+    Validations.of(this.accessLogs).acknowledge({
+      id: 'AwsSolutions-S1',
+      reason:
+        'This is the access log bucket of the files bucket; logging it into itself would loop.',
+    });
+
+    this.bucket = new s3.Bucket(this, 'Files', {
+      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+      objectOwnership: s3.ObjectOwnership.BUCKET_OWNER_ENFORCED,
+      encryption: s3.BucketEncryption.S3_MANAGED,
+      bucketKeyEnabled: true,
+      blockedEncryptionTypes: [s3.BlockedEncryptionType.SSE_C],
+      enforceSSL: true,
+      minimumTLSVersion: 1.2,
+      versioned: true,
+      serverAccessLogsBucket: this.accessLogs,
+      serverAccessLogsPrefix: 'files/',
+      cors: [
+        {
+          // Browsers only PUT (the upload URL); downloads are redirects.
+          allowedMethods: [s3.HttpMethods.PUT],
+          allowedOrigins: [...settings.webOrigins],
+          allowedHeaders: ['content-type', 'if-none-match'],
+          maxAge: 3600,
+        },
+      ],
+      lifecycleRules: [
+        {
+          id: 'old-versions-and-incomplete-uploads',
+          noncurrentVersionExpiration: Duration.days(settings.noncurrentVersionDays),
+          abortIncompleteMultipartUploadAfter: Duration.days(1),
+        },
+      ],
+      // Documents of companies: never deleted with the stack.
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
+
+    this.dataApiSecret = new secretsmanager.Secret(this, 'DataApiSecret', {
+      description:
+        'Data API of the storage signer: dataApiUrl, anonKey and serviceRoleKey (AWS6). Filled in by hand.',
+      // A placeholder the signer rejects (empty URL): it answers 503 until
+      // Mateo stores the real values. No key is ever in the template.
+      generateSecretString: {
+        secretStringTemplate: JSON.stringify({ dataApiUrl: '', anonKey: '' }),
+        generateStringKey: 'serviceRoleKey',
+        excludePunctuation: true,
+      },
+      removalPolicy: production ? RemovalPolicy.RETAIN : RemovalPolicy.DESTROY,
+    });
+    Validations.of(this.dataApiSecret).acknowledge({
+      id: 'AwsSolutions-SMG4',
+      reason:
+        'The values are keys issued by the data API (Supabase today, PostgREST in AWS8); they are rotated there and stored here by hand. Secrets Manager cannot rotate them.',
+    });
+
+    const logGroup = new logs.LogGroup(this, 'SignerLogs', {
+      retention: settings.logRetention,
+      removalPolicy: production ? RemovalPolicy.RETAIN : RemovalPolicy.DESTROY,
+    });
+
+    const role = new iam.Role(this, 'SignerRole', {
+      assumedBy: new iam.ServicePrincipal('lambda.amazonaws.com'),
+      description:
+        'Storage signer: put and get objects of the five file folders, read its secret (AWS6)',
+    });
+    logGroup.grantWrite(role);
+    this.dataApiSecret.grantRead(role);
+    const folders = BUCKETS.map((bucket) => this.bucket.arnForObjects(`${bucket}/*`));
+    role.addToPolicy(
+      new iam.PolicyStatement({
+        sid: 'PutAndGetFiles',
+        actions: ['s3:PutObject', 's3:GetObject'],
+        resources: folders,
+      }),
+    );
+    // A presigned upload runs with this role: refuse it unless it carries
+    // If-None-Match, so no URL this function signs can overwrite a file.
+    role.addToPolicy(
+      new iam.PolicyStatement({
+        sid: 'NeverOverwrite',
+        effect: iam.Effect.DENY,
+        actions: ['s3:PutObject'],
+        resources: [this.bucket.arnForObjects('*')],
+        conditions: { Null: { 's3:if-none-match': 'true' } },
+      }),
+    );
+    const filesId = this.getLogicalId(this.bucket.node.defaultChild as s3.CfnBucket);
+    Validations.of(role).acknowledge(
+      ...BUCKETS.map((bucket) => ({
+        id: `AwsSolutions::AwsSolutions-IAM5[Resource::<${filesId}.Arn>/${bucket}/*]`,
+        reason:
+          'Object keys are random file names inside this folder of the files bucket; a policy cannot list them. Postgres authorizes each object (storage_object_access) before anything is signed.',
+      })),
+    );
+
+    this.signer = new nodejs.NodejsFunction(this, 'Signer', {
+      description: 'Signs S3 URLs for files after Postgres authorizes the user (AWS6)',
+      entry: join(FUNCTIONS_DIR, 'storage-signer', 'handler.ts'),
+      handler: 'handler',
+      runtime: lambda.Runtime.NODEJS_26_X,
+      architecture: lambda.Architecture.ARM_64,
+      memorySize: 256,
+      timeout: Duration.seconds(10),
+      role,
+      logGroup,
+      loggingFormat: lambda.LoggingFormat.TEXT,
+      environment: {
+        FILES_BUCKET: this.bucket.bucketName,
+        DATA_API_SECRET_ARN: this.dataApiSecret.secretArn,
+        NODE_OPTIONS: '--enable-source-maps',
+      },
+      projectRoot: REPO_ROOT,
+      depsLockFilePath: join(REPO_ROOT, 'pnpm-lock.yaml'),
+      bundling: {
+        // The SDK goes inside the bundle: the function does not depend on
+        // the version that the runtime happens to ship.
+        externalModules: [],
+        minify: true,
+        sourceMap: true,
+        target: 'node26',
+        forceDockerBundling: false,
+      },
+    });
+
+    // No IAM auth on the URL: browsers and the app call it with the user's
+    // session token, which PostgREST verifies for every request.
+    this.signerUrl = this.signer.addFunctionUrl({
+      authType: lambda.FunctionUrlAuthType.NONE,
+      cors: {
+        allowedOrigins: [...settings.webOrigins],
+        allowedMethods: [lambda.HttpMethod.POST],
+        allowedHeaders: ['authorization', 'content-type'],
+        maxAge: Duration.hours(1),
+      },
+    });
+
+    const parameters: [keyof typeof STORAGE_PARAMETERS, string, string][] = [
+      ['bucketName', this.bucket.bucketName, 'S3 bucket of the files (AWS6)'],
+      ['signerUrl', this.signerUrl.url, 'Function URL of the storage signer (AWS6)'],
+      [
+        'dataApiSecretArn',
+        this.dataApiSecret.secretArn,
+        'Secret with the data API of the storage signer (AWS6)',
+      ],
+    ];
+    for (const [key, value, description] of parameters) {
+      new ssm.StringParameter(this, `Param${key[0]?.toUpperCase()}${key.slice(1)}`, {
+        parameterName: STORAGE_PARAMETERS[key],
+        stringValue: value,
+        description,
+      });
+    }
+    new CfnOutput(this, 'SignerUrl', {
+      value: this.signerUrl.url,
+      description: 'STORAGE_SIGNER_URL of the web and the app',
+    });
+  }
+}
+
+export const storageStacks: StackFactory = (scope, { config, env }) =>
+  new StorageStack(scope, 'TransportStorage', {
+    env,
+    config,
+    settings: STORAGE_SETTINGS[config.stage],
+    terminationProtection: config.stage === 'production',
+    description:
+      'Transport files: private S3 bucket and the signer of URLs authorized by Postgres (AWS6)',
+  });

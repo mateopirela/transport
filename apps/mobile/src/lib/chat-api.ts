@@ -8,6 +8,7 @@ import { randomUUID } from 'expo-crypto';
 import { File as LocalFile } from 'expo-file-system';
 
 import type { Supabase } from './supabase';
+import { fileStorage } from './file-storage';
 
 // Chat of a negotiation or a trip in the app (B19, H1), over the B07 schema: RLS limits the
 // messages to the conversation's participants, writes go through
@@ -76,7 +77,7 @@ export async function uploadChatPhoto(
 ): Promise<OutgoingAttachment> {
   const path = chatAttachmentPath(conversationId, randomUUID(), 'image/jpeg');
   const bytes = await new LocalFile(uri).bytes();
-  const { error } = await client.storage
+  const { error } = await fileStorage(client)
     .from('chat')
     .upload(path, bytes, { contentType: 'image/jpeg', upsert: false });
   if (error) throw error;
@@ -135,7 +136,7 @@ export function watchMessages(
 
 /** Short-lived link to open an attachment (the `chat` bucket policy checks the reader). */
 export async function chatAttachmentUrl(client: Supabase, path: string): Promise<string> {
-  const { data, error } = await client.storage.from('chat').createSignedUrl(path, 60);
+  const { data, error } = await fileStorage(client).from('chat').createSignedUrl(path, 60);
   if (error) throw error;
   return data.signedUrl;
 }

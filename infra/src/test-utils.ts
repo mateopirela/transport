@@ -5,7 +5,13 @@ import { App } from 'aws-cdk-lib';
 
 /** An app that synthesizes into its own temporary folder (tests only). */
 export function testApp(): App {
-  return new App({ outdir: mkdtempSync(join(tmpdir(), 'transport-infra-')) });
+  return new App({
+    outdir: mkdtempSync(join(tmpdir(), 'transport-infra-')),
+    // Flags of cdk.json that change what a stack can synthesize. S3 access
+    // logs through a bucket policy (AWS6): without it CDK falls back to ACLs,
+    // which the buckets disable.
+    context: { '@aws-cdk/aws-s3:serverAccessLogsUseBucketPolicy': true },
+  });
 }
 
 interface ValidationReport {

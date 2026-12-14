@@ -19,6 +19,7 @@ import { IneQrReader } from '@/components/ine-qr-reader';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { fileStorage } from '@/lib/file-storage';
 import { createBrowserSupabase } from '@/lib/supabase/browser';
 import { registerDocument } from '@/lib/verification/actions';
 
@@ -82,7 +83,7 @@ export function DocumentUpload({
       fileId: crypto.randomUUID(),
       mimeType: file.type,
     });
-    const uploaded = await supabase.storage
+    const uploaded = await fileStorage(supabase)
       .from('documents')
       .upload(storagePath, file, { contentType: file.type, upsert: false });
     if (uploaded.error) return setError(onboardingCopy.errors.upload);

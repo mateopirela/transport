@@ -359,6 +359,12 @@ describe('who drew the trace (W5, D31-E3)', () => {
     expect(traced({ path_provider: 'here', path_tolls_cents: null })?.path?.tolls).toBeNull();
   });
 
+  it("Amazon Location's is a truck's too, with its tolls (AWS2)", () => {
+    const aws = traced({ path_provider: 'aws', path_tolls_cents: 74800, path_tolls_at: at });
+    expect(aws?.path).toMatchObject({ provider: 'aws', tolls: { cents: 74800, at } });
+    expect(isTruckRoute(aws)).toBe(true);
+  });
+
   it.each([
     ["Google's", { path_provider: 'google' }],
     ['one that does not say', {}],
@@ -379,5 +385,8 @@ describe('who drew the trace (W5, D31-E3)', () => {
 
   it('says the tolls of HERE with their source and date', () => {
     expect(roadsCopy.truck.tolls(74_800, at)).toMatch(/^Casetas según HERE: \$748 · 10/u);
+    expect(roadsCopy.truck.tolls(74_800, at, 'aws')).toMatch(
+      /^Casetas según Amazon Location: \$748 · 10/u,
+    );
   });
 });

@@ -14,6 +14,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { FAKE_PHOTO_SIZE, fakePhotoBase64, isFakeCameraEnabled } from './e2e-camera';
 import { photoResize } from './fleet-forms';
 import type { Supabase } from './supabase';
+import { fileStorage } from './file-storage';
 
 // Picking, compressing and uploading a document from the phone (B18). Photos
 // are resized and re-encoded as JPEG (this also turns HEIC into JPEG); PDFs
@@ -157,7 +158,7 @@ export async function uploadDocument(
     mimeType: file.mimeType,
   });
   const bytes = await new LocalFile(file.uri).arrayBuffer();
-  const upload = await client.storage
+  const upload = await fileStorage(client)
     .from('documents')
     .upload(path, bytes, { contentType: file.mimeType, upsert: false });
   if (upload.error) throw upload.error;

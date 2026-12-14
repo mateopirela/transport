@@ -10,7 +10,10 @@
 //     is tested here and documented in one place.
 import type { LatLng } from '../geo';
 
-/** How the trace was drawn: by road (HERE or Google Routes) or joining the ends of the segments. */
+/**
+ * How the trace was drawn: by road (Amazon Location, HERE or Google Routes)
+ * or joining the ends of the segments.
+ */
 export type RoutePathSource = 'road' | 'approximate';
 
 export const ROUTE_PATH_SOURCES = [
@@ -19,10 +22,24 @@ export const ROUTE_PATH_SOURCES = [
 ] as const satisfies readonly RoutePathSource[];
 
 /**
- * Who drew a road trace (W5, D31-E3): HERE for a truck, with its dimensions,
- * weight and axles, or Google Routes, which only knows cars.
+ * Who drew a road trace (W5, D31-E3; AWS2): Amazon Location (`aws`) or HERE
+ * for a truck, with its dimensions, weight and axles, or Google Routes, which
+ * only knows cars.
  */
-export type RoutePathProvider = 'here' | 'google';
+export type RoutePathProvider = 'aws' | 'here' | 'google';
+
+/** The providers whose trace is drawn for the trip's truck, with its tolls. */
+export type TruckRoutePathProvider = Exclude<RoutePathProvider, 'google'>;
+
+export const TRUCK_ROUTE_PATH_PROVIDERS = [
+  'aws',
+  'here',
+] as const satisfies readonly TruckRoutePathProvider[];
+
+/** Whether a provider draws for the truck (Amazon Location or HERE). */
+export function isTruckPathProvider(value: unknown): value is TruckRoutePathProvider {
+  return (TRUCK_ROUTE_PATH_PROVIDERS as readonly unknown[]).includes(value);
+}
 
 /** Positions in a row that open or close an episode. Mirror: route_deviation_streak(). */
 export const ROUTE_DEVIATION_STREAK = 2;

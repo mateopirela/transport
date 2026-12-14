@@ -21,11 +21,21 @@ where c.relkind in ('r', 'p')
 
 create temporary table copy_foreign_keys (rel regclass, name name, definition text) on commit drop;
 
--- pg_cron jobs that were on: paused for the load (restore-task.sh decides
--- whether they come back at the end, with resume_cron).
-create temporary table copy_cron_jobs on commit drop as
-select jobid from cron.job where active;
-select cron.alter_job(jobid, active := false) from copy_cron_jobs \g /dev/null
+-- pg_cron jobs that are on get paused for the load. Which ones the copy
+-- paused is kept in datacopy.paused_cron_jobs (not exposed to the API), so
+-- resuming later (here with resume_cron, or RESUME_CRON=1 of
+-- restore-task.sh) turns on exactly those and never a job someone had
+-- stopped on purpose.
+create schema if not exists datacopy;
+revoke all on schema datacopy from public;
+create table if not exists datacopy.paused_cron_jobs (
+  jobid bigint primary key,
+  paused_at timestamptz not null default now()
+);
+insert into datacopy.paused_cron_jobs (jobid)
+select jobid from cron.job where active
+on conflict (jobid) do nothing;
+select cron.alter_job(jobid, active := false) from cron.job where active \g /dev/null
 
 -- Rows per table in the dump (counts.tsv of dump-source.sh).
 create temporary table expected_counts (name text primary key, rows bigint not null) on commit drop;
@@ -96,7 +106,9 @@ end;
 $$;
 
 \if :resume_cron
-select cron.alter_job(jobid, active := true) from copy_cron_jobs \g /dev/null
+select cron.alter_job(p.jobid, active := true)
+from datacopy.paused_cron_jobs p join cron.job j on j.jobid = p.jobid \g /dev/null
+delete from datacopy.paused_cron_jobs;
 \endif
 
 commit;

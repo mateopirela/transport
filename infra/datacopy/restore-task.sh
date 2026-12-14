@@ -60,7 +60,12 @@ wait_for_database() {
 # was checked (runbook §4). A production restore leaves them paused.
 if [ "${RESUME_CRON:-0}" = "1" ]; then
   wait_for_database
-  psql -X -q -v ON_ERROR_STOP=1 -c "select cron.alter_job(jobid, active := true) from cron.job where not active" >/dev/null
+  # Only the jobs a copy paused (restore.sql), never one stopped by hand.
+  psql -X -q -v ON_ERROR_STOP=1 -1 >/dev/null <<'SQL'
+select cron.alter_job(p.jobid, active := true)
+from datacopy.paused_cron_jobs p join cron.job j on j.jobid = p.jobid;
+delete from datacopy.paused_cron_jobs;
+SQL
   echo "pg_cron jobs active in $STAGE: $(psql -X -At -c 'select count(*) from cron.job where active')"
   exit 0
 fi

@@ -29,7 +29,7 @@ En una sola transacción: desactiva los triggers de usuario de las tablas que co
 Dos cosas quedan fuera de esa transacción a propósito:
 
 - Los valores de las secuencias (`setval` de `data.sql`) se aplican después del `commit`, porque PostgreSQL no deshace un `setval`: una carga que falla deja las secuencias como estaban.
-- Las tareas de pg_cron se pausan al empezar. En staging vuelven a quedar activas al terminar; en producción se quedan pausadas hasta que se revisa la copia y se corre el workflow con `step = resume-cron`.
+- Las tareas de pg_cron se pausan al empezar. En staging vuelven a quedar activas al terminar; en producción se quedan pausadas hasta que se revisa la copia y se corre el workflow con `step = resume-cron`. Cuáles pausó la copia queda en la tabla `datacopy.paused_cron_jobs` (un esquema sin permisos para la API que crea la propia tarea), y reanudar solo enciende esas: una tarea que alguien apagó a mano sigue apagada.
 
 Las llaves foráneas se quitan porque `loads`, `offers` y `negotiations` se apuntan entre sí: ningún orden de un dump de solo datos las cumple fila por fila. Es lo mismo que hace `pg_restore` en una restauración completa.
 

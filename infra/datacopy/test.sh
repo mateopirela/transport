@@ -19,7 +19,7 @@
 #   sh infra/datacopy/test.sh
 #
 # CI runs it in the job `datacopy`. The containers publish no ports and are
-# removed at the end.
+# removed at the end, with their volumes.
 set -eu
 
 repo=$(cd "$(dirname "$0")/../.." && pwd)
@@ -33,7 +33,7 @@ alpine_image=public.ecr.aws/docker/library/postgres:17-alpine@sha256:69bacad2d53
 work=$(mktemp -d "${TMPDIR:-/tmp}/transport-copy.XXXXXX")
 
 cleanup() {
-  docker rm -f "$db" >/dev/null 2>&1 || true
+  docker rm -fv "$db" >/dev/null 2>&1 || true
   docker network rm "$network" >/dev/null 2>&1 || true
   rm -rf "$work"
 }
@@ -43,7 +43,7 @@ echo "==> Building the images"
 docker build -q -t "$pg_image" "$repo/infra/postgres" >/dev/null
 docker build -q -t "$restore_image" -f "$repo/infra/datacopy/restore.Dockerfile" "$repo" >/dev/null
 
-docker rm -f "$db" >/dev/null 2>&1 || true
+docker rm -fv "$db" >/dev/null 2>&1 || true
 docker network rm "$network" >/dev/null 2>&1 || true
 docker network create "$network" >/dev/null
 
@@ -52,7 +52,7 @@ sql() { run psql -X -At -v ON_ERROR_STOP=1 -c "$1"; }
 
 # A fresh database with the compatibility layer and the migrations.
 start_database() {
-  docker rm -f "$db" >/dev/null 2>&1 || true
+  docker rm -fv "$db" >/dev/null 2>&1 || true
   docker run -d --name "$db" --network "$network" -e POSTGRES_PASSWORD=postgres \
     -v "$repo:/repo:ro" "$pg_image" >/dev/null
   i=0
@@ -168,11 +168,16 @@ restore staging staging >/dev/null
 check "same rows after a second restore" "$(sql "$counts_query")" "$source_counts"
 
 echo "==> Production: confirmed copy, pg_cron paused until resumed"
+# A job stopped by hand before the copy must stay stopped after resuming.
+stopped_job=$(sql "select jobid from cron.job where active order by jobid limit 1")
+sql "select cron.alter_job($stopped_job, active := false)" >/dev/null
 restore production production -e ALLOW_PRODUCTION=1 >/dev/null
 check "a confirmed production copy loads" "$(sql "$counts_query")" "$source_counts"
 check "pg_cron jobs stay paused after a production copy" "$(sql "select count(*) from cron.job where active")" 0
 restore production production -e ALLOW_PRODUCTION=1 -e RESUME_CRON=1 >/dev/null
-check "RESUME_CRON turns them back on" "$(sql "select count(*) from cron.job where active")" "$source_cron"
+check "RESUME_CRON turns back on the jobs the copy paused" "$(sql "select count(*) from cron.job where active")" "$((source_cron - 1))"
+check "a job stopped by hand stays stopped" "$(sql "select active from cron.job where jobid = $stopped_job")" f
+sql "select cron.alter_job($stopped_job, active := true)" >/dev/null
 
 echo "==> Refusals"
 # A sequence ahead of the dump: a failed load must not move it back.

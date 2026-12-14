@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { buildApp } from '../app.js';
 import { STAGES, resolveStageConfig, type Stage } from '../config.js';
 import { testApp, validationViolations } from '../test-utils.js';
-import { SMS_BLOCKED_COUNTRIES, SMS_DESTINATION_COUNTRY } from './sms-countries.js';
+import { SMS_DESTINATION_COUNTRY } from './sms-protect-rules.js';
 import {
   SMS_CONFIGURATION_SET,
   SMS_PARAMETERS,
@@ -43,29 +43,46 @@ describe('SmsStack', () => {
   const staging = smsTemplate('staging').template;
   const production = smsTemplate('production').template;
 
-  it('only lets SMS reach Mexico', () => {
+  it('only lets SMS reach Mexico, through a custom resource that owns the rules', () => {
     staging.resourceCountIs('AWS::SMSVOICE::ProtectConfiguration', 1);
-    const [protect] = Object.values(staging.findResources('AWS::SMSVOICE::ProtectConfiguration'));
-    const rules = (
-      protect?.Properties.CountryRuleSet as {
-        SMS: { CountryCode: string; ProtectStatus: string }[];
-      }
-    ).SMS;
-    const allowed = rules.filter((r) => r.ProtectStatus !== 'BLOCK').map((r) => r.CountryCode);
-    expect(allowed).toEqual([SMS_DESTINATION_COUNTRY]);
-    expect(rules.filter((r) => r.ProtectStatus === 'BLOCK')).toHaveLength(
-      SMS_BLOCKED_COUNTRIES.length,
-    );
-    // The countries where SMS pumping is most expensive stay blocked.
-    for (const country of ['US', 'GB', 'RU', 'ID', 'NG', 'PK']) {
-      expect(rules).toContainEqual({ CountryCode: country, ProtectStatus: 'BLOCK' });
-    }
+    // No rules in the template: the service refused a fixed list.
+    staging.hasResourceProperties('AWS::SMSVOICE::ProtectConfiguration', {
+      CountryRuleSet: Match.absent(),
+    });
+    staging.resourceCountIs('Custom::SmsProtectCountryRules', 1);
+    staging.hasResourceProperties('Custom::SmsProtectCountryRules', {
+      ProtectConfigurationId: {
+        'Fn::GetAtt': [Match.stringLikeRegexp('^Protect'), 'ProtectConfigurationId'],
+      },
+      AllowedCountry: SMS_DESTINATION_COUNTRY,
+      HandlerVersion: Match.stringLikeRegexp('^[0-9a-f]{64}$'),
+    });
+    expect(SMS_DESTINATION_COUNTRY).toBe('MX');
   });
 
-  it('keeps a clean list of blocked countries', () => {
-    expect(new Set(SMS_BLOCKED_COUNTRIES).size).toBe(SMS_BLOCKED_COUNTRIES.length);
-    expect(SMS_BLOCKED_COUNTRIES).not.toContain(SMS_DESTINATION_COUNTRY);
-    for (const code of SMS_BLOCKED_COUNTRIES) expect(code).toMatch(/^[A-Z]{2}$/);
+  it('creates the configuration set only after the other countries are blocked', () => {
+    const [configurationSet] = Object.values(
+      staging.findResources('AWS::SMSVOICE::ConfigurationSet'),
+    );
+    const rules = Object.keys(staging.findResources('Custom::SmsProtectCountryRules'));
+    expect(configurationSet?.DependsOn).toEqual(expect.arrayContaining(rules));
+  });
+
+  it('lets the rules function touch only the country rules of this protect configuration', () => {
+    const fn = Object.entries(staging.findResources('AWS::Lambda::Function')).find(([id]) =>
+      id.startsWith('ProtectRulesFunction'),
+    );
+    expect(fn?.[1].Properties.Runtime).toBe('nodejs24.x');
+    const statements = Object.values(staging.findResources('AWS::IAM::Policy')).flatMap(
+      (p) => (p.Properties.PolicyDocument as { Statement: Statement[] }).Statement,
+    );
+    const sms = statements.filter((s) => JSON.stringify(s.Action).includes('sms-voice:'));
+    expect(sms).toHaveLength(1);
+    expect(sms[0]?.Action).toEqual([
+      'sms-voice:GetProtectConfigurationCountryRuleSet',
+      'sms-voice:UpdateProtectConfigurationCountryRuleSet',
+    ]);
+    expect(JSON.stringify(sms[0]?.Resource)).toMatch(/"Fn::GetAtt":\["Protect[0-9A-F]*","Arn"\]/);
   });
 
   it('sends through one configuration set tied to the protect configuration', () => {
@@ -115,8 +132,12 @@ describe('SmsStack', () => {
       const resources = JSON.stringify(statement?.Resource);
       expect(resources).not.toContain('"*"');
       expect(resources).toContain('ConfigurationSet');
-      // No inline policies and no access key: Mateo creates the key.
-      template.resourceCountIs('AWS::IAM::Policy', 0);
+      // No inline policy on the sender and no access key: Mateo creates the key.
+      // (The only inline policies belong to the roles of the rules functions.)
+      for (const policy of Object.values(template.findResources('AWS::IAM::Policy'))) {
+        expect(policy.Properties.Users).toBeUndefined();
+        expect(policy.Properties.Groups).toBeUndefined();
+      }
       template.resourceCountIs('AWS::IAM::AccessKey', 0);
       template.resourceCountIs('AWS::IAM::User', 1);
       template.hasResourceProperties('AWS::IAM::User', {

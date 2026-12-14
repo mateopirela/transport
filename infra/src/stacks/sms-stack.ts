@@ -1,14 +1,18 @@
-import { Aws, Duration, Stack, type StackProps } from 'aws-cdk-lib';
+import { createHash } from 'node:crypto';
+import { Aws, CustomResource, Duration, Stack, Validations, type StackProps } from 'aws-cdk-lib';
 import * as cloudwatch from 'aws-cdk-lib/aws-cloudwatch';
 import * as actions from 'aws-cdk-lib/aws-cloudwatch-actions';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import * as kms from 'aws-cdk-lib/aws-kms';
+import * as lambda from 'aws-cdk-lib/aws-lambda';
+import * as logs from 'aws-cdk-lib/aws-logs';
 import * as smsvoice from 'aws-cdk-lib/aws-smsvoice';
 import * as sns from 'aws-cdk-lib/aws-sns';
 import * as ssm from 'aws-cdk-lib/aws-ssm';
+import * as cr from 'aws-cdk-lib/custom-resources';
 import type { Construct } from 'constructs';
 import type { Stage, StageConfig } from '../config.js';
-import { SMS_BLOCKED_COUNTRIES, SMS_DESTINATION_COUNTRY } from './sms-countries.js';
+import { PROTECT_RULES_HANDLER, SMS_DESTINATION_COUNTRY } from './sms-protect-rules.js';
 import type { StackFactory } from './types.js';
 
 /**
@@ -57,7 +61,9 @@ export interface SmsStackProps extends StackProps {
  * Verification SMS with AWS End User Messaging (AWS3, docs/plan-aws.md §8).
  *
  * - A protect configuration that only lets SMS reach Mexico: a leaked key
- *   cannot pump messages to expensive countries (toll fraud).
+ *   cannot pump messages to expensive countries (toll fraud). A custom
+ *   resource blocks every other country the service knows
+ *   (sms-protect-rules.ts) before the configuration set exists.
  * - The configuration set `transport-verification`, tied to that protect
  *   configuration (and to the sender ID, once there is one).
  * - A send-only IAM user for the Supabase Send SMS Hook. CDK creates the user
@@ -71,6 +77,7 @@ export interface SmsStackProps extends StackProps {
 export class SmsStack extends Stack {
   readonly configurationSet: smsvoice.CfnConfigurationSet;
   readonly protectConfiguration: smsvoice.CfnProtectConfiguration;
+  readonly protectRules: CustomResource;
   readonly sendPolicy: iam.ManagedPolicy;
   readonly sender: iam.User;
   readonly alarmTopic: sns.Topic;
@@ -80,15 +87,12 @@ export class SmsStack extends Stack {
     const { config, settings } = props;
     const production = config.stage === 'production';
 
+    // No CountryRuleSet here: the custom resource below owns the rules, so a
+    // stack update never puts them back to the template's version.
     this.protectConfiguration = new smsvoice.CfnProtectConfiguration(this, 'Protect', {
       deletionProtectionEnabled: production,
-      countryRuleSet: {
-        sms: [
-          { countryCode: SMS_DESTINATION_COUNTRY, protectStatus: 'ALLOW' },
-          ...SMS_BLOCKED_COUNTRIES.map((countryCode) => ({ countryCode, protectStatus: 'BLOCK' })),
-        ],
-      },
     });
+    this.protectRules = this.createProtectRules();
 
     const senderId = settings.senderId
       ? new smsvoice.CfnSenderId(this, 'SenderId', {
@@ -104,6 +108,9 @@ export class SmsStack extends Stack {
       ...(senderId ? { defaultSenderId: settings.senderId } : {}),
     });
     if (senderId) this.configurationSet.addDependency(senderId);
+    // Nothing can send through the configuration set before the countries
+    // other than Mexico are blocked.
+    this.configurationSet.node.addDependency(this.protectRules);
 
     // Resources SendTextMessage may name. The configuration set is always
     // there; a request without it is checked against "*" and is refused.
@@ -150,6 +157,74 @@ export class SmsStack extends Stack {
         description,
       });
     }
+  }
+
+  /**
+   * Custom resource that blocks every country but Mexico on the protect
+   * configuration and checks the result (sms-protect-rules.ts). Runs again
+   * when the protect configuration or the handler changes.
+   */
+  private createProtectRules(): CustomResource {
+    const protectArn = this.protectConfiguration.attrArn;
+    const onEvent = new lambda.Function(this, 'ProtectRulesFunction', {
+      description: 'Blocks every SMS destination country except Mexico (AWS3)',
+      runtime: lambda.Runtime.NODEJS_24_X,
+      handler: 'index.handler',
+      code: lambda.Code.fromInline(PROTECT_RULES_HANDLER),
+      timeout: Duration.minutes(2),
+      memorySize: 256,
+      logGroup: new logs.LogGroup(this, 'ProtectRulesLogs', {
+        retention: logs.RetentionDays.ONE_MONTH,
+      }),
+    });
+    onEvent.addToRolePolicy(
+      new iam.PolicyStatement({
+        sid: 'ProtectCountryRules',
+        actions: [
+          'sms-voice:GetProtectConfigurationCountryRuleSet',
+          'sms-voice:UpdateProtectConfigurationCountryRuleSet',
+        ],
+        resources: [protectArn],
+      }),
+    );
+    const provider = new cr.Provider(this, 'ProtectRulesProvider', {
+      onEventHandler: onEvent,
+      logGroup: new logs.LogGroup(this, 'ProtectRulesProviderLogs', {
+        retention: logs.RetentionDays.ONE_MONTH,
+      }),
+    });
+    const rules = new CustomResource(this, 'ProtectRules', {
+      serviceToken: provider.serviceToken,
+      resourceType: 'Custom::SmsProtectCountryRules',
+      properties: {
+        ProtectConfigurationId: this.protectConfiguration.attrProtectConfigurationId,
+        AllowedCountry: SMS_DESTINATION_COUNTRY,
+        // A new handler version runs again on the next deploy.
+        HandlerVersion: createHash('sha256').update(PROTECT_RULES_HANDLER).digest('hex'),
+      },
+    });
+
+    // cdk-nag findings of the custom resource, each with its reason.
+    for (const scope of [onEvent, provider]) {
+      Validations.of(scope).acknowledge({
+        id: 'AwsSolutions::AwsSolutions-IAM4[Policy::arn:<AWS::Partition>:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole]',
+        reason:
+          'AWSLambdaBasicExecutionRole only lets the function write its own CloudWatch logs; CDK attaches it to every Lambda role it creates.',
+      });
+      Validations.of(scope).acknowledge({
+        id: 'AwsSolutions::AwsSolutions-L1',
+        reason:
+          'Node.js 24 is the LTS runtime that ships the AWS SDK v3 the handler uses; the provider framework function uses the runtime CDK pins for it. Move both to Node.js 26 once its Lambda runtime is confirmed.',
+      });
+    }
+    Validations.of(provider).acknowledge({
+      id: `AwsSolutions::AwsSolutions-IAM5[Resource::<${this.getLogicalId(
+        onEvent.node.defaultChild as lambda.CfnFunction,
+      )}.Arn>:*]`,
+      reason:
+        'The provider framework may invoke the handler function and its versions (<arn>:*); CDK generates this statement and it names one function.',
+    });
+    return rules;
   }
 
   /** SNS topic of the alarms, encrypted with its own key (CloudWatch may use it). */

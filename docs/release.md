@@ -21,6 +21,7 @@ Runbook para llevar la plataforma a `staging` y `production`, y para regresar a 
 | [deploy-production.yml](../.github/workflows/deploy-production.yml) | cada merge a `main` | migraciones → Edge Functions → web en producción (D27; mientras no exista staging) |
 | [release.yml](../.github/workflows/release.yml)           | manual, desde `main` o un tag `v*`        | lo mismo en producción, después de la aprobación del environment `production`                              |
 | [mobile-release.yml](../.github/workflows/mobile-release.yml) | manual, desde `main` o un tag `v*`        | `eas build` del perfil elegido y, con `submit`, envío a TestFlight y a la pista interna de Play            |
+| [deploy-aws.yml](../.github/workflows/deploy-aws.yml) | cada merge a `main` (staging); manual (production) | CDK de `infra/` en las cuentas de AWS con OIDC (D60). Ver §7 |
 
 Los tres usan [deploy.yml](../.github/workflows/deploy.yml) o EAS. Cada grupo de secretos se revisa antes de usarse: si falta completo, se salta con un aviso; si falta a medias, el job falla (para no desplegar la mitad).
 
@@ -259,3 +260,53 @@ Si un despliegue falla a la mitad (p. ej. migraciones aplicadas pero falló la w
 - Android: agregar sus correos a la lista de testers de la pista interna y compartirles el enlace de participación.
 - Antes del primer viaje real: aviso de privacidad y términos **revisados por un abogado** (hoy son borradores: `packages/shared/src/copy/legal.ts`, `draft: true`), empresa de JP aprobada por el Admin y sus documentos al día.
 - **Soporte por WhatsApp (I2, D41):** el número de soporte (el WhatsApp Business de JP) **no es una variable de entorno ni va en el repo**: es el ajuste `support.whatsapp` de `platform_settings`. Después de desplegar, el Admin lo captura en la web, **Admin → Ajustes** (`/admin/ajustes`), junto con el horario opcional (`support.hours`). Mientras esté vacío, "Ayuda" no aparece en la app ni en la web; cada cambio queda en la bitácora.
+
+## 7. AWS (D60, AWS1)
+
+La migración a AWS ([plan-aws.md](plan-aws.md)) se prepara en paralelo. Producción sigue en Supabase y Vercel hasta el corte que aprueba Mateo; nada de esta sección cambia lo que ven los usuarios.
+
+### 7.1 Cuentas y workflow
+
+| Entorno de GitHub | Cuenta de AWS | Región | Cuándo se despliega |
+| --- | --- | --- | --- |
+| `staging` | `transport-staging` (319698060311) | us-east-1 | cada push a `main` |
+| `production` | `transport-prod` (972602748525) | us-east-1 | solo a mano: Actions → **Deploy AWS** → _Run workflow_ → `production` (desde `main` o un tag `v*`, por la regla del environment) |
+
+[deploy-aws.yml](../.github/workflows/deploy-aws.yml) hace, en orden:
+
+1. Revisa que el environment tenga `AWS_DEPLOY_ROLE_ARN` y `AWS_ACCOUNT_ID` (variables, no secretos) y que el rol sea de esa cuenta. `AWS_REGION` es opcional; sin ella usa `us-east-1`.
+2. Corre las pruebas de `infra/` (aserciones y cdk-nag).
+3. Asume el rol `transport-github-deploy` con OIDC (`aws-actions/configure-aws-credentials`). No hay llaves de AWS en GitHub. El rol solo confía en este repo dentro de ese environment ([account-baseline.yaml](../infra/bootstrap/account-baseline.yaml)).
+4. Comprueba con `sts get-caller-identity` que la cuenta es la del environment.
+5. Si la cuenta no tiene el stack `CDKToolkit`, corre `cdk bootstrap` (con protección contra borrado). Si el stack existe pero quedó en un estado fallido, el job se detiene y muestra los eventos con error.
+6. `cdk deploy --all --require-approval never --strict -c stage=<environment>`.
+
+En los PR, CI corre el job `infra (cdk synth)`: las pruebas y `cdk synth --strict` de staging y producción, sin credenciales de AWS.
+
+### 7.2 El paquete `infra/`
+
+CDK v2 en TypeScript (`@transport/infra`). Comandos:
+
+```sh
+pnpm --filter @transport/infra test    # aserciones y cdk-nag
+pnpm --filter @transport/infra synth   # cdk synth --strict de staging y producción
+```
+
+- `src/config.ts`: lo que cambia entre staging y producción. Staging pone los endpoints de interfaz en una sola AZ para gastar menos; producción, en las dos.
+- `src/stacks/network-stack.ts` (`TransportNetwork`): VPC `10.40.0.0/16` en 2 AZ, subredes públicas (solo para balanceadores; nada recibe IP pública al arrancar) y privadas aisladas, **sin NAT Gateway**. Endpoint de gateway para S3 y endpoints de interfaz para Secrets Manager, ECR (API y Docker), CloudWatch Logs y STS, que solo aceptan principales de la misma cuenta. Flow logs de todo el tráfico (30 días en staging, 365 en producción). El security group por defecto queda sin reglas.
+- `src/stacks/registry.ts`: cada bloque (AWS2 a AWS10) escribe su stack en su propio archivo `src/stacks/<nombre>-stack.ts`, exporta una `StackFactory` y agrega **una línea** debajo del comentario de su bloque. Cada bloque tiene su propio renglón, así que los PR en paralelo no chocan.
+- cdk-nag (`AwsSolutions`) revisa todos los stacks en cada synth. Un error rompe `cdk synth` y `cdk deploy`; con `--strict` también una advertencia. Si una regla no aplica, se reconoce en el código con `Validations.of(construct).acknowledge({ id, reason })` y el motivo; nunca sin motivo.
+
+### 7.3 Si falla
+
+| Qué falla | Qué hacer |
+| --- | --- |
+| "Set AWS_DEPLOY_ROLE_ARN…" | Falta la variable en Settings → Environments → `staging`/`production`. |
+| `Not authorized to perform sts:AssumeRoleWithWebIdentity` | El job no corre en el environment correcto o el rol no confía en este repo. Revisar el StackSet de la línea base (plan-aws.md §9). |
+| `CDKToolkit is in state ROLLBACK_COMPLETE` (u otro fallido) | El primer bootstrap falló. Leer los eventos que imprime el job, corregir la causa y borrar el stack `CDKToolkit` desde la consola de esa cuenta (lo hace Mateo; es el único paso manual). El siguiente despliegue lo vuelve a crear. |
+| `cdk deploy` falla en un stack | CloudFormation regresa ese stack a su versión anterior sola. Ver el primer evento `*_FAILED` en el log del job o en la consola, corregir en un PR y hacer merge. |
+| Error de cdk-nag en un PR | Corregir el recurso; reconocer la regla solo si no aplica, con el motivo en el código. |
+
+**Rollback:** se revierte el commit en `main` y el siguiente despliegue deja la infraestructura como estaba. Los stacks con datos (base, archivos) tendrán protección contra borrado y políticas `RETAIN`, así que revertir no borra datos.
+
+**Costo de staging** (alerta de presupuesto en US$100 al mes): sin NAT Gateway. Cada endpoint de interfaz cobra por hora y por AZ (alrededor de US$0.01 por hora en us-east-1, por verificar en la página de precios); con 5 endpoints en una AZ son unos US$37 al mes. El endpoint de S3 no tiene costo por hora.

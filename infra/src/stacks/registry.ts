@@ -1,0 +1,34 @@
+// Stacks of the AWS blocks (docs/plan-aws.md §8), one line per block.
+//
+// The network stack (AWS1) is the base and src/app.ts creates it. Each later
+// block:
+//   1. writes its stack in its own file, src/stacks/<name>-stack.ts, and
+//      exports a StackFactory (types.ts) from it;
+//   2. adds ONE line under its own comment below, for example
+//      `export { locationStacks } from './location-stack.js';`
+//
+// Every slot keeps its comment and a blank line, so PRs of different blocks
+// never edit neighbouring lines and merge without conflicts. The app creates
+// the stacks in the order of the export names (alphabetical); a stack that
+// needs another block's resources receives them through StackContext or SSM
+// parameters, never through the order of this file.
+
+// AWS2 · Amazon Location (maps, places and truck routes)
+
+// AWS3 · SMS with AWS End User Messaging
+
+// AWS4 · Web on Amplify Hosting
+
+// AWS5 · Database (Aurora or RDS PostgreSQL)
+
+// AWS6 · Files in S3
+
+// AWS7 · Cognito
+
+// AWS8 · PostgREST on Fargate
+
+// AWS9 · Lambda functions
+
+// AWS10 · Realtime with AppSync Events
+
+export {};

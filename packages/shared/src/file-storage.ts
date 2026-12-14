@@ -119,15 +119,27 @@ export interface FileStorageOptions {
 /** Longest a signed URL may live (the signer clamps it too). */
 export const MAX_SIGNED_URL_SECONDS = 300;
 
+/**
+ * Buckets that move to S3 with STORAGE_BACKEND=aws. A bucket moves only when
+ * every reader and writer of its files goes through this module; the others
+ * stay on Supabase Storage whatever the setting:
+ *   - `documents`: the shared-document-url Edge Function signs shared
+ *     documents from Supabase Storage (it moves to Lambda in AWS9);
+ *   - `invoices`: the CFDI Edge Functions write the files (AWS9 too).
+ */
+export const AWS_STORAGE_BUCKETS: readonly string[] = ['chat', 'evidence', 'trip-documents'];
+
 export function createFileStorage({
   client,
   config,
   fetch: fetchImpl,
 }: FileStorageOptions): FileStorage {
-  if (config.backend === 'aws' && config.signerUrl) {
-    return awsStorage(client, config.signerUrl, fetchImpl ?? globalThis.fetch.bind(globalThis));
-  }
-  return supabaseStorage(client);
+  const supabase = supabaseStorage(client);
+  if (config.backend !== 'aws' || !config.signerUrl) return supabase;
+  const aws = awsStorage(client, config.signerUrl, fetchImpl ?? globalThis.fetch.bind(globalThis));
+  return {
+    from: (bucket) => (AWS_STORAGE_BUCKETS.includes(bucket) ? aws : supabase).from(bucket),
+  };
 }
 
 function supabaseStorage(client: StorageClient): FileStorage {

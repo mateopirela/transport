@@ -2,6 +2,10 @@
 
 Con `STORAGE_BACKEND=aws` la web y la app guardan los archivos en S3 y no en Supabase Storage. Por defecto siguen en Supabase: nada cambia hasta que alguien pone esa variable. Plan: [docs/plan-aws.md](../../../docs/plan-aws.md) §3.1 y §8.
 
+## Qué buckets se mueven
+
+Con `aws` se mueven `chat`, `evidence` y `trip-documents` (`AWS_STORAGE_BUCKETS` en `packages/shared/src/file-storage.ts`). `documents` e `invoices` se quedan en Supabase Storage aunque la variable diga `aws`, porque dos Edge Functions los leen o escriben directo en Supabase: `shared-document-url` firma los documentos compartidos con el cliente y las funciones de CFDI suben las facturas. Se mueven cuando esas funciones pasen a Lambda (AWS9). La Lambda y las RPC ya aceptan los cinco buckets.
+
 ## Cómo funciona
 
 1. El cliente llama a la function URL de esta Lambda con su token de sesión: `{ action: 'upload' | 'confirm' | 'download', bucket, path, … }`.

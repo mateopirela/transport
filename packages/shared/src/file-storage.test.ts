@@ -189,7 +189,7 @@ describe('AWS backend', () => {
       const { fetchFn } = fakeFetch(replies);
       const storage = createFileStorage({ client, config: aws, fetch: fetchFn });
       const result = await storage
-        .from('documents')
+        .from('trip-documents')
         .upload('p', bytes, { contentType: 'application/pdf', upsert: false });
       expect(result.data, JSON.stringify(replies)).toBeNull();
       expect(result.error).not.toBeNull();
@@ -212,12 +212,12 @@ describe('AWS backend', () => {
     ]);
     const storage = createFileStorage({ client, config: aws, fetch: fetchFn });
     const result = await storage
-      .from('invoices')
+      .from('trip-documents')
       .createSignedUrl('x.pdf', 3600, { download: 'F.pdf' });
     expect(result).toEqual({ data: { signedUrl: 'https://s3.example.test/get' }, error: null });
     expect(JSON.parse(String(calls[0]?.init.body))).toEqual({
       action: 'download',
-      bucket: 'invoices',
+      bucket: 'trip-documents',
       path: 'x.pdf',
       expiresIn: 300,
       download: 'F.pdf',
@@ -231,5 +231,20 @@ describe('AWS backend', () => {
     }) as unknown as typeof fetch;
     const storage = createFileStorage({ client, config: aws, fetch: fetchFn });
     expect((await storage.from('chat').createSignedUrl('p', 60)).error?.statusCode).toBe('503');
+  });
+});
+
+describe('buckets that stay on Supabase', () => {
+  it('keeps documents and invoices on Supabase Storage even with AWS', async () => {
+    const { client, upload, createSignedUrl } = fakeClient();
+    const { fetchFn, calls } = fakeFetch([]);
+    const storage = createFileStorage({ client, config: aws, fetch: fetchFn });
+    await storage
+      .from('documents')
+      .upload('a/b.pdf', bytes, { contentType: 'application/pdf', upsert: false });
+    await storage.from('invoices').createSignedUrl('x.pdf', 60, { download: 'F.pdf' });
+    expect(upload).toHaveBeenCalledTimes(1);
+    expect(createSignedUrl).toHaveBeenCalledWith('x.pdf', 60, { download: 'F.pdf' });
+    expect(calls).toHaveLength(0);
   });
 });

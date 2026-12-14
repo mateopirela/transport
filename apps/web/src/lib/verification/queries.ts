@@ -56,6 +56,8 @@ export interface CompanyVerification {
    * applies). They stay in the review queue, so the admin can still decide.
    */
   unlisted: UnlistedDocument[];
+  /** The whole catalog, archived entries too (X4: what a change of person type asks). */
+  catalog: Requirement[];
 }
 
 /**
@@ -164,5 +166,5 @@ export async function loadCompanyVerification(
       requiresExpiry: requirements.get(document.requirement_id)?.requires_expiry ?? false,
     }));
 
-  return { company, owners, unlisted };
+  return { company, owners, unlisted, catalog };
 }

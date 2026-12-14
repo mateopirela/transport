@@ -4634,6 +4634,14 @@ export interface Database {
         Args: { p_company_id: string; p_days: number };
         Returns: undefined;
       };
+      admin_set_company_taxpayer_type: {
+        Args: {
+          p_company_id: string;
+          p_legal_representative_name?: string;
+          p_taxpayer_type: Database['public']['Enums']['taxpayer_type'];
+        };
+        Returns: boolean;
+      };
       admin_set_logistics: { Args: { p_on: boolean; p_user_id: string }; Returns: undefined };
       admin_set_platform_setting: { Args: { p_key: string; p_value: Json }; Returns: undefined };
       admin_set_segment_toll: {

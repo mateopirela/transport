@@ -153,6 +153,7 @@ Faltaban las cuentas o un teléfono para probarlo al construirlo:
 ### Decisiones pendientes
 
 - **Mateo (resuelta el 2026-12-14, D58-E1):** no se paga validación del RFC. Se acepta en cualquier formato y el equipo lo revisa (W7).
+- **Corregir la persona física o moral (resuelta en X4):** W7 dejó anotado que no había forma de corregir `companies.taxpayer_type` si alguien se equivocaba al registrarse. Ahora el admin la cambia con "Cambiar" en el detalle de la empresa (`admin_set_company_taxpayer_type`). El diálogo dice qué documentos se empiezan a pedir y cuáles ya no; a una persona moral sin representante legal se le pide el nombre antes, como en el registro. El estado de la empresa no cambia.
 - **Mateo:** el admin no confirma su teléfono, aunque D15-E4 dice "cada cuenta". Se dejó así porque ya pasa el segundo factor y es el único que puede apagar el ajuste si falla el proveedor.
 - **Mateo:** como Logística, JP ve las ofertas de transportistas que compiten con su empresa. Se le pide una cuenta aparte, pero el sistema no sabe que las dos son suyas.
 - **JP:** si Logística debe poder cancelar una carga o un viaje intermediado y ver la línea de tiempo del viaje. Hoy eso es solo del admin.

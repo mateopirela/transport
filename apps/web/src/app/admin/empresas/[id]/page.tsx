@@ -20,6 +20,7 @@ import {
   rfcReviewCopy,
   rfcReviewIssue,
   SELFIE_REQUIREMENT,
+  taxpayerTypeChange,
   toMexicoCityDate,
   userRoleLabels,
   uuidField,
@@ -33,6 +34,7 @@ import { notFound } from 'next/navigation';
 import { DocumentSignals } from '@/components/admin/document-signals';
 import { IdentityCompare, type IdentityDocument } from '@/components/admin/identity-compare';
 import { SatListingAlerts, SatListings } from '@/components/admin/sat-listings';
+import { TaxpayerTypeForm } from '@/components/admin/taxpayer-type-form';
 import { CompanyCommissionForm, CompanyTermsForm } from '@/components/freight/admin-freight-forms';
 import { BackLink, PageSection, textLink } from '@/components/page-section';
 import { ValueRow } from '@/components/ui/cell';
@@ -160,7 +162,7 @@ export default async function AdminCompanyPage({ params }: PageProps<'/admin/emp
   const missingFiscal = (missingFields.data ?? [])
     .map((column) => companyFiscalFieldLabels[column as CompanyFiscalColumn] ?? column)
     .join(', ');
-  const { company, owners, unlisted } = verification;
+  const { company, owners, unlisted, catalog } = verification;
   const [companyOwner, ...fleet] = owners;
   // D44: each operator's selfie and official id side by side; images only
   // render as images, so the file type of those documents is read too.
@@ -194,6 +196,12 @@ export default async function AdminCompanyPage({ params }: PageProps<'/admin/emp
   };
   // D58-E1: any RFC is accepted at registration; the team reviews this one.
   const rfcIssue = rfcReviewIssue(company.rfc, company.taxpayer_type);
+  // X4: the admin corrects a wrongly chosen person type; the dialog says
+  // which documents the other type adds and removes.
+  const otherType = company.taxpayer_type === 'moral' ? 'fisica' : 'moral';
+  const typeChange = taxpayerTypeChange(catalog, company, otherType);
+  const typeLabel = (type: typeof otherType) =>
+    type === 'moral' ? authCopy.fields.personTypeMoral : authCopy.fields.personTypeFisica;
   const summary = companyOwner ? progressSummary(companyOwner.progress) : null;
   const missing = summary ? summary.required - summary.approved : 0;
   const address = fiscalAddressLine(company) || '—';
@@ -315,15 +323,19 @@ export default async function AdminCompanyPage({ params }: PageProps<'/admin/emp
           )}
           <ValueRow label={adminCopy.columns.rfc}>
             {company.rfc}
-            <span className="ml-2 text-text-dim">
-              (
-              {company.taxpayer_type === 'moral'
-                ? authCopy.fields.personTypeMoral
-                : authCopy.fields.personTypeFisica}
-              )
-            </span>
+            <span className="ml-2 text-text-dim">({typeLabel(company.taxpayer_type)})</span>
             {company.is_owner_operator && (
               <span className="ml-2 text-text-dim">({c.ownerOperator})</span>
+            )}
+            {!company.archived_at && (
+              <TaxpayerTypeForm
+                companyId={company.id}
+                to={otherType}
+                toLabel={typeLabel(otherType)}
+                added={typeChange.added}
+                removed={typeChange.removed}
+                needsRepresentative={typeChange.needsRepresentative}
+              />
             )}
           </ValueRow>
           <ValueRow label={c.fiscalAddress}>

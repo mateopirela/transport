@@ -269,6 +269,7 @@ Riesgos que quedan al apagar "Confirm email", para decidir con ellos a la vista:
 ### RFC, listas del SAT, INE y dirección
 
 - **RFC (D58-E1, W7):** se acepta en cualquier formato. `register_company` y `create_company` solo lo normalizan y lo limitan a 30 caracteres, y `companies_rfc_normalized` lo mantiene así en la tabla. Sigue siendo único. El admin revisa a mano los que no tienen el formato del SAT.
+- **Persona física o moral (X4):** la elige quien registra y solo la cambia `admin_set_company_taxpayer_type`, de un admin con `aal2` (`42501` para cualquier otro). Bloquea la fila de la empresa, como `submit_document`; si el tipo no cambia, no escribe nada. Una persona moral necesita representante legal: se usa el de la empresa y, si no tiene, el que escriba el admin (nunca reemplaza el de la empresa). Cada cambio queda en `audit_log` por `companies_audit_admin`. Suites 93, 18 y la matriz.
 - **`sat_list_imports` y `sat_listed_taxpayers`:** RLS activada, sin políticas ni permisos para nadie; se escriben con tres RPC del service role y se leen con `admin_company_sat_listings`, solo admin con `aal2`. Las filas de una carga a medias no se ven.
 - **`attach_ine_qr`:** quien subió el documento (mientras todavía pueda subirlo) o el Gerente de su empresa, solo en identificaciones oficiales en revisión, con el mismo error para un documento ajeno y uno que no existe. La dirección se revisa tres veces: la app con `new URL`, la RPC y un `check` de la tabla con `is_ine_url`, que acepta una sola forma anclada (`https://`, `ine.mx` o un subdominio, sin usuario ni puerto). El admin la abre en la página del INE; no aprueba nada.
 - **`attach_csf_qr` (X1):** las mismas reglas que `attach_ine_qr`, solo en la Constancia de Situación Fiscal en revisión. La dirección se revisa con `normalizeCsfQrUrl` (`new URL`), la RPC y un `check` con `is_sat_url`: `https://`, `sat.gob.mx` o un subdominio (el validador del SAT está en `siat.sat.gob.mx`), sin usuario ni puerto. Las señales de autenticidad del panel se calculan en el navegador del admin con lo que copia del documento y no se guardan.
@@ -280,6 +281,7 @@ Riesgos que quedan al apagar "Confirm email", para decidir con ellos a la vista:
 - **El QR de la INE se lee en el dispositivo:** en el navegador, desde una foto que no se sube, y en la app, con la cámara, sin guardar imagen. Al servidor solo llega la dirección, que `attach_ine_qr` valida otra vez.
 - **Ubicación de la foto de la carga (D59):** la pide la app antes de abrir la cámara. `add_trip_evidence` no cambió: sigue aceptando una foto sin ubicación, así que una versión anterior de la app puede mandarla sin ella.
 - **Rol de Logística:** los botones de `/admin/usuarios` llaman a `admin_set_logistics`; la RPC repite todas las comprobaciones.
+- **Persona física o moral:** "Cambiar" en `/admin/empresas/[id]` llama a `admin_set_company_taxpayer_type`; la RPC repite todas las comprobaciones.
 
 ### Pasos para Mateo
 

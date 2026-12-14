@@ -278,6 +278,8 @@ select set_eq(
     -- admin gives the role to an account without a company, audited; the client
     -- sends its own draft to the platform.
     'is_logistics', 'admin_set_logistics', 'request_brokered_draft',
+    -- Person type of a company (X4, 93_admin_taxpayer_type): admins only, audited.
+    'admin_set_company_taxpayer_type',
     -- Quick pay (I4): the carrier staff read the fee and request it; the
     -- admin reads the exposure and approves or rejects, audited (59_quick_pay).
     'carrier_quick_pay_fee_bps', 'request_quick_pay', 'admin_quick_pay_exposure', 'admin_approve_quick_pay',

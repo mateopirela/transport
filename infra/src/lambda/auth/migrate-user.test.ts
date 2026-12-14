@@ -218,7 +218,7 @@ describe('migrate user at password recovery (AWS12)', () => {
     const result = await recovery(fetchMock);
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe(
-      'https://project.supabase.co/auth/v1/admin/users?filter=ana%40example.com&page=1&per_page=50',
+      'https://project.supabase.co/auth/v1/admin/users?filter=ana%40example.com&page=1&per_page=100',
     );
     expect(init.headers).toMatchObject({
       apikey: 'service-key',

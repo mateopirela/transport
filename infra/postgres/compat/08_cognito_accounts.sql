@@ -73,16 +73,27 @@ begin
     'role', 'full_name', 'phone', 'terms_version', 'pending_company_kind', 'pending_company'
   );
 
-  insert into auth.users (
-    id, aud, role, email, email_confirmed_at, phone, phone_confirmed_at,
-    raw_app_meta_data, raw_user_meta_data, created_at, updated_at, last_sign_in_at
-  )
-  values (
-    v_user_id, 'authenticated', 'authenticated', v_email, v_now,
-    v_phone, case when v_phone is null then null else v_now end,
-    jsonb_build_object('provider', 'cognito', 'providers', jsonb_build_array('cognito')),
-    v_metadata, v_now, v_now, v_now
-  );
+  begin
+    insert into auth.users (
+      id, aud, role, email, email_confirmed_at, phone, phone_confirmed_at,
+      raw_app_meta_data, raw_user_meta_data, created_at, updated_at, last_sign_in_at
+    )
+    values (
+      v_user_id, 'authenticated', 'authenticated', v_email, v_now,
+      v_phone, case when v_phone is null then null else v_now end,
+      jsonb_build_object('provider', 'cognito', 'providers', jsonb_build_array('cognito')),
+      v_metadata, v_now, v_now, v_now
+    );
+  exception
+    when unique_violation then
+      -- Two first sign-ins of the same account at once: the other call
+      -- created the row (from the same verified claims) and this one lost
+      -- the race on the id. The account exists, as the caller asked.
+      if exists (select 1 from auth.users u where u.id = v_user_id) then
+        return;
+      end if;
+      raise;
+  end;
 exception
   when unique_violation then
     -- The email or the phone belongs to another row (an account copied from

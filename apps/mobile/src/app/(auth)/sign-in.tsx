@@ -2,6 +2,7 @@ import { mobileAuthCopy as copy, mobileErrorCopy, signInSchema } from '@transpor
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 
+import { CheckEmail } from '../../components/check-email';
 import { InvitationEntry } from '../../components/invitation-entry';
 import { KeyboardBottomBar } from '../../components/keyboard-bar';
 import { BrandBlock, Button, FieldCell, Group, Notice, Screen } from '../../components/ui';
@@ -13,7 +14,9 @@ import { useSession } from '../../providers/session';
  * phone. The brand opens it on its Night block; the two fields in one group
  * and "Entrar" as the only primary, fixed at the bottom over the keyboard;
  * the password can be shown (D42). Under the fields, the way in with an
- * invitation (D43) and the way to sign up stay quiet.
+ * invitation (D43) and the way to sign up stay quiet. With Cognito (AWS12),
+ * an account that never typed its email code gets a new one and the code
+ * form opens here, so closing the app after signing up never strands it.
  */
 export default function SignIn() {
   const { actions } = useSession();
@@ -24,6 +27,7 @@ export default function SignIn() {
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [barHeight, setBarHeight] = useState(0);
+  const [unconfirmedEmail, setUnconfirmedEmail] = useState<string | null>(null);
 
   async function submit() {
     setFormError(null);
@@ -32,9 +36,27 @@ export default function SignIn() {
     if (!parsed.ok) return;
     setSubmitting(true);
     const result = await actions.signIn(parsed.data.email, parsed.data.password);
-    setSubmitting(false);
     // On success the session changes and the root layout redirects.
+    if (
+      !result.ok &&
+      result.error === 'emailNotConfirmed' &&
+      actions.usesSignUpCode &&
+      parsed.data.email.includes('@')
+    ) {
+      // A fresh code: the one of the sign-up may have expired. If it cannot
+      // be sent, the form still has "send another".
+      await actions.resendSignUpCode(parsed.data.email);
+      setSubmitting(false);
+      setPassword('');
+      setUnconfirmedEmail(parsed.data.email);
+      return;
+    }
+    setSubmitting(false);
     if (!result.ok) setFormError(mobileErrorCopy[result.error]);
+  }
+
+  if (unconfirmedEmail) {
+    return <CheckEmail email={unconfirmedEmail} onBack={() => setUnconfirmedEmail(null)} />;
   }
 
   return (

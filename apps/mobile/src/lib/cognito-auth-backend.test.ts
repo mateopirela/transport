@@ -174,7 +174,12 @@ describe('resolveMobileAuth', () => {
 });
 
 describe('Cognito account flows in the app (AWS12)', () => {
-  function flows(cognito: Partial<CognitoClient>, sync = vi.fn(async () => ({ error: null }))) {
+  function flows(
+    cognito: Partial<CognitoClient>,
+    sync = vi.fn(async (_session: CognitoSession): Promise<{ error: unknown }> => ({
+      error: null,
+    })),
+  ) {
     const sessions = {
       save: vi.fn(async () => undefined),
       current: vi.fn(async () => SESSION),
@@ -243,7 +248,7 @@ describe('Cognito account flows in the app (AWS12)', () => {
     const failure = { code: '23505', message: 'account conflict' };
     const { backend, sessions } = flows(
       { signIn, revoke },
-      vi.fn(async () => ({ error: failure })),
+      vi.fn(async (_session: CognitoSession): Promise<{ error: unknown }> => ({ error: failure })),
     );
     expect(await backend.signIn('ana@example.com', 'secreta123')).toEqual({ error: failure });
     expect(sessions.save).not.toHaveBeenCalled();

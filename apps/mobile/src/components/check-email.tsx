@@ -10,16 +10,20 @@ import { Button, FieldCell, Group, Notice, Screen, SectionHeader, TextCell } fro
  * and the way back. A screen of its own, or `inline` inside the screen the
  * form was on (the invitation keeps its title and details above it). With
  * Cognito (AWS12) the email brings a 6-digit code instead, typed here; then
- * the person signs in.
+ * the person signs in. It also opens from the sign-in screen when an account
+ * that never typed its code signs in (with `onBack` to return to the form).
  */
 export function CheckEmail({
   email,
   children,
   inline = false,
+  onBack,
 }: {
   email: string;
   children?: ReactNode;
   inline?: boolean;
+  /** Back to the screen that opened it, instead of going to /sign-in. */
+  onBack?: () => void;
 }) {
   const router = useRouter();
   const { actions } = useSession();
@@ -85,7 +89,7 @@ export function CheckEmail({
       <Button
         label={copy.goToSignIn}
         variant={confirmed ? 'primary' : 'secondary'}
-        onPress={() => router.replace('/sign-in')}
+        onPress={() => (onBack ? onBack() : router.replace('/sign-in'))}
       />
     </>
   );

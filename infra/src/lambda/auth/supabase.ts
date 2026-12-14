@@ -59,11 +59,18 @@ export class SupabaseLookupError extends Error {
   override readonly name = 'SupabaseLookupError';
 }
 
+/** Accounts per page of Auth's admin API, and pages read before giving up. */
+const LOOKUP_PAGE_SIZE = 100;
+const LOOKUP_MAX_PAGES = 10;
+
 /**
  * The Supabase account with exactly this email (lowercase), or null when
  * there is none. Auth's admin API filters by a substring of the email
- * (`filter`, case-sensitive LIKE, with `_` and `%` as wildcards), so the
- * answer is narrowed to the exact address here. Any failure throws: the
+ * (`filter`, a LIKE where `_` and `%` match anything), so it can answer with
+ * more accounts than the one wanted, and the exact address is picked here.
+ * Every page is read until one comes back short, all within `timeoutMs`
+ * (the trigger's budget): an exact match on a later page is never missed.
+ * Any failure throws, and so do more pages than LOOKUP_MAX_PAGES: the
  * callers fail closed.
  */
 export async function findSupabaseUserByEmail(
@@ -75,53 +82,83 @@ export async function findSupabaseUserByEmail(
   if (!config.serviceRoleKey) throw new SupabaseLookupError('No service role key');
   const base = config.url.replace(/\/+$/u, '');
   const wanted = email.trim().toLowerCase();
-  const query = new URLSearchParams({ filter: wanted, page: '1', per_page: '50' });
-  let response: Response;
-  try {
-    response = await fetchImpl(`${base}/auth/v1/admin/users?${query.toString()}`, {
-      method: 'GET',
-      headers: {
-        apikey: config.serviceRoleKey,
-        authorization: `Bearer ${config.serviceRoleKey}`,
-      },
-      signal: AbortSignal.timeout(timeoutMs),
+  const signal = AbortSignal.timeout(timeoutMs);
+  for (let page = 1; page <= LOOKUP_MAX_PAGES; page += 1) {
+    const query = new URLSearchParams({
+      filter: wanted,
+      page: String(page),
+      per_page: String(LOOKUP_PAGE_SIZE),
     });
-  } catch (error) {
-    throw new SupabaseLookupError('Supabase is unreachable', { cause: error });
+    let response: Response;
+    try {
+      response = await fetchImpl(`${base}/auth/v1/admin/users?${query.toString()}`, {
+        method: 'GET',
+        headers: {
+          apikey: config.serviceRoleKey,
+          authorization: `Bearer ${config.serviceRoleKey}`,
+        },
+        signal,
+      });
+    } catch (error) {
+      throw new SupabaseLookupError('Supabase is unreachable', { cause: error });
+    }
+    if (!response.ok) throw new SupabaseLookupError(`Supabase answered ${response.status}`);
+    const body = (await response.json().catch(() => null)) as { users?: unknown } | null;
+    if (!body || !Array.isArray(body.users)) throw new SupabaseLookupError('Unexpected answer');
+    const users = body.users as SupabaseUser[];
+    const match = users.find(
+      (user) => typeof user.email === 'string' && user.email.toLowerCase() === wanted,
+    );
+    if (match) return match;
+    if (users.length < LOOKUP_PAGE_SIZE) return null;
   }
-  if (!response.ok) throw new SupabaseLookupError(`Supabase answered ${response.status}`);
-  const body = (await response.json().catch(() => null)) as { users?: unknown } | null;
-  if (!body || !Array.isArray(body.users)) throw new SupabaseLookupError('Unexpected answer');
-  const matches = (body.users as SupabaseUser[]).filter(
-    (user) => typeof user.email === 'string' && user.email.toLowerCase() === wanted,
-  );
-  return matches[0] ?? null;
+  throw new SupabaseLookupError('Too many partial matches');
 }
 
 const secrets = new SecretsManagerClient({});
 
+/** How long a warm Lambda keeps the values it read (see secretLoader). */
+export const SECRET_TTL_MS = 5 * 60 * 1000;
+
 /**
- * A loader of the secret for a trigger: cached once it has values, so
- * filling the secret takes effect at once and a value read is not fetched
- * on every invocation.
+ * A loader of the secret for a trigger. Values are kept for SECRET_TTL_MS so
+ * the secret is not fetched on every invocation, and then read again: when
+ * the secret is emptied at the shutdown of Supabase (runbook §7), every warm
+ * Lambda stops looking at Supabase within that time, and none keeps a key
+ * that was revoked. An empty secret or a failed read is never kept.
  */
 export function secretLoader(
   secretArn: string | undefined,
+  options: {
+    read?: () => Promise<string | undefined>;
+    now?: () => number;
+    ttlMs?: number;
+  } = {},
 ): () => Promise<SupabaseAuthConfig | null> {
+  const read =
+    options.read ??
+    (async () =>
+      (await secrets.send(new GetSecretValueCommand({ SecretId: secretArn }))).SecretString);
+  const now = options.now ?? Date.now;
+  const ttlMs = options.ttlMs ?? SECRET_TTL_MS;
   let cached: Promise<SupabaseAuthConfig | null> | undefined;
+  let readAt = 0;
   return () => {
-    cached ??= secrets
-      .send(new GetSecretValueCommand({ SecretId: secretArn }))
-      .then((s) => {
-        const config = parseSupabaseSecret(s.SecretString);
-        if (!config) cached = undefined;
-        return config;
-      })
-      .catch((error: unknown) => {
-        cached = undefined;
-        console.error('Could not read the Supabase secret', (error as Error).name);
-        throw error;
-      });
+    if (cached && now() - readAt >= ttlMs) cached = undefined;
+    if (!cached) {
+      readAt = now();
+      cached = read()
+        .then((value) => {
+          const config = parseSupabaseSecret(value);
+          if (!config) cached = undefined;
+          return config;
+        })
+        .catch((error: unknown) => {
+          cached = undefined;
+          console.error('Could not read the Supabase secret', (error as Error).name);
+          throw error;
+        });
+    }
     return cached;
   };
 }

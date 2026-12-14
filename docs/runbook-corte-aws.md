@@ -122,7 +122,7 @@ Mientras tanto Supabase queda en solo lectura y Vercel con la redirección, como
 
 1. Respaldo final: `pg_dump` completo del Supabase de producción (esquema y datos, con `auth`) y copia de los buckets, guardados en un bucket de `transport-prod` con retención (Glacier) y acceso solo de Mateo. Comprobar que el archivo restaura en una base local.
 2. Revocar la llave S3 de la copia y borrar el rol `aws_copy_reader`. Borrar los secretos `SUPABASE_SOURCE_*` de GitHub.
-3. Vaciar el secreto `SupabaseMigrationSecret` de Cognito: las cuentas que no entraron en 30 días tendrán que recuperar su contraseña (plan-aws.md §7).
+3. Vaciar el secreto `SupabaseMigrationSecret` de Cognito: las cuentas que no entraron en 30 días tendrán que recuperar su contraseña (plan-aws.md §7). Las Lambdas de Cognito guardan el secreto 5 minutos: esperar 5 minutos después de vaciarlo antes de pausar Supabase o rotar la llave service role; antes de eso el registro podría rechazarse.
 4. Rotar o borrar los secretos que vivían en Supabase (Twilio, HERE, Google, Resend, la llave de SMS de AWS3 si ya no se usa).
 5. Pausar el proyecto de Supabase y, una semana después, borrarlo. Borrar el proyecto de Vercel y su dominio.
 6. En el repo: quitar `deploy.yml`, `deploy-production.yml`, `deploy-staging.yml` y `release.yml` de Supabase/Vercel, marcar D27 como reemplazada por D60 y actualizar release.md.

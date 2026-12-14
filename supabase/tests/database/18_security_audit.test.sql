@@ -353,7 +353,7 @@ select set_eq(
     'pipeline_transition',
     -- P5: recovery closes a stuck request only if it did not move (74_pipeline_jobs).
     'pipeline_recovery_close',
-    -- AWS6: the storage-signer Lambda registers a file it found in S3 (87_s3_storage_access).
+    -- AWS6: the storage-signer Lambda registers a file it found in S3 (88_s3_storage_access).
     'storage_register_object_service'
   ],
   'service-role-only security definer functions are the reviewed triggers and Edge Function RPCs'

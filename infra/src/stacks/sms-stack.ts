@@ -324,8 +324,11 @@ export class SmsStack extends Stack {
   }
 }
 
+/** Id of the SMS stack; TransportAuth (AWS7) deploys after it. */
+export const SMS_STACK_ID = 'TransportSms';
+
 export const smsStacks: StackFactory = (scope, { config, env }) =>
-  new SmsStack(scope, 'TransportSms', {
+  new SmsStack(scope, SMS_STACK_ID, {
     env,
     config,
     settings: SMS_SETTINGS[config.stage],

@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  Aspects,
   Aws,
   CfnOutput,
   Duration,
@@ -20,7 +21,7 @@ import * as cr from 'aws-cdk-lib/custom-resources';
 import type { Construct } from 'constructs';
 import type { Stage, StageConfig } from '../config.js';
 import { APP_USER_ID_ATTRIBUTE } from '../lambda/auth/claims.js';
-import { SMS_CONFIGURATION_SET, SMS_PARAMETERS } from './sms-stack.js';
+import { SMS_CONFIGURATION_SET, SMS_PARAMETERS, SMS_STACK_ID } from './sms-stack.js';
 import type { StackFactory } from './types.js';
 
 /**
@@ -431,8 +432,8 @@ export class AuthStack extends Stack {
 }
 
 /** AWS7 · Cognito. */
-export const authStacks: StackFactory = (scope, { config, env }) =>
-  new AuthStack(scope, 'TransportAuth', {
+export const authStacks: StackFactory = (scope, { config, env }) => {
+  const stack = new AuthStack(scope, 'TransportAuth', {
     env,
     config,
     settings: AUTH_SETTINGS[config.stage],
@@ -440,3 +441,16 @@ export const authStacks: StackFactory = (scope, { config, env }) =>
     description:
       'Transport sign-in: Cognito user pool, pre token generation and migrate user triggers (AWS7)',
   });
+  // TransportAuth reads the protect configuration id that TransportSms (AWS3)
+  // writes to SSM, so it deploys after it. The SMS stack is created after
+  // this factory runs (alphabetical order of the registry), so the
+  // dependency is added once every stack exists, before synthesis.
+  Aspects.of(stack).add({
+    visit(node) {
+      if (node !== stack) return;
+      const sms = scope.node.tryFindChild(SMS_STACK_ID);
+      if (sms instanceof Stack) stack.node.addDependency(sms);
+    },
+  });
+  return stack;
+};

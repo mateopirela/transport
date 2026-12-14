@@ -7,6 +7,7 @@ import {
   SIGNUP_METADATA_MAX_LENGTH,
   signupMetadataFromIdToken,
   syncCognitoAccount,
+  syncCognitoAccountWithToken,
   withoutPendingCompany,
 } from './accounts';
 import { cognitoSettings, resolveAuthBackend } from './backend';
@@ -651,5 +652,26 @@ describe('Cognito accounts (AWS12)', () => {
       AccessToken: 'access',
       UserAttributes: [{ Name: 'custom:signup', Value: '{}' }],
     });
+  });
+});
+
+describe('syncCognitoAccountWithToken (AWS12)', () => {
+  it('posts to the /rest/v1 route CloudFront forwards to PostgREST', async () => {
+    const send = vi.fn(async () => new Response(null, { status: 204 }));
+    const result = await syncCognitoAccountWithToken({
+      url: 'https://data.example.com/',
+      accessToken: 'access',
+      idToken: null,
+      fetch: send,
+    });
+    expect(result).toEqual({ error: null });
+    expect(send).toHaveBeenCalledWith(
+      'https://data.example.com/rest/v1/rpc/cognito_sync_account',
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({ authorization: 'Bearer access' }),
+        body: JSON.stringify({ p_metadata: null }),
+      }),
+    );
   });
 });

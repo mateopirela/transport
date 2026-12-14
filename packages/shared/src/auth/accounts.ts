@@ -100,7 +100,7 @@ export async function syncCognitoAccountWithToken(options: {
   const metadata = signupMetadataFromIdToken(options.idToken);
   let response: Response;
   try {
-    response = await send(`${options.url.replace(/\/+$/u, '')}/rpc/cognito_sync_account`, {
+    response = await send(`${options.url.replace(/\/+$/u, '')}/rest/v1/rpc/cognito_sync_account`, {
       method: 'POST',
       headers: {
         authorization: `Bearer ${options.accessToken}`,

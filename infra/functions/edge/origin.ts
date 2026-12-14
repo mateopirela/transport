@@ -63,7 +63,8 @@ const ORIGIN_SECRET_TTL_MS = 5 * 60 * 1000;
 /**
  * The origin secret (`{ "EDGE_ORIGIN_SECRET": "…" }`), cached for 5 minutes
  * like the other secrets of the functions. Null when it cannot be read: the
- * caller then refuses the request.
+ * caller then refuses the request. A read error is not cached, so a brief
+ * Secrets Manager failure does not refuse requests for five minutes.
  */
 export function originSecretLoader(
   read: SecretStringReader,
@@ -82,7 +83,8 @@ export function originSecretLoader(
           : undefined;
       value = typeof secret === 'string' && secret ? secret : null;
     } catch {
-      value = null;
+      // A failed read refuses this request only; the next one reads again.
+      return null;
     }
     cached = { at: Date.now(), value };
     return value;

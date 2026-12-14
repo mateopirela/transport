@@ -1,17 +1,32 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+type Selected =
+  { backend: 'supabase' } | { backend: 'aws'; target: { url: string; accessToken: string } | null };
 const target = vi.hoisted(() => ({
-  value: null as { url: string; accessToken: string } | null,
+  value: { backend: 'supabase' } as Selected | Error,
 }));
-vi.mock('./actions', () => ({ awsFunctionsTarget: () => Promise.resolve(target.value) }));
+vi.mock('./actions', () => ({
+  functionsBackend: () =>
+    target.value instanceof Error ? Promise.reject(target.value) : Promise.resolve(target.value),
+}));
 vi.mock('../supabase/browser', () => ({ createBrowserSupabase: () => ({ kind: 'supabase' }) }));
 
 import { browserFunctionsCaller } from './browser';
 
 describe('browserFunctionsCaller', () => {
   afterEach(() => {
-    target.value = null;
+    target.value = { backend: 'supabase' };
     vi.unstubAllGlobals();
+  });
+
+  it('never falls back to Supabase when data is on AWS without a session', async () => {
+    target.value = { backend: 'aws', target: null };
+    expect(await browserFunctionsCaller()).toBeNull();
+  });
+
+  it('does not call anything when the server cannot say which backend is in use', async () => {
+    target.value = new Error('network');
+    expect(await browserFunctionsCaller()).toBeNull();
   });
 
   it('keeps the Supabase browser client while data is not on AWS', async () => {
@@ -19,7 +34,10 @@ describe('browserFunctionsCaller', () => {
   });
 
   it('calls <DATA_URL>/functions/v1/<name> with the Cognito token on AWS (AWS15)', async () => {
-    target.value = { url: 'https://d1.cloudfront.net', accessToken: 'cognito-access' };
+    target.value = {
+      backend: 'aws',
+      target: { url: 'https://d1.cloudfront.net', accessToken: 'cognito-access' },
+    };
     const send = vi.fn((_input: RequestInfo | URL, _init?: RequestInit) =>
       Promise.resolve(
         new Response(JSON.stringify({ source: 'road' }), {

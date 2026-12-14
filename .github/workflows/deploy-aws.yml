@@ -142,7 +142,7 @@ jobs:
           pnpm exec cdk deploy --all --require-approval never --strict \
             --progress events -c stage="$STAGE"
 
-  # AWS4 (docs/plan-aws.md §8, docs/release.md §7.4): the web app on AWS
+  # AWS4 (docs/plan-aws.md §8, docs/release.md §7.5): the web app on AWS
   # Amplify, in the staging account only. A test deployment with no traffic:
   # the domain and Vercel do not change, and a manual production run skips
   # this job. Classic Amplify Hosting (AWS::Amplify::App, the only Amplify

@@ -19,7 +19,7 @@
 export { smsStacks } from './sms-stack.js';
 
 // AWS4 · Web on Amplify Hosting
-// (no stack: the web deploys with the Amplify CLI in deploy-aws.yml, docs/release.md §7.4)
+// (no stack: the web deploys with the Amplify CLI in deploy-aws.yml, docs/release.md §7.5)
 
 // AWS5 · Database (Aurora or RDS PostgreSQL)
 

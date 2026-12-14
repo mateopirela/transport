@@ -312,10 +312,7 @@ export class DatabaseStack extends Stack {
       },
       secrets: {
         PGPASSWORD: ecs.Secret.fromSecretsManager(this.masterSecret, 'password'),
-        AUTHENTICATOR_PASSWORD: ecs.Secret.fromSecretsManager(
-          this.authenticatorSecret,
-          'password',
-        ),
+        AUTHENTICATOR_PASSWORD: ecs.Secret.fromSecretsManager(this.authenticatorSecret, 'password'),
       },
     });
 

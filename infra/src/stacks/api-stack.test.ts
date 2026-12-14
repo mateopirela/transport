@@ -139,9 +139,16 @@ describe('ApiStack', () => {
       IpProtocol: 'tcp',
       FromPort: 80,
       ToPort: 80,
-      SourceSecurityGroupId: { 'Fn::GetAtt': [expect.stringMatching(/^VpcOriginSecurityGroup/), 'SecurityGroups.0.GroupId'] },
+      SourceSecurityGroupId: {
+        'Fn::GetAtt': [
+          expect.stringMatching(/^VpcOriginSecurityGroup/),
+          'SecurityGroups.0.GroupId',
+        ],
+      },
     });
-    for (const p of all(staging.template, 'AWS::EC2::SecurityGroupIngress').map(([, r]) => r.Properties)) {
+    for (const p of all(staging.template, 'AWS::EC2::SecurityGroupIngress').map(
+      ([, r]) => r.Properties,
+    )) {
       expect(p).not.toHaveProperty('CidrIp');
       expect(p).not.toHaveProperty('CidrIpv6');
     }
@@ -159,7 +166,9 @@ describe('ApiStack', () => {
       FromPort: 5432,
       ToPort: 5432,
       GroupId: { Ref: Match.stringLikeRegexp('^SsmParameterValue.*database.*security') },
-      SourceSecurityGroupId: { 'Fn::GetAtt': [Match.stringLikeRegexp('^TaskSecurityGroup'), 'GroupId'] },
+      SourceSecurityGroupId: {
+        'Fn::GetAtt': [Match.stringLikeRegexp('^TaskSecurityGroup'), 'GroupId'],
+      },
     });
   });
 
@@ -185,7 +194,9 @@ describe('ApiStack', () => {
     }) => { uri?: string; statusCode?: number };
     const run = (uri: string) => handler({ request: { uri } });
     expect(run('/rest/v1/profiles')).toMatchObject({ uri: '/profiles' });
-    expect(run('/rest/v1/rpc/account_phone_status')).toMatchObject({ uri: '/rpc/account_phone_status' });
+    expect(run('/rest/v1/rpc/account_phone_status')).toMatchObject({
+      uri: '/rpc/account_phone_status',
+    });
     expect(run('/rest/v1')).toMatchObject({ uri: '/' });
     expect(run('/rest/v1/')).toMatchObject({ uri: '/' });
     expect(run('/profiles')).toMatchObject({ statusCode: 404 });
@@ -199,11 +210,15 @@ describe('ApiStack', () => {
       Issuer: { Ref: Match.stringLikeRegexp('^SsmParameterValue.*auth.*issuer') },
       SecretArn: { Ref: Match.stringLikeRegexp('^JwksSecret') },
     });
-    const policies = all(staging.template, 'AWS::IAM::Policy').filter(([id]) => id.startsWith('JwksSyncRole'));
+    const policies = all(staging.template, 'AWS::IAM::Policy').filter(([id]) =>
+      id.startsWith('JwksSyncRole'),
+    );
     expect(policies).toHaveLength(1);
-    const statements = (policies[0]?.[1].Properties.PolicyDocument as {
-      Statement: { Action: string | string[]; Resource: unknown }[];
-    }).Statement;
+    const statements = (
+      policies[0]?.[1].Properties.PolicyDocument as {
+        Statement: { Action: string | string[]; Resource: unknown }[];
+      }
+    ).Statement;
     const secretStatements = statements.filter((s) =>
       ([] as string[]).concat(s.Action).some((a) => a.startsWith('secretsmanager:')),
     );
@@ -219,13 +234,16 @@ describe('ApiStack', () => {
 
   it('publishes the base URL for the apps and the outputs of the deploy workflow', () => {
     staging.template.hasResourceProperties('AWS::SSM::Parameter', { Name: API_PARAMETERS.url });
-    for (const output of ['ApiUrl', 'ClusterName', 'ServiceName']) staging.template.hasOutput(output, {});
+    for (const output of ['ApiUrl', 'ClusterName', 'ServiceName'])
+      staging.template.hasOutput(output, {});
   });
 
   it('protects production from deletion', () => {
     expect(production.stack.terminationProtection).toBe(true);
     production.template.hasResourceProperties('AWS::ElasticLoadBalancingV2::LoadBalancer', {
-      LoadBalancerAttributes: Match.arrayWith([{ Key: 'deletion_protection.enabled', Value: 'true' }]),
+      LoadBalancerAttributes: Match.arrayWith([
+        { Key: 'deletion_protection.enabled', Value: 'true' },
+      ]),
     });
   });
 });

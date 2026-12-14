@@ -255,7 +255,8 @@ export class ApiStack extends Stack {
 
     this.taskSecurityGroup = new ec2.SecurityGroup(this, 'TaskSecurityGroup', {
       vpc,
-      description: 'PostgREST tasks: from the load balancer only; to the database and AWS endpoints',
+      description:
+        'PostgREST tasks: from the load balancer only; to the database and AWS endpoints',
       // The isolated subnets have no route to the internet: outbound traffic
       // can only reach the VPC endpoints, the S3 gateway and the database.
       allowAllOutbound: true,

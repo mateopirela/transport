@@ -39,7 +39,8 @@ select throws_ok($$ select auth.check_request() $$, 'PT401', 'invalid token', 'a
 
 -- Who may call it.
 select ok(has_function_privilege('anon', 'auth.check_request()', 'execute')
-  and has_function_privilege('authenticated', 'auth.check_request()', 'execute'),
+  and has_function_privilege('authenticated', 'auth.check_request()', 'execute')
+  and has_function_privilege('service_role', 'auth.check_request()', 'execute'),
   'the API roles run it (PostgREST calls it as the request role)');
 select ok(not (select prosecdef from pg_proc where oid = 'auth.check_request()'::regprocedure),
   'it is not security definer');

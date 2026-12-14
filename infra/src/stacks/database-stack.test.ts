@@ -211,7 +211,14 @@ describe('DatabaseStack', () => {
     expect(readdirSync(join(dir, 'infra'))).toEqual(['postgres']);
     expect(readdirSync(join(dir, 'supabase'))).toEqual(['migrations']);
     expect(readdirSync(join(dir, 'infra/postgres')).sort()).toEqual(
-      ['compat', 'migrate-task.sh', 'migrate.sh', 'migrator.Dockerfile', 'rewrites', 'smoke'].sort(),
+      [
+        'compat',
+        'migrate-task.sh',
+        'migrate.sh',
+        'migrator.Dockerfile',
+        'rewrites',
+        'smoke',
+      ].sort(),
     );
     const migrations = readdirSync(join(dir, 'supabase/migrations'));
     expect(migrations.length).toBe(readdirSync(join(REPO_ROOT, 'supabase/migrations')).length);

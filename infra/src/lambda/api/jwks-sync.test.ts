@@ -33,7 +33,9 @@ describe('isCognitoIssuer', () => {
     expect(isCognitoIssuer(ISSUER, 'us-west-2')).toBe(false);
     expect(isCognitoIssuer('https://evil.example/us-east-1_AbC', 'us-east-1')).toBe(false);
     expect(isCognitoIssuer(`${ISSUER}/../x`, 'us-east-1')).toBe(false);
-    expect(isCognitoIssuer('http://cognito-idp.us-east-1.amazonaws.com/us-east-1_A', 'us-east-1')).toBe(false);
+    expect(
+      isCognitoIssuer('http://cognito-idp.us-east-1.amazonaws.com/us-east-1_A', 'us-east-1'),
+    ).toBe(false);
     expect(isCognitoIssuer(undefined, 'us-east-1')).toBe(false);
   });
 });
@@ -61,7 +63,10 @@ describe('syncJwks', () => {
     const putSecret = vi.fn(async () => undefined);
     const id = await syncJwks(event(), { region: 'us-east-1', fetch, putSecret });
     expect(id).toBe('jwks-JwksSync');
-    expect(fetch).toHaveBeenCalledWith(`${ISSUER}/.well-known/jwks.json`, expect.objectContaining({ redirect: 'error' }));
+    expect(fetch).toHaveBeenCalledWith(
+      `${ISSUER}/.well-known/jwks.json`,
+      expect.objectContaining({ redirect: 'error' }),
+    );
     expect(putSecret).toHaveBeenCalledWith(SECRET, JSON.stringify({ keys: [KEY] }));
   });
 
@@ -69,11 +74,14 @@ describe('syncJwks', () => {
     const fetch = vi.fn(async () => json({ keys: [KEY] }));
     const putSecret = vi.fn(async () => undefined);
     await expect(
-      syncJwks(event({ ResourceProperties: { Issuer: 'https://169.254.169.254/x', SecretArn: SECRET } }), {
-        region: 'us-east-1',
-        fetch,
-        putSecret,
-      }),
+      syncJwks(
+        event({ ResourceProperties: { Issuer: 'https://169.254.169.254/x', SecretArn: SECRET } }),
+        {
+          region: 'us-east-1',
+          fetch,
+          putSecret,
+        },
+      ),
     ).rejects.toThrow(/Cognito/u);
     expect(fetch).not.toHaveBeenCalled();
     expect(putSecret).not.toHaveBeenCalled();
@@ -94,7 +102,11 @@ describe('syncJwks', () => {
   it('does nothing on delete', async () => {
     const fetch = vi.fn();
     const putSecret = vi.fn();
-    await syncJwks(event({ RequestType: 'Delete', PhysicalResourceId: 'p1' }), { region: 'us-east-1', fetch, putSecret });
+    await syncJwks(event({ RequestType: 'Delete', PhysicalResourceId: 'p1' }), {
+      region: 'us-east-1',
+      fetch,
+      putSecret,
+    });
     expect(fetch).not.toHaveBeenCalled();
     expect(putSecret).not.toHaveBeenCalled();
   });
@@ -110,14 +122,19 @@ describe('handler', () => {
     }) as unknown as typeof globalThis.fetch;
     await createHandler({ region: 'us-east-1', fetch, putSecret: async () => undefined })(event());
     expect(calls).toHaveLength(1);
-    expect(JSON.parse(calls[0]?.body ?? '{}')).toMatchObject({ Status: 'SUCCESS', PhysicalResourceId: 'jwks-JwksSync', RequestId: 'req-1' });
+    expect(JSON.parse(calls[0]?.body ?? '{}')).toMatchObject({
+      Status: 'SUCCESS',
+      PhysicalResourceId: 'jwks-JwksSync',
+      RequestId: 'req-1',
+    });
   });
 
   it('answers FAILED with only the error message', async () => {
     const bodies: string[] = [];
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const fetch = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
-      if (String(url).endsWith('/jwks.json')) return json({ keys: [{ ...KEY, d: 'private-part' }] });
+      if (String(url).endsWith('/jwks.json'))
+        return json({ keys: [{ ...KEY, d: 'private-part' }] });
       bodies.push(String(init?.body));
       return new Response('', { status: 200 });
     }) as unknown as typeof globalThis.fetch;

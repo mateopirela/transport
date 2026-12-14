@@ -13,7 +13,8 @@
 --     refused;
 --   - `role` = `authenticated`: the pre token trigger (AWS7) never puts
 --     another role in a token. authenticator may become service_role, so a
---     token that asked for it is refused here instead of trusted;
+--     token that asked for it is refused here instead of trusted (service_role
+--     may run this function so that it refuses with the same 401);
 --   - `app_user_id` is a uuid: auth.uid() never runs without a user.
 --
 -- A request without a token runs as anon, as on Supabase. Any refusal is an
@@ -46,4 +47,4 @@ end;
 $$;
 
 revoke all on function auth.check_request() from public;
-grant execute on function auth.check_request() to anon, authenticated;
+grant execute on function auth.check_request() to anon, authenticated, service_role;

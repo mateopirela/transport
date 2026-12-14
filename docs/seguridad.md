@@ -392,7 +392,7 @@ La base de AWS ([infra/postgres/README.md](../infra/postgres/README.md)) usa las
 - La contraseña del usuario maestro la genera y la rota RDS en Secrets Manager. La tarea la recibe como secreto de ECS y no aparece en el template, el log ni las variables. El rol de ejecución solo lee ese secreto, su repositorio de ECR y su grupo de logs (más `ecr:GetAuthorizationToken`, que no admite recurso).
 - `auth.uid()` lee el claim `app_user_id` cuando existe. En un token de Cognito (claim `token_use`) nunca usa `sub`, así que un token sin `app_user_id` no tiene usuario en vez de tener el equivocado.
 - `vault.secrets` rechaza toda fila: ningún secreto se guarda en la base. `net.http_post` no registra las peticiones y ningún rol de la API puede ejecutarla.
-- Los roles de la API no tienen login. `authenticator` tampoco hasta AWS8.
+- Los roles de la API no tienen login. `authenticator` lo recibe en AWS8, solo en Aurora: la tarea de migraciones le pone la contraseña de su secreto.
 - Los archivos de `compat/` corren una sola vez (checksum en `supabase_migrations.compat_migrations`), para que volver a aplicarlos no reabra los privilegios por defecto que cierra la migración de B24.
 
 ## Archivos en S3 (AWS6)
@@ -420,3 +420,19 @@ El grupo de usuarios de Cognito ([auth-stack.ts](../infra/src/stacks/auth-stack.
 - **Permisos mínimos.** El trigger de token solo puede `AdminGetUser` sobre su grupo; el de migración solo leer su secreto; el rol de SMS solo `SendTextMessage` (sobre `*`, porque Cognito rechazó el rol acotado al configuration set) y con `ExternalId`; la *protect configuration* de AWS3 queda como la de la cuenta, así que todo SMS de la cuenta solo llega a México. Ninguno está en la VPC.
 - **En la web, los tokens viven en cookies httpOnly** (`SameSite=Lax`, `Secure` en producción), que el JavaScript de la página no puede leer; el token de ID no se guarda. El reto de TOTP vive 3 minutos en su propia cookie httpOnly. En la app, en SecureStore como la sesión de Supabase.
 - **Sin enumeración de cuentas:** los app clients tienen `PreventUserExistenceErrors` y la migración responde lo mismo a una contraseña equivocada que a una cuenta que no existe.
+
+## PostgREST en AWS (AWS8)
+
+PostgREST en Fargate ([api-stack.ts](../infra/src/stacks/api-stack.ts), [release.md §7.8](release.md#78-datos-con-postgrest-aws8)) queda listo en staging; producción sigue en Supabase. Lo que se revisó en el bloque (incluye pruebas contra un PostgreSQL y un PostgREST v16.8 locales con un JWKS propio):
+
+- **Solo tokens de acceso de Cognito.** PostgREST verifica firma (RS256, por `kid`) y vencimiento contra el JWKS del grupo de usuarios. Una firma alterada da 401 (PGRST301) y un token vencido también (PGRST303). Como el token de ID se firma con las mismas llaves, `auth.check_request()` (`db-pre-request`) exige `token_use = access`, `role = authenticated` y un `app_user_id` uuid; un token de ID o uno que pida `service_role` da 401 (PT401). `service_role` puede ejecutar la función justo para que ese rechazo sea el mismo 401. Probado: el usuario A ve solo su perfil, el B solo el suyo, sin token no se ve ninguno (401, `anon` no tiene `select` en `profiles`).
+- **El JWKS no puede apuntar a otro sitio.** La Lambda que lo copia solo acepta un issuer `https://cognito-idp.<región>.amazonaws.com/<región>_<id>`, no sigue redirecciones, rechaza llaves que no sean RSA de firma o que traigan partes privadas, y si falla deja las llaves anteriores. Solo puede escribir ese secreto (no leerlo).
+- **Nada público salvo CloudFront.** El balanceador es interno, en subredes aisladas, y su security group solo acepta el puerto 80 desde el grupo que CloudFront crea para el VPC origin (sin CIDR). Las tareas aceptan 3000 y 3001 solo desde el balanceador; la base acepta 5432 de las tareas. CloudFront solo responde HTTPS (HTTP da 403) y solo deja pasar `/rest/v1/*`; el puerto de administración (3001) no está detrás del balanceador.
+- **Sin caché.** Cada respuesta depende del token, así que CloudFront usa `CachingDisabled` y manda todos los encabezados del navegador menos `Host`.
+- **Secretos.** La contraseña de `authenticator` (40 caracteres, generada por Secrets Manager) entra a la tarea como secreto de ECS; la tarea de migraciones la lee con `\getenv` de psql, así que no queda en una línea de comandos ni en el log, y Aurora no registra sentencias. El JWKS también va como secreto, aunque es público, para que la definición de la tarea no tenga configuración en claro.
+- **Logs.** PostgREST registra solo errores (`log-level=error`); nunca encabezados ni tokens. El balanceador y CloudFront no guardan logs de acceso porque las URL llevan filtros con datos personales.
+- **El esquema no se publica.** `openapi-mode=disabled`: la raíz responde 404.
+- **La prueba de humo no deja contraseñas.** Cada corrida les pone a los dos usuarios de prueba una contraseña nueva al azar, enmascarada en el log y pasada a la CLI por archivos temporales del job. Sus cuentas solo existen en la base de staging: la tarea de migraciones rechaza `SMOKE_FIXTURES` fuera de staging.
+- **En las apps, el token no sale del API de datos.** El `fetch` de `supabase-js` con `DATA_BACKEND=aws` pone el token de acceso solo en peticiones a `DATA_URL` y quita la llave de relleno (`apikey`); a cualquier otro origen no le manda el token. En la web el token sigue en las cookies httpOnly de AWS7 y solo lo usan el servidor y `proxy.ts`.
+
+Pendiente antes del corte (seguimiento): AWS WAF con límite de peticiones, rotación de la contraseña de `authenticator`, volver a copiar el JWKS si Cognito rota sus llaves, y certificado propio con TLS 1.2 como mínimo cuando haya dominio.

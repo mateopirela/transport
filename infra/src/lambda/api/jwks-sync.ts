@@ -61,7 +61,11 @@ const BASE64URL = /^[A-Za-z0-9_-]+$/u;
  * the document (or a private key part) makes it invalid.
  */
 export function parseJwks(body: unknown): { keys: Jwk[] } {
-  if (typeof body !== 'object' || body === null || !Array.isArray((body as { keys?: unknown }).keys)) {
+  if (
+    typeof body !== 'object' ||
+    body === null ||
+    !Array.isArray((body as { keys?: unknown }).keys)
+  ) {
     throw new Error('The JWKS has no keys array');
   }
   const keys = (body as { keys: unknown[] }).keys.map((raw): Jwk => {
@@ -71,11 +75,13 @@ export function parseJwks(body: unknown): { keys: Jwk[] } {
     if (key.kty !== 'RSA') throw new Error('A JWKS key is not RSA');
     if (typeof key.kid !== 'string' || key.kid === '') throw new Error('A JWKS key has no kid');
     if (key.alg !== undefined && key.alg !== 'RS256') throw new Error('A JWKS key is not RS256');
-    if (key.use !== undefined && key.use !== 'sig') throw new Error('A JWKS key is not for signatures');
+    if (key.use !== undefined && key.use !== 'sig')
+      throw new Error('A JWKS key is not for signatures');
     if (typeof key.n !== 'string' || !BASE64URL.test(key.n) || key.n.length < 340) {
       throw new Error('A JWKS key has no RSA modulus of 2048 bits or more');
     }
-    if (typeof key.e !== 'string' || !BASE64URL.test(key.e)) throw new Error('A JWKS key has no exponent');
+    if (typeof key.e !== 'string' || !BASE64URL.test(key.e))
+      throw new Error('A JWKS key has no exponent');
     return { kty: 'RSA', kid: key.kid, alg: 'RS256', use: 'sig', n: key.n, e: key.e };
   });
   if (keys.length === 0) throw new Error('The JWKS has no keys');
@@ -101,8 +107,10 @@ export async function syncJwks(event: CustomResourceEvent, deps: JwksSyncDeps): 
   if (event.RequestType === 'Delete') return physicalId;
 
   const { Issuer: issuer, SecretArn: secretArn } = event.ResourceProperties;
-  if (!isCognitoIssuer(issuer, deps.region)) throw new Error('Issuer is not a Cognito user pool of this region');
-  if (typeof secretArn !== 'string' || !secretArn.startsWith('arn:')) throw new Error('SecretArn is missing');
+  if (!isCognitoIssuer(issuer, deps.region))
+    throw new Error('Issuer is not a Cognito user pool of this region');
+  if (typeof secretArn !== 'string' || !secretArn.startsWith('arn:'))
+    throw new Error('SecretArn is missing');
   const jwks = await fetchJwks(issuer, deps);
   await deps.putSecret(secretArn, JSON.stringify(jwks));
   return physicalId;

@@ -17,6 +17,7 @@ export * from './design';
 export * from './document-authenticity';
 export * from './document-gate';
 export * from './document-qr';
+export * from './data-backend';
 export * from './dwell';
 export * from './enums';
 export * from './evidence';

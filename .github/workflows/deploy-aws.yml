@@ -136,17 +136,48 @@ jobs:
               ;;
           esac
 
+      # The database (and the network it needs) first: the migrations must
+      # run before PostgREST (AWS8) starts, because they give its login role
+      # (authenticator) the password it connects with, and PostgREST exits on
+      # a refused password instead of retrying.
+      - name: Deploy the database stack
+        working-directory: infra
+        run: |
+          pnpm exec cdk deploy TransportDatabase --require-approval never --strict \
+            --progress events -c stage="$STAGE"
+
+      # AWS5: the database is in isolated subnets, so the migrations run as an
+      # ECS Fargate task inside the VPC (infra/postgres/README.md). Only
+      # pending files are applied; a failure fails the deployment. In staging
+      # the task also adds the two accounts of the PostgREST smoke test.
+      - name: Apply database migrations
+        env:
+          SMOKE_FIXTURES: ${{ (github.event_name == 'push' || inputs.environment == 'staging') && '1' || '0' }}
+        run: bash infra/postgres/run-migration-task.sh
+
       - name: Deploy every stack
         working-directory: infra
         run: |
           pnpm exec cdk deploy --all --require-approval never --strict \
             --progress events -c stage="$STAGE"
 
-      # AWS5: the database is in isolated subnets, so the migrations run as an
-      # ECS Fargate task inside the VPC (infra/postgres/README.md). Only
-      # pending files are applied; a failure fails the deployment.
-      - name: Apply database migrations
-        run: bash infra/postgres/run-migration-task.sh
+      # AWS8: PostgREST holds no LISTEN connection (so the staging writer can
+      # pause), so it reloads its schema cache only when it starts. A new
+      # deployment of the service picks up the migrations just applied.
+      - name: Restart PostgREST
+        run: |
+          read -r cluster service < <(aws cloudformation describe-stacks --stack-name TransportApi \
+            --query "[Stacks[0].Outputs[?OutputKey=='ClusterName'].OutputValue | [0], Stacks[0].Outputs[?OutputKey=='ServiceName'].OutputValue | [0]]" \
+            --output text)
+          aws ecs update-service --cluster "$cluster" --service "$service" \
+            --force-new-deployment --query 'service.serviceName' --output text
+          aws ecs wait services-stable --cluster "$cluster" --services "$service"
+
+      # AWS8: two Cognito test users against the deployed API (RLS, anon,
+      # ID token, broken signature, path and HTTPS). Staging only.
+      - name: Smoke test PostgREST
+        if: env.STAGE == 'staging'
+        run: bash infra/postgrest/smoke.sh
 
   # AWS4 (docs/plan-aws.md §8, docs/release.md §7.5): the web app on AWS
   # Amplify, in the staging account only. A test deployment with no traffic:

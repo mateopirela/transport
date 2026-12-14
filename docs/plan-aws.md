@@ -40,8 +40,8 @@ Cifras contadas sobre el repo: las de la base, recorriendo las migraciones en or
 | Supabase Postgres | **Aurora PostgreSQL Serverless v2** (o RDS PostgreSQL si sale más barato para el volumen del piloto), Multi-AZ, PostGIS y **pg_cron** (soportados; pg_cron se activa en `shared_preload_libraries`) |
 | pg_net + Vault | Extensión **`aws_lambda`** (Aurora/RDS invocan Lambda desde SQL) + **Secrets Manager** |
 | PostgREST de Supabase | **PostgREST** en **ECS Fargate** detrás de un balanceador, validando el JWT de Cognito con su JWKS. `supabase-js` apunta a esa URL para datos |
-| Supabase Auth | **Cognito**: correo/teléfono y contraseña, TOTP, SMS por **AWS End User Messaging** (Cognito lo usa directo), y un trigger *Pre token generation* que pone en el token el `role` y el id de usuario de la plataforma. Las cuentas se migran **al iniciar sesión** con el trigger *Migrate user* (las contraseñas actuales no se pueden exportar a Cognito) |
-| `auth.users`, `auth.uid()` | Tabla propia `app_auth.users` (mismos uuid de hoy) y `auth.uid()` reimplementada leyendo el claim del token. Las 104 políticas y las RPC no cambian |
+| Supabase Auth | **Cognito**: correo/teléfono y contraseña, TOTP, SMS por **AWS End User Messaging** (Cognito lo usa directo), y un trigger *Pre token generation* (versión 2, que personaliza el token de acceso y pide el plan Essentials o Plus de Cognito) que pone en el token los claims de §3.1. Las cuentas se migran **al iniciar sesión** con el trigger *Migrate user* (las contraseñas actuales no se pueden exportar a Cognito) |
+| `auth.users`, `auth.uid()`, `auth.role()`, `auth.jwt()` | Capa de compatibilidad en Postgres (§3.1). Las 104 políticas y la mayoría de las RPC no cambian; las que leen `auth.users`, `auth.sessions` o `storage.objects` se adaptan |
 | Supabase Storage | **S3** (bucket privado, cifrado, sin acceso público) con URLs firmadas que emite una RPC/Lambda después de la misma autorización de hoy |
 | Supabase Realtime | **AppSync Events** (canales por conversación y por usuario) publicados desde Postgres vía `aws_lambda`, o sondeo donde baste |
 | Edge Functions (Deno) | **Lambda** (Node.js 24); el código es casi todo `fetch` y se porta con cambios menores. Las tareas de pg_cron siguen en la base y llaman a Lambda |
@@ -49,6 +49,23 @@ Cifras contadas sobre el repo: las de la base, recorriendo las migraciones en or
 | Google Maps / Routes / HERE | **Amazon Location Service**: mapas (incluido estilo para camión), lugares y autocompletado, y **rutas en modo camión con casetas** (datos de HERE). Cobertura de casetas en México **por verificar** en el corredor MTY–GDL |
 | Sentry | Se queda (o CloudWatch, opcional) |
 | GitHub Actions | Se queda: despliega con **AWS CDK** (TypeScript, carpeta `infra/`) usando OIDC, sin llaves de larga duración |
+
+### 3.1 Capa de compatibilidad (lo que el SQL de hoy espera de Supabase)
+
+Contado en las migraciones de `main` (sin comentarios). Esto es lo que AWS5–AWS8 tienen que dar para que las migraciones y pgTAP corran sin Supabase:
+
+| Dependencia | Usos | En AWS |
+|---|---|---|
+| `auth.uid()` | 242 | Función en el esquema `auth` que lee el id de usuario de la plataforma del claim del token (`request.jwt.claims` de PostgREST). El `sub` de Cognito es otro uuid, así que el id de hoy va en un claim propio (`app_user_id`) |
+| `auth.role()` | 31 (guardas de `service_role`) | Función que devuelve el rol de base de la petición |
+| `auth.jwt()` | 2, entre ellas `is_admin()`, que exige `aal = 'aal2'` (segundo factor, D46) | Función que devuelve los claims. El trigger de Cognito pone `aal2` solo si la sesión pasó TOTP: **por verificar** que el evento del trigger permita saberlo; si no, el segundo factor del admin se comprueba de otra forma y `is_admin()` cambia |
+| `auth.users` | 56 referencias, 38 de ellas llaves foráneas (`profiles.id` y otras); varias RPC leen sus columnas (correo, teléfono, confirmación) | Tabla `auth.users` propia con los mismos uuid y las columnas que se leen, llenada por el trigger *Migrate user* y los de alta de Cognito |
+| `auth.sessions`, `auth.refresh_tokens` | 1 y 1 | Se reescriben las RPC que las usan (cerrar sesiones va a Cognito: `AdminUserGlobalSignOut`) |
+| `storage.objects` | 47 (políticas y RPC como `submit_document`, que exigen que el archivo exista) | Tabla `storage.objects` propia con los metadatos, llenada por la Lambda que firma la subida o por el evento de S3; las políticas de lectura se mantienen y la URL firmada se emite después de esa misma comprobación |
+| Roles `anon`, `authenticated`, `service_role` | 424 `grant … to authenticated`, 34 a `service_role`, 6 a `anon` | Se crean los mismos roles; PostgREST se conecta con un rol autenticador que puede cambiar a ellos |
+| `net.http_post` + `vault.decrypted_secrets` | 2 y 4 | `aws_lambda.invoke` + Secrets Manager (AWS9) |
+
+**Claims y roles de PostgREST:** PostgREST usa el claim `role` del token para elegir el rol de Postgres de cada petición. Por eso `role` siempre es `authenticated` (o `anon` sin sesión) y nunca el rol de la plataforma (cliente, Gerente, operador, admin…). El rol de la plataforma sigue saliendo de las tablas, como hoy, y el id va en `app_user_id`. Si Cognito no deja usar `role` como claim, se configura `jwt-role-claim-key` de PostgREST para leer otro (**por verificar** en AWS7).
 
 Región: **us-east-1**. La región México (Central, `mx-central-1`) tiene RDS, Cognito, ECS, Lambda y End User Messaging, pero **no** Amplify Hosting, Amazon Location ni AppSync (consultado el 2026-12-13 en la disponibilidad regional de AWS: `AWS::Amplify::App`, `AWS::Location::Map` y `AWS::AppSync::Api` no existen en `mx-central-1`), así que se descarta por ahora.
 
@@ -106,7 +123,7 @@ Cada fase es una ola con su plan, bloques y gate de Greptile, como las anteriore
 | AWS2 | Amazon Location: mapas (web y app), lugares y rutas de camión con casetas en `trip-route-path`; reemplaza Google y HERE con `MAPS_PROVIDER=aws` y deja el respaldo actual | AWS1 |
 | AWS3 | SMS por End User Messaging: proveedor del *Send SMS Hook* de Supabase (sirve desde ya) y configuración lista para Cognito | AWS1 |
 | AWS4 | Web en Amplify Hosting (staging), apuntando todavía a Supabase; verificar Next.js 16.4 y el middleware | AWS1 |
-| AWS5 🔒 | Base de datos: Aurora/RDS PostgreSQL con PostGIS, pg_cron y `aws_lambda`; capa de compatibilidad (`auth.users`, `auth.uid()`, `auth.jwt()`, roles `anon`/`authenticated`/`service_role`); las 98 migraciones y pgTAP corriendo sobre Postgres sin Supabase en CI | AWS1 |
+| AWS5 🔒 | Base de datos: Aurora/RDS PostgreSQL con PostGIS, pg_cron y `aws_lambda`; la capa de compatibilidad de §3.1 (`auth.users`, `auth.uid()`, `auth.role()`, `auth.jwt()`, `storage.objects`, roles `anon`/`authenticated`/`service_role`); las 98 migraciones y pgTAP corriendo sobre Postgres sin Supabase en CI | AWS1 |
 | AWS6 🔒 | Archivos en S3 con URLs firmadas tras la misma autorización de hoy; la web y la app eligen con `STORAGE_BACKEND` | AWS5 |
 | AWS7 🔒 | Cognito: grupo de usuarios, *Pre token generation*, *Migrate user* contra Supabase Auth, TOTP, SMS, bloqueo por intentos; capa de acceso en web y app con `AUTH_BACKEND` | AWS5 |
 | AWS8 🔒 | PostgREST en Fargate detrás de un balanceador, con el JWT de Cognito; `supabase-js` apunta ahí con `DATA_BACKEND=aws` | AWS7 |

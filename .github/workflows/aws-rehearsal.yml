@@ -56,17 +56,20 @@ permissions:
 env:
   TURBO_TELEMETRY_DISABLED: 1
 
+# One run at a time per environment, for the whole run (the copy and the
+# rehearsal that reads it): a second copy never replaces the data while the
+# E2E reads them. Do not merge to main while a copy runs: deploy-aws.yml
+# could apply a migration in the middle.
+concurrency:
+  group: aws-rehearsal-${{ inputs.environment }}
+  cancel-in-progress: false
+
 jobs:
   copy:
     name: ${{ inputs.step }} (${{ inputs.source }} to ${{ inputs.environment }})
     runs-on: ubuntu-latest
     timeout-minutes: 120
     environment: ${{ inputs.environment }}
-    # One copy at a time per environment. Do not merge to main while a copy
-    # runs: deploy-aws.yml could apply a migration in the middle.
-    concurrency:
-      group: aws-rehearsal-${{ inputs.environment }}
-      cancel-in-progress: false
     outputs:
       # "<email> <uuid>" of the demo accounts the rehearsal signs in with
       # (not secret: the seed's fixed ids).

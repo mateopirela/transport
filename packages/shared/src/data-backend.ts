@@ -11,6 +11,8 @@
 // mistyped value never moves production users. Nothing here is secret: the
 // URL is public and every request carries the user's own token.
 
+import { decodeJwtPayload } from './auth/cognito';
+
 export type DataBackend = 'supabase' | 'aws';
 
 export type DataConfig =
@@ -78,4 +80,70 @@ export function createAwsDataFetch(options: {
     if (token) headers.set('authorization', `Bearer ${token}`);
     return send(input, { ...init, headers });
   };
+}
+
+/** What `auth.getSession()` of a client on AWS gives: the Cognito access token and its platform user. */
+export interface AwsDataSession {
+  readonly access_token: string;
+  readonly user: { readonly id: string };
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+
+/**
+ * The session of a Cognito access token (AWS7 pre token trigger): the token
+ * itself and its `app_user_id`. Null for anything else (an ID token, no
+ * platform user). The signature is not checked: whoever receives the token
+ * (PostgREST, the storage signer) verifies it.
+ */
+export function awsDataSession(accessToken: string | null): AwsDataSession | null {
+  if (!accessToken) return null;
+  const claims = decodeJwtPayload(accessToken);
+  if (!claims || claims.token_use !== 'access') return null;
+  const userId = claims.app_user_id;
+  if (typeof userId !== 'string' || !UUID.test(userId)) return null;
+  return { access_token: accessToken, user: { id: userId.toLowerCase() } };
+}
+
+/**
+ * Splits a supabase-js client between the two backends while data is on AWS
+ * (AWS8). `aws` is the client created with `createAwsDataFetch` and serves
+ * `.from()`, `.rpc()` and `.schema()` (PostgREST on AWS). Everything else
+ * stays where it is today:
+ *
+ *   - `auth`, `storage`, `functions` and realtime go to `supabase` (the
+ *     Supabase client of the same user), so registration, password recovery,
+ *     the buckets that did not move and the Edge Functions keep working;
+ *   - `auth.getSession()` alone answers with the Cognito access token and its
+ *     platform user (`awsDataSession`), so the S3 signer (AWS6) and the
+ *     offline queues of the app use the token PostgREST accepts.
+ *
+ * Without `supabase` those parts stay on `aws` (they answer 404).
+ */
+export function routeAwsDataClient<T extends object>(
+  aws: T,
+  options: { accessToken: () => Promise<string | null>; supabase: T | null },
+): T {
+  const fallback = (options.supabase ?? aws) as Record<PropertyKey, unknown>;
+  const fallbackAuth = fallback.auth as object;
+  const getSession = async () => ({
+    data: { session: awsDataSession(await options.accessToken()) },
+    error: null,
+  });
+  const auth = new Proxy(fallbackAuth, {
+    get(target, prop) {
+      if (prop === 'getSession') return getSession;
+      const value: unknown = Reflect.get(target, prop, target);
+      return typeof value === 'function' ? (value as () => unknown).bind(target) : value;
+    },
+  });
+  const AWS_PARTS = new Set<PropertyKey>(['from', 'rpc', 'schema']);
+  return new Proxy(aws, {
+    get(target, prop) {
+      if (prop === 'auth') return auth;
+      const owner = AWS_PARTS.has(prop) ? target : (fallback as object);
+      const value: unknown = Reflect.get(owner, prop, owner);
+      return typeof value === 'function' ? (value as () => unknown).bind(owner) : value;
+    },
+  });
 }

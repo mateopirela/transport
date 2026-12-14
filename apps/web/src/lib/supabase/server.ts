@@ -20,30 +20,38 @@ export async function createClient(): Promise<Supabase | null> {
   // Read cookies first: it marks every caller as dynamic, so a protected page
   // is never prerendered, even in a build without Supabase settings.
   const cookieStore = await cookies();
+  const env = supabaseEnv();
+  const supabase = env
+    ? createServerClient<Database>(env.url, env.anonKey, {
+        cookies: {
+          getAll: () => cookieStore.getAll(),
+          setAll(cookiesToSet) {
+            try {
+              for (const { name, value, options } of cookiesToSet) {
+                cookieStore.set(name, value, options);
+              }
+            } catch {
+              // Server Components cannot set cookies; the proxy refreshes the session.
+            }
+          },
+        },
+      })
+    : null;
   const data = webDataConfig();
   if (data.backend === 'aws') {
     const access = await cognitoAccess();
     if (!access) return null;
-    return createAwsDataClient(data.url, async () => {
-      // An unreachable Cognito (refresh failed) reads as signed out.
-      const session = await access.sessions.current().catch(() => null);
-      return session?.accessToken ?? null;
-    });
-  }
-  const env = supabaseEnv();
-  if (!env) return null;
-  return createServerClient<Database>(env.url, env.anonKey, {
-    cookies: {
-      getAll: () => cookieStore.getAll(),
-      setAll(cookiesToSet) {
-        try {
-          for (const { name, value, options } of cookiesToSet) {
-            cookieStore.set(name, value, options);
-          }
-        } catch {
-          // Server Components cannot set cookies; the proxy refreshes the session.
-        }
+    // Data to PostgREST on AWS with the Cognito access token; Supabase Auth,
+    // the buckets that did not move and the Edge Functions stay on Supabase.
+    return createAwsDataClient(
+      data.url,
+      async () => {
+        // An unreachable Cognito (refresh failed) reads as signed out.
+        const session = await access.sessions.current().catch(() => null);
+        return session?.accessToken ?? null;
       },
-    },
-  });
+      supabase,
+    );
+  }
+  return supabase;
 }

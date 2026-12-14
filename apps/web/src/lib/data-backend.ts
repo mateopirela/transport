@@ -5,6 +5,7 @@ import {
   decodeJwtPayload,
   resolveAuthBackend,
   resolveDataConfig,
+  routeAwsDataClient,
   type DataConfig,
   type Database,
 } from '@transport/shared';
@@ -73,16 +74,21 @@ export function awsViewerClaims(client: object): (() => Promise<ViewerClaims | n
 /**
  * A supabase-js client for PostgREST on AWS. `accessToken` gives the user's
  * current access token (refreshed if needed) or null for anon; supabase-js's
- * own auth is off (Cognito keeps the session).
+ * own auth is off (Cognito keeps the session). `supabase` is the Supabase
+ * client of the same request: auth (registration, recovery), the buckets that
+ * did not move and the Edge Functions stay on it (routeAwsDataClient), and
+ * `auth.getSession()` gives the Cognito token to the S3 signer.
  */
 export function createAwsDataClient(
   url: string,
   accessToken: () => Promise<string | null>,
+  supabase: Supabase | null = null,
 ): Supabase {
-  const client = createClient<Database>(url, AWS_DATA_PLACEHOLDER_KEY, {
+  const aws = createClient<Database>(url, AWS_DATA_PLACEHOLDER_KEY, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     global: { fetch: createAwsDataFetch({ url, accessToken }) },
   }) as unknown as Supabase;
+  const client = routeAwsDataClient(aws, { accessToken, supabase });
   viewerClaimsOf.set(client, async () => {
     const token = await accessToken();
     return token ? cognitoViewerClaims(token) : null;

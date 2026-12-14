@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { AWS_DATA_PLACEHOLDER_KEY, createAwsDataFetch, resolveDataConfig } from './data-backend';
+import {
+  AWS_DATA_PLACEHOLDER_KEY,
+  awsDataSession,
+  createAwsDataFetch,
+  resolveDataConfig,
+  routeAwsDataClient,
+} from './data-backend';
 
 describe('resolveDataConfig', () => {
   it('keeps Supabase unless the AWS configuration is complete', () => {
@@ -85,5 +91,93 @@ describe('createAwsDataFetch', () => {
         `Bearer ${AWS_DATA_PLACEHOLDER_KEY}`,
       );
     }
+  });
+});
+
+function jwt(claims: Record<string, unknown>): string {
+  const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  return `${part({ alg: 'RS256' })}.${part(claims)}.sig`;
+}
+
+const USER = 'A8000000-0000-4000-8000-00000000000A';
+const ACCESS = jwt({ token_use: 'access', app_user_id: USER, role: 'authenticated' });
+
+describe('awsDataSession', () => {
+  it('gives the access token and its platform user', () => {
+    expect(awsDataSession(ACCESS)).toEqual({
+      access_token: ACCESS,
+      user: { id: USER.toLowerCase() },
+    });
+  });
+
+  it('is null for no token, an ID token or a token without a platform user', () => {
+    expect(awsDataSession(null)).toBeNull();
+    expect(awsDataSession(jwt({ token_use: 'id', app_user_id: USER }))).toBeNull();
+    expect(awsDataSession(jwt({ token_use: 'access' }))).toBeNull();
+    expect(awsDataSession(jwt({ token_use: 'access', app_user_id: 'x' }))).toBeNull();
+    expect(awsDataSession('not a token')).toBeNull();
+  });
+});
+
+describe('routeAwsDataClient', () => {
+  function fakeClient(name: string) {
+    return {
+      name,
+      from(table: string) {
+        return `${this.name}:from:${table}`;
+      },
+      rpc: (fn: string) => `${name}:rpc:${fn}`,
+      schema: (schema: string) => `${name}:schema:${schema}`,
+      storage: { owner: name },
+      functions: { owner: name },
+      channel: (topic: string) => `${name}:channel:${topic}`,
+      auth: {
+        owner: name,
+        getSession: () => Promise.resolve({ data: { session: { access_token: name } } }),
+        signUp() {
+          return `${this.owner}:signUp`;
+        },
+      },
+    };
+  }
+
+  it('sends data to AWS and the rest to Supabase', () => {
+    const client = routeAwsDataClient(fakeClient('aws'), {
+      accessToken: () => Promise.resolve(ACCESS),
+      supabase: fakeClient('supabase'),
+    });
+    expect(client.from('profiles')).toBe('aws:from:profiles');
+    expect(client.rpc('f')).toBe('aws:rpc:f');
+    expect(client.schema('public')).toBe('aws:schema:public');
+    expect(client.storage.owner).toBe('supabase');
+    expect(client.functions.owner).toBe('supabase');
+    expect(client.channel('t')).toBe('supabase:channel:t');
+    expect(client.auth.signUp()).toBe('supabase:signUp');
+  });
+
+  it('answers getSession with the Cognito access token, or none', async () => {
+    let token: string | null = ACCESS;
+    const client = routeAwsDataClient(fakeClient('aws'), {
+      accessToken: () => Promise.resolve(token),
+      supabase: fakeClient('supabase'),
+    });
+    await expect(client.auth.getSession()).resolves.toEqual({
+      data: { session: { access_token: ACCESS, user: { id: USER.toLowerCase() } } },
+      error: null,
+    });
+    token = null;
+    await expect(client.auth.getSession()).resolves.toEqual({
+      data: { session: null },
+      error: null,
+    });
+  });
+
+  it('keeps everything on AWS without a Supabase client', () => {
+    const client = routeAwsDataClient(fakeClient('aws'), {
+      accessToken: () => Promise.resolve(null),
+      supabase: null,
+    });
+    expect(client.storage.owner).toBe('aws');
+    expect(client.auth.signUp()).toBe('aws:signUp');
   });
 });

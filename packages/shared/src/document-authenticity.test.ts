@@ -109,10 +109,22 @@ describe('ineSignals', () => {
     ['2025', 'ine_validity_expired'],
     ['2010-2030', 'ine_validity_invalid'],
     ['2030-2024', 'ine_validity_invalid'],
+    // A range that has not started yet.
+    ['2028-2034', 'ine_validity_invalid'],
     ['2099', 'ine_validity_invalid'],
     ['dic 2030', 'ine_validity_invalid'],
   ])('reads the vigencia %s', (validity, code) => {
     expect(codes(ineSignals({ validity }, NOW))).toEqual([code]);
+  });
+
+  it('expires on December 31 in Mexico City, not in UTC', () => {
+    // 01:00 UTC on January 1 is still December 31 in Mexico City.
+    expect(codes(ineSignals({ validity: '2026' }, new Date('2027-01-01T01:00:00Z')))).toEqual([
+      'ine_validity_ok',
+    ]);
+    expect(codes(ineSignals({ validity: '2026' }, new Date('2027-01-01T07:00:00Z')))).toEqual([
+      'ine_validity_expired',
+    ]);
   });
 
   it('compares the CURP with the clave de elector', () => {

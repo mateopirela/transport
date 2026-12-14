@@ -7,6 +7,7 @@
 // guide is docs/fuentes/reconocer-documentos.md.
 import { csfQrPayload, normalizeCsfQrUrl } from './csf-qr';
 import { hasValidRfcCheckDigit, normalizeRfc, parseRfc } from './rfc';
+import { toMexicoCityDate } from './verification';
 
 export type SignalSeverity = 'ok' | 'warning' | 'alert';
 
@@ -179,7 +180,10 @@ export function isClaveElectorShape(clave: string): boolean {
   return CLAVE_PATTERN.test(clave) && isDate(clave.slice(6, 12), null);
 }
 
-/** The last year of a vigencia, or null when it is not one. */
+/**
+ * The last year of a vigencia, or null when it is not one: a range that has
+ * not started yet (a credential is issued in its first year) is not one either.
+ */
 function validityEnd(text: string, year: number): number | null {
   const match = /^(\d{4})(?:[-–/](\d{4}))?$/u.exec(text);
   if (!match) return null;
@@ -187,7 +191,7 @@ function validityEnd(text: string, year: number): number | null {
   if (match[2] !== undefined) {
     const start = Number(match[1]);
     // A credential lasts ten years at most.
-    if (start > end || end - start > 10) return null;
+    if (start > end || end - start > 10 || start > year) return null;
   }
   return end >= 1990 && end <= year + 10 ? end : null;
 }
@@ -216,7 +220,8 @@ export function ineSignals(input: IneSignalInput, now: Date = new Date()): Docum
   if (ocr) signals.push(signal(/^(\d{13}|\d{9})$/u.test(ocr) ? 'ine_ocr_ok' : 'ine_ocr_invalid'));
 
   if (validity) {
-    const year = now.getUTCFullYear();
+    // Valid through December 31 in Mexico, not in UTC.
+    const year = Number(toMexicoCityDate(now.toISOString()).slice(0, 4));
     const end = validityEnd(validity, year);
     // Valid through December 31 of its last year.
     signals.push(

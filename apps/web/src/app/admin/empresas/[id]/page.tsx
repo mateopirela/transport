@@ -106,6 +106,8 @@ function DocumentControls({
       </div>
       {document.status === 'pending_review' && qrKind && (
         <DocumentSignals
+          // A replacement of the document starts with nothing typed.
+          key={document.id}
           kind={qrKind}
           companyRfc={companyRfc}
           qrUrl={csfQr.state === 'scanned' ? csfQr.url : null}

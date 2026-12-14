@@ -106,6 +106,15 @@ export function isUrlEvent(event: unknown): event is LambdaFunctionURLEvent {
   );
 }
 
+/**
+ * Client address headers a caller could forge. A function URL has no edge in
+ * front that sets them, so they are dropped and replaced with the source IP
+ * Lambda saw (requestContext.http.sourceIp): redeem-invitation keys its
+ * per-address limit on `cf-connecting-ip`, and a forged value would give a
+ * caller a fresh bucket on every request.
+ */
+const CLIENT_ADDRESS_HEADERS = ['cf-connecting-ip', 'x-forwarded-for', 'x-real-ip', 'forwarded'];
+
 /** A function URL event (payload format 2.0) as a web Request. */
 export function requestFromUrlEvent(event: LambdaFunctionURLEvent): Request {
   const method = event.requestContext.http.method.toUpperCase();
@@ -116,6 +125,12 @@ export function requestFromUrlEvent(event: LambdaFunctionURLEvent): Request {
     if (value !== undefined) headers.set(name, value);
   }
   if (event.cookies?.length) headers.set('cookie', event.cookies.join('; '));
+  for (const name of CLIENT_ADDRESS_HEADERS) headers.delete(name);
+  const sourceIp = event.requestContext.http.sourceIp;
+  if (sourceIp) {
+    headers.set('cf-connecting-ip', sourceIp);
+    headers.set('x-forwarded-for', sourceIp);
+  }
   const hasBody = method !== 'GET' && method !== 'HEAD' && event.body !== undefined;
   const body = hasBody
     ? event.isBase64Encoded
@@ -208,7 +223,6 @@ export function createLambdaHandler(
 ): (event: unknown) => Promise<UrlResult | CronResult> {
   const fetchImpl: FetchLike = options.fetch ?? ((input, init) => fetch(input, init));
   const plain = options.plainEnv;
-  const plainEnv: Env = (name) => plain[name];
   const refusalLog = createLogger({
     service: options.name,
     level: parseLogLevel(plain.LOG_LEVEL),
@@ -227,7 +241,8 @@ export function createLambdaHandler(
     const observed = observe(
       options.name,
       (request, log) => handler(request, { env, fetch: fetchImpl, log }),
-      { env: plainEnv, reporter: null, errorHeaders: options.errorHeaders, sink: options.sink },
+      // The merged env, so LOG_LEVEL in the function's secret applies.
+      { env, reporter: null, errorHeaders: options.errorHeaders, sink: options.sink },
     );
 
     if (wantsCron) {

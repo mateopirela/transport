@@ -112,6 +112,23 @@ describe('requestFromUrlEvent', () => {
     expect(await request.text()).toBe('hola');
   });
 
+  it('replaces forged client address headers with the source IP Lambda saw', () => {
+    const request = requestFromUrlEvent(
+      urlEvent({
+        headers: {
+          'cf-connecting-ip': '198.51.100.7',
+          'x-forwarded-for': '198.51.100.8, 198.51.100.9',
+          'x-real-ip': '198.51.100.10',
+          forwarded: 'for=198.51.100.11',
+        },
+      }),
+    );
+    expect(request.headers.get('cf-connecting-ip')).toBe('203.0.113.1');
+    expect(request.headers.get('x-forwarded-for')).toBe('203.0.113.1');
+    expect(request.headers.get('x-real-ip')).toBeNull();
+    expect(request.headers.get('forwarded')).toBeNull();
+  });
+
   it('drops the body of a GET', () => {
     const event = urlEvent({ body: 'ignored' });
     event.requestContext.http.method = 'GET';
@@ -180,6 +197,22 @@ describe('createLambdaHandler', () => {
     );
     await run(urlEvent());
     expect(seen).toBeNull();
+  });
+
+  it('takes LOG_LEVEL from the function secret for the request log', async () => {
+    const lines = (secrets: Record<string, string>) => {
+      const seen: string[] = [];
+      const run = createLambdaHandler(() => Promise.resolve(new Response('{}')), {
+        name: 'test-function',
+        kind: 'url',
+        loadSecrets: () => Promise.resolve(secrets),
+        plainEnv: { LOG_LEVEL: 'error' },
+        sink: (_level, line) => seen.push(line),
+      });
+      return run(urlEvent()).then(() => seen);
+    };
+    expect(await lines({})).toHaveLength(0);
+    expect((await lines({ LOG_LEVEL: 'debug' })).length).toBeGreaterThan(0);
   });
 });
 

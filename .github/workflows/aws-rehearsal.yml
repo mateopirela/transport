@@ -371,7 +371,9 @@ jobs:
             echo "client_id=$(parameter /transport/auth/web-client-id)"
             echo "data_url=$(parameter /transport/api/url)"
             echo "realtime_host=$(parameter /transport/realtime/http-domain)"
-            echo "signer_url=$(parameter /transport/storage/signer-url)"
+            # AWS15: the signer answers only through the data API's CloudFront
+            # distribution and AWS WAF, not at its function URL.
+            echo "signer_url=$(parameter /transport/api/url)/functions/v1/storage-signer"
           } >> "$GITHUB_OUTPUT"
 
       # The build runs without the AWS credentials of the job (the variables

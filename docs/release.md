@@ -519,3 +519,27 @@ Si falla:
 | La tarea falla con `violates foreign key constraint` | El origen cambió entre el dump y la exportación de cuentas (solo pasa si se copia sin solo lectura). Repetir; en el corte el origen está en solo lectura |
 | "file(s) of storage.objects are missing in S3" | Un archivo con fila en `storage.objects` no estaba en Supabase Storage o no subió. El log dice cuántos; repetir el paso (sync solo manda lo que falta) |
 | El E2E falla al entrar | Log de Cognito y de PostgREST; revisar que el paso "Cognito users for the demo accounts" haya creado las seis cuentas |
+
+### 7.12 Ruta de funciones y AWS WAF (AWS15)
+
+La distribución de CloudFront de PostgREST (AWS8, `DATA_URL`) sirve también las funciones: `<DATA_URL>/functions/v1/<nombre>` va a la function URL de cada Lambda de AWS9 y `<DATA_URL>/functions/v1/storage-signer` al firmador de AWS6. Es la ruta que arma `supabase.functions.invoke`, así que con `DATA_BACKEND=aws` la web y la app llaman a las Lambdas sin otra variable (en la web, los componentes del navegador piden la URL y el token de acceso con una server action, como el tiempo real de AWS10). Producción no cambia: sin `DATA_BACKEND=aws` todo sigue en Supabase.
+
+- **AWS WAF** delante de toda la distribución ([edge-protection.ts](../infra/src/stacks/edge-protection.ts)): límite por IP y encabezado `Authorization` (1,500 peticiones en 5 minutos), por IP sola (15,000, para lo que llega sin token o con uno inventado en cada petición), por IP y sesión en `/functions/v1/*` (300), y las reglas administradas de reputación de IP, entradas conocidas como maliciosas y el conjunto común. Al pasar un límite responde 429 con `{"error":"too_many_requests"}`. Las reglas de tamaño del cuerpo (8 KB) y de la cadena de consulta (2 KB) solo cuentan, porque PostgREST y las facturas las pasan; el conjunto común no revisa las rutas de CFDI (multipart con PDF).
+- **Nadie se salta WAF.** Cada función responde 403 si la petición no trae el secreto de origen que agrega CloudFront (detalles en [infra/functions/edge/README.md](../infra/functions/edge/README.md)). `NEXT_PUBLIC_STORAGE_SIGNER_URL` ahora es `<DATA_URL>/functions/v1/storage-signer`.
+- **Concurrencia reservada.** Valores por función en [concurrency.ts](../infra/src/stacks/concurrency.ts) (118 en total: 20 para `recommendations`, `trip-route-path`, el firmador y el autorizador de tiempo real; menos para las demás). No se aplican todavía: las dos cuentas tienen el límite inicial de Lambda de 10 ejecuciones simultáneas y Lambda solo deja reservar hasta el límite menos 100.
+
+Pasos de Mateo:
+
+1. En cada cuenta (`transport-staging` y luego `transport-prod`): Service Quotas → AWS Lambda → *Concurrent executions* → pedir 1,000 (no tiene costo). Cuando lo aprueben, cambiar `ACCOUNT_CONCURRENCY` en `concurrency.ts` a 1,000 en un PR; el siguiente despliegue aplica las reservas. Con 10 ejecuciones para toda la cuenta, una ráfaga en una función puede dejar sin capacidad a las demás (triggers de Cognito, autorizador de tiempo real).
+2. Antes del corte, revisar en la consola de WAF (`transport-<entorno>-data-api`, métricas y *sampled requests*) que el ensayo no tenga bloqueos legítimos, sobre todo de `PerIp` (el servidor de Amplify, el autorizador y las Lambdas llaman al API por muchos usuarios desde pocas direcciones) y de `CrossSiteScripting_BODY` (mensajes del chat). Si una regla bloquea tráfico real, se ajusta en `edge-protection.ts`.
+
+Costo (página de precios de AWS WAF consultada el 2026-12-14): US$5 al mes por web ACL, US$1 por regla o grupo administrado (6 en total) y US$0.60 por millón de peticiones; unos US$11 al mes más US$0.60 por millón en cada cuenta. La misma página dice que desde el 1 de febrero de 2027 se quitan los cargos por web ACL, regla y grupo, y queda el de peticiones. La concurrencia reservada no cuesta.
+
+Si falla:
+
+| Qué falla | Qué hacer |
+| --- | --- |
+| Una función responde 403 `forbidden` | La petición no pasó por CloudFront (se llamó la function URL) o el secreto de origen cambió sin redesplegar `TransportApi`. Llamar `<DATA_URL>/functions/v1/<nombre>`; si se cambió el secreto, correr Deploy AWS |
+| 429 `too_many_requests` | Una regla de límite de WAF. Ver cuál en las métricas del web ACL y, si es tráfico legítimo, subir su límite en `EDGE_PROTECTION_SETTINGS` |
+| 403 de CloudFront con HTML | Una regla administrada bloqueó la petición. *Sampled requests* del web ACL dice cuál |
+| Deploy de `TransportFunctions` falla con `ReservedConcurrentExecutions` | `ACCOUNT_CONCURRENCY` dice más de lo que tiene la cuenta. Revisar con `aws lambda get-account-settings` |

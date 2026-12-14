@@ -313,7 +313,8 @@ export class StorageStack extends Stack {
     }
     new CfnOutput(this, 'SignerUrl', {
       value: this.signerUrl.url,
-      description: 'STORAGE_SIGNER_URL of the web and the app',
+      description:
+        'Function URL of the storage signer, the origin of <DATA_URL>/functions/v1/storage-signer (AWS15), which is the STORAGE_SIGNER_URL of the web and the app',
     });
   }
 }

@@ -107,6 +107,16 @@ export const RATE_WINDOW_SECONDS = 300;
  */
 export const MULTIPART_FUNCTIONS = ['issue-client-cfdi', 'validate-carrier-cfdi'] as const;
 
+/**
+ * Rules of the common rule set that only count (metrics and sampled
+ * requests, no block): legitimate traffic of this API is larger than their
+ * limits. SizeRestrictions_BODY blocks bodies over 8 KB (PostgREST bulk
+ * inserts, the CFDI uploads); SizeRestrictions_QUERYSTRING blocks query
+ * strings over 2 KB (supabase-js puts filters such as `in.(…)` with dozens of
+ * uuids and embedded selects in the query string).
+ */
+export const COUNTED_COMMON_RULES = ['SizeRestrictions_BODY', 'SizeRestrictions_QUERYSTRING'];
+
 const visibility = (metricName: string): wafv2.CfnWebACL.VisibilityConfigProperty => ({
   cloudWatchMetricsEnabled: true,
   metricName,
@@ -163,9 +173,9 @@ const managedGroup = (
  *   2. FunctionsPerSession: a lower rate limit for /functions/v1/*.
  *   3. AWSManagedRulesAmazonIpReputationList: addresses AWS sees attacking.
  *   4. AWSManagedRulesKnownBadInputsRuleSet: Log4j, Java deserialization…
- *   5. AWSManagedRulesCommonRuleSet (OWASP-style), with the 8 KB body size
- *      rule only counted (PostgREST bulk inserts and CFDI uploads are larger)
- *      and not on the multipart CFDI routes.
+ *   5. AWSManagedRulesCommonRuleSet (OWASP-style), with the body and query
+ *      string size rules only counted (COUNTED_COMMON_RULES) and not on the
+ *      multipart CFDI routes.
  *
  * Everything else is allowed: authorization stays in Postgres (RLS) and in
  * each function. About 950 WCU, under the 1,500 included in the price.
@@ -242,7 +252,12 @@ export function createWebAcl(
       managedGroup(
         'AWSManagedRulesCommonRuleSet',
         5,
-        { ruleActionOverrides: [{ name: 'SizeRestrictions_BODY', actionToUse: { count: {} } }] },
+        {
+          ruleActionOverrides: COUNTED_COMMON_RULES.map((name) => ({
+            name,
+            actionToUse: { count: {} },
+          })),
+        },
         { notStatement: { statement: { orStatement: { statements: multipart } } } },
       ),
     ],

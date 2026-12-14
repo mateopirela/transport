@@ -437,7 +437,7 @@ PostgREST en Fargate ([api-stack.ts](../infra/src/stacks/api-stack.ts), [release
 - **La prueba de humo no deja contraseñas.** Cada corrida les pone a los dos usuarios de prueba una contraseña nueva al azar, enmascarada en el log y pasada a la CLI por archivos temporales del job. Sus cuentas solo existen en la base de staging: la tarea de migraciones rechaza `SMOKE_FIXTURES` fuera de staging.
 - **En las apps, el token no sale del API de datos.** El `fetch` de `supabase-js` con `DATA_BACKEND=aws` pone el token de acceso solo en peticiones a `DATA_URL` y quita la llave de relleno (`apikey`); a cualquier otro origen no le manda el token. En la web el token sigue en las cookies httpOnly de AWS7 y solo lo usan el servidor y `proxy.ts`.
 
-Pendiente antes del corte (seguimiento): AWS WAF con límite de peticiones, rotación de la contraseña de `authenticator`, volver a copiar el JWKS si Cognito rota sus llaves, y certificado propio con TLS 1.2 como mínimo cuando haya dominio.
+Pendiente antes del corte (seguimiento): ~~AWS WAF con límite de peticiones~~ (AWS15), rotación de la contraseña de `authenticator`, volver a copiar el JWKS si Cognito rota sus llaves, y certificado propio con TLS 1.2 como mínimo cuando haya dominio.
 
 ## Funciones en Lambda (AWS9)
 
@@ -450,7 +450,21 @@ Las Edge Functions corren también en Lambda con el mismo `handler.ts` ([infra/f
 - Cada rol solo escribe su log y lee sus dos secretos; las Lambdas no llaman ninguna API de AWS y están fuera de la VPC. No hay políticas administradas ni comodines en acciones (prueba de aserciones).
 - Ningún valor secreto está en el template ni en las variables de las Lambdas: solo los ARN de los secretos. Un secreto no puede reemplazar las variables del runtime (región, credenciales del rol). Los logs de lectura de secretos dicen cuál falló por su posición y el tipo de error, nunca el valor.
 
-Pendiente antes del corte (seguimiento): una credencial de servicio que PostgREST en AWS acepte (hoy rechaza `service_role`), WAF o concurrencia reservada para las URL, y rotar el secreto de cron.
+Pendiente antes del corte (seguimiento): una credencial de servicio que PostgREST en AWS acepte (hoy rechaza `service_role`), ~~WAF o concurrencia reservada para las URL~~ (AWS15; la concurrencia espera la cuota), y rotar el secreto de cron.
+
+## Ruta de funciones y AWS WAF (AWS15)
+
+Las funciones en Lambda (AWS9) y el firmador de archivos (AWS6) se llaman por la distribución de CloudFront de PostgREST, `<DATA_URL>/functions/v1/<nombre>`, y toda la distribución queda detrás de AWS WAF ([edge-protection.ts](../infra/src/stacks/edge-protection.ts), [release.md §7.12](release.md#712-ruta-de-funciones-y-aws-waf-aws15)). Producción sigue en Supabase. Lo que se revisó:
+
+- **Las function URL no se pueden usar sin pasar por WAF.** WAF no se asocia a una function URL, así que CloudFront agrega a cada petición un secreto generado por Secrets Manager (`x-transport-origin`). La Lambda lo compara en tiempo constante antes de llamar al handler y responde 403 si falta, no coincide o no lo pudo leer (falla cerrada). El valor no está en el template (referencia dinámica que resuelve CloudFormation), no llega al handler y no se registra. Lo puede leer quien tenga `cloudfront:GetDistributionConfig` o `secretsmanager:GetSecretValue` en la cuenta.
+- **No se usó OAC** porque reemplaza el `Authorization` del usuario con la firma de CloudFront y, en POST, exige que el cliente mande el SHA-256 del cuerpo; las URL siguen sin IAM y cada handler revisa el token como antes.
+- **La dirección del cliente no se puede falsificar.** Una CloudFront Function escribe `event.viewer.ip` en `x-transport-viewer-ip`, encima de lo que mande el cliente, y la Lambda solo la usa con el secreto válido; si no, usa la IP de origen. Los encabezados `cf-connecting-ip`, `x-forwarded-for`, `x-real-ip` y `forwarded` del cliente se siguen borrando.
+- **El token solo va al API.** El `fetch` de `supabase-js` en AWS pone el token de Cognito solo en peticiones a `DATA_URL`, que ahora incluye `/functions/v1`. En la web, los componentes del navegador que llaman funciones (CFDI y trazo de ruta) piden el token de acceso con una server action, igual que el tiempo real (AWS10): el de una hora, nunca el refresh token.
+- **Límites.** Por IP y sesión, por IP sola y uno más bajo para las funciones; reglas administradas de reputación de IP, entradas maliciosas conocidas y el conjunto común. Los límites por usuario de la base (`consume_rate_limit`) siguen igual. Una sesión inventada en cada petición no evita el límite por IP sola.
+- **Logs.** WAF no guarda logs completos (las peticiones llevan el token y filtros con datos personales); quedan las métricas y las muestras de WAF, que AWS guarda unas horas.
+- **Concurrencia reservada** por función, lista pero sin aplicar hasta que se suba la cuota de Lambda de las cuentas (hoy 10).
+
+Pendiente: rotar el secreto de origen (hay que rotarlo y redesplegar `TransportApi` juntos), WAF para la web en Amplify (tiene su propio firewall) y revisar con el ensayo que las reglas no bloqueen tráfico legítimo.
 
 ## Tiempo real en AWS (AppSync Events, AWS10)
 

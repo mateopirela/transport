@@ -330,7 +330,9 @@ describe('ApiStack', () => {
       expect(rule.Action).toMatchObject({ Block: { CustomResponse: { ResponseCode: 429 } } });
     }
     const common = JSON.stringify(rules[5]?.Statement);
-    expect(common).toContain('SizeRestrictions_BODY');
+    expect(common).toContain('"SizeRestrictions_BODY"');
+    expect(common).toContain('"SizeRestrictions_QUERYSTRING"');
+    expect(common).toContain('"Count":{}');
     for (const name of MULTIPART_FUNCTIONS) expect(common).toContain(`/functions/v1/${name}`);
     // The distribution uses it.
     staging.template.hasResourceProperties('AWS::CloudFront::Distribution', {

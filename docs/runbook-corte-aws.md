@@ -17,11 +17,11 @@ El ensayo en staging prueba la copia de datos, el acceso con Cognito, la lectura
 | Registro, confirmación de correo y teléfono, y recuperación de contraseña con Cognito en la web y la app | Hoy siguen en Supabase Auth (AWS7). Sin Supabase nadie podría registrarse ni recuperar su contraseña |
 | Una credencial de servicio que PostgREST en AWS acepte | Sin ella no funcionan contra Aurora la confirmación de subidas a S3 (AWS6), las 8 Lambdas de AWS9 ni los avisos de `dispatch-notifications` |
 | `documents` e `invoices` en S3 y `shared-document-url` y CFDI sobre S3 | Hoy esas funciones usan Supabase Storage directo (AWS6, AWS9) |
-| Ruta `/functions/v1/*` hacia las Lambdas (o `FUNCTIONS_URL`) | La web y la app arman la URL de las funciones con `SUPABASE_URL` (AWS9) |
+| ~~Ruta `/functions/v1/*` hacia las Lambdas (o `FUNCTIONS_URL`)~~ Hecho en AWS15: `<DATA_URL>/functions/v1/<nombre>` en el CloudFront de PostgREST; con `DATA_BACKEND=aws` la web y la app llaman ahí. Falta que los handlers acepten el token de Cognito (va con la credencial de servicio) | La web y la app armaban la URL de las funciones con `SUPABASE_URL` (AWS9) |
 | Web de producción en Amplify | El job `web` de deploy-aws.yml solo despliega a staging (AWS4) |
 | Build de la app con `EXPO_PUBLIC_AUTH_BACKEND=cognito`, `EXPO_PUBLIC_DATA_BACKEND=aws` y las URL de AWS, y una forma de obligar a actualizar | Las builds viejas siguen hablando con Supabase; después del corte sus escrituras fallarían |
-| Correos de Cognito con SES y dominio propio | El remitente de Cognito tiene un límite de 50 correos al día (AWS7) |
-| AWS WAF delante de CloudFront y de las function URL | Límite de peticiones antes de abrir tráfico (AWS8, AWS9) |
+| Correos de Cognito con SES y dominio propio | El remitente de Cognito tiene un límite de 50 correos al día (AWS7). Mateo decidió el 2026-12-14 no tener dominio propio por ahora: Cognito sigue con su remitente por defecto (sin SES) y la web con la URL de Amplify. No bloquea el corte; el límite de 50 correos al día queda como riesgo conocido |
+| ~~AWS WAF delante de CloudFront y de las function URL~~ Hecho en AWS15 (las function URL solo responden por CloudFront). Falta: Mateo pide subir la cuota de Lambda a 1,000 para aplicar la concurrencia reservada, y revisar las métricas de WAF en el ensayo (release.md §7.12) | Límite de peticiones antes de abrir tráfico (AWS8, AWS9) |
 | `send-sms` y Stripe | Se quedaron en Supabase a propósito (Cognito manda sus SMS; Stripe está apagado por D24-E2). Revisar que nada más dependa de ellas |
 
 Cuando estén, se repite el ensayo de §3 con datos reales (§3.2) y se agenda la ventana.
@@ -143,9 +143,9 @@ Precios de lista de us-east-1 que conozco al 2026-12-14; **por verificar con la 
 | Amplify Hosting (web) | 5.00 | 20.00 | Por uso |
 | Amazon Location (mapas, lugares, rutas) | 5.00 | 25.00 | Por uso |
 | SMS de End User Messaging | 10.00 | 50.00 | El tope es el límite de gasto de US$50 |
-| AWS WAF (seguimiento) | 8.60 | 11.20 | Un web ACL con 3 a 5 reglas |
+| AWS WAF (AWS15) | 11.60 | 12.80 | Un web ACL con 6 reglas (US$11) y 1 a 3 millones de peticiones; desde febrero de 2027 solo las peticiones (release.md §7.12) |
 | S3, Lambda, AppSync Events, CloudFront, ECR | 3.00 | 10.00 | Casi todo dentro de la capa gratuita |
-| **Total** | **278.48** | **495.11** | |
+| **Total** | **281.48** | **496.71** | |
 
 Lo más caro es Aurora y los endpoints de interfaz. Para bajarlo, sin tocar las migraciones:
 
@@ -166,10 +166,10 @@ Lo que dejaron pendiente los PR #146 a #159, agrupado. "Corte" quiere decir que 
 | Registro, confirmación y recuperación de contraseña con Cognito en la web y la app; recuperación de cuentas no migradas (migrarlas con la API de administración de Supabase); *Pre sign-up* que rechace correos que existen en Supabase | AWS7 |
 | Credencial de servicio aceptada por PostgREST para `storage-signer` (`confirm`), las Lambdas y `dispatch-notifications` | AWS6, AWS9, AWS10 |
 | `documents` e `invoices` a S3; `shared-document-url` y CFDI sobre S3 (subir el XML y el PDF con URL firmada por el tope de 6 MB) | AWS6, AWS9 |
-| Ruta `/functions/v1/*` en CloudFront o `FUNCTIONS_URL` en los clientes | AWS9 |
+| ~~Ruta `/functions/v1/*` en CloudFront o `FUNCTIONS_URL` en los clientes~~ Hecho (AWS15) | AWS9 |
 | Web de producción en Amplify y la URL de Amplify en `WEB_REFERERS` (Location) y `webOrigins` (S3) | AWS2, AWS4, AWS6 |
 | SES con dominio propio para los correos de Cognito | AWS7 |
-| AWS WAF con límite de peticiones delante de CloudFront y de las function URL; concurrencia reservada | AWS8, AWS9 |
+| ~~AWS WAF con límite de peticiones delante de CloudFront y de las function URL~~ Hecho (AWS15); concurrencia reservada lista, se aplica cuando Mateo suba la cuota de Lambda (hoy 10 en las dos cuentas) | AWS8, AWS9 |
 | Refrescar el token de Cognito y guardar las cookies en el proxy de la web | AWS8 |
 | Decidir con Mateo si el admin y Logística vuelven a escribir su código cada hora con Cognito | AWS7 |
 | Control de acceso de la web de staging en Amplify antes de copiarle datos reales | AWS4 |
@@ -211,6 +211,17 @@ Lo que dejaron pendiente los PR #146 a #159, agrupado. "Corte" quiere decir que 
 | Que `dump-source.sh` pueda tomar `pg_read_all_data` y `bypassrls` en Supabase (§2 paso 1) | Por verificar |
 | Que el PostgREST de Supabase aplique `default_transaction_read_only` por rol (§4, T-0) | Por verificar |
 | El aviso "no configurado" del inicio de sesión depende de las variables de Supabase aunque el acceso sea con Cognito | Seguimiento de la web |
+
+### De AWS15
+
+| Pendiente | Para quién |
+| --- | --- |
+| Pedir en Service Quotas 1,000 ejecuciones simultáneas de Lambda en `transport-staging` y `transport-prod`, y luego subir `ACCOUNT_CONCURRENCY` en `infra/src/stacks/concurrency.ts` | Mateo |
+| Revisar las métricas y muestras de WAF después del ensayo (`PerIp`, `CrossSiteScripting_BODY`) y ajustar límites si bloquean tráfico real | Por verificar en el ensayo |
+| Que los handlers acepten el token de Cognito (hoy `/auth/v1/user` de Supabase); sin eso, las funciones por la ruta nueva responden 401 | Con la credencial de servicio |
+| `redeem-invitation` en la web sigue en Supabase (registro con Supabase Auth); en la app va a la Lambda con los datos en AWS | Con el registro en Cognito |
+| Rotación del secreto de origen junto con un despliegue de `TransportApi` | Seguimiento |
+| WAF de la web en Amplify (firewall propio de Amplify) | Seguimiento |
 
 ## 10. Resultado del ensayo en staging
 

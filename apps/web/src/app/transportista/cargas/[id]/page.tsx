@@ -6,6 +6,7 @@ import {
   defaultAxleCount,
   dwellCopy,
   formatDistance,
+  isRouteAvailable,
   roadsCopy,
   suggestLoadRoad,
   unitLabel,
@@ -172,6 +173,7 @@ export default async function CarrierLoadPage({
             }}
             roadFactor={serverRoadFactor()}
             route={assigned ? mapRouteOf(assigned, pickup, delivery) : null}
+            routePending={assigned !== null && !isRouteAvailable(assigned)}
           />
           <p className="text-subhead text-text-dim">
             {best

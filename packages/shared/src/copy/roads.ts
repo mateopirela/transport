@@ -128,6 +128,7 @@ export const roadsCopy = {
     errors: {
       none: 'Este viaje no tiene una ruta asignada.',
       started: 'El viaje ya inició; la ruta ya no se confirma.',
+      changed: 'La ruta cambió mientras la revisabas. Revísala otra vez y confírmala.',
       notFound: 'No encontramos este viaje entre los tuyos.',
       generic: 'No pudimos confirmar la ruta. Intenta de nuevo.',
     },

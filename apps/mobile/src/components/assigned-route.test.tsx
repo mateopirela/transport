@@ -392,4 +392,40 @@ describe('a route without a corridor (X8, D31-E4)', () => {
     const url = new URL(routeDirectionsUrl(MTY, GDL, drawn));
     expect(url.searchParams.get('waypoints')).toBe('25.43830,-100.97370|22.15650,-100.98550');
   });
+
+  it('another road while the sheet is open has to be reviewed again', async () => {
+    const version = (drawnAt: string): AssignedRoute => ({
+      ...drawn,
+      path: drawn.path && { ...drawn.path, drawnAt },
+    });
+    const ref = createRef<RouteAckSheetHandle>();
+    const confirm = vi
+      .fn()
+      .mockRejectedValue({ message: 'the assigned route changed since it was read' });
+    const onChanged = vi.fn();
+    const onConfirmed = vi.fn();
+    const sheet = (shown: AssignedRoute) => (
+      <RouteAckSheet
+        ref={ref}
+        route={shown}
+        confirm={confirm}
+        onConfirmed={onConfirmed}
+        onChanged={onChanged}
+      />
+    );
+    const root = await render(sheet(version('a')));
+    const box = () =>
+      root.find((n) => is(n, 'Pressable') && n.props.accessibilityRole === 'checkbox');
+    act(() => ref.current?.open());
+    act(() => box().props.onPress());
+    await act(async () => pressable(root, roadsCopy.acknowledge.submit).props.onPress());
+    expect(texts(root)).toContain(roadsCopy.acknowledge.errors.changed);
+    expect(onChanged).toHaveBeenCalledOnce();
+    expect(onConfirmed).not.toHaveBeenCalled();
+    expect(box().props.accessibilityState).toEqual({ checked: false });
+
+    act(() => box().props.onPress());
+    await act(async () => renderer?.update(sheet(version('b'))));
+    expect(box().props.accessibilityState).toEqual({ checked: false });
+  });
 });

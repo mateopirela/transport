@@ -16,7 +16,9 @@
 --   * It is drawn before the trip leaves or not at all: a truck on the road
 --     is never given a route its operator did not confirm.
 --   * The confirmation is of ONE road. Another operator, unit or end, the
---     unit edited (a truck's trace is drawn again) or another trace clears it.
+--     unit edited (a truck's trace is drawn again) or another trace clears it,
+--     and the app says which one it showed (path_drawn_at), so a road that
+--     replaced it meanwhile is not confirmed unseen.
 --   * Compatibility: the app published before this migration reads
 --     corridor_id, distance_km and segments, and takes a row without any of
 --     them for "no route". So while a direct route has no road that app shows
@@ -31,7 +33,9 @@
 -- trip_routes
 -- ---------------------------------------------------------------------------
 alter table public.trip_routes
-  add column catalog_corridor_id uuid references public.road_corridors (id) on delete restrict;
+  add column catalog_corridor_id uuid references public.road_corridors (id) on delete restrict,
+  -- Which road the operator is looking at when they confirm it.
+  add column path_drawn_at timestamptz;
 
 -- Every route stored until now is of a corridor.
 update public.trip_routes set catalog_corridor_id = corridor_id;
@@ -61,6 +65,8 @@ comment on column public.trip_routes.catalog_corridor_id is
   'The corridor of the road catalog; null when none covers the pair (X8, D31-E4).';
 comment on column public.trip_routes.corridor_id is
   'catalog_corridor_id, or the trip''s own id without one: the published app needs a value here (X8).';
+comment on column public.trip_routes.path_drawn_at is
+  'When the road trace stored now was drawn (X8): its version, for acknowledge_trip_route. Null while approximate, or for a road of before X8.';
 comment on column public.trip_routes.distance_km is
   'By the catalog, or, without a corridor, the kilometres of the road (null until it is drawn).';
 
@@ -135,6 +141,7 @@ begin
     new.path_truck := null;
     new.path_tolls_cents := null;
     new.path_tolls_at := null;
+    new.path_drawn_at := null;
     if new.catalog_corridor_id is null then
       new.segments := '[]'::jsonb;
       new.distance_km := null;
@@ -239,8 +246,12 @@ $$;
 -- ---------------------------------------------------------------------------
 -- The confirmation, the departure and the deviations
 -- ---------------------------------------------------------------------------
--- As T1, except a route still without its road cannot be confirmed.
-create or replace function public.acknowledge_trip_route(p_trip_id uuid)
+-- As T1, except a route still without its road cannot be confirmed, and,
+-- without a corridor, p_path_drawn_at says which road the operator reviewed:
+-- another one stored meanwhile is refused (55000), to be reviewed first. The
+-- app published before X8 sends none and confirms the one that is stored.
+drop function public.acknowledge_trip_route(uuid);
+create function public.acknowledge_trip_route(p_trip_id uuid, p_path_drawn_at timestamptz default null)
 returns timestamptz
 language plpgsql
 security definer
@@ -254,6 +265,10 @@ begin
   -- X8: one still without its road is not there to confirm yet.
   if not found or not public.trip_route_mandatory(v_route.catalog_corridor_id, v_route.path_source) then
     raise exception 'the trip has no assigned route' using errcode = '55000';
+  end if;
+  if v_route.catalog_corridor_id is null and p_path_drawn_at is not null
+     and v_route.path_drawn_at is distinct from p_path_drawn_at then
+    raise exception 'the assigned route changed since it was read' using errcode = '55000';
   end if;
   if v_route.acknowledged_at is not null then
     return v_route.acknowledged_at;
@@ -269,6 +284,9 @@ begin
   return v_route.acknowledged_at;
 end;
 $$;
+
+revoke all on function public.acknowledge_trip_route(uuid, timestamptz) from public, anon;
+grant execute on function public.acknowledge_trip_route(uuid, timestamptz) to authenticated;
 
 -- As T1 (20261206000300_trip_routes.sql), except a route still without its
 -- road does not hold the departure.
@@ -635,6 +653,9 @@ begin
       path_truck = p_truck,
       path_tolls_cents = p_tolls_cents,
       path_tolls_at = p_tolls_at,
+      -- The same road again keeps its version: what the operator sees is still it.
+      path_drawn_at = case when r.path_polyline is distinct from p_polyline or r.path_drawn_at is null
+                           then clock_timestamp() else r.path_drawn_at end,
       -- After Google's, a truck's provider is asked again an hour later at the soonest.
       path_requested_at = case when p_provider = 'google' then now() end,
       -- X8: without a corridor the road is all the route has, so its

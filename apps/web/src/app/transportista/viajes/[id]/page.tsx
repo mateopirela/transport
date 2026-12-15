@@ -328,6 +328,7 @@ export default async function CarrierTripPage({
             trail={locations.map((p) => ({ lat: p.latitude, lng: p.longitude }))}
             route={mapRoute?.points}
             road={mapRoute?.road}
+            routePending={route !== null && !available}
           />
           <div className="space-y-0.5">
             <p

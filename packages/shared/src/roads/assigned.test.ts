@@ -477,4 +477,13 @@ describe('a route without a corridor (X8, D31-E4)', () => {
     expect(pointsAlongPath([MTY, GDL], 9)).toEqual([]);
     expect(pointsAlongPath([], 9)).toEqual([]);
   });
+
+  it('carries the version of the road the operator confirms', () => {
+    const drawnAt = '2026-12-15T18:00:05.123456+00:00';
+    expect(parseAssignedRoute({ ...roadRow, path_drawn_at: drawnAt })?.path?.drawnAt).toBe(drawnAt);
+    expect(parseAssignedRoute(roadRow)?.path).not.toHaveProperty('drawnAt');
+    expect(routeAcknowledgementError('the assigned route changed since it was read')).toBe(
+      'changed',
+    );
+  });
 });

@@ -974,9 +974,10 @@ function TripView({
           route={route}
           confirm={() =>
             supabase
-              ? acknowledgeTripRoute(supabase, trip.id)
+              ? acknowledgeTripRoute(supabase, trip.id, route)
               : Promise.reject(new Error('offline'))
           }
+          onChanged={onReload}
           onConfirmed={() => {
             setConfirmedRouteAt(new Date().toISOString());
             onReload();

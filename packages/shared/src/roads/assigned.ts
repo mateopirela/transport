@@ -60,6 +60,11 @@ export interface AssignedRoutePath {
    * axles and when; null when it gave none or the trace is not a truck's.
    */
   tolls: { cents: number; at: string } | null;
+  /**
+   * The version of a road trace (X8): what the operator confirms, so another
+   * road stored meanwhile is not confirmed unseen. Absent when it has none.
+   */
+  drawnAt?: string;
   /** A truck's trace drawn with real dimensions of the unit, all or some (X6). */
   measured?: boolean;
 }
@@ -102,7 +107,7 @@ export interface AssignedRoute {
 
 /** Columns of `trip_routes` the screens read (everything but who confirmed). */
 export const TRIP_ROUTE_SELECT =
-  'trip_id, corridor_id, corridor_code, corridor_name, reversed, distance_km, toll_class, tolls_cents, tolls_missing, segments, assigned_at, acknowledged_at, path_source, path_provider, path_truck, path_polyline, path_tolls_cents, path_tolls_at';
+  'trip_id, corridor_id, corridor_code, corridor_name, reversed, distance_km, toll_class, tolls_cents, tolls_missing, segments, assigned_at, acknowledged_at, path_source, path_provider, path_truck, path_polyline, path_tolls_cents, path_tolls_at, path_drawn_at';
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -173,7 +178,8 @@ function storedPath(row: Record<string, unknown>): AssignedRoute['path'] {
   const at = str(row.path_tolls_at);
   const tolls = isTruckPathProvider(provider) && cents !== null && at ? { cents, at } : null;
   const measured = isTruckPathProvider(provider) && hasTruckMeasures(row.path_truck);
-  return { source, provider, points, tolls, measured };
+  const drawnAt = source === 'road' ? str(row.path_drawn_at) : null;
+  return { source, provider, points, tolls, measured, ...(drawnAt ? { drawnAt } : {}) };
 }
 
 /**
@@ -420,14 +426,16 @@ export function isRouteAcknowledgementRequiredError(message: string | null | und
 /**
  * Errors of acknowledge_trip_route by a fragment of their fixed English
  * message: `none` (the trip has no route: nothing to confirm), `started`
- * (it already left), `notFound` (not the trip's operator) or null (unknown).
+ * (it already left), `changed` (another road replaced the one reviewed, X8),
+ * `notFound` (not the trip's operator) or null (unknown).
  */
 export function routeAcknowledgementError(
   message: string | null | undefined,
-): 'none' | 'started' | 'notFound' | null {
+): 'none' | 'started' | 'changed' | 'notFound' | null {
   const text = message ?? '';
   if (text.includes('the trip has no assigned route')) return 'none';
   if (text.includes('cannot acknowledge the route of a trip in status')) return 'started';
+  if (text.includes('the assigned route changed')) return 'changed';
   if (text.includes('trip not found')) return 'notFound';
   return null;
 }

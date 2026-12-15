@@ -6,7 +6,8 @@
 --     one segment, and it is mandatory: confirmation, departure, alerts;
 --   * such a road is asked for and stored only before the trip leaves;
 --   * the confirmation is of one road: another trace, operator, unit or end,
---     or the unit edited, clears it;
+--     or the unit edited, clears it, and one that replaced the road the
+--     operator is looking at is not confirmed;
 --   * a corridor still wins, and keeps its own kilometres and tolls;
 --   * the row has the values the published app needs, only once it has a road;
 --   * who reads it does not change, and the new helpers are internal.
@@ -16,7 +17,7 @@ create extension if not exists pgtap with schema extensions;
 -- This file publishes direct loads (W2, D39-E1: off by default).
 update public.platform_settings set value = 'true' where key = 'loads.direct_publishing';
 
-select plan(57);
+select plan(62);
 
 -- I1: the cargo insurance takes no part in this test.
 update public.trip_document_requirements set is_required = false, blocks_departure = false where kind = 'cargo_insurance';
@@ -277,6 +278,15 @@ as $$
   select left(tests.as_user('a9700000-0000-4000-8000-000000000005',
     format('select public.acknowledge_trip_route(%L) is not null', tests.val(p_trip))), 80);
 $$;
+-- The version of the road on the operator's screen, and their confirmation of it.
+create table tests.seen (at timestamptz);
+create function tests.confirm_seen()
+returns text
+language sql
+as $$
+  select left(tests.as_user('a9700000-0000-4000-8000-000000000005',
+    format('select public.acknowledge_trip_route(%L, %L) is not null', tests.val('trip1'), (select at from tests.seen))), 80);
+$$;
 create function tests.depart(p_trip text)
 returns text
 language sql
@@ -384,12 +394,20 @@ select is(
   'true', 'the Gerente edits the unit');
 select is(tests.route('trip1'), 'DIRECT,approximate,-,0,-,0,t,f', 'its road is drawn again and confirmed again');
 select is(tests.store('trip1', 'google', null, 85432), 'true', 'a car''s road');
+insert into tests.seen select path_drawn_at from public.trip_routes where trip_id = tests.val('trip1');
 select is(tests.confirm('trip1'), 'true', 'confirmed');
 select is(tests.store('trip1', 'aws', 10000, 120000, true), 'true', 'and the truck cannot go by it: another road');
 select is(tests.route('trip1'), 'DIRECT,road,aws,1,120.0,10000,f,f', 'which the operator has not confirmed');
+select is(tests.confirm_seen(), '55000: the assigned route changed since it was read',
+  'nor can they from the screen that still shows the old one');
+select is(tests.route('trip1'), 'DIRECT,road,aws,1,120.0,10000,f,f', 'nothing was confirmed');
+update tests.seen set at = (select path_drawn_at from public.trip_routes where trip_id = tests.val('trip1'));
+select is(tests.confirm_seen(), 'true', 'the road on the screen is confirmed');
+select is(tests.confirm_seen(), 'true', 'and a retry answers the same');
 update public.loads set destination_lat = 25.44 where id = (select load_id from public.trips where id = tests.val('trip1'));
 select tests.assign('trip1', 'b', '5');
 select is(tests.route('trip1'), 'DIRECT,approximate,-,0,-,0,t,f', 'another end needs another road');
+select is((select path_drawn_at from public.trip_routes where trip_id = tests.val('trip1')), null, 'with no version yet');
 select is(tests.store('trip1', 'aws', 10000, 85000), 'true', 'drawn');
 
 -- ---------------------------------------------------------------------------

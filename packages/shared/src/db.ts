@@ -3727,6 +3727,7 @@ export interface Database {
           corridor_name: string;
           distance_km: number | null;
           path: unknown;
+          path_drawn_at: string | null;
           path_polyline: string | null;
           path_provider: string | null;
           path_requested_at: string | null;
@@ -3752,6 +3753,7 @@ export interface Database {
           corridor_name: string;
           distance_km?: number | null;
           path?: unknown;
+          path_drawn_at?: string | null;
           path_polyline?: string | null;
           path_provider?: string | null;
           path_requested_at?: string | null;
@@ -3776,6 +3778,7 @@ export interface Database {
           corridor_name?: string;
           distance_km?: number | null;
           path?: unknown;
+          path_drawn_at?: string | null;
           path_polyline?: string | null;
           path_provider?: string | null;
           path_requested_at?: string | null;
@@ -4490,7 +4493,10 @@ export interface Database {
           verified: boolean;
         }[];
       };
-      acknowledge_trip_route: { Args: { p_trip_id: string }; Returns: string };
+      acknowledge_trip_route: {
+        Args: { p_path_drawn_at?: string; p_trip_id: string };
+        Returns: string;
+      };
       add_sat_list_rows_service: { Args: { p_import_id: string; p_rows: Json }; Returns: number };
       add_trip_document: {
         Args: {

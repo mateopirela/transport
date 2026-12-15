@@ -219,22 +219,32 @@ export interface RouteAckSheetHandle {
  * the box is ticked. `confirm` calls acknowledge_trip_route; when it fails the
  * sheet stays open and says why (no connection: the confirmation is never
  * queued on the phone). A trip whose route is gone has nothing left to
- * confirm, so that closes it too.
+ * confirm, so that closes it too. When another road replaced the one shown
+ * (X8) `onChanged` reloads it, and the box has to be ticked again.
  */
 export function RouteAckSheet({
   ref,
   route,
   confirm,
   onConfirmed,
+  onChanged,
 }: {
   ref: Ref<RouteAckSheetHandle>;
   route: Pick<AssignedRoute, 'corridor' | 'segments' | 'distanceKm' | 'path' | 'direct'>;
   confirm: () => Promise<void>;
   onConfirmed: () => void;
+  onChanged?: () => void;
 }) {
   const { type } = useTheme();
   const sheet = useRef<SheetHandle>(null);
   const [checked, setChecked] = useState(false);
+  // Another road under an open sheet: what was ticked was the old one.
+  const version = route.path?.drawnAt;
+  const [reviewed, setReviewed] = useState(version);
+  if (reviewed !== version) {
+    setReviewed(version);
+    setChecked(false);
+  }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useImperativeHandle(
@@ -270,6 +280,10 @@ export function RouteAckSheet({
               ? local.offline
               : copy.acknowledge.errors.generic,
         );
+        if (known === 'changed') {
+          setChecked(false);
+          onChanged?.();
+        }
         setBusy(false);
         return;
       }

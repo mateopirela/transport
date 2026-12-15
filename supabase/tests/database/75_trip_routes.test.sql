@@ -297,8 +297,8 @@ select ok(
   and not has_function_privilege('service_role', 'public.trip_route_plan(uuid, uuid, uuid)', 'execute')
   and not has_function_privilege('authenticated', 'public.trip_route_store(public.trips, uuid, boolean)', 'execute')
   and not has_function_privilege('authenticated', 'public.vehicle_toll_class(uuid)', 'execute')
-  and not has_function_privilege('anon', 'public.acknowledge_trip_route(uuid)', 'execute')
-  and has_function_privilege('authenticated', 'public.acknowledge_trip_route(uuid)', 'execute'),
+  and not has_function_privilege('anon', 'public.acknowledge_trip_route(uuid, timestamptz)', 'execute')
+  and has_function_privilege('authenticated', 'public.acknowledge_trip_route(uuid, timestamptz)', 'execute'),
   'the plan and its helpers are internal; only signed-in users reach acknowledge_trip_route');
 select is(public.vehicle_toll_class('e7500000-0000-4000-8000-00000000000a')::text, 'c3', 'a rigid truck is C3 by default');
 select is(public.vehicle_toll_class('e7500000-0000-4000-8000-00000000000b')::text, 'c5', 'a tractor-trailer is C5');

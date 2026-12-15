@@ -332,7 +332,7 @@ Migración `20261212000000_truck_route.sql` y Edge Function `trip-route-path`. N
 Migración `20261223000000_route_for_every_trip.sql`. No hay tablas, roles ni políticas nuevas, ni RPC nuevas para clientes: `trip_routes` la leen los mismos y la escriben las mismas RPC.
 
 - **Obligatoria solo con trazo por carretera.** Sin él no se puede confirmar, no bloquea la salida y no se mide ningún desvío. `trip_route_mandatory` y `trip_route_direct_segments` son internas, revocadas de todos los roles.
-- **La confirmación es de un trazo.** Se borra con otro operador, otra unidad, otras direcciones, al editar las medidas de la unidad o cuando el proveedor entrega un trazo distinto.
+- **La confirmación es de un trazo.** Se borra con otro operador, otra unidad, otras direcciones, al editar las medidas de la unidad o cuando el proveedor entrega un trazo distinto. La app manda a `acknowledge_trip_route` la versión del trazo que mostró (`path_drawn_at`); si otro lo reemplazó mientras tanto, la RPC la rechaza y el operador revisa el nuevo. Las builds anteriores no la mandan y confirman el trazo guardado.
 - **Nada nuevo después de salir.** El trazo se pide y se guarda solo antes de la salida; `store_trip_route_path_service` lo revisa con el viaje bloqueado. Así ningún camión en camino recibe una ruta que su operador no confirmó.
 - **Qué sale al proveedor:** los puntos de recolección y entrega y el perfil del camión, como en W5.
 

@@ -304,7 +304,7 @@ jobs:
             docker run --rm --network host \
               public.ecr.aws/docker/library/postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67 \
               psql "$db_url" -X -At -F ' ' -c "select email, id from auth.users where email in (
-                'ana.garza@demo.test', 'luis.ramirez@demo.test', 'jorge.villarreal@demo.test',
+                'admin@demo.test', 'ana.garza@demo.test', 'luis.ramirez@demo.test', 'jorge.villarreal@demo.test',
                 'andrea.cavazos@demo.test', 'hector.ibarra@demo.test', 'jose.sanchez@demo.test') order by email"
             echo 'EOF'
           } >> "$GITHUB_OUTPUT"

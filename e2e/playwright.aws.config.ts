@@ -5,8 +5,9 @@ import { defineConfig, devices } from '@playwright/test';
 // Rehearsal on AWS (AWS11, docs/runbook-corte-aws.md): the specs of aws/
 // against the web on Amplify in the staging account, with Cognito, PostgREST
 // and Aurora holding a copy of the demo seed. .github/workflows/
-// aws-rehearsal.yml runs them; nothing is started locally. They only read and
-// sign in and out, so they can run again on the same copy.
+// aws-rehearsal.yml runs them; nothing is started locally. The writing
+// specs (AWS18) leave messages, a file and a company in staging: each
+// rehearsal starts from a new copy of the seed.
 
 const baseURL = process.env.E2E_BASE_URL?.trim();
 if (!baseURL) throw new Error('Set E2E_BASE_URL to the Amplify URL of the rehearsal.');

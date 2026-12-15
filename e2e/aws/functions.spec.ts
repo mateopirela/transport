@@ -205,6 +205,13 @@ test('CFDI: the admin and the carrier upload theirs, each side downloads only it
       shortCfdiUuid(carrierUuid),
     );
     await expect(jorge.getByText(shortCfdiUuid(clientUuid))).toHaveCount(0);
+    const href = await row
+      .getByRole('link', { name: f.download(f.downloadXml) })
+      .getAttribute('href');
+    if (!href) throw new Error('No link to the XML of the carrier.');
+    const xml = await fetch(signedS3Url(await jorge.request.get(href, { maxRedirects: 0 })));
+    expect(xml.status).toBe(200);
+    expect(await xml.text()).toContain(carrierUuid);
   });
 
   const anaContext = await browser.newContext();

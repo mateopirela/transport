@@ -20,14 +20,14 @@ Herramientas:
 | ~~2~~ | ~~Que `trip-route-path`, `shared-document-url`, `validate-carrier-cfdi` e `issue-client-cfdi` acepten el token de Cognito~~ Hecho en AWS21 | | Deploy AWS del 2026-12-15 las prueba con una sesión real, y el ensayo desde sus pantallas | |
 | ~~3~~ | ~~Aceptar una invitación con Cognito~~ Hecho en AWS22 | | Las tres pruebas de invitaciones pasan en el ensayo | |
 | ~~4~~ | ~~Una corrida de `dispatch-notifications` contra Aurora~~ Hecho | | Log de la Lambda en staging: el último 503 es de las 15:13 UTC del 2026-12-15 y desde las 15:14 todas las corridas responden 200. Los correos salen simulados porque su secreto no tiene proveedor (bloqueo 8) | |
-| 5 | Cerrar los despliegues viejos de la web de staging y después repetir la copia con datos reales (§3.2) | La copia real se probó el 2026-12-14, antes de AWS12 a AWS22 | 32 de 46 direcciones de Amplify responden 200 sin contraseña (2026-12-15). El workflow ya las revisa todas y no copia mientras quede una abierta | Mateo crea el grupo de Identity Center, §9 "De AWS16" |
+| 5 | Repetir la copia con datos reales (§3.2). Los despliegues viejos de la web de staging ya están cerrados (2026-12-15) | La copia real se probó el 2026-12-14, antes de AWS12 a AWS22 | `scripts/amplify-web-closed.sh transport-web`: las 54 direcciones están cerradas | |
 | ~~6~~ | ~~Correr Deploy AWS con `production`~~ Hecho | | [Corrida 49604271084](https://github.com/mateopirela/transport/actions/runs/49604271084) del 2026-12-15: stacks y web en verde, en `https://transport.amplify.app`. Si después hay cambios en `main`, se repite antes del corte | |
 | 7 | Decidir qué reciben los testers con el APK viejo (§0.2) | Su app deja de guardar cambios en T-0 | | Mateo |
 | 8 | Llenar en producción el secreto de `dispatch-notifications` (correo), §2 paso 5. El de `trip-route-path` (mapas) quedó lleno el 2026-12-15 en las dos cuentas | No saldrían los correos de aviso. Nada se cae | En staging los correos salen simulados. En `transport-prod` ese secreto sigue como lo creó el stack | Mateo |
 
 ### Orden para poder agendar
 
-1. Cerrar los despliegues viejos de staging (§9 "De AWS16").
+1. ~~Cerrar los despliegues viejos de staging~~ Hecho el 2026-12-15.
 2. Correr la copia con datos reales en staging y enseguida la de la seed (§3.2).
 3. ~~Correr Deploy AWS con `production` (§2 paso 4)~~ Hecho el 2026-12-15.
 4. Llenar los secretos de `transport-prod` (§2 paso 5) y crear en Cognito las cuentas del admin y de Logística (§2 paso 6).
@@ -149,9 +149,9 @@ Después del ensayo la base de staging queda con la seed y lo que escribieron la
 
 Igual, con `source = supabase`, `environment = staging`. Copia producción a staging en solo lectura; no corre E2E (las cuentas reales no tienen usuario de Cognito hasta que entran). Sirve para medir el tiempo de la copia y revisar conteos. Ojo: la web de staging en Amplify queda con datos reales; pide usuario y contraseña desde AWS16 (release.md §7.5; la copia se detiene si no los pide). Al terminar, volver a copiar la seed.
 
-Corrió una vez, el 2026-12-14 (§10), antes de la contraseña de AWS16. **Ni AWS18 ni AWS23 la repitieron**: siguen abiertas 32 de las 46 direcciones de la app `transport-web`.
+Corrió una vez, el 2026-12-14 (§10), antes de la contraseña de AWS16. Ni AWS18 ni AWS23 la repitieron, porque había direcciones de `transport-web` abiertas; se cerraron el 2026-12-15.
 
-Antes de leer nada del origen, el workflow lista todos los entornos y despliegues de esa app y pide `/login` a cada dirección sin contraseña ([amplify-web-closed.sh](../scripts/amplify-web-closed.sh)). Solo sigue si todas responden 401, 403, 404 o 410. Cuando Mateo cierre las viejas (§9 "De AWS16"), se corre esta copia y enseguida la de §3.1. Para saber si ya quedaron cerradas sin copiar nada: `AWS_PROFILE=transport-staging bash scripts/amplify-web-closed.sh transport-web`. Si el control de acceso de Amplify responde con una redirección, el script la toma como abierta y hay que agregar ese caso (por verificar).
+Antes de leer nada del origen, el workflow lista todos los entornos y despliegues de esa app y pide `/login` a cada dirección sin contraseña ([amplify-web-closed.sh](../scripts/amplify-web-closed.sh)). Solo sigue si todas responden 401, 403, 404 o 410, o mandan al acceso de IAM Identity Center. Para saber si siguen cerradas sin copiar nada: `AWS_PROFILE=transport-staging bash scripts/amplify-web-closed.sh transport-web`. El control de acceso de Amplify responde 403 o un 302 hacia ese acceso; cualquier otra redirección cuenta como abierta (AWS27).
 
 ## 4. Día del corte, en orden
 
@@ -358,7 +358,7 @@ Lo que dejaron pendiente los PR #146 a #159, agrupado. "Corte" quiere decir que 
 | --- | --- |
 | ~~Confirmar el nombre de la app de Amplify de producción~~ Hecho: se llama `transport` (Mateo, 2026-12-15) | Mateo |
 | ~~Primer Deploy AWS a `production` con la web~~ Hecho el 2026-12-15: `https://transport.amplify.app`, sin sufijo | |
-| Los despliegues de staging anteriores a AWS16 siguen en su propia dirección (`https://<id>--transport-web.amplify.app`) sin contraseña. Los del ensayo con la seed apuntan a Aurora de staging, así que con datos reales ahí quedan detrás del acceso de la plataforma y RLS, no de esta contraseña. Cerrarlos antes de §3.2: crear en la cuenta principal un grupo de IAM Identity Center (no hay ninguno y Amplify lo pide), después `aws amplifygen3 access-control edit --type team --instance-arn <instancia> --group-id <grupo>` y `access-control enable --scope non-active --env preview`, o borrar la app (`transport-web`) y volver a desplegar, lo que puede cambiar su dirección | Mateo |
+| ~~Cerrar los despliegues de staging anteriores a AWS16~~ Hecho el 2026-12-15: el entorno `preview` de `transport-web` tiene control de acceso con `--scope non-active`, así que cada despliegue que no es el activo pide entrar con IAM Identity Center (grupo `transport-staging-web`). El activo sigue con su contraseña | |
 
 ## 10. Resultado del ensayo en staging
 

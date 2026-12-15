@@ -5,6 +5,7 @@ import {
   directionsUrl,
   formatDateTime,
   formatDistance,
+  isRouteAvailable,
   isTruckRoute,
   roadsCopy,
   routeAcknowledgementError,
@@ -36,8 +37,14 @@ import {
 const copy = roadsCopy;
 const local = appAdjustmentsCopy.route;
 
-/** "920 km · 6 tramos: 5 de cuota y 1 libre". */
-export function routeSummary(route: Pick<AssignedRoute, 'segments' | 'distanceKm'>): string {
+/**
+ * "920 km · 6 tramos: 5 de cuota y 1 libre"; without a corridor (X8) only its
+ * kilometres: its one segment is the whole road.
+ */
+export function routeSummary(
+  route: Pick<AssignedRoute, 'segments' | 'distanceKm' | 'direct'>,
+): string {
+  if (route.direct) return copy.distance(formatDistance(route.distanceKm));
   const { toll, free } = assignedRouteTollSegments(route);
   return local.summary(formatDistance(route.distanceKm), copy.segmentsSummary(toll, free));
 }
@@ -45,13 +52,16 @@ export function routeSummary(route: Pick<AssignedRoute, 'segments' | 'distanceKm
 /**
  * Where "Abrir en Google Maps" goes (directionsUrl, the universal link of
  * Google Maps: no key needed): from the pickup to the delivery through the
- * intermediate points of the assigned corridor, so the navigation follows it
- * and not its own way. `start` is where the unit is free before the pickup.
+ * intermediate points of the assigned route (the corridor's, or some of its
+ * road without one, X8), so the navigation follows it and not its own way. `start` is where the unit is free before the pickup.
  */
 export function routeDirectionsUrl(
   pickup: LatLng,
   delivery: LatLng,
-  route: Pick<AssignedRoute, 'segments'> | null | undefined,
+  route:
+    | (Pick<AssignedRoute, 'segments'> & Partial<Pick<AssignedRoute, 'direct' | 'path'>>)
+    | null
+    | undefined,
   start?: LatLng | null,
 ): string {
   return directionsUrl(pickup, delivery, start, route ? assignedRouteWaypoints(route) : []);
@@ -108,19 +118,36 @@ export function WazeCell({ delivery }: { delivery: LatLng }) {
  * "Cuota" or "Libre", "Abrir en Google Maps" with the points of the corridor
  * and "Abrir en Waze". It says whether the trace is for the truck (W5). It is
  * labelled "Ruta obligatoria"; the line under it says whether the operator
- * confirmed it.
+ * confirmed it. A route still without its road (X8) says only that it is not
+ * available: no straight line stands in for it.
  */
 export function AssignedRouteSection({
   route,
   pickup,
   delivery,
   viewer,
+  started = false,
 }: {
   route: AssignedRoute;
   pickup: LatLng;
   delivery: LatLng;
   viewer: RouteViewer;
+  /** The trip already left: a road that was not drawn by then never will be. */
+  started?: boolean;
 }) {
+  if (!isRouteAvailable(route)) {
+    return (
+      <>
+        <SectionHeader title={copy.section} />
+        <Group>
+          <StatusRow
+            title={copy.pending.title}
+            lines={[started ? copy.pending.started : copy.pending[viewer]]}
+          />
+        </Group>
+      </>
+    );
+  }
   const line = routeLine(pickup, delivery, route);
   const hasMap = mapProvider() !== null;
   const status = acknowledgementLine(route, viewer);
@@ -152,7 +179,7 @@ export function AssignedRouteSection({
             ]}
           />
         ) : null}
-        {route.segments.map((segment) => (
+        {(route.direct ? [] : route.segments).map((segment) => (
           <Cell
             key={segment.id}
             title={segment.highway ? `${segment.name} · ${segment.highway}` : segment.name}
@@ -201,7 +228,7 @@ export function RouteAckSheet({
   onConfirmed,
 }: {
   ref: Ref<RouteAckSheetHandle>;
-  route: Pick<AssignedRoute, 'corridor' | 'segments' | 'distanceKm' | 'path'>;
+  route: Pick<AssignedRoute, 'corridor' | 'segments' | 'distanceKm' | 'path' | 'direct'>;
   confirm: () => Promise<void>;
   onConfirmed: () => void;
 }) {

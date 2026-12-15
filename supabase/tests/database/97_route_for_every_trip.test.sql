@@ -442,7 +442,7 @@ select is(tests.route('trip3'), 'DIRECT,approximate,-,0,-,0,t,f', 'and without t
 select is(tests.as_user('a9700000-0000-4000-8000-000000000001', 'select count(*) from public.trip_routes'), '0',
   'the client still reads no route');
 select ok(
-  not has_function_privilege('authenticated', 'public.trip_route_mandatory(public.trip_routes)', 'execute')
+  not has_function_privilege('authenticated', 'public.trip_route_mandatory(uuid, text)', 'execute')
   and not has_function_privilege('authenticated', 'public.trip_route_direct_segments(uuid, public.loads, numeric, bigint)', 'execute')
   and not has_function_privilege('authenticated', 'public.trip_route_store(public.trips, uuid, boolean)', 'execute'),
   'the helpers are internal');

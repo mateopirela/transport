@@ -178,7 +178,8 @@ export const roadsCopy = {
     operator:
       'Estamos calculando la ruta por carretera. Si no está lista cuando te toque salir, puedes salir sin confirmarla.',
     /** The trip left without it: it is not drawn any more. */
-    started: 'El viaje salió antes de que la ruta estuviera lista, así que no hay ruta obligatoria.',
+    started:
+      'El viaje salió antes de que la ruta estuviera lista, así que no hay ruta obligatoria.',
   },
   tolls: 'Casetas estimadas',
   noData: 'Sin dato',

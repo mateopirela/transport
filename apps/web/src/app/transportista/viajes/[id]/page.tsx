@@ -17,6 +17,7 @@ import {
   incidentKindLabels,
   internalChatCopy,
   incidentStatusLabels,
+  isRouteAvailable,
   isTruckRoute,
   openRouteDeviation,
   roadsCopy,
@@ -173,7 +174,7 @@ export default async function CarrierTripPage({
       // I7 (D40): the return loads, once the trip arrived or came near its destination.
       tripBackhaul(supabase, trip),
       // T5 (D31-E2): the episodes off the assigned route, when it has one.
-      data.route ? loadTripRouteDeviations(supabase, trip.id) : null,
+      isRouteAvailable(data.route) ? loadTripRouteDeviations(supabase, trip.id) : null,
     ]);
   // H4: the unsafe stretches of the stored route at the hour of passage,
   // while the trip is ahead or on the road (the catalog's reports of today).
@@ -197,6 +198,7 @@ export default async function CarrierTripPage({
   // D31-E1: the route stored with the trip when it was assigned, on the map
   // and as a section. A trip not assigned yet (or cancelled before) has none.
   const { route } = data;
+  const available = isRouteAvailable(route);
   const mapRoute = route
     ? mapRouteOf(
         route,
@@ -303,9 +305,14 @@ export default async function CarrierTripPage({
         </Notice>
       )}
       {offRoute && <RouteDeviationNotice deviation={offRoute} className="mb-8" />}
-      {route && !isTruckRoute(route) && trip.status !== 'cancelled' && (
-        <RoutePathRequest tripId={trip.id} />
-      )}
+      {/* Without a corridor its road is drawn before leaving or not at all (X8). */}
+      {route &&
+        !isTruckRoute(route) &&
+        trip.status !== 'cancelled' &&
+        (available || trip.status === 'assigned') && (
+          // Assigned again: another route, asked for again.
+          <RoutePathRequest key={route.assignedAt} tripId={trip.id} missing={!available} />
+        )}
 
       <DetailLayout rail={rail}>
         <SectionAnchors label={c.detail.sections} items={sections} />

@@ -8,6 +8,7 @@ import {
   crossesBand,
   directionsUrl,
   ESTIMATED_TRUCK_SPEED_KMH,
+  isRouteAvailable,
   wazeUrl,
   type AssignedRoute,
   type LatLng,
@@ -25,9 +26,16 @@ import type { MapRoute } from '@/components/loads/route-map';
  * them), its kilometres, the Google Maps link that navigates through the same
  * points and the Waze one to the delivery. The route of the catalog (no trip
  * yet) says under its map that it does not consider a truck's restrictions;
- * the trip's says it in its own section (AssignedRouteSection).
+ * the trip's says it in its own section (AssignedRouteSection). Null for a
+ * route still without its road (X8): the map shows none rather than a
+ * straight line.
  */
-export function mapRouteOf(route: AssignedRoute, pickup: LatLng, delivery: LatLng): MapRoute {
+export function mapRouteOf(
+  route: AssignedRoute,
+  pickup: LatLng,
+  delivery: LatLng,
+): MapRoute | null {
+  if (!isRouteAvailable(route)) return null;
   const inner = assignedRoutePoints(route).slice(1, -1);
   const point = ({ lat, lng }: LatLng) => ({ lat, lng });
   return {
@@ -49,8 +57,8 @@ export function mapRouteOf(route: AssignedRoute, pickup: LatLng, delivery: LatLn
  *   - `trip`: the trip was assigned and stored its route: that one, whatever
  *     the catalog or the carrier's preferences say now (the operator confirms
  *     the stored route, so the screens must not disagree with it);
- *   - `none`: the trip was assigned without a route (no corridor for its
- *     pair then, or before routes were stored): nothing is mandatory, and the
+ *   - `none`: the trip was assigned without a route (before routes were
+ *     stored, or without a corridor before X8): nothing is mandatory, and the
  *     catalog's route of today is not shown as if it were.
  */
 export function loadRouteSource(

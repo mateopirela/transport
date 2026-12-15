@@ -70,13 +70,13 @@ comment on column public.trip_routes.distance_km is
 
 -- Whether the operator must follow the route: it has a corridor, or the road
 -- was drawn. Mirror: isRouteAvailable (packages/shared/src/roads/assigned.ts).
-create function public.trip_route_mandatory(p_route public.trip_routes)
+create function public.trip_route_mandatory(p_catalog_corridor_id uuid, p_path_source text)
 returns boolean
 language sql
 immutable
 set search_path = ''
 as $$
-  select p_route.catalog_corridor_id is not null or coalesce(p_route.path_source = 'road', false);
+  select p_catalog_corridor_id is not null or coalesce(p_path_source = 'road', false);
 $$;
 
 -- The one segment of a direct route with its road, in the shape of the
@@ -104,7 +104,7 @@ as $$
   ));
 $$;
 
-revoke all on function public.trip_route_mandatory(public.trip_routes) from public, anon, authenticated, service_role;
+revoke all on function public.trip_route_mandatory(uuid, text) from public, anon, authenticated, service_role;
 revoke all on function public.trip_route_direct_segments(uuid, public.loads, numeric, bigint)
   from public, anon, authenticated, service_role;
 
@@ -252,7 +252,7 @@ declare
 begin
   select * into v_route from public.trip_routes r where r.trip_id = v_trip.id for update;
   -- X8: one still without its road is not there to confirm yet.
-  if not found or not public.trip_route_mandatory(v_route) then
+  if not found or not public.trip_route_mandatory(v_route.catalog_corridor_id, v_route.path_source) then
     raise exception 'the trip has no assigned route' using errcode = '55000';
   end if;
   if v_route.acknowledged_at is not null then
@@ -367,7 +367,7 @@ begin
     -- without its road (X8, D31-E4), nothing is asked.
     if exists (
       select 1 from public.trip_routes r
-      where r.trip_id = v_trip.id and r.acknowledged_at is null and public.trip_route_mandatory(r)
+      where r.trip_id = v_trip.id and r.acknowledged_at is null and public.trip_route_mandatory(r.catalog_corridor_id, r.path_source)
     ) then
       raise exception 'the assigned route must be acknowledged first' using errcode = '55000';
     end if;
@@ -427,7 +427,7 @@ begin
     -- Between leaving the pickup and the end of the trip.
     continue when v_trip.status is null or v_trip.status not in ('in_transit', 'at_delivery', 'unloading');
     select r.path, r.path_source into v_path, v_source from public.trip_routes r
-    where r.trip_id = v_trip_id and public.trip_route_mandatory(r);
+    where r.trip_id = v_trip_id and public.trip_route_mandatory(r.catalog_corridor_id, r.path_source);
     continue when v_path is null;
     v_threshold := public.route_deviation_threshold_m(v_source);
     select max(e.occurred_at) into v_since

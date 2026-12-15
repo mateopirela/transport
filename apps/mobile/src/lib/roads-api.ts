@@ -19,7 +19,7 @@ import type { Supabase } from './supabase';
 // (road_catalog, read by everyone signed in), the company's road preferences
 // (RLS) and the suggested road, with the same pure code as the Edge Function
 // `recommendations` and the web. Roads are an extra: when they cannot be
-// read, the screens show "Sin ruta en el catálogo" instead of failing.
+// read, the screens show "La ruta se calcula al asignar" instead of failing.
 
 const EMPTY: RoadContext = { corridors: [], preferences: [] };
 
@@ -71,7 +71,7 @@ export async function roadSuggesterFor(
 /**
  * The route assigned to a trip (trip_routes, D31-E1) as its carrier's staff
  * reads it: RLS shows it to whoever sees the trip. Null when the trip has
- * none (no corridor for it, or not assigned yet) or it cannot be read: the
+ * none (not assigned yet, or assigned before X8 without a corridor) or it cannot be read: the
  * trip's screen then simply has no "Ruta asignada".
  */
 export async function loadTripRoute(

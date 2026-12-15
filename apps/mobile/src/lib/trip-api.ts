@@ -96,8 +96,8 @@ export interface OperatorTrip {
   unloadDwell?: DwellEstimate | null;
   /**
    * The route assigned to the trip (D31-E1), which the operator confirms
-   * before leaving. Null when the catalog has no corridor for it; absent in
-   * copies saved on the phone before T3.
+   * before leaving; without a corridor, once its road is drawn (X8). Null when
+   * the trip was assigned before routes were stored; absent in copies saved on the phone before T3.
    */
   route?: AssignedRoute | null;
   /**

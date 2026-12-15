@@ -2885,6 +2885,7 @@ export interface Database {
       route_path_cache: {
         Row: {
           cache_key: string;
+          distance_m: number | null;
           fetched_at: string;
           polyline: string;
           provider: string;
@@ -2893,6 +2894,7 @@ export interface Database {
         ComputedFields: never;
         Insert: {
           cache_key: string;
+          distance_m?: number | null;
           fetched_at?: string;
           polyline: string;
           provider: string;
@@ -2900,6 +2902,7 @@ export interface Database {
         };
         Update: {
           cache_key?: string;
+          distance_m?: number | null;
           fetched_at?: string;
           polyline?: string;
           provider?: string;
@@ -3718,10 +3721,11 @@ export interface Database {
           acknowledged_at: string | null;
           acknowledged_by: string | null;
           assigned_at: string;
+          catalog_corridor_id: string | null;
           corridor_code: string;
           corridor_id: string;
           corridor_name: string;
-          distance_km: number;
+          distance_km: number | null;
           path: unknown;
           path_polyline: string | null;
           path_provider: string | null;
@@ -3742,10 +3746,11 @@ export interface Database {
           acknowledged_at?: string | null;
           acknowledged_by?: string | null;
           assigned_at?: string;
+          catalog_corridor_id?: string | null;
           corridor_code: string;
           corridor_id: string;
           corridor_name: string;
-          distance_km: number;
+          distance_km?: number | null;
           path?: unknown;
           path_polyline?: string | null;
           path_provider?: string | null;
@@ -3765,10 +3770,11 @@ export interface Database {
           acknowledged_at?: string | null;
           acknowledged_by?: string | null;
           assigned_at?: string;
+          catalog_corridor_id?: string | null;
           corridor_code?: string;
           corridor_id?: string;
           corridor_name?: string;
-          distance_km?: number;
+          distance_km?: number | null;
           path?: unknown;
           path_polyline?: string | null;
           path_provider?: string | null;
@@ -3786,8 +3792,8 @@ export interface Database {
         };
         Relationships: [
           {
-            foreignKeyName: 'trip_routes_corridor_id_fkey';
-            columns: ['corridor_id'];
+            foreignKeyName: 'trip_routes_catalog_corridor_id_fkey';
+            columns: ['catalog_corridor_id'];
             isOneToOne: false;
             referencedRelation: 'road_corridors';
             referencedColumns: ['id'];
@@ -5691,7 +5697,13 @@ export interface Database {
       publish_load: { Args: { p_load_id: string }; Returns: undefined };
       put_route_distances: { Args: { p_legs: Json }; Returns: undefined };
       put_route_path_service: {
-        Args: { p_key: string; p_polyline: string; p_provider?: string; p_tolls_cents?: number };
+        Args: {
+          p_distance_m?: number;
+          p_key: string;
+          p_polyline: string;
+          p_provider?: string;
+          p_tolls_cents?: number;
+        };
         Returns: undefined;
       };
       rate_limit_hit: {
@@ -6054,6 +6066,7 @@ export interface Database {
       store_trip_route_path_service: {
         Args: {
           p_assigned_at: string;
+          p_distance_m?: number;
           p_polyline: string;
           p_provider?: string;
           p_tolls_at?: string;
@@ -6189,6 +6202,22 @@ export interface Database {
       trip_route_approximate_line: {
         Args: { p_load_id: string; p_segments: Json };
         Returns: unknown;
+      };
+      trip_route_direct_segments: {
+        Args: {
+          p_km: number;
+          p_load: Omit<
+            Database['public']['Tables']['loads']['Row'],
+            Database['public']['Tables']['loads']['ComputedFields']
+          >;
+          p_tolls_cents: number;
+          p_trip_id: string;
+        };
+        Returns: Json;
+      };
+      trip_route_mandatory: {
+        Args: { p_catalog_corridor_id: string; p_path_source: string };
+        Returns: boolean;
       };
       trip_route_path: { Args: { p_segments: Json }; Returns: Json };
       trip_route_plan: {

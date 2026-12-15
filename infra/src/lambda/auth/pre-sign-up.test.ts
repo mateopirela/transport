@@ -5,6 +5,10 @@ import {
   SIGN_UP_UNAVAILABLE,
   type PreSignUpEvent,
 } from './pre-sign-up.js';
+import {
+  INVITED_OPERATOR_FLOW,
+  INVITED_OPERATOR_METADATA_KEY,
+} from '../../../functions/edge/invited-operator.ts';
 import type { SupabaseAuthConfig } from './supabase.js';
 
 const CONFIG: SupabaseAuthConfig = {
@@ -94,6 +98,36 @@ describe('pre sign-up', () => {
       handlerWith(fetchMock)(event('ana@example.com', 'PreSignUp_AdminCreateUser')),
     ).resolves.toBeDefined();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('checks the operators that redeem-invitation creates (AWS22)', async () => {
+    const operator = event('528110000013@tel.transport.invalid', 'PreSignUp_AdminCreateUser');
+    operator.request.clientMetadata = { [INVITED_OPERATOR_METADATA_KEY]: INVITED_OPERATOR_FLOW };
+    await expect(
+      handlerWith(users([{ email: '528110000013@tel.transport.invalid' }]))(operator),
+    ).rejects.toThrow(ACCOUNT_IN_SUPABASE);
+    await expect(handlerWith(users([]))(operator)).resolves.toBeDefined();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await expect(handlerWith(users([], 500))(operator)).rejects.toThrow(SIGN_UP_UNAVAILABLE);
+  });
+
+  it('lets nobody sign up with the synthetic email of a phone (AWS22)', async () => {
+    for (const email of [
+      '528110000013@tel.transport.invalid',
+      '528110000013@TEL.transport.INVALID',
+    ]) {
+      const signUp = event(email);
+      // A public client can send the metadata, but not the trigger source.
+      signUp.request.clientMetadata = { [INVITED_OPERATOR_METADATA_KEY]: INVITED_OPERATOR_FLOW };
+      await expect(handlerWith(users([]), async () => null)(signUp)).rejects.toThrow(
+        SIGN_UP_UNAVAILABLE,
+      );
+    }
+  });
+
+  it('nor as a username with another email attribute (AWS22)', async () => {
+    const signUp = { ...event('ana@example.com'), userName: '528110000013@tel.transport.invalid' };
+    await expect(handlerWith(users([]))(signUp)).rejects.toThrow(SIGN_UP_UNAVAILABLE);
   });
 
   it('never logs the email', async () => {

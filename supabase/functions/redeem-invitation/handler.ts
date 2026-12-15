@@ -31,6 +31,8 @@
 //    link never allows two redemptions.
 // 5. Logs and Sentry never see the phone, the password, the email or the
 //    token: only the kind, the outcome and opaque ids.
+// 6. On AWS (AWS22) the accounts live in Cognito: steps 3 and 4 are those of
+//    cognito-redeem.ts, and Supabase Auth is never called.
 import { phoneAuthEmail } from '../../../packages/shared/src/phone.ts';
 import {
   accessResetRedeemSchema,
@@ -39,6 +41,13 @@ import {
   type RedeemableKind,
 } from '../../../packages/shared/src/schemas/redeem.ts';
 import { createLogger, type Logger } from '../../../packages/shared/src/observability/logger.ts';
+import {
+  redeemAccessResetWithCognito,
+  redeemOperatorWithCognito,
+  type CognitoRedeemOutcome,
+  type InvitedAccounts,
+} from './cognito-redeem.ts';
+import { isInvalidInvitation, randomNonce, UpstreamError, type ApiError } from './upstream.ts';
 
 type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 
@@ -47,6 +56,11 @@ export interface Dependencies {
   fetch: FetchLike;
   /** Structured logger of the request (B25); a plain one when not given. */
   log?: Logger;
+  /**
+   * The accounts of Cognito, only from the Lambda runtime with the data on
+   * AWS (AWS22). Null: the data is on AWS but Cognito is not configured.
+   */
+  invitedAccounts?: InvitedAccounts | null;
 }
 
 export const CORS_HEADERS = {
@@ -65,6 +79,8 @@ export type RedeemError =
   | 'rate_limited'
   | 'invalid_invitation'
   | 'phone_taken'
+  | 'redeem_in_progress'
+  | 'password_rejected'
   | 'password_not_saved'
   | 'sessions_not_revoked'
   | 'upstream_error';
@@ -91,13 +107,6 @@ function serviceHeaders(key: string): Record<string, string> {
     : { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' };
 }
 
-/** 32 random bytes in hex: the nonce of a provisioning ticket. */
-function randomNonce(): string {
-  return [...crypto.getRandomValues(new Uint8Array(32))]
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
-}
-
 async function sha256Hex(value: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -114,23 +123,6 @@ function clientAddress(request: Request): string {
   if (edge) return edge;
   const forwarded = request.headers.get('x-forwarded-for')?.split(',').at(-1)?.trim();
   return forwarded || 'unknown';
-}
-
-/** A PostgREST or GoTrue error body, when there is one. */
-interface ApiError {
-  status: number;
-  code: string | null;
-  message: string;
-}
-
-class UpstreamError extends Error {
-  constructor(
-    readonly api: ApiError,
-    readonly call: string,
-  ) {
-    super(`${call} failed with ${api.status}${api.code ? ` (${api.code})` : ''}`);
-    this.name = 'UpstreamError';
-  }
 }
 
 async function readError(response: Response): Promise<ApiError> {
@@ -208,12 +200,6 @@ function fieldIssues(error: { issues: { path: PropertyKey[]; message: string }[]
   return fields;
 }
 
-/** True for the PostgREST error of a link that is unknown, used, revoked or expired. */
-const isInvalidInvitation = (error: unknown) =>
-  error instanceof UpstreamError &&
-  error.api.code === '22023' &&
-  error.api.message.includes('invalid or expired invitation');
-
 export async function handleRedeem(request: Request, deps: Dependencies): Promise<Response> {
   const log = deps.log ?? defaultLog;
   if (request.method === 'OPTIONS')
@@ -224,6 +210,8 @@ export async function handleRedeem(request: Request, deps: Dependencies): Promis
   const serviceKey = deps.env('SUPABASE_SERVICE_ROLE_KEY');
   // Fail closed: without the service role nothing can be redeemed.
   if (!supabaseUrl || !serviceKey) return fail('not_configured', 503);
+  const accounts = deps.invitedAccounts;
+  if (accounts === null) return fail('not_configured', 503);
 
   const body: unknown = await request.json().catch(() => null);
   if (typeof body !== 'object' || body === null || Array.isArray(body))
@@ -273,8 +261,33 @@ export async function handleRedeem(request: Request, deps: Dependencies): Promis
     return fail('upstream_error', 502);
   }
 
+  if (accounts) return redeemWithCognito(kind, body, accounts, backend, log);
   if (kind === 'operator') return redeemOperator(body, backend, log);
   return redeemAccessReset(body, backend, log);
+}
+
+async function redeemWithCognito(
+  kind: RedeemableKind,
+  body: unknown,
+  accounts: InvitedAccounts,
+  { rpc }: Backend,
+  log: Logger,
+): Promise<Response> {
+  const deps = { accounts, rpc, log };
+  let outcome: CognitoRedeemOutcome;
+  if (kind === 'operator') {
+    const parsed = operatorRedeemSchema.safeParse(body);
+    if (!parsed.success) return fail('invalid_body', 400, { fields: fieldIssues(parsed.error) });
+    outcome = await redeemOperatorWithCognito(parsed.data, deps);
+  } else {
+    const parsed = accessResetRedeemSchema.safeParse(body);
+    if (!parsed.success) return fail('invalid_body', 400, { fields: fieldIssues(parsed.error) });
+    outcome = await redeemAccessResetWithCognito(parsed.data, deps);
+  }
+  if (!outcome.ok) return fail(outcome.error, outcome.status);
+  return kind === 'operator'
+    ? json({ kind, email: outcome.email })
+    : json({ kind, sessionsRevoked: true });
 }
 
 async function redeemOperator(body: unknown, backend: Backend, log: Logger): Promise<Response> {

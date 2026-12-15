@@ -67,6 +67,19 @@ export const DATA_API_SECRET_NAMES = [
   'SUPABASE_SERVICE_ROLE_KEY',
 ] as const;
 
+/**
+ * AWS22: what redeem-invitation does in the user pool (cognito-accounts.ts):
+ * look an operator up, create it, set its password, end its sessions, and
+ * delete the account of a redemption that failed halfway.
+ */
+export const INVITED_ACCOUNT_ACTIONS = [
+  'cognito-idp:AdminCreateUser',
+  'cognito-idp:AdminDeleteUser',
+  'cognito-idp:AdminGetUser',
+  'cognito-idp:AdminSetUserPassword',
+  'cognito-idp:AdminUserGlobalSignOut',
+] as const;
+
 const EDGE_DIR = join(
   fileURLToPath(new URL('.', import.meta.url)),
   '..',
@@ -325,6 +338,26 @@ export class FunctionsStack extends Stack {
       });
     }
 
+    // AWS22: the accounts of invited operators, in our pool only. Cognito has
+    // no resource or condition narrower than the pool for these actions.
+    const invitedAccounts: Record<string, string> = {};
+    if (spec.managesInvitedAccounts) {
+      const userPoolId = ssm.StringParameter.valueForStringParameter(
+        this,
+        AUTH_PARAMETERS.userPoolId,
+      );
+      invitedAccounts.COGNITO_USER_POOL_ID = userPoolId;
+      role.addToPolicy(
+        new iam.PolicyStatement({
+          sid: 'InvitedOperatorAccounts',
+          actions: [...INVITED_ACCOUNT_ACTIONS],
+          resources: [
+            `arn:${Aws.PARTITION}:cognito-idp:${Aws.REGION}:${Aws.ACCOUNT_ID}:userpool/${userPoolId}`,
+          ],
+        }),
+      );
+    }
+
     const fn = new nodejs.NodejsFunction(this, id, {
       description: `Edge Function ${spec.name} on Lambda (AWS9)`,
       ...(cron ? { functionName: `${CRON_FUNCTION_PREFIX}${spec.name}` } : {}),
@@ -353,6 +386,7 @@ export class FunctionsStack extends Stack {
         SERVICE_TOKEN_KEY_ARN: serviceTokenKeyArn,
         ...(filesBucket ? { FILES_BUCKET: filesBucket } : {}),
         ...(spec.checksCaller ? this.cognitoSettings() : {}),
+        ...invitedAccounts,
         LOG_LEVEL: 'info',
         NODE_OPTIONS: '--enable-source-maps',
       },

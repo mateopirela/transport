@@ -7,6 +7,7 @@ import { SSMClient } from '@aws-sdk/client-ssm';
 import { createDataUrlSource, ssmParameterReader } from '../service-token/data-url.ts';
 import { serviceTokenFromEnv } from '../service-token/kms.ts';
 import { EDGE_FUNCTIONS } from './catalog.ts';
+import { invitedAccountsFromEnv } from './cognito-accounts.ts';
 import { callerVerifierFromEnv } from './cognito-caller.ts';
 import { objectStoreFromEnv } from './files.ts';
 import { createLambdaHandler, type EdgeHandler } from './runtime.ts';
@@ -42,5 +43,9 @@ export function edgeLambda(
     files: objectStoreFromEnv(process.env, region),
     // AWS21: the Cognito session check, only for the functions CDK gives the pool.
     verifyCaller: callerVerifierFromEnv(process.env),
+    // AWS22: the accounts of invited operators, only for redeem-invitation.
+    ...(spec.managesInvitedAccounts
+      ? { invitedAccounts: invitedAccountsFromEnv(process.env, region) }
+      : {}),
   });
 }

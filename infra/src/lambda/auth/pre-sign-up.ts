@@ -1,3 +1,9 @@
+import { isPhoneAuthEmail } from '../../../../packages/shared/src/phone.ts';
+import {
+  INVITED_OPERATOR_FLOW,
+  INVITED_OPERATOR_METADATA_KEY,
+} from '../../../functions/edge/invited-operator.ts';
+import { ACCOUNT_IN_SUPABASE } from './account-in-supabase.js';
 import { findSupabaseUserByEmail, secretLoader, type SupabaseAuthConfig } from './supabase.js';
 
 /**
@@ -11,9 +17,14 @@ import { findSupabaseUserByEmail, secretLoader, type SupabaseAuthConfig } from '
  * email Supabase has is refused with ACCOUNT_IN_SUPABASE: the apps tell the
  * person to sign in (or recover the password) with the account they have.
  *
- *   - Only self sign-ups (PreSignUp_SignUp) are checked. Accounts an
- *     administrator creates (PreSignUp_AdminCreateUser, the staff in
- *     runbook §2 step 6) pass: they are made on purpose.
+ *   - Self sign-ups (PreSignUp_SignUp) are checked, and the operators that
+ *     redeem-invitation creates (AWS22: PreSignUp_AdminCreateUser with its
+ *     mark in the client metadata, which needs AWS credentials to send).
+ *     Other accounts an administrator creates (the staff in runbook §2
+ *     step 6) pass: they are made on purpose.
+ *   - Nobody signs up with the synthetic email of a phone (AWS22): those
+ *     accounts come only from an invitation, and one made by a stranger
+ *     would hold the phone of a future operator.
  *   - While the secret has no values (before it is filled, or after it is
  *     emptied when Supabase is shut down, runbook §7) there is no Supabase
  *     to look at, and sign-ups pass.
@@ -25,6 +36,8 @@ import { findSupabaseUserByEmail, secretLoader, type SupabaseAuthConfig } from '
  * UserLambdaValidationException ("PreSignUp failed with error …"). The
  * event, the email and the keys are never logged.
  */
+
+export { ACCOUNT_IN_SUPABASE } from './account-in-supabase.js';
 
 export interface PreSignUpEvent {
   version?: string;
@@ -43,8 +56,6 @@ export interface PreSignUpEvent {
   };
 }
 
-/** What the apps match in Cognito's error to show "this email already has an account". */
-export const ACCOUNT_IN_SUPABASE = 'ACCOUNT_IN_SUPABASE';
 /** The check could not be made: the apps show a generic error and the person retries. */
 export const SIGN_UP_UNAVAILABLE = 'SIGN_UP_UNAVAILABLE';
 
@@ -59,10 +70,17 @@ export function createPreSignUpHandler(deps: PreSignUpDeps) {
   const timeoutMs = deps.timeoutMs ?? 3500;
 
   return async (event: PreSignUpEvent): Promise<PreSignUpEvent> => {
-    if (event.triggerSource !== 'PreSignUp_SignUp') return event;
+    const selfSignUp = event.triggerSource === 'PreSignUp_SignUp';
+    const invitedOperator =
+      event.triggerSource === 'PreSignUp_AdminCreateUser' &&
+      event.request.clientMetadata?.[INVITED_OPERATOR_METADATA_KEY] === INVITED_OPERATOR_FLOW;
+    if (!selfSignUp && !invitedOperator) return event;
 
     const email = (event.request.userAttributes.email ?? event.userName).trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+$/u.test(email)) throw new Error(SIGN_UP_UNAVAILABLE);
+    if (selfSignUp && [email, event.userName.trim()].some(isPhoneAuthEmail)) {
+      throw new Error(SIGN_UP_UNAVAILABLE);
+    }
 
     let config: SupabaseAuthConfig | null;
     try {

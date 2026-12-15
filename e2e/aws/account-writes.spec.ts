@@ -7,7 +7,7 @@ import { testMoralRfc } from '../support/data';
 import { unusedCode } from '../support/totp';
 import { acceptTermsOnWeb, sameAddressAsFiscal } from '../support/web';
 import { rehearsalAccount, submitSignIn } from './accounts';
-import { confirmSimulatorAccount, deleteSimulatorAccount, simulatorEmail } from './cognito-admin';
+import { confirmSimulatorAccount, deleteRehearsalAccount, simulatorEmail } from './cognito-admin';
 
 // The accounts the rehearsal writes in Cognito (AWS18): one that registers on
 // the web and asks for a new password, and the admin's authenticator app.
@@ -22,7 +22,7 @@ test.describe('sign-up and recovery', () => {
   let submitted = false;
 
   test.afterAll(async () => {
-    if (submitted) await deleteSimulatorAccount(email);
+    if (submitted) await deleteRehearsalAccount(email);
   });
 
   test('an account registers in Cognito, gets its company, and asks for a new password', async ({

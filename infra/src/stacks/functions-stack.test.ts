@@ -6,7 +6,8 @@ import { testApp, validationViolations } from '../test-utils.js';
 import { CRON_FUNCTION_PREFIX, EDGE_FUNCTIONS } from '../../functions/edge/catalog.ts';
 import { AUTH_PARAMETERS } from './auth-stack.js';
 import { API_PARAMETERS } from './api-stack.js';
-import { FunctionsStack, functionsStacks } from './functions-stack.js';
+import { FunctionsStack, functionsStacks, INVITED_ACCOUNT_ACTIONS } from './functions-stack.js';
+import { LEFTOVER_AGE_MS } from '../../../supabase/functions/redeem-invitation/cognito-redeem.ts';
 import { DATA_URL_PARAMETER, SERVICE_TOKEN_SIGNER_TAG } from './service-token-stack.js';
 
 function build(stage: Stage) {
@@ -85,7 +86,8 @@ describe('FunctionsStack', () => {
     const checked: string[] = [];
     for (const fn of resources(template, 'AWS::Lambda::Function')) {
       const { Variables } = fn.Properties.Environment as { Variables: Record<string, unknown> };
-      if (!('COGNITO_USER_POOL_ID' in Variables) && !('COGNITO_CLIENT_IDS' in Variables)) continue;
+      // redeem-invitation has the pool alone (AWS22, below).
+      if (!('COGNITO_CLIENT_IDS' in Variables)) continue;
       checked.push(
         /^Edge Function (\S+) on Lambda/u.exec(String(fn.Properties.Description))?.[1] ?? '',
       );
@@ -150,12 +152,45 @@ describe('FunctionsStack', () => {
         expect(statement.Resource).not.toBe('*');
         // AWS14: S3 is checked per function below.
         if (actionsOf(statement).every((action) => action.startsWith('s3:'))) continue;
+        // AWS22: and Cognito.
+        if (actionsOf(statement).every((action) => action.startsWith('cognito-idp:'))) continue;
         expect(statement.Effect).toBe('Allow');
         for (const action of actionsOf(statement)) expect(allowed).toContain(action);
       }
     }
     for (const role of resources(staging.template, 'AWS::IAM::Role')) {
       expect(role.Properties.ManagedPolicyArns).toBeUndefined();
+    }
+  });
+
+  it('lets only redeem-invitation manage accounts, in our user pool alone (AWS22)', () => {
+    for (const { template } of [staging, production]) {
+      const policies = resources(template, 'AWS::IAM::Policy').flatMap((policy) =>
+        (policy.Properties.PolicyDocument as { Statement: Statement[] }).Statement.filter((st) =>
+          actionsOf(st).some((action) => action.startsWith('cognito-idp:')),
+        ).map((statement) => ({ statement, roles: JSON.stringify(policy.Properties.Roles) })),
+      );
+      expect(policies).toHaveLength(1);
+      const [granted] = policies;
+      expect(granted?.roles).toContain('RedeemInvitationRole');
+      expect(actionsOf(granted?.statement as Statement).sort()).toEqual([
+        ...INVITED_ACCOUNT_ACTIONS,
+      ]);
+      const resource = JSON.stringify(granted?.statement.Resource);
+      expect(resource).toContain(':userpool/');
+      expect(resource).not.toContain('*');
+
+      const fn = resources(template, 'AWS::Lambda::Function').find((candidate) =>
+        String(candidate.Properties.Description).startsWith('Edge Function redeem-invitation '),
+      );
+      const { Variables } = fn?.Properties.Environment as { Variables: Record<string, unknown> };
+      const { Ref } = Variables.COGNITO_USER_POOL_ID as { Ref: string };
+      expect((template.findParameters(Ref)[Ref] as { Default?: string }).Default).toBe(
+        AUTH_PARAMETERS.userPoolId,
+      );
+      expect(resource).toContain(`{"Ref":"${Ref}"}`);
+      // An attempt is over before another one may remove what it left.
+      expect(Number(fn?.Properties.Timeout) * 1000).toBeLessThan(LEFTOVER_AGE_MS);
     }
   });
 

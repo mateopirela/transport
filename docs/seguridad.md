@@ -405,9 +405,17 @@ Con `STORAGE_BACKEND=aws` los archivos van a S3 ([infra/functions/storage-signer
 - `storage_register_object_service` es solo del rol de servicio (revisa el claim, no solo el permiso), aplica el límite de tamaño y los tipos del bucket y no deja que otro usuario se quede con una fila ya registrada. La fila se crea solo cuando la Lambda vio el archivo en S3 con `HeadObject`, nunca al firmar.
 - La Lambda no valida el token por su cuenta: lo manda a PostgREST, que revisa firma y vencimiento. Un token rechazado (401 o 403) nunca recibe URL. Si la respuesta de la RPC no es la esperada, responde 502 y no firma. La llave de servicio nunca se acepta como token de usuario.
 - Bucket con acceso público bloqueado, sin ACL, SSE-S3 con bucket keys, SSE-C bloqueado, solo TLS (1.2 o más), versionado y logs de acceso. No se borra con el stack.
-- El rol de la Lambda solo tiene `s3:PutObject` y `s3:GetObject` en las cinco carpetas y lee su secreto. Una negación explícita rechaza todo `PutObject` sin `If-None-Match`, así que ninguna URL que firme puede reemplazar un archivo. La URL de subida firma tipo, tamaño exacto, `If-None-Match` y el id de quien sube.
+- El rol de la Lambda solo tiene `s3:PutObject`, `s3:GetObject`, `s3:PutObjectTagging` y `s3:DeleteObjectTagging` (AWS14) en las cinco carpetas y lee su secreto. Una negación explícita rechaza todo `PutObject` sin `If-None-Match`, así que ninguna URL que firme puede reemplazar un archivo. La URL de subida firma tipo, tamaño exacto, `If-None-Match` y el id de quien sube.
 - La function URL no usa IAM (la llama el navegador con el token de sesión). CORS solo admite los orígenes de la web de cada entorno, sin comodines.
 - Los logs guardan acción, bucket, estado y motivo. Nunca el token, las llaves, la ruta ni la URL firmada.
+
+Lo que agregó AWS14 (documentos compartidos, CFDI y limpieza, [release.md §7.14](release.md#714-documentos-facturas-y-cfdi-en-s3-aws14)):
+
+- Cada función alcanza solo su carpeta: `shared-document-url` tiene `s3:GetObject` en `documents/*`; las dos de CFDI leen, suben y etiquetan en `invoices/*`. Las otras cinco no tienen permisos de S3 (prueba de aserciones). Ninguna puede borrar objetos. `FILES_BUCKET` lo pone CDK y un secreto no lo puede cambiar.
+- Dos negaciones explícitas valen para toda URL de subida que firmen estos roles: sin `If-None-Match` o sin la etiqueta `transport-upload=pending`, S3 la rechaza.
+- `submit` no confía en las rutas que manda el cliente: tienen que ser del viaje y la dirección de la petición, con nombre uuid, y el objeto tiene que llevar el id de quien llama en `owner` (va en la firma del `PUT`). El archivo de otro usuario responde 404. Tamaño y contenido se leen de S3; lo que el cliente declaró en `sign` no cuenta.
+- La URL de `sign` no revisa todavía el viaje: un usuario con sesión puede subir hasta 20 pares de archivos por minuto que nadie puede leer y que se borran solos. La factura no se registra sin `check_freight_invoice_service` y `record_freight_invoice_service`, que sí revisan el viaje y el rol.
+- Una factura registrada no se pierde por la limpieza: la etiqueta se quita antes de crear la fila, y solo vuelve si la base rechazó el archivo. Si la respuesta de la base se pierde, el archivo se queda. Repetir un `submit` ya registrado responde 409 y no toca los archivos.
 
 ## Acceso con Cognito (AWS7)
 

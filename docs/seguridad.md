@@ -476,12 +476,25 @@ Las funciones en Lambda (AWS9) y el firmador de archivos (AWS6) se llaman por la
 - **Las function URL no se pueden usar sin pasar por WAF.** WAF no se asocia a una function URL, así que CloudFront agrega a cada petición un secreto generado por Secrets Manager (`x-transport-origin`). La Lambda lo compara en tiempo constante antes de llamar al handler y responde 403 si falta, no coincide o no lo pudo leer (falla cerrada). El valor no está en el template (referencia dinámica que resuelve CloudFormation), no llega al handler y no se registra. Lo puede leer quien tenga `cloudfront:GetDistributionConfig` o `secretsmanager:GetSecretValue` en la cuenta.
 - **No se usó OAC** porque reemplaza el `Authorization` del usuario con la firma de CloudFront y, en POST, exige que el cliente mande el SHA-256 del cuerpo; las URL siguen sin IAM y cada handler revisa el token como antes.
 - **La dirección del cliente no se puede falsificar.** Una CloudFront Function escribe `event.viewer.ip` en `x-transport-viewer-ip`, encima de lo que mande el cliente, y la Lambda solo la usa con el secreto válido; si no, usa la IP de origen. Los encabezados `cf-connecting-ip`, `x-forwarded-for`, `x-real-ip` y `forwarded` del cliente se siguen borrando.
-- **El token solo va al API.** El `fetch` de `supabase-js` en AWS pone el token de Cognito solo en peticiones a `DATA_URL`, que ahora incluye `/functions/v1`. En la web, los componentes del navegador que llaman funciones (CFDI y trazo de ruta) piden el token de acceso con una server action, igual que el tiempo real (AWS10): el de una hora, nunca el refresh token.
+- **El token solo va al API.** El `fetch` de `supabase-js` en AWS pone el token de Cognito solo en peticiones a `DATA_URL`, que ahora incluye `/functions/v1`. En la web, los componentes del navegador que llaman funciones (CFDI y trazo de ruta) ya no reciben el token: pasan por el servidor de la web (AWS20, abajo).
 - **Límites.** Por IP y sesión, por IP sola y uno más bajo para las funciones; reglas administradas de reputación de IP, entradas maliciosas conocidas y el conjunto común. Los límites por usuario de la base (`consume_rate_limit`) siguen igual. Una sesión inventada en cada petición no evita el límite por IP sola.
 - **Logs.** WAF no guarda logs completos (las peticiones llevan el token y filtros con datos personales); quedan las métricas y las muestras de WAF, que AWS guarda unas horas.
 - **Concurrencia reservada** por función, lista pero sin aplicar hasta que se suba la cuota de Lambda de las cuentas (hoy 10).
 
 Pendiente: rotar el secreto de origen (hay que rotarlo y redesplegar `TransportApi` juntos), WAF para la web en Amplify (tiene su propio firewall) y revisar con el ensayo que las reglas no bloqueen tráfico legítimo.
+
+## Archivos y funciones desde el navegador (AWS20)
+
+Con Cognito el token está en una cookie httpOnly, así que el navegador le pide al servidor de la web lo que necesita sesión. Son dos rutas, cerradas (404) mientras el backend correspondiente sea Supabase:
+
+- **`POST /api/archivos`** ([route.ts](../apps/web/src/app/api/archivos/route.ts)) firma o confirma una subida. Solo acepta los buckets `chat`, `documents` y `trip-documents`, con la forma de ruta, los tipos y el tamaño de cada uno. No firma descargas. El navegador recibe la URL de ese `PUT` y sus encabezados. Si el usuario puede subir ahí lo decide Postgres (RLS) con su token, como en AWS6.
+- **`POST /api/funciones`** ([route.ts](../apps/web/src/app/api/funciones/route.ts)) llama a `trip-route-path`, `validate-carrier-cfdi` o `issue-client-cfdi`, cada una con el cuerpo exacto de su pantalla. Otro nombre u otro campo da 400. La dirección de destino sale de `DATA_URL`, nunca de la petición.
+- **CSRF.** Las cookies son `SameSite=Lax`. Además la ruta exige `Content-Type: application/json` (un formulario no lo puede mandar) y `Sec-Fetch-Site: same-origin`; en navegadores que no mandan ese encabezado, un `Origin` igual al host público. Sin ninguno de los dos, 403.
+- **El token no sale del servidor en estas rutas** (prueba en `archivos/route.test.ts`). Las respuestas llevan `no-store`. Las rutas pasan por `proxy.ts`, así que los límites de sesión de D46 y la contraseña de staging también aplican.
+- **Una sesión vencida no parece un éxito.** El navegador trata la redirección a `/login` como error, así que nunca toma esa página como una confirmación.
+- **`redeem-invitation` no pasa por el servidor.** No lleva sesión y su límite cuenta la dirección del visitante; por el servidor todos compartirían una.
+
+El tiempo real sigue entregando el token de acceso al navegador (AWS10, abajo).
 
 ## Tiempo real en AWS (AppSync Events, AWS10)
 

@@ -16,7 +16,7 @@ Herramientas:
 
 | # | Qué falta | Qué pasaría en el corte | Cómo se sabe | Para quién |
 | --- | --- | --- | --- | --- |
-| 1 | Que el navegador suba archivos y mande mensajes sin Supabase. `createBrowserSupabase()` ([browser.ts](../apps/web/src/lib/supabase/browser.ts)) devuelve `null` sin las variables de Supabase, y la web de producción en Amplify no las lleva. Lo usan el chat (`chat-panel.tsx`), los documentos de la empresa (`document-upload.tsx`) y los del viaje (`trip-document-upload.tsx`). Aun con las variables no serviría: el firmador de S3 necesita el token de Cognito, que está en una cookie que el navegador no puede leer | Nadie puede mandar un mensaje ni subir un documento desde la web. Una empresa nueva no puede mandar sus papeles a revisión | Ensayo del 2026-12-15 (§10): la pantalla dice "El servicio de cuentas no está configurado en este entorno" | Bloque nuevo |
+| 1 | ~~Que el navegador suba archivos y mande mensajes sin Supabase~~ Hecho en AWS20: el servidor de la web firma y confirma las subidas y llama a las funciones con el token de la cookie ([seguridad.md](seguridad.md#archivos-y-funciones-desde-el-navegador-aws20)); el navegador solo hace el `PUT` a S3. **Falta** repetir el ensayo de §3.1 | Nadie podría mandar un mensaje ni subir un documento desde la web | Ensayo del 2026-12-15 (§10), antes de AWS20. Después de AWS20: pruebas unitarias y la web compilada contra un API y un S3 simulados | AWS23 (ensayo) |
 | ~~2~~ | ~~Que `trip-route-path`, `shared-document-url`, `validate-carrier-cfdi` e `issue-client-cfdi` acepten el token de Cognito~~ Hecho en AWS21: revisan la sesión con las llaves del grupo de usuarios y con Cognito | Falta verlas responder con una sesión en staging. Lo prueba cada Deploy AWS en cuanto se cierre el bloqueo 4 | Paso "Smoke test the functions with a Cognito session": revisa la sesión real siempre, y las cuatro funciones cuando dejen de responder `not_configured` | Mateo (bloqueo 4) |
 | 3 | Aceptar una invitación con Cognito: `redeem-invitation` crea la cuenta en Supabase Auth, y en la web además depende del punto 1 ([redeem.ts](../apps/web/src/lib/auth/redeem.ts)) | Un Gerente no puede sumar operadores ni coordinadores por enlace | Lectura del código | Bloque nuevo |
 | 4 | Una corrida de `dispatch-notifications` contra Aurora. En staging responde 503 cada minuto: el secreto del API de datos sigue con su valor inicial, sin `"DATA_BACKEND": "aws"` | No saldrían avisos push ni correos, y se vería hasta el día del corte | Logs de la Lambda en staging, 2026-12-15 03:17 UTC | Mateo (secreto de staging), luego revisar el log |
@@ -24,7 +24,7 @@ Herramientas:
 | 6 | Volver a correr Deploy AWS con `production` | Los stacks de `transport-prod` son del 2026-12-14, antes de AWS12 a AWS17: no existe `TransportServiceToken` ni la app `fulmis` de Amplify | CloudFormation y Amplify de `transport-prod`, solo lectura | Mateo, §2 pasos 4 y 5 |
 | 7 | Decidir qué reciben los testers con el APK viejo (§0.2) | Su app deja de guardar cambios en T-0 | | Mateo |
 
-Los puntos 1 a 3 son cambios de código que ningún bloque de la ola tenía asignados (el 2 quedó en AWS21). Cuando estén, se repite el ensayo de §3.1. El corte se agenda cuando sus 14 pruebas pasen y la copia de §3.2 se haya repetido.
+Los puntos 1 a 3 son cambios de código. El 1 está hecho (AWS20) y el 2 también (AWS21). Cuando esté el 3, se repite el ensayo de §3.1. El corte se agenda cuando sus 14 pruebas pasen y la copia de §3.2 se haya repetido.
 
 ### Listo
 
@@ -33,7 +33,7 @@ Los puntos 1 a 3 son cambios de código que ningún bloque de la ola tenía asig
 | Acceso, registro y recuperación con Cognito en la web | AWS12 | Sí: registro, código equivocado, primer ingreso con su empresa y envío del código de recuperación. Falta escribir un código leído de un correo real (ninguna prueba lee ese buzón) |
 | Admin con app autenticadora en Cognito | AWS12 | Sí: la da de alta, vuelve a entrar con el código y abre `/admin/usuarios` |
 | Credencial de servicio para PostgREST | AWS13 | Solo el firmador de S3 (prueba de humo de cada despliegue). Ver el bloqueo 4 |
-| Archivos en S3 | AWS14 | El firmador sí; desde la web no, por el bloqueo 1 |
+| Archivos en S3 | AWS14 | El firmador sí; desde la web, en el ensayo que sigue a AWS20 |
 | Ruta de funciones y AWS WAF | AWS15 | La ruta sí; las funciones con sesión, cuando se cierre el bloqueo 4 (AWS21) |
 | Web en Amplify | AWS16 | Sí, con contraseña. Producción: bloqueo 6 |
 | App con backend en AWS y versión mínima | AWS17 | No en este ensayo. La build `preview` de Android contra staging compiló el 2026-12-15 (#178) y nadie la ha instalado. Faltan las credenciales de iOS en EAS (Mateo) |
@@ -285,10 +285,18 @@ Lo que dejaron pendiente los PR #146 a #159, agrupado. "Corte" quiere decir que 
 
 | Pendiente | Para quién |
 | --- | --- |
-| Bloqueos 1 y 3 de §0: subida de archivos y chat desde el navegador, invitaciones con Cognito. ~~Token de Cognito en las cuatro funciones~~ Hecho en AWS21 | Bloque nuevo |
+| Bloqueos 1 y 3 de §0: ~~subida de archivos y chat desde el navegador~~ (hecho en AWS20, falta el ensayo), invitaciones con Cognito. ~~Token de Cognito en las cuatro funciones~~ Hecho en AWS21 | Bloque nuevo |
 | Que el workflow de copia revise también los despliegues viejos de staging, no solo la dirección principal | Seguimiento |
 | Recuperar una contraseña con un código leído de un correo real (a mano, en staging) | Mateo |
 | La pantalla de alta de la app autenticadora dice que el factor se borra "desde el panel de Supabase"; con Cognito es en Cognito | Bloque nuevo |
+
+### De AWS20
+
+| Pendiente | Para quién |
+| --- | --- |
+| Correr las dos pruebas de `e2e/aws/writes.spec.ts` contra la web con AWS20 | AWS23 |
+| `redeem.ts` sigue con `createBrowserSupabase()`. `publicFunctionsCaller()` ([functions/browser.ts](../apps/web/src/lib/functions/browser.ts)) ya llama a `redeem-invitation` en AWS sin sesión y sin pasar por el servidor de la web, para que su límite por dirección cuente la del visitante | AWS22 |
+| El token de acceso (1 hora) todavía llega al navegador para abrir el WebSocket de AppSync Events. Quitarlo pide otra credencial solo para tiempo real | Seguimiento |
 
 ### De AWS17
 

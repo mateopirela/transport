@@ -94,6 +94,9 @@ run psql -X -q -v ON_ERROR_STOP=1 -1 -f /repo/supabase/seed.sql >/dev/null
 sql "insert into storage.objects (bucket_id, name, owner, metadata)
   select 'trip-documents', 'rehearsal/aws11.pdf', id, '{\"size\": 1024, \"mimetype\": \"application/pdf\"}'
   from auth.users order by email limit 1" >/dev/null
+# A phone of a real user: production keeps it, staging must not.
+sql "insert into public.push_tokens (user_id, token, platform)
+  select id, 'ExponentPushToken[copytest0001]', 'android' from auth.users order by email limit 1" >/dev/null
 
 probe=$(docker run --rm --network "$network" -e PGHOST="$db" -e PGUSER=postgres -e PGPASSWORD=postgres \
   -e PGOPTIONS='-c default_transaction_read_only=on' "$alpine_image" \
@@ -111,6 +114,9 @@ dump production
 check "the dump has no password column" \
   "$(grep -c encrypted_password "$repo/infra/datacopy/auth-users.columns" || true)" 0
 source_counts=$(run env PGOPTIONS='-c copy.side=source' psql -X -At -v ON_ERROR_STOP=1 -c "$counts_query")
+# Staging gets every row but the push tokens.
+staging_counts=$(printf '%s' "$source_counts" | sed 's/public\.push_tokens=[0-9]*/public.push_tokens=0/')
+check "the source has a push token" "$(sql "select count(*) > 0 from public.push_tokens")" t
 source_accounts=$(sql "select count(*) from auth.users")
 sequences_query="select string_agg(format('%s=%s', sequencename, coalesce(last_value::text, 'unset')), ',' order by sequencename) from pg_sequences where schemaname = 'public'"
 source_sequences=$(sql "$sequences_query")
@@ -150,7 +156,8 @@ refused() {
 
 echo "==> Dump and restore"
 restore staging staging >/dev/null
-check "every table has the source's rows" "$(sql "$counts_query")" "$source_counts"
+check "every table has the source's rows" "$(sql "$counts_query")" "$staging_counts"
+check "no push token reaches staging" "$(sql "select count(*) from public.push_tokens")" 0
 check "the stale account is gone" "$(sql "select count(*) from auth.users where email = 'stale@copy.invalid'")" 0
 check "every account is copied" "$(sql "select count(*) from auth.users")" "$source_accounts"
 check "no password reaches the target" "$(sql "select count(*) from auth.users where encrypted_password is not null")" 0
@@ -171,14 +178,14 @@ check "SMOKE_FIXTURES is refused outside staging" "$(refused "only for staging" 
 
 echo "==> Restoring twice replaces"
 restore staging staging >/dev/null
-check "same rows after a second restore" "$(sql "$counts_query")" "$source_counts"
+check "same rows after a second restore" "$(sql "$counts_query")" "$staging_counts"
 
 echo "==> Production: confirmed copy, pg_cron paused until resumed"
 # A job stopped by hand before the copy must stay stopped after resuming.
 stopped_job=$(sql "select jobid from cron.job where active order by jobid limit 1")
 sql "update cron.job set active = false where jobid = $stopped_job" >/dev/null
 restore production production -e ALLOW_PRODUCTION=1 >/dev/null
-check "a confirmed production copy loads" "$(sql "$counts_query")" "$source_counts"
+check "a confirmed production copy loads, push tokens included" "$(sql "$counts_query")" "$source_counts"
 check "pg_cron jobs stay paused after a production copy" "$(sql "select count(*) from cron.job where active")" 0
 restore production production -e ALLOW_PRODUCTION=1 -e RESUME_CRON=1 >/dev/null
 check "RESUME_CRON turns back on the jobs the copy paused" "$(sql "select count(*) from cron.job where active")" "$((source_cron - 1))"

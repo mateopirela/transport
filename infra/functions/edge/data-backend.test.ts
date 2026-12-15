@@ -2,6 +2,7 @@
 // AWS with a minted service token, never Supabase's static key.
 import type { LambdaFunctionURLEvent } from 'aws-lambda';
 import { describe, expect, it, vi } from 'vitest';
+import type { VerifyCaller } from '../../../supabase/functions/_shared/caller.ts';
 import { handleDispatch } from '../../../supabase/functions/dispatch-notifications/handler.ts';
 import { handleTripRoutePath } from '../../../supabase/functions/trip-route-path/handler.ts';
 import { AWS_DATA_PLACEHOLDER_KEY } from '../service-token/data-backend.ts';
@@ -66,6 +67,7 @@ function harness(
     plain?: Record<string, string>;
     serviceToken?: () => Promise<string>;
     fetch?: FetchLike;
+    verifyCaller?: VerifyCaller;
   },
 ) {
   return createLambdaHandler(handler, {
@@ -74,6 +76,7 @@ function harness(
     loadSecrets: () => Promise.resolve({ [ORIGIN_SECRET_NAME]: EDGE, ...options.secrets }),
     plainEnv: { AWS_REGION: 'us-east-1', LOG_LEVEL: 'error', ...options.plain },
     serviceToken: options.serviceToken,
+    verifyCaller: options.verifyCaller,
     fetch: options.fetch ?? (() => Promise.reject(new Error('no network in tests'))),
     sink: quiet,
   });
@@ -211,10 +214,15 @@ describe('Edge Functions with DATA_BACKEND=aws', () => {
 
   it('trip-route-path never gets the service token from the caller side', async () => {
     const seen: Headers[] = [];
+    const checked: string[] = [];
     const run = harness(handleTripRoutePath, 'url', {
       secrets: { DATA_BACKEND: 'aws' },
       plain: { DATA_URL },
       serviceToken: () => Promise.resolve(SERVICE_TOKEN),
+      verifyCaller: (token) => {
+        checked.push(token);
+        return Promise.resolve('22222222-2222-4222-8222-222222222222');
+      },
       fetch: (_input, init) => {
         seen.push(new Headers(init.headers));
         return Promise.resolve(new Response('{}', { status: 401 }));
@@ -224,7 +232,22 @@ describe('Edge Functions with DATA_BACKEND=aws', () => {
     const result = (await run(urlEvent(`Bearer ${userToken}`))) as UrlResult;
     expect(result.statusCode).toBe(401);
     expect(result.body).not.toContain(SERVICE_TOKEN);
-    // The first call checks the user with the user's own token.
+    // The user is checked (AWS21), and the first call goes with their own token.
+    expect(checked).toEqual([userToken]);
+    expect(seen).toHaveLength(1);
     expect(seen[0]?.get('authorization')).toBe(`Bearer ${userToken}`);
+  });
+
+  it('without the Cognito settings no caller is accepted (AWS21)', async () => {
+    const { calls, fetchImpl } = recordingFetch();
+    const run = harness(handleTripRoutePath, 'url', {
+      secrets: { DATA_BACKEND: 'aws' },
+      plain: { DATA_URL },
+      serviceToken: () => Promise.resolve(SERVICE_TOKEN),
+      fetch: fetchImpl,
+    });
+    const result = (await run(urlEvent('Bearer e30.e30.sig'))) as UrlResult;
+    expect(result.statusCode).toBe(502);
+    expect(calls).toEqual([]);
   });
 });

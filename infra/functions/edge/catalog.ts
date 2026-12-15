@@ -24,6 +24,12 @@ export interface EdgeFunctionSpec {
    * FILES_BUCKET and S3 permissions, each on its own folder.
    */
   readonly files?: { readonly folder: 'documents' | 'invoices'; readonly write: boolean };
+  /**
+   * AWS21: the handler asks who the caller is (supabase/functions/_shared/
+   * caller.ts) before it uses the service credential, so it needs the Cognito
+   * pool and app clients. The others leave the token to PostgREST.
+   */
+  readonly checksCaller?: true;
 }
 
 /**
@@ -65,6 +71,7 @@ export const EDGE_FUNCTIONS: readonly EdgeFunctionSpec[] = [
   {
     name: 'shared-document-url',
     kind: 'url',
+    checksCaller: true,
     timeoutSeconds: 15,
     memoryMb: 256,
     secretNames: [],
@@ -73,6 +80,7 @@ export const EDGE_FUNCTIONS: readonly EdgeFunctionSpec[] = [
   {
     name: 'trip-route-path',
     kind: 'url',
+    checksCaller: true,
     timeoutSeconds: 30,
     memoryMb: 256,
     secretNames: [
@@ -88,6 +96,7 @@ export const EDGE_FUNCTIONS: readonly EdgeFunctionSpec[] = [
   {
     name: 'issue-client-cfdi',
     kind: 'url',
+    checksCaller: true,
     timeoutSeconds: 30,
     memoryMb: 512,
     secretNames: ['CFDI_PROVIDER', 'CFDI_API_KEY'],
@@ -96,6 +105,7 @@ export const EDGE_FUNCTIONS: readonly EdgeFunctionSpec[] = [
   {
     name: 'validate-carrier-cfdi',
     kind: 'url',
+    checksCaller: true,
     timeoutSeconds: 30,
     memoryMb: 512,
     secretNames: [],

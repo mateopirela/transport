@@ -245,6 +245,12 @@ jobs:
         if: env.STAGE == 'staging'
         run: bash infra/functions/storage-signer/smoke.sh
 
+      # AWS21: the functions that act for a user accept a real Cognito session
+      # and refuse everything else. Staging only.
+      - name: Smoke test the functions with a Cognito session
+        if: env.STAGE == 'staging'
+        run: bash infra/functions/edge/smoke.sh
+
   # AWS4 and AWS16 (docs/plan-aws.md §8, docs/release.md §7.5): the web app on
   # AWS Amplify, after the stacks it talks to.
   #   - staging: a test deployment that asks for an access password (AWS16);

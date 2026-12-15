@@ -481,6 +481,8 @@ Si falla:
 | --- | --- |
 | `cron.job_run_details` de `dispatch-notifications` o `import-sat-lists` con un error de `aws_lambda` | Revisar que el cluster tenga el rol `LambdaInvokeRole…` con la función `Lambda` (pestaña *Connectivity & security* de RDS), que exista el endpoint `TransportFunctions/LambdaEndpoint` y que la función `transport-cron-…` exista |
 | Una Lambda responde `not_configured` | Falta llenar su secreto o el del API de datos (ver el README) |
+| `trip-route-path`, `shared-document-url` o las de CFDI responden 502 y el log dice `the keys of the user pool are not available` o `Cognito could not check the session` | Cognito no contestó o limitó `GetUser`. Es pasajero; si sigue, revisar el estado de Cognito y la cuota *UserRead* del grupo de usuarios |
+| Esas mismas responden 502 y el log dice `COGNITO_USER_POOL_ID or COGNITO_CLIENT_IDS is missing` | La Lambda no tiene la configuración de AWS21. Correr Deploy AWS |
 | Una Lambda registra `secret could not be read` | El secreto no es un JSON de `NOMBRE: "valor"` o el rol no lo puede leer |
 
 Costo en staging, aproximado y por verificar con la calculadora: el endpoint de Lambda en una AZ unos US$7 al mes; las Lambdas, por uso (sin datos ni tráfico, casi cero).

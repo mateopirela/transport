@@ -54,6 +54,7 @@ import {
   type CfdiIssue,
 } from '../../../packages/shared/src/freight/cfdi.ts';
 import { createLogger, type Logger } from '../../../packages/shared/src/observability/logger.ts';
+import { callerIdOf, type VerifyCaller } from './caller.ts';
 import {
   isAwsStorageBackend,
   objectKeyOf,
@@ -73,6 +74,8 @@ export interface UploadDependencies {
   randomUUID?: () => string;
   /** S3 (AWS14): only the Lambda entries pass it; used with STORAGE_BACKEND=aws. */
   files?: ObjectStore;
+  /** The Cognito session check (AWS21): only the Lambda runtime passes it, on AWS. */
+  verifyCaller?: VerifyCaller;
 }
 
 export const CORS_HEADERS = {
@@ -159,22 +162,6 @@ export async function readLimitedBody(
     offset += chunk.byteLength;
   }
   return body;
-}
-
-/** The id of the JWT's user, or null when Auth does not accept the token. */
-async function userIdOf(
-  supabaseUrl: string,
-  anonKey: string,
-  authorization: string,
-  fetch: FetchLike,
-): Promise<string | null> {
-  const response = await fetch(`${supabaseUrl}/auth/v1/user`, {
-    method: 'GET',
-    headers: { apikey: anonKey, Authorization: authorization },
-  });
-  if (!response.ok) return null;
-  const user = (await response.json().catch(() => null)) as { id?: unknown } | null;
-  return typeof user?.id === 'string' && UUID.test(user.id) ? user.id : null;
 }
 
 /**
@@ -706,7 +693,7 @@ export async function handleCfdiUpload(
   // The session and the limit first: every request that reaches the body,
   // valid or not, spends one of the caller's uploads.
   try {
-    const userId = await userIdOf(supabaseUrl, anonKey, authorization, deps.fetch);
+    const userId = await callerIdOf(supabaseUrl, anonKey, authorization, deps);
     if (!userId) return json({ error: 'unauthorized' }, 401);
     if (options.adminOnly) {
       const admin = await isAdminSession(supabaseUrl, anonKey, authorization, deps.fetch);

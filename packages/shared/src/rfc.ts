@@ -57,7 +57,7 @@ const CHECK_DIGIT_ALPHABET = '0123456789ABCDEFGHIJKLMN&OPQRSTUVWXYZ Ñ';
 
 /**
  * The SAT check digit (módulo 11) of an RFC, computed from every character
- * but the last. Mirrored by public.rfc_check_digit_ok.
+ * but the last.
  */
 export function rfcCheckDigit(rfc: string): string {
   // Personas morales are padded to 13 characters with a leading space.

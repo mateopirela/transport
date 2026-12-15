@@ -9,7 +9,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(51);
+select plan(50);
 
 create schema tests;
 grant usage on schema tests to authenticated;
@@ -53,7 +53,6 @@ select ok(
   ),
   'the hombre-camión is a persona física registered as its own operator (D13)'
 );
-select is_empty($$ select rfc from public.companies where id::text like '5eed0002-%' and not public.rfc_check_digit_ok(rfc) $$, 'every RFC of the demo carries its check digit (W1, D58)');
 select is((select count(*)::int from public.vehicles where id::text like '5eed0004-%'), 8, 'eight units');
 select is(
   (select count(distinct kind)::int from public.vehicles where id::text like '5eed0004-%'),

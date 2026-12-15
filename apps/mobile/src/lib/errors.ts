@@ -29,6 +29,8 @@ const AUTH_CODES: Record<string, MobileErrorKey> = {
 const EDGE_FUNCTION_CODES: Record<string, MobileErrorKey> = {
   invalid_invitation: 'invitationInvalid',
   phone_taken: 'phoneTaken',
+  redeem_in_progress: 'redeemInProgress',
+  password_rejected: 'passwordRejected',
   rate_limited: 'rateLimited',
   password_not_saved: 'passwordNotSaved',
   sessions_not_revoked: 'sessionsNotRevoked',

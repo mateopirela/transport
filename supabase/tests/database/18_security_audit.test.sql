@@ -317,7 +317,7 @@ select set_eq(
   $$ select p.proname::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace
      where n.nspname = 'public' and p.prosecdef and has_function_privilege('service_role', p.oid, 'execute')
        and not has_function_privilege('authenticated', p.oid, 'execute') $$,
-  array[
+  $$ select unnest(array[
     -- Triggers (service-role writes fire them).
     'handle_new_user', 'audit_admin_action',
     'fleet_block_archive_with_trips', 'open_conversation', 'notify_offer', 'notify_trip_event',
@@ -367,7 +367,16 @@ select set_eq(
     'pipeline_recovery_close',
     -- AWS6: the storage-signer Lambda registers a file it found in S3 (88_s3_storage_access).
     'storage_register_object_service'
-  ],
+  ])
+  -- AWS22: on AWS only (infra/postgres/compat/10_cognito_invitations.sql), what
+  -- redeem-invitation does with the accounts in Cognito. They check the JWT
+  -- role claim; infra/postgres/tests/cognito-invitations.test.sql.
+  union all
+  select f from unnest(array[
+    'operator_phone_taken_service', 'redeem_operator_invitation_cognito_service',
+    'cancel_cognito_operator_service', 'operator_login_email_service', 'reopen_access_reset_service'
+  ]) f
+  where to_regprocedure('public.cognito_sync_account(jsonb)') is not null $$,
   'service-role-only security definer functions are the reviewed triggers and Edge Function RPCs'
 );
 -- AWS6: the S3 signer asks Postgres with the user's token; the answer must

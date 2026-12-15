@@ -245,6 +245,11 @@ export const mobileErrorCopy = {
   alreadyInCompany: 'Tu cuenta ya pertenece a una empresa.',
   phoneTaken:
     'Ya existe una cuenta con ese teléfono. Pide a tu transportista restablecer tu acceso.',
+  // AWS22: redeeming an invitation with the accounts in Cognito.
+  redeemInProgress:
+    'Ya hay un registro en curso con ese teléfono. Espera dos minutos y vuelve a intentarlo.',
+  passwordRejected:
+    'No se puede usar esa contraseña. Elige otra de al menos 8 caracteres, con letras y números y sin espacios.',
   passwordNotSaved:
     'El enlace se usó, pero no pudimos guardar la contraseña. Pide a tu transportista un enlace nuevo.',
   sessionsNotRevoked:

@@ -462,6 +462,9 @@ importers:
 
   infra:
     dependencies:
+      '@aws-sdk/client-cognito-identity-provider':
+        specifier: 3.1189.0
+        version: 3.1189.0
       '@aws-sdk/client-kms':
         specifier: 3.1189.0
         version: 3.1189.0
@@ -493,9 +496,6 @@ importers:
         specifier: 10.8.1
         version: 10.8.1
     devDependencies:
-      '@aws-sdk/client-cognito-identity-provider':
-        specifier: 3.1189.0
-        version: 3.1189.0
       '@types/aws-lambda':
         specifier: 8.10.165
         version: 8.10.165

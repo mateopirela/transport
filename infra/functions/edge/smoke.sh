@@ -10,6 +10,7 @@
 #   2. The four deployed functions through CloudFront and AWS WAF: no token is
 #      refused, and so are the tokens above; the good session gets past the
 #      check, to the answer Postgres gives to someone with no trip.
+#      redeem-invitation (AWS22) takes no session: an unknown link is a 404.
 #
 # Part 2 needs "DATA_BACKEND": "aws" in the data API secret of the functions,
 # which Mateo sets by hand (infra/functions/edge/README.md). Until then they
@@ -160,6 +161,17 @@ for fn in trip-route-path shared-document-url validate-carrier-cfdi issue-client
   configured+=("$fn")
   modes+=("$mode")
 done
+
+# AWS22: a link nobody issued reaches the database and is refused. Redeeming
+# a real one is in the rehearsal (e2e/aws/invitations.spec.ts).
+status=$(curl -s -o "$work/body" -w '%{http_code}' --max-time 40 \
+  -H 'Content-Type: application/json' --data "{\"token\":\"$(openssl rand -hex 32 | cut -c1-43)\"}" \
+  "${api%/}/functions/v1/redeem-invitation" || true)
+if [ "$(error_of)" = "not_configured" ]; then
+  pending+=(redeem-invitation)
+else
+  check "redeem-invitation refuses an unknown link" "$status $(error_of)" "404 invalid_invitation"
+fi
 
 # A closed session: its token is still signed and has not expired.
 aws cognito-idp admin-user-global-sign-out --region "$region" --user-pool-id "$pool" --username "$EMAIL"

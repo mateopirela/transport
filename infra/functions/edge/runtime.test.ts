@@ -265,6 +265,36 @@ describe('createLambdaHandler', () => {
     expect(seen).toEqual([files, undefined]);
   });
 
+  it('gives the accounts of Cognito only with the data on AWS (AWS22)', async () => {
+    const accounts = {
+      find: vi.fn(),
+      create: vi.fn(),
+      setPassword: vi.fn(),
+      signOutEverywhere: vi.fn(),
+      remove: vi.fn(),
+    };
+    const seen: unknown[] = [];
+    const handler: EdgeHandler = (_request, deps) => {
+      seen.push(deps.invitedAccounts);
+      return Promise.resolve(new Response('{}'));
+    };
+    const run = (backend: string, invitedAccounts?: typeof accounts | null) =>
+      createLambdaHandler(handler, {
+        name: 'test-function',
+        kind: 'url',
+        loadSecrets: () => Promise.resolve({ [ORIGIN_SECRET_NAME]: EDGE, DATA_BACKEND: backend }),
+        plainEnv: { LOG_LEVEL: 'error' },
+        sink: quiet,
+        invitedAccounts,
+      })(urlEvent());
+    await run('aws', accounts);
+    // Not configured: the handler must know, and never fall back to Supabase.
+    await run('aws', null);
+    await run('aws');
+    await run('supabase', accounts);
+    expect(seen).toEqual([accounts, null, undefined, undefined]);
+  });
+
   it('refuses every URL request while the origin secret is not set', async () => {
     const handler = vi.fn<EdgeHandler>(() => Promise.resolve(new Response('{}')));
     const run = createLambdaHandler(handler, {

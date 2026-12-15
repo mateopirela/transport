@@ -48,6 +48,7 @@ import {
 } from '../service-token/data-backend.ts';
 import { isServiceToken } from '../service-token/token.ts';
 import type { VerifyCaller } from '../../../supabase/functions/_shared/caller.ts';
+import type { InvitedAccounts } from '../../../supabase/functions/redeem-invitation/cognito-redeem.ts';
 import type { ObjectStore } from '../../../supabase/functions/_shared/object-store.ts';
 
 export {
@@ -73,6 +74,11 @@ export interface HandlerDeps {
   files?: ObjectStore;
   /** The Cognito session check (AWS21), only with DATA_BACKEND=aws. */
   verifyCaller?: VerifyCaller;
+  /**
+   * The accounts of the user pool (AWS22), only with DATA_BACKEND=aws and
+   * only for redeem-invitation. Null when Cognito is not configured.
+   */
+  invitedAccounts?: InvitedAccounts | null;
 }
 
 export type EdgeHandler = (request: Request, deps: HandlerDeps) => Promise<Response>;
@@ -324,6 +330,11 @@ export interface RuntimeOptions {
   files?: ObjectStore | undefined;
   /** Checks a Cognito session (AWS21, cognito-caller.ts); used with DATA_BACKEND=aws. */
   verifyCaller?: VerifyCaller | undefined;
+  /**
+   * The accounts of the user pool (AWS22, cognito-accounts.ts); used with
+   * DATA_BACKEND=aws. Null: this function needs them and they are missing.
+   */
+  invitedAccounts?: InvitedAccounts | null | undefined;
   fetch?: FetchLike | undefined;
   sink?: ((level: string, line: string) => void) | undefined;
 }
@@ -382,6 +393,9 @@ export function createLambdaHandler(
       options.dataUrl,
     );
     const verifyCaller = callerCheckFor(env, options.verifyCaller);
+    const invitedAccounts = isAwsDataBackend(env('DATA_BACKEND'))
+      ? options.invitedAccounts
+      : undefined;
     const observed = observe(
       options.name,
       (request, log) =>
@@ -391,6 +405,7 @@ export function createLambdaHandler(
           log,
           ...(options.files ? { files: options.files } : {}),
           ...(verifyCaller ? { verifyCaller } : {}),
+          ...(invitedAccounts !== undefined ? { invitedAccounts } : {}),
         }),
       // The merged env, so LOG_LEVEL in the function's secret applies.
       { env, reporter: null, errorHeaders: options.errorHeaders, sink: options.sink },

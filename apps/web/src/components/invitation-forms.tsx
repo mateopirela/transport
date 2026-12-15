@@ -24,7 +24,7 @@ const OPEN_APP_LINK = 'transport://sign-in';
 
 /**
  * Operator links are redeemed from the browser straight against the Edge
- * Function `redeem-invitation` (with the anon key, like the app does), so
+ * Function `redeem-invitation` (without a session, like the app does), so
  * the rate limit per address sees the person and not the web server. The
  * fields are validated with the shared schemas before the call.
  */

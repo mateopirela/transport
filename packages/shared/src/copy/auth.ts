@@ -255,6 +255,11 @@ export const authCopy = {
       invalid: 'La invitación no es válida, ya se usó o venció. Pide un enlace nuevo.',
       phoneTaken:
         'Ya existe una cuenta con ese teléfono. Pide a tu transportista restablecer tu acceso.',
+      // AWS22, with the accounts in Cognito.
+      inProgress:
+        'Ya hay un registro en curso con ese teléfono. Espera dos minutos y vuelve a intentarlo.',
+      passwordRejected:
+        'No se puede usar esa contraseña. Elige otra de al menos 8 caracteres, con letras y números y sin espacios.',
       rateLimited: 'Hiciste demasiados intentos. Espera unos minutos y vuelve a intentarlo.',
       passwordNotSaved:
         'El enlace se usó, pero no pudimos guardar la contraseña. Pide a tu transportista un enlace nuevo.',

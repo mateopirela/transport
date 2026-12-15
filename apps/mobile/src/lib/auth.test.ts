@@ -265,6 +265,16 @@ describe('redeemOperatorInvitation (D15-E1)', () => {
   });
 });
 
+describe('redeem-invitation with the accounts in Cognito (AWS22)', () => {
+  it.each([
+    ['redeem_in_progress', 'redeemInProgress'],
+    ['password_rejected', 'passwordRejected'],
+    ['phone_taken', 'phoneTaken'],
+  ])('tells the person about %s', (code, key) => {
+    expect(toErrorKey({ name: 'EdgeFunctionError', status: 409, code })).toBe(key);
+  });
+});
+
 describe('redeemAccessReset', () => {
   it('only sends the token and the new password', async () => {
     const { actions, backend } = setup();

@@ -30,6 +30,11 @@ export interface EdgeFunctionSpec {
    * pool and app clients. The others leave the token to PostgREST.
    */
   readonly checksCaller?: true;
+  /**
+   * AWS22: the handler creates and resets the accounts of invited operators
+   * in the Cognito user pool. Only this function gets those permissions.
+   */
+  readonly managesInvitedAccounts?: true;
 }
 
 /**
@@ -67,7 +72,17 @@ export const EDGE_FUNCTIONS: readonly EdgeFunctionSpec[] = [
     memoryMb: 256,
     secretNames: ['GOOGLE_ROUTES_API_KEY', 'MATCHING_WEIGHTS', 'ROAD_DISTANCE_FACTOR'],
   },
-  { name: 'redeem-invitation', kind: 'url', timeoutSeconds: 30, memoryMb: 256, secretNames: [] },
+  // 60 s, more than the 30 s CloudFront waits: undoing a redemption that
+  // failed halfway goes on after the caller left. Keep it under
+  // LEFTOVER_AGE_MS (supabase/functions/redeem-invitation/cognito-redeem.ts).
+  {
+    name: 'redeem-invitation',
+    kind: 'url',
+    managesInvitedAccounts: true,
+    timeoutSeconds: 60,
+    memoryMb: 256,
+    secretNames: [],
+  },
   {
     name: 'shared-document-url',
     kind: 'url',

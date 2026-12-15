@@ -48,6 +48,9 @@ jobs:
       # the credentials must use the same region (checked below).
       AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
       AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+      # AWS19: domain of the Cognito emails through SES; empty keeps Cognito's
+      # own sender (docs/release.md §7.14).
+      SES_DOMAIN: ${{ vars.SES_DOMAIN }}
     steps:
       - name: Check the environment variables
         env:
@@ -105,6 +108,44 @@ jobs:
             exit 1
           fi
 
+      # AWS19 (docs/release.md §7.14): with SES_DOMAIN, TransportEmail creates
+      # the SES identity. Cognito switches to it (sesReady=true) only when SES
+      # says the identity is verified (DNS published) and the account is out
+      # of the SES sandbox; otherwise it keeps its own sender, because in the
+      # sandbox SES only delivers to verified addresses and sign-up and
+      # recovery would stop for everyone else.
+      - name: Check SES for the Cognito emails
+        run: |
+          domain=$(printf '%s' "$SES_DOMAIN" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')
+          domain=${domain%.}
+          ready=false
+          if [ -n "$domain" ]; then
+            if ! printf '%s' "$domain" | grep -Eq '^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}$'; then
+              echo "::error::SES_DOMAIN '$domain' is not a domain name: use only the domain, for example example.com."
+              exit 1
+            fi
+            production=$(aws sesv2 get-account --query ProductionAccessEnabled --output text)
+            if out=$(aws sesv2 get-email-identity --email-identity "$domain" \
+                --query VerifiedForSendingStatus --output text 2>&1); then
+              verified=$out
+            elif printf '%s' "$out" | grep -q 'NotFoundException'; then
+              verified=missing
+            else
+              echo "::error::Could not read the SES identity $domain: $out"
+              exit 1
+            fi
+            echo "SES identity $domain verified: $verified; production access: $production"
+            if [ "$verified" = True ] && [ "$production" = True ]; then
+              ready=true
+            else
+              echo "::warning::Cognito keeps its own sender (50 emails a day): the SES identity $domain is not verified yet ($verified) or the account is in the SES sandbox (production access: $production). See docs/release.md §7.14."
+            fi
+          fi
+          {
+            echo "SES_DOMAIN_CONTEXT=$domain"
+            echo "SES_READY=$ready"
+          } >> "$GITHUB_ENV"
+
       # CDK needs its bootstrap stack (CDKToolkit) once per account and region.
       # It is created only when missing; a broken one stops the run so a person
       # looks at it (docs/release.md §7.3) instead of being deleted here.
@@ -144,7 +185,8 @@ jobs:
         working-directory: infra
         run: |
           pnpm exec cdk deploy TransportDatabase --require-approval never --strict \
-            --progress events -c stage="$STAGE"
+            --progress events -c stage="$STAGE" \
+            -c sesDomain="$SES_DOMAIN_CONTEXT" -c sesReady="$SES_READY"
 
       # AWS5: the database is in isolated subnets, so the migrations run as an
       # ECS Fargate task inside the VPC (infra/postgres/README.md). Only
@@ -159,7 +201,25 @@ jobs:
         working-directory: infra
         run: |
           pnpm exec cdk deploy --all --require-approval never --strict \
-            --progress events -c stage="$STAGE"
+            --progress events -c stage="$STAGE" \
+            -c sesDomain="$SES_DOMAIN_CONTEXT" -c sesReady="$SES_READY"
+
+      # AWS19: while Cognito does not use SES yet, the DNS records to publish
+      # go to the job summary (they are also the outputs of TransportEmail).
+      - name: Show the DNS records of the SES domain
+        if: env.SES_DOMAIN_CONTEXT != '' && env.SES_READY != 'true'
+        run: |
+          {
+            echo "## DNS records for $SES_DOMAIN_CONTEXT (SES, docs/release.md §7.14)"
+            echo
+            echo "Cognito keeps its own sender until the identity is verified and the account is out of the SES sandbox."
+            echo
+            echo '| Output | Value |'
+            echo '| --- | --- |'
+            aws cloudformation describe-stacks --stack-name TransportEmail \
+              --query 'Stacks[0].Outputs[].[OutputKey,OutputValue]' --output text |
+              sort | awk -F '\t' '{ printf "| %s | `%s` |\n", $1, $2 }'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       # AWS8: PostgREST holds no LISTEN connection (so the staging writer can
       # pause), so it reloads its schema cache only when it starts. A new

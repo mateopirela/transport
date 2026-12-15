@@ -25,6 +25,18 @@ import {
   SIGNUP_ATTRIBUTE,
   SIGNUP_MAX_LENGTH,
 } from '../lambda/auth/claims.js';
+import {
+  cognitoEmail,
+  cognitoEmailCopy,
+  COGNITO_INVITATION_DAYS,
+} from '../../../packages/shared/src/copy/cognito-email.ts';
+import {
+  EMAIL_CONFIGURATION_SET,
+  EMAIL_FROM_NAME,
+  EMAIL_STACK_ID,
+  emailFromAddress,
+  resolveEmailSettings,
+} from './email-stack.js';
 import { SMS_CONFIGURATION_SET, SMS_PARAMETERS, SMS_STACK_ID } from './sms-stack.js';
 import type { StackFactory } from './types.js';
 
@@ -76,6 +88,11 @@ const LAMBDA_DIR = join(fileURLToPath(new URL('.', import.meta.url)), '..', 'lam
 export interface AuthStackProps extends StackProps {
   readonly config: StageConfig;
   readonly settings: AuthSettings;
+  /**
+   * AWS19: the verified SES domain Cognito sends its emails with
+   * (DEVELOPER). Undefined keeps Cognito's own sender (COGNITO_DEFAULT).
+   */
+  readonly sesDomain?: string;
 }
 
 /**
@@ -98,6 +115,10 @@ export interface AuthStackProps extends StackProps {
  *     owner asks to recover the password (Supabase's admin API).
  *   - Two public app clients (web and app) with only the password flow
  *     (the one migration needs) and refresh tokens.
+ *   - Spanish email templates (AWS19); with `SES_DOMAIN` verified and out
+ *     of the SES sandbox, the emails leave through SES from the platform's
+ *     domain (email-stack.ts) and a Custom message trigger picks the email
+ *     of each event.
  *
  * Production users stay on Supabase Auth until the cutover (D60): the apps
  * use this pool only with AUTH_BACKEND=cognito.
@@ -110,10 +131,12 @@ export class AuthStack extends Stack {
   readonly migrateUserFunction: NodejsFunction;
   readonly preSignUpFunction: NodejsFunction;
   readonly supabaseSecret: secretsmanager.Secret;
+  /** Only with SES (AWS19): Cognito ignores a trigger's email otherwise. */
+  readonly customMessageFunction?: NodejsFunction;
 
   constructor(scope: Construct, id: string, props: AuthStackProps) {
     super(scope, id, props);
-    const { config, settings } = props;
+    const { config, settings, sesDomain } = props;
 
     this.supabaseSecret = new secretsmanager.Secret(this, 'SupabaseMigrationSecret', {
       description:
@@ -209,7 +232,7 @@ export class AuthStack extends Stack {
         requireLowercase: false,
         requireUppercase: false,
         requireSymbols: false,
-        tempPasswordValidity: Duration.days(3),
+        tempPasswordValidity: Duration.days(COGNITO_INVITATION_DAYS),
       },
       mfa: cognito.Mfa.OPTIONAL,
       // Cognito refuses a pool with an SMS configuration and optional MFA
@@ -219,13 +242,35 @@ export class AuthStack extends Stack {
       // accounts whose only MFA method is TOTP, so an account with SMS MFA
       // on gets aal1.
       mfaSecondFactor: { otp: true, sms: true, email: false },
-      // The wording of the Supabase SMS hook (packages/shared/src/copy/identity.ts).
+      // Emails: packages/shared/src/copy/cognito-email.ts (AWS19). Cognito
+      // uses this one template for confirmation, a new email and recovery,
+      // so it is the generic `code` email; with SES, the Custom message
+      // trigger below tells the three apart. SMS: the wording of the
+      // Supabase SMS hook (packages/shared/src/copy/identity.ts).
       userVerification: {
         emailStyle: cognito.VerificationEmailStyle.CODE,
-        emailSubject: 'Tu código de Transport',
-        emailBody: '{####} es tu código de Transport. No lo compartas con nadie.',
+        emailSubject: cognitoEmail('code').subject,
+        emailBody: cognitoEmail('code').html,
         smsMessage: '{####} es tu código de Transport. No lo compartas con nadie.',
       },
+      userInvitation: {
+        emailSubject: cognitoEmail('invitation').subject,
+        emailBody: cognitoEmail('invitation').html,
+        smsMessage: cognitoEmailCopy.invitationSms,
+      },
+      // AWS19: SES with the platform's domain once it is verified and out of
+      // the sandbox (email-stack.ts); until then Cognito's own sender.
+      ...(sesDomain
+        ? {
+            email: cognito.UserPoolEmail.withSES({
+              fromEmail: emailFromAddress(sesDomain),
+              fromName: EMAIL_FROM_NAME,
+              sesRegion: config.region,
+              sesVerifiedDomain: sesDomain,
+              configurationSetName: EMAIL_CONFIGURATION_SET,
+            }),
+          }
+        : {}),
       accountRecovery: cognito.AccountRecovery.PHONE_WITHOUT_MFA_AND_EMAIL,
       deletionProtection: config.stage === 'production',
       removalPolicy: settings.removalPolicy,
@@ -244,6 +289,23 @@ export class AuthStack extends Stack {
       this.preTokenFunction,
       cognito.LambdaVersion.V2_0,
     );
+
+    // AWS19: with SES, the email of each event in Spanish (confirmation, new
+    // email, recovery, invitation). Cognito takes emailSubject and
+    // emailMessage from a trigger only with DEVELOPER, so with its own
+    // sender there is no trigger and the templates above go out. It reads
+    // nothing: only its own logs.
+    if (sesDomain) {
+      this.customMessageFunction = this.triggerFunction('CustomMessage', 'custom-message.ts', {
+        description: 'Cognito custom message: the Spanish email of each event (AWS19)',
+        settings,
+      });
+      this.userPool.addTrigger(
+        cognito.UserPoolOperation.CUSTOM_MESSAGE,
+        this.customMessageFunction,
+      );
+      this.limitSendingToCognito(sesDomain);
+    }
 
     // SMS straight through End User Messaging (no SNS), with the
     // configuration set of AWS3.
@@ -331,6 +393,61 @@ export class AuthStack extends Stack {
         externalModules: ['@aws-sdk/*'],
       },
     });
+  }
+
+  /**
+   * AWS19: the sending authorization policy of the SES identity lets only
+   * Cognito, for this user pool and this account, send as the domain.
+   * Cognito with DEVELOPER sends through its service-linked role
+   * (AWSServiceRoleForAmazonCognitoIdp, created on the first deployment by
+   * the CloudFormation role, which may create it); the policy is the one
+   * the Cognito guide gives for a custom FROM address and keeps any other
+   * service principal out. CloudFormation has no resource for it, so a
+   * custom resource calls PutIdentityPolicy (create or replace) and
+   * DeleteIdentityPolicy when the stack stops using SES.
+   */
+  private limitSendingToCognito(domain: string): void {
+    const identityArn = `arn:${Aws.PARTITION}:ses:${Aws.REGION}:${Aws.ACCOUNT_ID}:identity/${domain}`;
+    const policy = Stack.of(this).toJsonString({
+      Version: '2012-10-17',
+      Statement: [
+        {
+          Sid: 'CognitoUserPoolOnly',
+          Effect: 'Allow',
+          Principal: { Service: 'email.cognito-idp.amazonaws.com' },
+          Action: ['ses:SendEmail', 'ses:SendRawEmail'],
+          Resource: identityArn,
+          Condition: {
+            StringEquals: { 'aws:SourceAccount': Aws.ACCOUNT_ID },
+            ArnLike: { 'aws:SourceArn': this.userPool.userPoolArn },
+          },
+        },
+      ],
+    });
+    const policyName = 'transport-cognito-only';
+    const put: cr.AwsSdkCall = {
+      service: 'SES',
+      action: 'PutIdentityPolicy',
+      parameters: { Identity: domain, PolicyName: policyName, Policy: policy },
+      physicalResourceId: cr.PhysicalResourceId.of(`transport-ses-policy-${domain}`),
+    };
+    const sendingPolicy = new cr.AwsCustomResource(this, 'SesSendingPolicy', {
+      onCreate: put,
+      onUpdate: put,
+      onDelete: {
+        service: 'SES',
+        action: 'DeleteIdentityPolicy',
+        parameters: { Identity: domain, PolicyName: policyName },
+      },
+      policy: cr.AwsCustomResourcePolicy.fromStatements([
+        new iam.PolicyStatement({
+          actions: ['ses:PutIdentityPolicy', 'ses:DeleteIdentityPolicy'],
+          resources: [identityArn],
+        }),
+      ]),
+      installLatestAwsSdk: false,
+    });
+    sendingPolicy.node.addDependency(this.userPool);
   }
 
   private appClient(id: string, name: string): cognito.UserPoolClient {
@@ -463,10 +580,15 @@ export class AuthStack extends Stack {
 
 /** AWS7 · Cognito. */
 export const authStacks: StackFactory = (scope, { config, env }) => {
+  // AWS19: Cognito uses SES only when deploy-aws.yml says the identity of
+  // SES_DOMAIN is verified and the account is out of the sandbox.
+  const email = resolveEmailSettings(scope);
+  const sesDomain = email.ready ? email.domain : undefined;
   const stack = new AuthStack(scope, 'TransportAuth', {
     env,
     config,
     settings: AUTH_SETTINGS[config.stage],
+    sesDomain,
     terminationProtection: config.stage === 'production',
     description:
       'Transport sign-in: Cognito user pool, pre token generation and migrate user triggers (AWS7)',
@@ -482,5 +604,16 @@ export const authStacks: StackFactory = (scope, { config, env }) => {
       if (sms instanceof Stack) stack.node.addDependency(sms);
     },
   });
+  // AWS19: with SES, the identity (TransportEmail) exists before the pool
+  // names it. Same reason as above for doing it once every stack exists.
+  if (sesDomain) {
+    Aspects.of(stack).add({
+      visit(node) {
+        if (node !== stack) return;
+        const emailStack = scope.node.tryFindChild(EMAIL_STACK_ID);
+        if (emailStack instanceof Stack) stack.node.addDependency(emailStack);
+      },
+    });
+  }
   return stack;
 };

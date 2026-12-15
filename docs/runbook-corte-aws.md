@@ -20,11 +20,27 @@ El ensayo en staging prueba la copia de datos, el acceso con Cognito, la lectura
 | ~~Ruta `/functions/v1/*` hacia las Lambdas (o `FUNCTIONS_URL`)~~ Hecho en AWS15: `<DATA_URL>/functions/v1/<nombre>` en el CloudFront de PostgREST; con `DATA_BACKEND=aws` la web y la app llaman ahí. Falta que los handlers acepten el token de Cognito (va con la credencial de servicio) | La web y la app armaban la URL de las funciones con `SUPABASE_URL` (AWS9) |
 | Web de producción en Amplify | El job `web` de deploy-aws.yml solo despliega a staging (AWS4) |
 | Build de la app con `EXPO_PUBLIC_AUTH_BACKEND=cognito`, `EXPO_PUBLIC_DATA_BACKEND=aws` y las URL de AWS, y una forma de obligar a actualizar | Las builds viejas siguen hablando con Supabase; después del corte sus escrituras fallarían |
-| ~~Correos de Cognito con SES y dominio propio~~ | Decisión de Mateo (2026-12-14): no hay dominio propio. Cognito sigue con su remitente por defecto (sin SES, 50 correos al día) y la web con la URL de Amplify. No bloquea el corte; el límite de 50 correos al día queda como riesgo conocido |
+| ~~Correos de Cognito con SES y dominio propio~~ **Código listo (AWS19), falta el dominio de Mateo** | El remitente de Cognito tiene un límite de 50 correos al día (AWS7). Con `SES_DOMAIN` vacío todo sigue con ese remitente; los pasos para activarlo están en [release.md §7.14](release.md#714-correos-de-cognito-con-ses-y-dominio-propio-aws19) (elegir el dominio, `SES_DOMAIN`, DNS, salida del sandbox) |
 | ~~AWS WAF delante de CloudFront y de las function URL~~ Hecho en AWS15 (las function URL solo responden por CloudFront). Falta: Mateo pide subir la cuota de Lambda a 1,000 para aplicar la concurrencia reservada, y revisar las métricas de WAF en el ensayo (release.md §7.12) | Límite de peticiones antes de abrir tráfico (AWS8, AWS9) |
-| `send-sms` y Stripe | Se quedaron en Supabase a propósito (Cognito manda sus SMS; Stripe está apagado por D24-E2). Revisar que nada más dependa de ellas |
+| ~~`send-sms` y Stripe~~ **Revisado (AWS19): nada más depende de ellas** | Ver §0.1. Lo único que depende de `send-sms` es la confirmación del teléfono, que en AWS hace Cognito (AWS12) |
 
 Cuando estén, se repite el ensayo de §3 con datos reales (§3.2) y se agenda la ventana.
+
+### 0.1 Revisión de `send-sms` y Stripe (AWS19, 2026-12-14)
+
+Hecha con `git grep` sobre `main` (`apps/`, `packages/`, `supabase/`, `infra/` y los workflows) y leyendo cada uso:
+
+- **`send-sms`:** su único llamador es el *Send SMS Hook* de Supabase Auth (Mateo lo activa en el panel, release.md §3.9). Supabase Auth lo usa al confirmar el teléfono: `auth.updateUser({ phone })` y `auth.verifyOtp({ type: 'phone_change' })` en la web ([apps/web/src/lib/auth/phone.ts](../apps/web/src/lib/auth/phone.ts)) y en la app ([apps/mobile/src/lib/auth-backend.ts](../apps/mobile/src/lib/auth-backend.ts)), según [packages/shared/src/phone-verification.ts](../packages/shared/src/phone-verification.ts). Ninguna migración, tarea de pg_cron ni otra función la llama (`net.http_post` solo va a `dispatch-notifications` e `import-sat-lists`). En AWS esa confirmación la hace Cognito con su propio SMS (End User Messaging, AWS7) y su flujo de verificación de atributos, que conecta AWS12; [infra/functions/edge/catalog.ts](../infra/functions/edge/catalog.ts) la deja fuera por eso. Más allá del flujo de teléfono de AWS12, nada se rompe al apagar Supabase.
+- **Stripe (`billing-checkout`, `billing-portal`, `stripe-webhook`):** ni la web ni la app las llaman (no hay `functions.invoke` ni URL hacia ellas; `/admin/suscripciones` solo redirige, D24-E2). Ninguna tarea de pg_cron ni trigger las invoca. Solo aparecen en CI (pruebas de Deno), en `catalog.ts` (no portadas) y en las RPC de servicio de la migración de cobro, que nadie llama mientras Stripe esté apagado. Se mueven cuando vuelva la suscripción (§9).
+
+### 0.2 Testers con el APK de Android
+
+Hoy hay testers con un APK de Android (build de EAS `830050bc`, environment `production`) que apunta a Supabase. En el corte, cuando Supabase quede en solo lectura (§4, T-0), esa build deja de poder escribir: no podrá publicar, ofertar, mandar mensajes ni subir archivos. El día del corte hay que hacer una de dos cosas, y decidirla antes de agendar la ventana:
+
+1. Darles la build con las variables de AWS (AWS17) antes de T+50 y pedirles que instalen esa; o
+2. Mantener Supabase en solo lectura con un aviso en la app vieja (el canal de soporte de JP) hasta que todos tengan la nueva.
+
+El aviso de §1 (72 horas antes) debe decirles cuál de las dos aplica.
 
 ## 1. Ventana
 
@@ -169,7 +185,7 @@ Lo que dejaron pendiente los PR #146 a #159, agrupado. "Corte" quiere decir que 
 | `documents` e `invoices` a S3; `shared-document-url` y CFDI sobre S3 (subir el XML y el PDF con URL firmada por el tope de 6 MB) | AWS6, AWS9 |
 | ~~Ruta `/functions/v1/*` en CloudFront o `FUNCTIONS_URL` en los clientes~~ Hecho (AWS15) | AWS9 |
 | Web de producción en Amplify y la URL de Amplify en `WEB_REFERERS` (Location) y `webOrigins` (S3) | AWS2, AWS4, AWS6 |
-| ~~SES con dominio propio para los correos de Cognito~~ Sin dominio propio por decisión de Mateo (2026-12-14): se queda el remitente de Cognito | AWS7 |
+| ~~SES con dominio propio para los correos de Cognito~~ Código en AWS19 (stack `TransportEmail`, plantillas en español, activación con `SES_DOMAIN`). Falta: que Mateo elija el dominio y haga los pasos de release.md §7.14 | AWS7, AWS19 |
 | ~~AWS WAF con límite de peticiones delante de CloudFront y de las function URL~~ Hecho (AWS15); concurrencia reservada lista, se aplica cuando Mateo suba la cuota de Lambda (hoy 10 en las dos cuentas) | AWS8, AWS9 |
 | ~~Refrescar el token de Cognito y guardar las cookies en el proxy de la web~~ Hecho en AWS12 | AWS8, AWS12 |
 | Decidir con Mateo si el admin y Logística vuelven a escribir su código cada hora con Cognito. AWS12 lo dejó igual (cada hora): D46 pide el código por sesión, pero un refresh no dice nada de la sesión y no hay forma segura de dar `aal2` a un token refrescado (release.md §7.6) | AWS7, AWS12 |
@@ -190,7 +206,7 @@ Lo que dejaron pendiente los PR #146 a #159, agrupado. "Corte" quiere decir que 
 | Revisar si la escritora de staging se pausa con pg_cron (métrica `ServerlessDatabaseCapacity`) | AWS5 |
 | Certificado propio con TLS 1.2 mínimo y dominio propio | AWS4, AWS8 |
 | Llave de Location para búsquedas desde la app, si se usa | AWS2 |
-| Mover Stripe cuando vuelva la suscripción | AWS9 |
+| Mover Stripe cuando vuelva la suscripción (AWS19 revisó que hoy nada lo llama, §0.1) | AWS9 |
 | Revisar el aviso de vulnerabilidad de Next.js 16.4.1 | AWS4 |
 
 ### Por verificar en staging

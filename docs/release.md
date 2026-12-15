@@ -353,7 +353,7 @@ Pasos de Mateo, **en staging primero**:
 
 1. **Llenar el secreto de la migración:** Secrets Manager → `SupabaseMigrationSecret…` → _Retrieve secret value_ → _Edit_ → texto plano `{"url":"https://<proyecto>.supabase.co","anonKey":"<llave anon>","serviceRoleKey":"<llave service role>"}`. La llave anon la usa el inicio de sesión; la service role (AWS12) solo la usan *Pre sign-up* y la recuperación para buscar cuentas con `GET /auth/v1/admin/users`, desde Lambdas que solo invoca Cognito. Sin `serviceRoleKey` el registro en Cognito queda cerrado y la recuperación de cuentas no movidas no funciona. Hasta llenar el secreto el inicio de sesión rechaza a todos. Solo acepta URLs `https://`. Al apagar Supabase (runbook §7) el secreto se vacía y la llave service role se rota.
 2. **Probar con una cuenta de prueba:** con las variables `AUTH_BACKEND=cognito`, `COGNITO_REGION=us-east-1` y `COGNITO_WEB_CLIENT_ID=<…/web-client-id>` en una web local, entrar con una cuenta que exista en Supabase. Cognito → _Users_ debe mostrarla con `custom:app_user_id` igual a su id de Supabase. Sin PostgREST (AWS8) la web todavía no muestra los datos de esa sesión.
-3. **Correos:** Cognito manda los códigos por correo con su remitente propio (límite de 50 al día). Decisión de Mateo del 2026-12-14: no hay dominio propio, así que Cognito sigue con ese remitente y sin SES; si el volumen pasa de 50 correos al día se revisa.
+3. **Correos:** Cognito manda los códigos por correo con su remitente propio (límite de 50 al día). Mateo decidió el 2026-12-14 no tener dominio propio por ahora; después pidió dejar listo el envío con Amazon SES (AWS19) para cuando lo haya. Mientras `SES_DOMAIN` esté vacía, Cognito sigue con su remitente y sin SES ([§7.14](#714-correos-de-cognito-con-ses-y-dominio-propio-aws19)).
 4. **Admin y Logística:** sus cuentas tienen TOTP en Supabase y el trigger no las migra (quien conozca la contraseña podría activar su propio TOTP en Cognito). Se mueven a mano en el ensayo del corte (AWS11): `aws cognito-idp admin-create-user` con su correo verificado, `custom:app_user_id` = su id de Supabase y `--message-action SUPPRESS`; luego entran con "¿Olvidaste tu contraseña?" (con Cognito desde AWS12) y activan TOTP en `/segundo-factor`.
 
 Riesgos y límites:
@@ -589,3 +589,55 @@ Si falla:
 | `JwksSyncResource` falla con "service key" | La llave de `/transport/service-token/verify-key-arns` no es RSA de firma con RS256, o el rol de `JwksSync` no la puede leer |
 | Una Lambda registra `service token failed` (`AccessDeniedException`) | Su rol no tiene la etiqueta `transport-service-token = sign` o `kms:Sign` sobre la llave de firma actual; revisar que su stack se desplegó después de `TransportServiceToken` |
 | PostgREST responde 401 al token de servicio | El JWKS del secreto no tiene la llave de firma (reiniciar PostgREST después del despliegue) o la llave de firma no está en la lista de confianza |
+
+### 7.14 Correos de Cognito con SES y dominio propio (AWS19)
+
+Cognito manda correos al registrarse (código de confirmación), al cambiar el correo, al recuperar la contraseña y al invitar una cuenta creada por el admin. Con su remitente propio (`no-reply@verificationemail.com`) el tope es de 50 correos al día por grupo de usuarios; con el registro y la recuperación en Cognito (AWS12) eso no alcanza. Con Amazon SES y el dominio de la plataforma el tope es el de la cuenta de SES.
+
+**Qué hay en el código:**
+
+- Los textos de los cuatro correos, en español, en [cognito-email.ts](../packages/shared/src/copy/cognito-email.ts). El trigger *Custom message* ([custom-message.ts](../infra/src/lambda/auth/custom-message.ts)) elige el correo según el evento; sin él, Cognito usaría el mismo texto para la confirmación, el cambio de correo y la recuperación. Solo traen el código, sin enlaces. Los SMS no cambian. Cognito solo acepta el correo de un trigger cuando manda por SES (`DEVELOPER`), así que el trigger existe solo entonces. Con el remitente de Cognito salen las plantillas del grupo de usuarios: un correo genérico con el código ("Tu código de Transport") para la confirmación, el cambio de correo y la recuperación, porque Cognito usa una sola plantilla para los tres, y la invitación.
+- El stack `TransportEmail` ([email-stack.ts](../infra/src/stacks/email-stack.ts)), que **solo existe si la variable `SES_DOMAIN` tiene un dominio**: la identidad del dominio en SES con DKIM (Easy DKIM, llaves de 2048 bits), un MAIL FROM propio (`mail.<dominio>`), el configuration set `transport-cognito-email` (TLS obligatorio, lista de supresión de rebotes y quejas) que manda los rebotes y las quejas a un tema de SNS cifrado, y dos alarmas de reputación de la cuenta (rebotes desde 5 % y quejas desde 0.1 %, los niveles en los que SES revisa una cuenta) en el mismo tema.
+- En `TransportAuth`: cuando el dominio ya está verificado y la cuenta salió del sandbox de SES, Cognito pasa a `DEVELOPER` con el remitente `Transport <no-reply@<dominio>>` y el configuration set. La identidad queda con una política de envío que solo deja mandar a Cognito, para este grupo de usuarios y esta cuenta.
+
+**Cuándo cambia Cognito de remitente.** Deploy AWS revisa en cada despliegue, en el paso "Check SES for the Cognito emails", dos cosas: que la identidad del dominio esté verificada (`aws sesv2 get-email-identity`, `VerifiedForSendingStatus`) y que la cuenta tenga acceso de producción en SES (`aws sesv2 get-account`, `ProductionAccessEnabled`). Solo con las dos cambia Cognito a SES. Si falta una, Cognito sigue con su remitente, el job sale en verde con un aviso y el resumen del job muestra los registros DNS que faltan. Así ningún despliegue deja a Cognito con un remitente que no puede mandar: en el sandbox SES solo entrega a direcciones verificadas, y el registro y la recuperación dejarían de llegarle a todos los demás.
+
+**Pasos de Mateo, en orden** (primero en `staging`, luego en `production`; cada cuenta de AWS tiene su propia identidad y su propio sandbox):
+
+1. **Elegir el dominio** con JP. Puede ser el de la web o un subdominio solo para correo (por ejemplo `correo.<dominio>`). El remitente será `no-reply@<ese dominio>`. Si el dominio ya manda correo con otro servicio (Google Workspace, Resend), SES convive con él: solo se agregan registros.
+2. **Poner la variable:** GitHub → Settings → Environments → `staging` → _Variables_ → `SES_DOMAIN` = el dominio, sin `https://` ni `@` (por ejemplo `ejemplo.mx`). No es secreto.
+3. **Desplegar:** Actions → Deploy AWS → Run workflow → `staging` (o esperar el siguiente merge a `main`). El job crea `TransportEmail` y Cognito sigue con su remitente.
+4. **Publicar en el DNS del dominio** los registros que imprime el resumen del job (también son las salidas del stack `TransportEmail` en CloudFormation):
+
+   | Tipo | Nombre | Valor | Salidas |
+   | --- | --- | --- | --- |
+   | CNAME (3) | `<token>._domainkey.<dominio>` | `<token>.dkim.amazonses.com` | `DkimRecord1Name`/`Value` a `DkimRecord3Name`/`Value` |
+   | MX | `mail.<dominio>` | `10 feedback-smtp.us-east-1.amazonses.com` | `MailFromMxName`/`Value` |
+   | TXT (SPF) | `mail.<dominio>` | `v=spf1 include:amazonses.com ~all` | `MailFromSpfName`/`Value` |
+   | TXT (DMARC) | `_dmarc.<dominio>` | `v=DMARC1; p=none; adkim=r; aspf=r` | `DmarcName`/`Value` |
+
+   Los tres CNAME de DKIM son distintos en cada cuenta: con el mismo dominio en staging y en producción se publican los seis. El MX y el SPF del MAIL FROM son iguales en las dos. El DMARC solo si el dominio no tiene uno; si ya tiene, se deja el suyo. Algunos paneles de DNS agregan el dominio solos: en ese caso se escribe solo la parte de antes (`<token>._domainkey`, `mail`, `_dmarc`).
+5. **Esperar la verificación:** SES revisa el DNS solo; suele tardar minutos y puede tardar hasta 72 horas. Comprobación: SES → _Identities_ → el dominio dice _Verified_ y DKIM _Successful_; o `aws sesv2 get-email-identity --email-identity <dominio> --query '[VerifiedForSendingStatus,DkimAttributes.Status,MailFromAttributes.MailFromDomainStatus]'` con una sesión de esa cuenta: `[true, "SUCCESS", "SUCCESS"]`.
+6. **Pedir la salida del sandbox de SES:** SES → _Account dashboard_ → _Request production access_, en us-east-1. Datos sugeridos: tipo de correo _Transactional_; sitio, la URL de la web; caso de uso: "Correos transaccionales de una plataforma de transporte de carga en México (piloto Monterrey–Guadalajara): códigos de confirmación de cuenta, recuperación de contraseña e invitaciones, enviados por Amazon Cognito solo a usuarios que se registran o que invita un administrador. No mandamos publicidad ni listas compradas. Volumen esperado: menos de 1,000 correos al mes. Los rebotes y quejas van a un tema de SNS con alarmas, y la lista de supresión de la cuenta y la del configuration set evitan volver a mandar a direcciones que rebotaron o se quejaron." AWS responde en uno o dos días hábiles; puede pedir más datos.
+7. **Desplegar otra vez** (Run workflow o el siguiente merge). Con la identidad verificada y el acceso de producción, el paso "Check SES for the Cognito emails" dice `ready` y Cognito cambia a SES.
+8. **Comprobar:**
+   - Cognito → el grupo de usuarios → _Authentication methods_ → _Email_: dice _Send email from Amazon SES_, el remitente `no-reply@<dominio>` y el configuration set `transport-cognito-email`.
+   - Registrar una cuenta de prueba con un correo real (o pedir la recuperación de contraseña de una cuenta de prueba) y revisar que llegue el correo en español con el código, de `no-reply@<dominio>`, y que en el correo recibido (_Mostrar original_ en Gmail) diga `DKIM: PASS`, `SPF: PASS` y `DMARC: PASS`.
+   - Suscribirse al tema de los rebotes y las alarmas: SNS → el tema de la salida `EmailEventsTopicArn` → _Create subscription_ → correo de Mateo → confirmar el correo que llega.
+   - Para probar el aviso de rebote sin dañar la reputación: SES → _Identities_ → el dominio → _Send test email_ a `bounce@simulator.amazonses.com` con el configuration set `transport-cognito-email`; llega un aviso al tema.
+9. Repetir 2 a 8 en `production` (Deploy AWS → Run workflow → `production`). Producción sigue en Supabase hasta el corte: nadie usa este grupo de usuarios hasta entonces.
+
+**DMARC más estricto:** después de unas semanas sin fallas, se puede pasar a `p=quarantine`. Es un cambio de DNS, no del código.
+
+**Para volver al remitente de Cognito:**
+
+1. Vaciar `SES_DOMAIN` en el environment y desplegar (Run workflow). Cognito vuelve a `COGNITO_DEFAULT`, se quita el trigger *Custom message* y la política de envío de la identidad se borra.
+2. Ese despliegue **no borra** `TransportEmail`: `cdk deploy --all` solo despliega los stacks que están en la app y deja los viejos como están (§7.3, rollback). La identidad, el tema, la llave de KMS y las alarmas siguen ahí y cobran poco, pero cobran. Para quitarlos, cuando el paso 1 terminó en verde: CloudFormation → `TransportEmail` → _Delete_. En `production` el stack tiene protección contra borrado: primero _Stack actions_ → _Edit termination protection_ → desactivarla. El orden importa: si se borra antes del paso 1, Cognito se queda apuntando a una identidad que ya no existe y deja de mandar correos.
+3. Los registros DNS pueden quedarse; si se vuelve a poner el mismo dominio, los CNAME de DKIM cambian y hay que publicar los nuevos.
+
+**Por verificar:**
+
+- Si Cognito rechaza `DEVELOPER` con una identidad que aún no está verificada (el paso de Deploy AWS lo evita en cualquier caso).
+- Que el rol de CloudFormation cree el rol vinculado a servicio de Cognito (`AWSServiceRoleForAmazonCognitoIdp`) en el primer despliegue con SES; hoy tiene `AdministratorAccess` (§9 de [plan-aws.md](plan-aws.md)), que lo permite. Cuando se reduzca ese rol, debe conservar `iam:CreateServiceLinkedRole` para Cognito.
+- El tope diario y por segundo que AWS dé al salir del sandbox (SES → _Account dashboard_).
+

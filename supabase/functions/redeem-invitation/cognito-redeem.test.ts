@@ -125,9 +125,7 @@ class World {
       }
       case 'cancel_cognito_operator_service': {
         const email = String(args.p_email);
-        if (args.p_nonce === null || this.tickets.get(email) === args.p_nonce) {
-          this.tickets.delete(email);
-        }
+        if (this.tickets.get(email) === args.p_nonce) this.tickets.delete(email);
         return !this.rows.has(id);
       }
       case 'redeem_operator_invitation_service':
@@ -164,14 +162,14 @@ class World {
     },
   };
 
-  redeem(body: unknown = operatorBody): Promise<Response> {
+  redeem(body: unknown = operatorBody, deps = this.deps): Promise<Response> {
     return handleRedeem(
       new Request('http://functions.test/redeem-invitation', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       }),
-      this.deps,
+      deps,
     );
   }
 
@@ -307,6 +305,48 @@ Deno.test('cognito: an unknown outcome keeps the account, and a later retry reco
   assert.equal((await w.redeem()).status, 200);
   w.assertRedeemed();
   assert.notEqual(w.byEmail(EMAIL)?.username, leftover?.username);
+});
+
+Deno.test('cognito: a slow retry never cancels the one that replaced the leftover', async () => {
+  // Both retries read the same leftover; the second cancels it only after the
+  // first removed it, created its own account and issued its ticket.
+  const w = new World();
+  w.addUser(EMAIL, PROFILE_ID, 0);
+  const gate = () => {
+    let open = () => {};
+    const passed = new Promise<void>((resolve) => (open = resolve));
+    return { open, passed };
+  };
+  const slowAtCancel = gate();
+  const ticketIssued = gate();
+  const slowDone = gate();
+  const { fetch } = w.deps;
+  const slow: Dependencies = {
+    ...w.deps,
+    fetch: async (url, init) => {
+      if (url.endsWith('cancel_cognito_operator_service')) {
+        slowAtCancel.open();
+        await ticketIssued.passed;
+      }
+      return fetch(url, init);
+    },
+  };
+  w.deps.fetch = async (url, init) => {
+    if (url.endsWith('redeem_operator_invitation_cognito_service')) {
+      ticketIssued.open();
+      await slowDone.passed;
+    }
+    return fetch(url, init);
+  };
+  const slowAnswer = w.redeem(operatorBody, slow).then((response) => {
+    slowDone.open();
+    return response;
+  });
+  await slowAtCancel.passed;
+  const fastAnswer = await w.redeem();
+  assert.deepEqual(await answerOf(await slowAnswer), [409, 'redeem_in_progress']);
+  assert.equal(fastAnswer.status, 200);
+  w.assertRedeemed();
 });
 
 Deno.test('cognito: an old account that Postgres knows is never removed', async () => {

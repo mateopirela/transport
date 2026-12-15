@@ -28,7 +28,7 @@ import type {
   OperatorRedeemValues,
 } from '../../../packages/shared/src/schemas/redeem.ts';
 import type { Logger } from '../../../packages/shared/src/observability/logger.ts';
-import { isInvalidInvitation, randomNonce, UpstreamError } from './upstream.ts';
+import { isInvalidInvitation, UpstreamError } from './upstream.ts';
 
 export type AccountErrorReason =
   /** The username already has an account in Cognito. */
@@ -118,6 +118,20 @@ const reasonOf = (error: unknown): AccountErrorReason =>
 /** Cognito passwords have no whitespace (`[\S]+`); ours may. */
 const cognitoRefuses = (password: string) => /\s/u.test(password);
 
+/**
+ * The nonce of an attempt's provisioning ticket, from the random id of the
+ * account it creates. So whoever finds the account later can cancel that
+ * attempt's ticket and no other: two retries may clean up the same leftover
+ * while one of them already issued its own. The id is as unguessable as a
+ * random nonce, and no user can present one: on AWS only the service role
+ * writes auth.users with a nonce (cognito_sync_account drops it).
+ */
+async function ticketNonce(userId: string): Promise<string> {
+  const bytes = new TextEncoder().encode(`operator-invitation:${userId.toLowerCase()}`);
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 async function retry(action: () => Promise<void>): Promise<void> {
   for (let attempt = 1; ; attempt += 1) {
     try {
@@ -167,7 +181,7 @@ async function claimAccount(
       const orphan = await rpc('cancel_cognito_operator_service', {
         p_user_id: existing.userId,
         p_email: input.email,
-        p_nonce: null,
+        p_nonce: await ticketNonce(existing.userId),
       });
       if (orphan !== true) return { refused: 'taken' };
       await accounts.remove(existing.username);
@@ -186,7 +200,7 @@ export async function redeemOperatorWithCognito(
 
   const authEmail = phoneAuthEmail(phone);
   const userId = crypto.randomUUID();
-  const nonce = randomNonce();
+  const nonce = await ticketNonce(userId);
   const refused = (reason: string) => log.info('redeem refused', { kind: 'operator', reason });
   const phoneTaken = () => rpc('operator_phone_taken_service', { p_phone: phone });
 

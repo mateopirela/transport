@@ -67,7 +67,7 @@ select set_config('request.jwt.claims', '{"role": "authenticated", "token_use": 
 select throws_ok($$ select public.operator_phone_taken_service('+528122000002') $$, '42501', 'service role required');
 select throws_ok($$ select pg_temp.redeem('b2200000-0000-4000-8000-000000000010', '+528122000010', repeat('n', 64)) $$,
   '42501', 'service role required');
-select throws_ok($$ select public.cancel_cognito_operator_service('b2200000-0000-4000-8000-000000000010', 'x@y.z') $$,
+select throws_ok($$ select public.cancel_cognito_operator_service('b2200000-0000-4000-8000-000000000010', 'x@y.z', 'n') $$,
   '42501', 'service role required');
 select throws_ok($$ select public.operator_login_email_service('b2200000-0000-4000-8000-000000000002') $$,
   '42501', 'service role required');

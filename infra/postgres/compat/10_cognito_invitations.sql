@@ -129,12 +129,13 @@ comment on function public.redeem_operator_invitation_cognito_service(text, uuid
 
 -- Step 3. True: the account is not in Postgres and can no longer get in, so
 -- its Cognito user may be deleted. False: it is there (the redemption did
--- commit) and must stay. With p_nonce, only the ticket of that attempt;
--- without it, any ticket of the phone (an account an old attempt left).
+-- commit) and must stay. Only the ticket of that attempt (p_nonce, derived
+-- from p_user_id by the function): another attempt with the same phone may be
+-- running, and its ticket is not this one's to cancel.
 create or replace function public.cancel_cognito_operator_service(
   p_user_id uuid,
   p_email text,
-  p_nonce text default null
+  p_nonce text
 )
 returns boolean
 language plpgsql
@@ -145,13 +146,13 @@ begin
   if (select auth.role()) is distinct from 'service_role' then
     raise exception 'service role required' using errcode = '42501';
   end if;
-  if p_user_id is null or p_email is null then
-    raise exception 'p_user_id and p_email are required' using errcode = '22023';
+  if p_user_id is null or p_email is null or p_nonce is null then
+    raise exception 'p_user_id, p_email and p_nonce are required' using errcode = '22023';
   end if;
   -- Waits for a redemption that already consumed the ticket.
   delete from public.operator_provisioning_tickets t
   where t.email = lower(p_email)
-    and (p_nonce is null or t.nonce_hash = extensions.digest(p_nonce, 'sha256'));
+    and t.nonce_hash = extensions.digest(p_nonce, 'sha256');
   -- A new statement, so it sees what that redemption committed.
   return not exists (select 1 from auth.users u where u.id = p_user_id);
 end;

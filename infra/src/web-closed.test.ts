@@ -19,7 +19,8 @@ beforeAll(() => {
   };
   fake('aws', 'case "$2" in env) echo "$ENVIRONMENTS" ;; *) echo "$DEPLOYMENTS" ;; esac');
   // The status is the start of the host name: https://401-a--web.amplify.app.
-  fake('curl', 'for url; do :; done; url=${url#https://}; printf %s "${url%%-*}"');
+  // The redirect is REDIRECT.
+  fake('curl', 'for url; do :; done; url=${url#https://}; printf "%s %s" "${url%%-*}" "$REDIRECT"');
 });
 afterAll(() => {
   rmSync(bin, { recursive: true, force: true });
@@ -27,7 +28,13 @@ afterAll(() => {
 
 const web = (host: string) => `https://${host}--web.amplify.app`;
 
-function run(hosts: string[], extra: object = {}, environments: unknown[] = [], actions = 'false') {
+function run(
+  hosts: string[],
+  extra: object = {},
+  environments: unknown[] = [],
+  actions = 'false',
+  redirect = '',
+) {
   const { status, stdout } = spawnSync(
     'bash',
     [join(root, 'scripts/amplify-web-closed.sh'), 'web'],
@@ -37,6 +44,7 @@ function run(hosts: string[], extra: object = {}, environments: unknown[] = [], 
         ...process.env,
         PATH: `${bin}${delimiter}${process.env.PATH ?? ''}`,
         GITHUB_ACTIONS: actions,
+        REDIRECT: redirect,
         ENVIRONMENTS: JSON.stringify({ environments }),
         DEPLOYMENTS: JSON.stringify({
           deployments: hosts.map((host) => ({ DomainName: web(host) })),
@@ -63,6 +71,24 @@ describe('amplify-web-closed.sh', () => {
     expect(result.status).toBe(1);
     expect(result.stdout).toContain(`${web(host)} (${host.slice(0, 3)})`);
     expect(result.stdout).toContain('1 of 2 addresses');
+  });
+
+  it("passes an address that Amplify's access control sends to sign in", () => {
+    const signIn = 'https://us-east-1.signin.aws/platform/authorize?request_uri=token';
+    expect(run(['302-a'], {}, [], 'false', signIn).status).toBe(0);
+    // The same target with another status is not how access control answers.
+    expect(run(['200-a'], {}, [], 'false', signIn).status).toBe(1);
+  });
+
+  it.each([
+    '',
+    'https://302-a--web.amplify.app/cliente',
+    'https://us-east-1.signin.aws.example.com/platform/authorize?x=1',
+    'https://example.com/?next=https://us-east-1.signin.aws/platform/authorize?',
+  ])('refuses a 302 to anywhere else (%s)', (redirect) => {
+    const result = run(['302-a'], {}, [], 'false', redirect);
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain(`${web('302-a')} (302)`);
   });
 
   it('keeps the open addresses out of the public log of a workflow', () => {

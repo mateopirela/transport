@@ -8,8 +8,10 @@
 #
 # Only reads: lists the app's environments and deployments and asks each
 # address for /login with no credentials. Closed is 401, 403, 404 or 410
-# (password, access control, deleted). Anything else counts as open, also an
-# address that does not answer: the real data waits until a person looks.
+# (password, deleted) or a 302 to the sign-in of IAM Identity Center, which is
+# how Amplify's access control answers. Anything else, any other redirect too,
+# counts as open, also an address that does not answer: the real data waits
+# until a person looks.
 set -euo pipefail
 
 app=${1:?usage: amplify-web-closed.sh <app>}
@@ -36,10 +38,12 @@ while read -r url; do
     https://*.amplify.app) ;;
     *) open+=("$url (unexpected address)"); continue ;;
   esac
-  status=$(curl -s -o /dev/null -w '%{http_code}' --retry 2 --max-time 30 "$url/login" < /dev/null || true)
-  case "$status" in
-    401 | 403 | 404 | 410) ;;
-    *) open+=("$url ($status)") ;;
+  answer=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' --retry 2 --max-time 30 "$url/login" < /dev/null || true)
+  case "$answer" in
+    '401 '* | '403 '* | '404 '* | '410 '*) ;;
+    '302 https://us-east-1.signin.aws/platform/authorize?'*) ;;
+    # Only the status: the rest of a redirect may carry a request token.
+    *) open+=("$url (${answer%% *})") ;;
   esac
 done <<< "$urls"
 

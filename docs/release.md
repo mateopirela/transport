@@ -535,7 +535,8 @@ Si falla:
 | "The dump is at migration X and staging at Y" | Correr Deploy AWS de ese entorno con el mismo commit y repetir |
 | La tarea falla con `violates foreign key constraint` | El origen cambió entre el dump y la exportación de cuentas (solo pasa si se copia sin solo lectura). Repetir; en el corte el origen está en solo lectura |
 | "file(s) of storage.objects are missing in S3" | Un archivo con fila en `storage.objects` no estaba en Supabase Storage o no subió. El log dice cuántos; repetir el paso (sync solo manda lo que falta) |
-| El E2E falla al entrar | Log de Cognito y de PostgREST; revisar que el paso "Cognito users for the demo accounts" haya creado las seis cuentas |
+| "addresses of transport-web do not ask for a password" | Hay despliegues de la web de staging abiertos. Con `source = demo` es solo un aviso; con `supabase` la copia se detiene antes de leer el origen. Cerrarlos (runbook §9, "De AWS16") |
+| El E2E falla al entrar | Log de Cognito y de PostgREST; revisar que el paso "Cognito users for the demo accounts" haya creado las ocho cuentas |
 
 ### 7.12 Ruta de funciones y AWS WAF (AWS15)
 

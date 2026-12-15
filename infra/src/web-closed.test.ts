@@ -27,7 +27,7 @@ afterAll(() => {
 
 const web = (host: string) => `https://${host}--web.amplify.app`;
 
-function run(hosts: string[], extra: object = {}, environments: unknown[] = []) {
+function run(hosts: string[], extra: object = {}, environments: unknown[] = [], actions = 'false') {
   const { status, stdout } = spawnSync(
     'bash',
     [join(root, 'scripts/amplify-web-closed.sh'), 'web'],
@@ -36,6 +36,7 @@ function run(hosts: string[], extra: object = {}, environments: unknown[] = []) 
       env: {
         ...process.env,
         PATH: `${bin}${delimiter}${process.env.PATH ?? ''}`,
+        GITHUB_ACTIONS: actions,
         ENVIRONMENTS: JSON.stringify({ environments }),
         DEPLOYMENTS: JSON.stringify({
           deployments: hosts.map((host) => ({ DomainName: web(host) })),
@@ -62,6 +63,13 @@ describe('amplify-web-closed.sh', () => {
     expect(result.status).toBe(1);
     expect(result.stdout).toContain(`${web(host)} (${host.slice(0, 3)})`);
     expect(result.stdout).toContain('1 of 2 addresses');
+  });
+
+  it('keeps the open addresses out of the public log of a workflow', () => {
+    const result = run(['200-a'], {}, [], 'true');
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain('1 of 1 addresses');
+    expect(result.stdout).not.toContain(web('200-a'));
   });
 
   it('refuses an open environment address, an empty list and an incomplete one', () => {

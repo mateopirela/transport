@@ -44,7 +44,8 @@ while read -r url; do
 done <<< "$urls"
 
 if [ "${#open[@]}" -gt 0 ]; then
-  printf '%s\n' "${open[@]}"
+  # The addresses stay out of the workflow's log, which anybody can read.
+  if [ "${GITHUB_ACTIONS:-}" != true ]; then printf '%s\n' "${open[@]}"; fi
   echo "::error::${#open[@]} of $total addresses of $app do not ask for a password (docs/runbook-corte-aws.md §9, De AWS16)."
   exit 1
 fi

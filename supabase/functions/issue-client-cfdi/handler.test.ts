@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { syntheticCfdi } from '../../../packages/shared/src/freight/cfdi-fixtures.ts';
 import { createLogger } from '../../../packages/shared/src/observability/logger.ts';
 import type { UploadDependencies } from '../_shared/cfdi-upload.ts';
+import type { ObjectStore } from '../_shared/object-store.ts';
 import { handleIssueClientCfdi } from './handler.ts';
 import { cfdiProviderFromEnv, manualProvider } from './provider.ts';
 
@@ -151,4 +152,63 @@ Deno.test('the provider is manual unless a known PAC and its key are set', async
   assert.deepEqual(await manualProvider.cancel('x', 'y'), { status: 'manual' });
   assert.equal(await manualProvider.getPdf('x'), null);
   assert.equal(await manualProvider.getXml('x'), null);
+});
+
+Deno.test('a direct-upload step (AWS14) is the admin upload to S3, not an issue', async () => {
+  const signed: string[] = [];
+  const { deps, urls } = setup({ STORAGE_BACKEND: 'aws' });
+  const files: ObjectStore = {
+    presignPut: (input) => {
+      signed.push(input.key);
+      return Promise.resolve({ url: `https://files.test/${input.key}`, headers: {} });
+    },
+    presignGet: () => Promise.reject(new Error('not used')),
+    head: () => Promise.resolve(null),
+    read: () => Promise.resolve(null),
+    confirm: () => Promise.resolve(),
+  };
+  const response = await handleIssueClientCfdi(
+    new Request('http://functions.test/issue-client-cfdi', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer admin-jwt', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ step: 'sign', tripId: TRIP, xmlSize: 100, pdfSize: 100 }),
+    }),
+    { ...deps, files },
+  );
+  assert.equal(response.status, 200);
+  assert.deepEqual(signed, [
+    `invoices/${TRIP}/fulmis_to_client/${OBJECT}.xml`,
+    `invoices/${TRIP}/fulmis_to_client/${OBJECT}.pdf`,
+  ]);
+  // Only an admin with the second factor gets the URLs.
+  assert.ok(urls.includes('http://supabase.test/rest/v1/rpc/is_admin'));
+
+  const { deps: aal1 } = setup({ STORAGE_BACKEND: 'aws' }, false);
+  const refused = await handleIssueClientCfdi(
+    new Request('http://functions.test/issue-client-cfdi', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer admin-jwt', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ step: 'sign', tripId: TRIP, xmlSize: 100, pdfSize: 100 }),
+    }),
+    { ...aal1, files },
+  );
+  assert.equal(refused.status, 404);
+  assert.equal(signed.length, 2);
+});
+
+Deno.test('an oversized JSON body without a length is answered, not left hanging', async () => {
+  const { deps, urls } = setup({ STORAGE_BACKEND: 'aws' });
+  const body = new ReadableStream<Uint8Array>({
+    pull: (controller) => controller.enqueue(new Uint8Array(3000)),
+  });
+  const response = await handleIssueClientCfdi(
+    new Request('http://functions.test/issue-client-cfdi', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer admin-jwt', 'Content-Type': 'application/json' },
+      body,
+    }),
+    deps,
+  );
+  assert.equal(response.status, 409);
+  assert.equal(urls.length, 0);
 });

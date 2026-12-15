@@ -8,6 +8,7 @@ import {
   parseStoredDataApi,
   presignGet,
   presignPut,
+  uploadHeaders,
 } from './aws.js';
 
 // Presigning is local computation: fake credentials, no network.
@@ -39,7 +40,16 @@ describe('presigned upload URL', () => {
       'content-type',
       'host',
       'if-none-match',
+      'x-amz-tagging',
     ]);
+    // AWS14: the pending tag is a signed header (S3 reads tags only from the
+    // header), never a query parameter the client could leave out.
+    expect(url.searchParams.has('x-amz-tagging')).toBe(false);
+    expect(uploadHeaders('application/pdf')).toEqual({
+      'Content-Type': 'application/pdf',
+      'If-None-Match': '*',
+      'x-amz-tagging': 'transport-upload=pending',
+    });
     // The owner travels in the signed query string, so it cannot be changed.
     expect(url.searchParams.get('x-amz-meta-owner')).toBe('a8700000-0000-4000-8000-000000000001');
     // No checksum of an empty body (it would make every upload fail).

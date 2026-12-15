@@ -7,7 +7,16 @@ import type { LambdaFunctionURLEvent, LambdaFunctionURLResult } from 'aws-lambda
 import { SSMClient } from '@aws-sdk/client-ssm';
 import { createDataUrlSource, ssmParameterReader } from '../service-token/data-url.ts';
 import { serviceTokenFromEnv } from '../service-token/kms.ts';
-import { createS3Client, headObject, presignGet, presignPut, secretConfigLoader } from './aws.js';
+import {
+  confirmObject,
+  createS3Client,
+  headObject,
+  presignGet,
+  presignPut,
+  releaseObject,
+  secretConfigLoader,
+  uploadHeaders,
+} from './aws.js';
 import { handleRequest, type SignerDeps } from './core.js';
 import {
   isFromEdge,
@@ -44,6 +53,9 @@ const deps: SignerDeps = {
   presignPut: (input) => presignPut(s3, bucket, input),
   presignGet: (input) => presignGet(s3, bucket, input),
   headObject: (key) => headObject(s3, bucket, key),
+  confirmObject: (key) => confirmObject(s3, bucket, key),
+  releaseObject: (key) => releaseObject(s3, bucket, key),
+  uploadHeaders,
   // console.warn: the lint allows only warn and error; the line is a plain
   // JSON record in CloudWatch either way.
   log: (entry) => console.warn(JSON.stringify(entry)),

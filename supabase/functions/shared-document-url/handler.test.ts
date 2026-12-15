@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 
 import { createLogger } from '../../../packages/shared/src/observability/logger.ts';
+import type { ObjectStore } from '../_shared/object-store.ts';
 import { handleSharedDocumentUrl, SIGNED_URL_SECONDS, type Dependencies } from './handler.ts';
 
 const USER = 'a3400000-0000-4000-8000-000000000001';
@@ -204,4 +205,71 @@ Deno.test('answers CORS preflight, refuses other methods and needs its keys', as
   assert.equal(get.status, 405);
   const unconfigured = setup({ env: { SUPABASE_SERVICE_ROLE_KEY: undefined } });
   assert.equal((await handleSharedDocumentUrl(request(), unconfigured.deps)).status, 500);
+});
+
+// AWS14: STORAGE_BACKEND=aws, the file in S3 (../_shared/object-store.ts).
+function fakeFiles(stored: boolean) {
+  const seen: { head: string[]; get: [string, number][] } = { head: [], get: [] };
+  const files: ObjectStore = {
+    presignGet: (key, expiresIn) => {
+      seen.get.push([key, expiresIn]);
+      return Promise.resolve(`https://files.s3.us-east-1.amazonaws.com/${key}?X-Amz-Signature=x`);
+    },
+    head: (key) => {
+      seen.head.push(key);
+      return Promise.resolve(
+        stored ? { size: 10, contentType: 'application/pdf', etag: 'e', owner: USER } : null,
+      );
+    },
+    presignPut: () => Promise.reject(new Error('not used')),
+    read: () => Promise.reject(new Error('not used')),
+    confirm: () => Promise.reject(new Error('not used')),
+  };
+  return { files, seen };
+}
+
+Deno.test('with STORAGE_BACKEND=aws, presigns the S3 object for 60 seconds', async () => {
+  const { deps, calls } = setup({ env: { STORAGE_BACKEND: 'aws' } });
+  const { files, seen } = fakeFiles(true);
+  const response = await handleSharedDocumentUrl(request(), { ...deps, files });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    signedUrl: `https://files.s3.us-east-1.amazonaws.com/documents/${PATH}?X-Amz-Signature=x`,
+    expiresIn: SIGNED_URL_SECONDS,
+  });
+  assert.deepEqual(seen.head, [`documents/${PATH}`]);
+  assert.deepEqual(seen.get, [[`documents/${PATH}`, 60]]);
+  // The same checks before signing; Supabase Storage is never called.
+  assert.equal(
+    calls.some((c) => c.url.includes('/storage/')),
+    false,
+  );
+  assert.ok(calls.some((c) => c.url.endsWith('authorize_shared_document_view_service')));
+});
+
+Deno.test(
+  'with STORAGE_BACKEND=aws, a file missing in S3 is a 404 and nothing is signed',
+  async () => {
+    const { deps } = setup({ env: { STORAGE_BACKEND: 'aws' } });
+    const { files, seen } = fakeFiles(false);
+    const response = await handleSharedDocumentUrl(request(), { ...deps, files });
+    assert.equal(response.status, 404);
+    assert.equal(seen.get.length, 0);
+  },
+);
+
+Deno.test('with STORAGE_BACKEND=aws, a refused share never reaches S3', async () => {
+  const { deps } = setup({
+    env: { STORAGE_BACKEND: 'aws' },
+    authorize: () => ok({ code: '42501', message: 'no' }, 403),
+  });
+  const { files, seen } = fakeFiles(true);
+  assert.equal((await handleSharedDocumentUrl(request(), { ...deps, files })).status, 404);
+  assert.equal(seen.head.length + seen.get.length, 0);
+});
+
+Deno.test('with STORAGE_BACKEND=aws but no S3 store, answers not_configured', async () => {
+  const { deps, calls } = setup({ env: { STORAGE_BACKEND: 'aws' } });
+  assert.equal((await handleSharedDocumentUrl(request(), deps)).status, 500);
+  assert.equal(calls.length, 0);
 });

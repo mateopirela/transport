@@ -82,6 +82,10 @@ fi
 echo "==> Compatibility layer and migrations"
 run sh /repo/infra/postgres/migrate.sh
 
+# The staging smoke accounts (AWS8, AWS14), applied twice and rolled back.
+echo "==> Smoke fixtures"
+run psql -X -q -v ON_ERROR_STOP=1 -f /repo/infra/postgres/smoke/check.sql >/dev/null
+
 prove() {
   echo "==> pgTAP: $1"
   run pg_prove --ext .sql --failures --timer "/repo/$1"

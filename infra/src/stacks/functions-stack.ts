@@ -34,6 +34,7 @@ import {
   grantServiceTokenSigning,
   SERVICE_TOKEN_STACK_ID,
 } from './service-token-stack.js';
+import { grantFileFolder, STORAGE_PARAMETERS, STORAGE_STACK_ID } from './storage-stack.js';
 import type { StackFactory } from './types.js';
 
 /**
@@ -232,6 +233,17 @@ export class FunctionsStack extends Stack {
     );
   }
 
+  private filesBucket?: string;
+
+  /** The files bucket of TransportStorage (AWS6), one SSM lookup per stack. */
+  private filesBucketName(): string {
+    this.filesBucket ??= ssm.StringParameter.valueForStringParameter(
+      this,
+      STORAGE_PARAMETERS.bucketName,
+    );
+    return this.filesBucket;
+  }
+
   private edgeFunction(
     spec: EdgeFunctionSpec,
     settings: FunctionsSettings,
@@ -284,6 +296,17 @@ export class FunctionsStack extends Stack {
     if (!cron) this.originSecret.grantRead(role);
     const serviceTokenKeyArn = grantServiceTokenSigning(role);
     const dataUrlParameter = grantDataUrlRead(role);
+    // AWS14: its folder of the files bucket (TransportStorage, read from SSM
+    // at deploy time), with the same upload rules as the storage signer.
+    const filesBucket = spec.files ? this.filesBucketName() : undefined;
+    if (spec.files && filesBucket) {
+      const objects = `arn:${Aws.PARTITION}:s3:::${filesBucket}/${spec.files.folder}/*`;
+      grantFileFolder(role, [objects], { write: spec.files.write });
+      Validations.of(role).acknowledge({
+        id: 'AwsSolutions-IAM5',
+        reason: `Object keys are random file names inside the ${spec.files.folder} folder of the files bucket; a policy cannot list them. Postgres authorizes each file before it is signed or registered.`,
+      });
+    }
 
     const fn = new nodejs.NodejsFunction(this, id, {
       description: `Edge Function ${spec.name} on Lambda (AWS9)`,
@@ -311,6 +334,7 @@ export class FunctionsStack extends Stack {
         // data-url.ts) and the key the service tokens are signed with.
         DATA_URL_PARAMETER: dataUrlParameter,
         SERVICE_TOKEN_KEY_ARN: serviceTokenKeyArn,
+        ...(filesBucket ? { FILES_BUCKET: filesBucket } : {}),
         LOG_LEVEL: 'info',
         NODE_OPTIONS: '--enable-source-maps',
       },
@@ -350,7 +374,8 @@ export const functionsStacks: StackFactory = (scope, { config, env, network }) =
     description:
       'Transport Edge Functions on Lambda, the Lambda endpoint for Aurora and their secrets (AWS9)',
   });
-  // AWS13: reads the signing key from its SSM parameter at deploy time.
-  dependOnStacks(scope, stack, [SERVICE_TOKEN_STACK_ID]);
+  // AWS13: reads the signing key from its SSM parameter at deploy time;
+  // AWS14: and the files bucket of TransportStorage.
+  dependOnStacks(scope, stack, [SERVICE_TOKEN_STACK_ID, STORAGE_STACK_ID]);
   return stack;
 };

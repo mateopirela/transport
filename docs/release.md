@@ -261,7 +261,7 @@ Si un despliegue falla a la mitad (p. ej. migraciones aplicadas pero falló la w
 - Antes del primer viaje real: aviso de privacidad y términos **revisados por un abogado** (hoy son borradores: `packages/shared/src/copy/legal.ts`, `draft: true`), empresa de JP aprobada por el Admin y sus documentos al día.
 - **Soporte por WhatsApp (I2, D41):** el número de soporte (el WhatsApp Business de JP) **no es una variable de entorno ni va en el repo**: es el ajuste `support.whatsapp` de `platform_settings`. Después de desplegar, el Admin lo captura en la web, **Admin → Ajustes** (`/admin/ajustes`), junto con el horario opcional (`support.hours`). Mientras esté vacío, "Ayuda" no aparece en la app ni en la web; cada cambio queda en la bitácora.
 
-## 7. AWS (D60, AWS1 a AWS13)
+## 7. AWS (D60, AWS1 a AWS14)
 
 La migración a AWS ([plan-aws.md](plan-aws.md)) se prepara en paralelo. Producción sigue en Supabase y Vercel hasta el corte que aprueba Mateo; nada de esta sección cambia lo que ven los usuarios.
 
@@ -420,7 +420,7 @@ Cuando exista el dominio de Amplify (AWS4) o el propio, se agrega a `WEB_REFERER
 
 ### 7.7 Archivos en S3 (AWS6)
 
-El stack `TransportStorage` crea un bucket privado de S3 para los archivos, la Lambda que firma las URL y un secreto con los datos del API de datos. La Lambda no decide permisos: le pregunta a Postgres (RPC `storage_object_access`) con el token del usuario. Mientras el secreto tenga el valor inicial, responde 503 y nada cambia. La web y la app siguen en Supabase Storage salvo que se ponga `STORAGE_BACKEND=aws` (variables en [.env.example](../.env.example)).
+El stack `TransportStorage` crea un bucket privado de S3 para los archivos, la Lambda que firma las URL y un secreto con los datos del API de datos. La Lambda no decide permisos: le pregunta a Postgres (RPC `storage_object_access`) con el token del usuario. Mientras el secreto tenga el valor inicial, responde 503 y nada cambia. La web y la app siguen en Supabase Storage salvo que se ponga `STORAGE_BACKEND=aws` (variables en [.env.example](../.env.example)). Las funciones que tocan archivos están en §7.15.
 
 Pasos para probarlo en staging y la advertencia de no llenarlo con el Supabase de producción: [infra/functions/storage-signer/README.md](../infra/functions/storage-signer/README.md).
 
@@ -641,3 +641,26 @@ Cognito manda correos al registrarse (código de confirmación), al cambiar el c
 - Que el rol de CloudFormation cree el rol vinculado a servicio de Cognito (`AWSServiceRoleForAmazonCognitoIdp`) en el primer despliegue con SES; hoy tiene `AdministratorAccess` (§9 de [plan-aws.md](plan-aws.md)), que lo permite. Cuando se reduzca ese rol, debe conservar `iam:CreateServiceLinkedRole` para Cognito.
 - El tope diario y por segundo que AWS dé al salir del sandbox (SES → _Account dashboard_).
 
+### 7.15 Documentos, facturas y CFDI en S3 (AWS14)
+
+Con `STORAGE_BACKEND=aws` los cinco buckets van a S3. La web y la app ya subían y leían `documents` con el firmador de AWS6; faltaban las funciones que tocan archivos sin pasar por él. Con el valor por defecto todo sigue en Supabase Storage.
+
+- `shared-document-url`: después de la misma autorización (`authorize_shared_document_view_service`), revisa que el archivo esté en S3 y firma un `GET` de 60 segundos. Responde `{ signedUrl }`; con Supabase sigue respondiendo `{ signedPath }`. La web solo redirige a un host de S3 por https, dentro de `documents/` y con firma.
+- `validate-carrier-cfdi` e `issue-client-cfdi`: los archivos no pasan por Lambda, que acepta 6 MB por petición. Son dos llamadas con JSON. `{ step: 'sign', tripId, xmlSize, pdfSize }` revisa la sesión (y el segundo factor del admin), gasta el límite de uso y responde un `PUT` firmado por archivo. `{ step: 'submit', tripId, xmlPath, pdfPath }` lee los archivos de S3, los valida con las reglas de siempre, crea sus filas con `storage_register_object_service` y registra la factura. Un `submit` que se quedó a medias se puede repetir; si la factura ya se registró, responde con ella. En S3 la subida multipart responde 400 `direct_upload_required`.
+- Limpieza: cada `PUT` firmado lleva la etiqueta `transport-upload=pending`. `confirm` (o `submit`) la quita antes de crear la fila. La regla `unconfirmed-uploads` del bucket vence a 1 día lo que todavía la tiene y borra esa versión un día después. Los archivos copiados desde Supabase no llevan la etiqueta.
+
+Cómo se activa: `NEXT_PUBLIC_STORAGE_BACKEND` y `EXPO_PUBLIC_STORAGE_BACKEND` en `aws` (con la URL del firmador) y `"STORAGE_BACKEND": "aws"` en el secreto del API de datos de las Lambdas (`/transport/functions/data-api-secret-arn`). Las tres van juntas: si la web está en S3 y las funciones no, un documento compartido no se encuentra y el CFDI se rechaza.
+
+En staging el secreto del firmador empieza en `{ "dataBackend": "aws" }` (no lleva llaves), así que el firmador funciona sin pasos de Mateo. En producción sigue con el valor inicial hasta el corte.
+
+Prueba de punta a punta: cada Deploy AWS a staging corre [smoke.sh](../infra/functions/storage-signer/smoke.sh) con un usuario de Cognito que tiene su propia empresa (`smoke-c`). Firma, sube, confirma, lee y compara los bytes; revisa la etiqueta antes y después; y comprueba que se rechacen un `PUT` sin la etiqueta, un segundo `PUT`, la lectura antes de `confirm` y la lectura y la subida de otro usuario. Deja dos PDF de prueba por despliegue; el que no se confirma lo borra la regla.
+
+Falta: `shared-document-url` y las de CFDI verifican al usuario con `/auth/v1/user` de Supabase, así que contra AWS responden 401 hasta que acepten el token de Cognito. Su parte de S3 está probada con dobles.
+
+Si falla:
+
+| Qué falla | Qué hacer |
+| --- | --- |
+| El `PUT` responde 403 | El cliente no mandó los encabezados que devolvió el firmador (todos van firmados) o la URL venció (5 minutos). En el navegador, revisar también que el origen esté en `webOrigins` de `storage-stack.ts` |
+| `confirm` responde 502 | El rol no pudo quitar la etiqueta (`s3:DeleteObjectTagging`) o PostgREST no respondió. El archivo no queda registrado; se puede repetir |
+| Una función responde `not_configured` con `STORAGE_BACKEND=aws` | No tiene `FILES_BUCKET`: lo pone CDK a las funciones con `files` en `catalog.ts` |

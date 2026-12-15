@@ -5,6 +5,8 @@ import {
   FREIGHT_INVOICE_FUNCTIONS,
   freightInvoiceUploadErrors,
   freightInvoicesCopy,
+  uploadCfdiDirect,
+  type CfdiDirectUploadResult,
   type FreightInvoiceDirection,
 } from '@transport/shared';
 import { useRouter } from 'next/navigation';
@@ -16,7 +18,8 @@ import { Disclosure } from '@/components/ui/disclosure';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Notice } from '@/components/ui/notice';
-import { browserFunctionsCaller } from '@/lib/functions/browser';
+import { filesOnAws } from '@/lib/file-storage';
+import { browserFunctionsCaller, type FunctionsCaller } from '@/lib/functions/browser';
 
 const fileInput =
   'py-2.5 file:mr-3 file:border-0 file:bg-transparent file:font-semibold file:text-accent-text';
@@ -67,10 +70,42 @@ async function failureOf(error: unknown): Promise<{ status: number | null; body:
 }
 
 /**
+ * The upload with files on AWS (AWS14): the XML and the PDF go straight to S3
+ * with the URLs the function signs, and the function validates them there.
+ */
+function uploadThroughS3(
+  caller: FunctionsCaller,
+  name: string,
+  tripId: string,
+  xml: File | null,
+  pdf: File | null,
+): Promise<CfdiDirectUploadResult> {
+  return uploadCfdiDirect<Blob>(
+    {
+      async call(body) {
+        const { data, error } = await caller.functions.invoke<unknown>(name, { body });
+        if (!error) return { ok: true, status: 200, body: data };
+        return { ok: false, ...(await failureOf(error)) };
+      },
+      async put(url, headers, file) {
+        const response = await fetch(url, { method: 'PUT', headers, body: file });
+        return response.ok;
+      },
+    },
+    tripId,
+    {
+      xml: { size: xml?.size ?? 0, file: xml ?? new Blob([]) },
+      pdf: pdf ? { size: pdf.size, file: pdf } : null,
+    },
+  );
+}
+
+/**
  * Uploads a trip's CFDI (I5): the XML and the PDF go straight from the
  * browser to the Edge Function of the direction (validate-carrier-cfdi or
  * issue-client-cfdi), with the user's session (on AWS, the Lambda at
- * `<DATA_URL>/functions/v1/<name>` with the Cognito token, AWS15). The function validates the XML
+ * `<DATA_URL>/functions/v1/<name>` with the Cognito token, AWS15; with the
+ * files on AWS, straight to S3 first, AWS14). The function validates the XML
  * and says every rule that failed; on success the page refreshes, so the
  * list shows the invoice.
  */
@@ -102,6 +137,21 @@ export function InvoiceUpload({
     // Supabase, or the Lambdas behind CloudFront when data is on AWS (AWS15).
     const supabase = await browserFunctionsCaller();
     if (!supabase) return setErrors([authErrors.notConfigured]);
+
+    if (filesOnAws()) {
+      const result = await uploadThroughS3(
+        supabase,
+        FREIGHT_INVOICE_FUNCTIONS[direction],
+        tripId,
+        xml instanceof File && xml.size > 0 ? xml : null,
+        pdf instanceof File && pdf.size > 0 ? pdf : null,
+      );
+      if (!result.ok) return setErrors(freightInvoiceUploadErrors(result.status, result.body));
+      setDone(result.validation === 'validated' ? t.done : t.doneUnvalidated);
+      form.reset();
+      router.refresh();
+      return;
+    }
 
     const { data: result, error } = await supabase.functions.invoke<{ validation?: string }>(
       FREIGHT_INVOICE_FUNCTIONS[direction],

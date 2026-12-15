@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { createFileStorage, resolveStorageConfig, type StorageClient } from './file-storage';
+import {
+  AWS_STORAGE_BUCKETS,
+  createFileStorage,
+  resolveStorageConfig,
+  type StorageClient,
+} from './file-storage';
 
 const SIGNER = 'https://signer.example.test/';
 
@@ -234,17 +239,26 @@ describe('AWS backend', () => {
   });
 });
 
-describe('buckets that stay on Supabase', () => {
-  it('keeps documents and invoices on Supabase Storage even with AWS', async () => {
+describe('buckets on S3 (AWS14)', () => {
+  it('moves documents and invoices to S3 with AWS, like the other three', async () => {
     const { client, upload, createSignedUrl } = fakeClient();
-    const { fetchFn, calls } = fakeFetch([]);
+    const { fetchFn, calls } = fakeFetch([
+      { status: 200, body: { signedUrl: 'https://s3.test/get' } },
+    ]);
     const storage = createFileStorage({ client, config: aws, fetch: fetchFn });
-    await storage
-      .from('documents')
-      .upload('a/b.pdf', bytes, { contentType: 'application/pdf', upsert: false });
-    await storage.from('invoices').createSignedUrl('x.pdf', 60, { download: 'F.pdf' });
-    expect(upload).toHaveBeenCalledTimes(1);
-    expect(createSignedUrl).toHaveBeenCalledWith('x.pdf', 60, { download: 'F.pdf' });
-    expect(calls).toHaveLength(0);
+    const signed = await storage
+      .from('invoices')
+      .createSignedUrl('x.pdf', 60, { download: 'F.pdf' });
+    expect(signed.data?.signedUrl).toBe('https://s3.test/get');
+    expect(upload).not.toHaveBeenCalled();
+    expect(createSignedUrl).not.toHaveBeenCalled();
+    expect(calls).toHaveLength(1);
+    expect(AWS_STORAGE_BUCKETS).toEqual([
+      'chat',
+      'evidence',
+      'trip-documents',
+      'documents',
+      'invoices',
+    ]);
   });
 });

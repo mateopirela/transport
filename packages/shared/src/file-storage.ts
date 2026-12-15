@@ -120,14 +120,21 @@ export interface FileStorageOptions {
 export const MAX_SIGNED_URL_SECONDS = 300;
 
 /**
- * Buckets that move to S3 with STORAGE_BACKEND=aws. A bucket moves only when
- * every reader and writer of its files goes through this module; the others
- * stay on Supabase Storage whatever the setting:
- *   - `documents`: the shared-document-url Edge Function signs shared
- *     documents from Supabase Storage (it moves to Lambda in AWS9);
- *   - `invoices`: the CFDI Edge Functions write the files (AWS9 too).
+ * Buckets that move to S3 with STORAGE_BACKEND=aws: all five. A bucket moves
+ * only when every reader and writer of its files can work on S3. `documents`
+ * and `invoices` waited for AWS14, because two kinds of Edge Function touch
+ * them directly: `shared-document-url` signs shared documents and the CFDI
+ * functions take the invoice files. On Lambda they read and write S3 when
+ * their own STORAGE_BACKEND is `aws` (supabase/functions/_shared/object-store.ts),
+ * so the setting must be the same on the clients and on the functions.
  */
-export const AWS_STORAGE_BUCKETS: readonly string[] = ['chat', 'evidence', 'trip-documents'];
+export const AWS_STORAGE_BUCKETS: readonly string[] = [
+  'chat',
+  'evidence',
+  'trip-documents',
+  'documents',
+  'invoices',
+];
 
 export function createFileStorage({
   client,

@@ -14,9 +14,16 @@
 //
 // The answer is a path (`/storage/v1/object/sign/...?token=...`): the caller
 // joins it to the Supabase URL it already knows, because inside the Edge
-// runtime SUPABASE_URL may be an internal address. Paths, tokens and user ids
-// never reach the logs.
+// runtime SUPABASE_URL may be an internal address.
+//
+// AWS14: with STORAGE_BACKEND=aws (on Lambda) the file is in S3
+// (`documents/<path>`, ../_shared/object-store.ts): step 4 checks that it is
+// there and presigns a GET of 60 seconds, and the answer is
+// `{ signedUrl, expiresIn }`, an absolute S3 URL. Steps 1 to 3 do not change.
+//
+// Paths, tokens, URLs and user ids never reach the logs.
 import { createLogger, type Logger } from '../../../packages/shared/src/observability/logger.ts';
+import { isAwsStorageBackend, objectKeyOf, type ObjectStore } from '../_shared/object-store.ts';
 
 type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 
@@ -24,6 +31,8 @@ export interface Dependencies {
   env: (name: string) => string | undefined;
   fetch: FetchLike;
   log?: Logger;
+  /** S3 (AWS14): only the Lambda entry passes it; used with STORAGE_BACKEND=aws. */
+  files?: ObjectStore;
 }
 
 export const SIGNED_URL_SECONDS = 60;
@@ -111,6 +120,18 @@ async function consumeRateLimit(
     : null;
 }
 
+/** Step 4 on S3 (AWS14): the file must be there; a 60-second GET URL. */
+async function signFromS3(files: ObjectStore, path: string, log: Logger): Promise<Response> {
+  const key = objectKeyOf('documents', path);
+  const stored = await files.head(key);
+  if (!stored) {
+    log.warn('shared document not in S3');
+    return json({ error: 'not_found' }, 404);
+  }
+  const signedUrl = await files.presignGet(key, SIGNED_URL_SECONDS);
+  return json({ signedUrl, expiresIn: SIGNED_URL_SECONDS });
+}
+
 export async function handleSharedDocumentUrl(
   request: Request,
   deps: Dependencies,
@@ -127,6 +148,10 @@ export async function handleSharedDocumentUrl(
   const anonKey = deps.env('SUPABASE_ANON_KEY');
   const serviceKey = deps.env('SUPABASE_SERVICE_ROLE_KEY');
   if (!supabaseUrl || !anonKey || !serviceKey) return json({ error: 'not_configured' }, 500);
+  // S3 asked for but no store (the Deno runtime, or a misconfigured Lambda):
+  // never fall back to Supabase Storage, whose file would not be the same.
+  const files = isAwsStorageBackend(deps.env('STORAGE_BACKEND')) ? (deps.files ?? null) : undefined;
+  if (files === null) return json({ error: 'not_configured' }, 500);
 
   let shareId: string | null = null;
   try {
@@ -166,6 +191,8 @@ export async function handleSharedDocumentUrl(
       log.error('authorize_shared_document_view_service returned an unexpected path');
       return json({ error: 'upstream_error' }, 502);
     }
+
+    if (files) return await signFromS3(files, path, log);
 
     const objectPath = path.split('/').map(encodeURIComponent).join('/');
     const signed = await deps.fetch(

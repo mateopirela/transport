@@ -17,3 +17,6 @@ const config = resolveStorageConfig(
 export function fileStorage(client: StorageClient): FileStorage {
   return createFileStorage({ client, config });
 }
+
+/** Whether the files are in S3 (AWS14): the CFDI then goes straight to S3. */
+export const filesOnAws = config.backend === 'aws';

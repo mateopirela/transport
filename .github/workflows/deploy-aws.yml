@@ -239,6 +239,12 @@ jobs:
         if: env.STAGE == 'staging'
         run: bash infra/postgrest/smoke.sh
 
+      # AWS14: a file in S3 from end to end with a Cognito test user: signed
+      # upload, PUT, confirm and read, and what must be refused. Staging only.
+      - name: Smoke test files in S3
+        if: env.STAGE == 'staging'
+        run: bash infra/functions/storage-signer/smoke.sh
+
   # AWS4 (docs/plan-aws.md §8, docs/release.md §7.5): the web app on AWS
   # Amplify, in the staging account only. A test deployment with no traffic:
   # the domain and Vercel do not change, and a manual production run skips

@@ -7,6 +7,7 @@ import { SSMClient } from '@aws-sdk/client-ssm';
 import { createDataUrlSource, ssmParameterReader } from '../service-token/data-url.ts';
 import { serviceTokenFromEnv } from '../service-token/kms.ts';
 import { EDGE_FUNCTIONS } from './catalog.ts';
+import { objectStoreFromEnv } from './files.ts';
 import { createLambdaHandler, type EdgeHandler } from './runtime.ts';
 import { createSecretsLoader, secretArnsFrom, secretsManagerReader } from './secrets.ts';
 
@@ -36,5 +37,7 @@ export function edgeLambda(
       process.env.DATA_URL_PARAMETER,
       ssmParameterReader(new SSMClient({ region })),
     ),
+    // AWS14: the files bucket, only for the functions CDK gives FILES_BUCKET.
+    files: objectStoreFromEnv(process.env, region),
   });
 }

@@ -95,6 +95,11 @@ describe('mergeEnv', () => {
     expect(env('MISSING')).toBeUndefined();
   });
 
+  it('never lets a secret choose the files bucket (AWS14)', () => {
+    const env = mergeEnv({ FILES_BUCKET: 'someone-elses-bucket' }, { FILES_BUCKET: 'files' });
+    expect(env('FILES_BUCKET')).toBe('files');
+  });
+
   it('lets a secret set the AWS_* names the handlers read (Location, SMS)', () => {
     const env = mergeEnv({ AWS_LOCATION_API_KEY: 'v1.public.key' }, {});
     expect(env('AWS_LOCATION_API_KEY')).toBe('v1.public.key');
@@ -233,6 +238,31 @@ describe('createLambdaHandler', () => {
     )) as UrlResult;
     expect(wrong.statusCode).toBe(403);
     expect(handler).not.toHaveBeenCalled();
+  });
+
+  it('passes the files store to the handler only when it has one (AWS14)', async () => {
+    const files = {
+      presignGet: vi.fn(),
+      presignPut: vi.fn(),
+      head: vi.fn(),
+      read: vi.fn(),
+      confirm: vi.fn(),
+    };
+    const seen: unknown[] = [];
+    const handler: EdgeHandler = (_request, deps) => {
+      seen.push(deps.files);
+      return Promise.resolve(new Response('{}'));
+    };
+    const options = {
+      name: 'test-function',
+      kind: 'url' as const,
+      loadSecrets: () => Promise.resolve({ [ORIGIN_SECRET_NAME]: EDGE }),
+      plainEnv: { LOG_LEVEL: 'error' },
+      sink: quiet,
+    };
+    await createLambdaHandler(handler, { ...options, files })(urlEvent());
+    await createLambdaHandler(handler, options)(urlEvent());
+    expect(seen).toEqual([files, undefined]);
   });
 
   it('refuses every URL request while the origin secret is not set', async () => {

@@ -78,6 +78,7 @@ export const INVITED_ACCOUNT_ACTIONS = [
   'cognito-idp:AdminGetUser',
   'cognito-idp:AdminSetUserPassword',
   'cognito-idp:AdminUserGlobalSignOut',
+  'cognito-idp:ListUsers',
 ] as const;
 
 const EDGE_DIR = join(

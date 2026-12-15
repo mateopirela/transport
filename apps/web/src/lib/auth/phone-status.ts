@@ -1,12 +1,15 @@
 import 'server-only';
 
 import {
+  decodeJwtPayload,
+  isPhoneAuthEmail,
   parseAccountPhoneStatus,
   resendWaitSeconds,
   type AccountPhoneStatus,
 } from '@transport/shared';
 
 import type { Supabase } from '../viewer';
+import { cognitoAccess, cognitoAccountFlows } from './cognito';
 import { sentPhoneCode } from './phone-code';
 
 /** Where the caller stands with its phone (account_phone_status), or null when it cannot be read. */
@@ -28,4 +31,15 @@ export async function phoneCodeProgress(
   const { data } = await supabase.auth.getUser();
   const sentAt = sentPhoneCode(data.user, phone, now);
   return { sent: sentAt !== null, waitSeconds: resendWaitSeconds(sentAt, now) };
+}
+
+/** Whether the caller is an operator without an email, who signs in with their phone (X7). Only for the copy. */
+export async function signsInWithPhone(supabase: Supabase): Promise<boolean> {
+  if (cognitoAccountFlows()) {
+    const session = await (await cognitoAccess())?.sessions.current().catch(() => null);
+    const email = session ? decodeJwtPayload(session.accessToken)?.app_email : null;
+    return typeof email === 'string' && isPhoneAuthEmail(email);
+  }
+  const { data } = await supabase.auth.getClaims();
+  return isPhoneAuthEmail(data?.claims.email);
 }

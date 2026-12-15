@@ -170,7 +170,7 @@ describe('confirming the phone', () => {
     expect(texts(root)).toContain(copy.errors.phone_taken);
     await press(root, copy.change);
     expect(primaries(root)).toEqual([copy.captureSubmit]);
-    expect(texts(root)).not.toContain(appPhoneCopy.signInPhoneStays);
+    expect(texts(root)).not.toContain(copy.signInPhoneChanges);
     refreshProfile.mockImplementationOnce(async () => {
       phone = '+528110000099';
       return undefined;
@@ -205,9 +205,9 @@ describe('an account without a phone', () => {
     expect(root.findAll((n) => n.props.accessibilityRole === 'alert').length).toBeGreaterThan(0);
   });
 
-  it('reminds an operator without an email how they sign in', async () => {
+  it('tells an operator without an email that they will sign in with the new phone', async () => {
     email = '528110000013@tel.transport.invalid';
     phoneStep = 'capture';
-    expect(texts(await render())).toContain(appPhoneCopy.signInPhoneStays);
+    expect(texts(await render())).toContain(copy.signInPhoneChanges);
   });
 });

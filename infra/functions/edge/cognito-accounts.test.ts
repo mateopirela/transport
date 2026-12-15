@@ -109,6 +109,22 @@ describe('createInvitedAccounts', () => {
     });
   });
 
+  it('finds an account whose sign-in changed to another phone (X7)', async () => {
+    const user = {
+      Username: SUB,
+      Attributes: [{ Name: 'custom:app_user_id', Value: USER_ID }],
+    };
+    const { accounts, sent } = fake({ Users: [user] });
+    expect(await accounts.findMoved(USER_ID)).toBe(SUB);
+    expect(sent).toEqual([
+      {
+        operation: 'ListUsers',
+        input: { UserPoolId: POOL, Filter: `preferred_username = "${USER_ID}"` },
+      },
+    ]);
+    expect(await fake({ Users: [] }).accounts.findMoved(USER_ID)).toBeNull();
+  });
+
   it('sets a permanent password, ends sessions and deletes by the username of Cognito', async () => {
     const { accounts, sent } = fake({});
     await accounts.setPassword(SUB, 'camion2026');

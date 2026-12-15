@@ -27,12 +27,21 @@ export const phoneVerificationCopy = {
   captureDescription: 'Lo necesitamos para confirmar tu cuenta con un código por SMS.',
   captureLabel: 'Teléfono (10 dígitos)',
   captureSubmit: 'Guardar teléfono',
+  /** X7: an operator without an email signs in with their phone. */
+  signInPhoneChanges:
+    'Cuando confirmes el número nuevo con el código, entrarás con él. El anterior dejará de servir para entrar.',
   confirmed: 'Tu teléfono quedó confirmado.',
   errors: {
     /** Auth answers the same for a wrong and for an expired code. */
     code_rejected: 'El código no es correcto o ya venció. Revisa el SMS más reciente o pide otro.',
     phone_taken:
       'Otra cuenta ya confirmó este teléfono. Escribe otro número o escríbenos para revisarlo.',
+    /** X7: an operator without an email; another account signs in with that phone. */
+    login_phone_taken:
+      'Otra cuenta ya entra con este teléfono. Sigues entrando con tu teléfono anterior. Escribe otro número o escríbenos para revisarlo.',
+    /** X7: confirmed, but the sign-in could not be changed yet (Cognito). */
+    login_phone_pending:
+      'Confirmamos tu teléfono, pero todavía entras con el anterior. Inténtalo de nuevo en unos minutos.',
     rate_limited: 'Pediste demasiados códigos. Espera unos minutos e inténtalo de nuevo.',
     not_sent: 'No pudimos enviar el SMS. Revisa el número o inténtalo de nuevo en unos minutos.',
     generic: 'No pudimos confirmar tu teléfono. Inténtalo de nuevo en unos minutos.',

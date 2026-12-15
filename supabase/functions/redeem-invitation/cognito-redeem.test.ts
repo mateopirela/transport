@@ -29,6 +29,8 @@ interface PoolUser extends InvitedAccount {
   email: string;
   password: string | null;
   signedOut: number;
+  /** Its sign-in changed to another phone (X7). */
+  moved?: boolean;
 }
 
 type Step = keyof InvitedAccounts | string;
@@ -70,6 +72,14 @@ class World {
 
   accounts: InvitedAccounts = {
     find: (email) => this.run('find', email, () => this.byEmail(email) ?? null),
+    findMoved: (userId) =>
+      this.run(
+        'findMoved',
+        userId,
+        () =>
+          [...this.pool.values()].find((user) => user.moved && user.userId === userId)?.username ??
+          null,
+      ),
     create: (input) =>
       this.run('create', input, () => {
         if (input.checkSupabase && this.supabase.has(input.email)) {
@@ -432,8 +442,21 @@ Deno.test('cognito reset: an operator still only in Supabase moves with the same
   assert.equal(w.byEmail(EMAIL)?.password, 'nueva2026');
 });
 
+Deno.test('cognito reset: finds an operator whose phone Postgres does not know yet', async () => {
+  // X7: Cognito already has the new number; Postgres learns it with the next token.
+  const w = resetWorld();
+  const user = w.byEmail(EMAIL);
+  assert.ok(user);
+  user.email = '528110000099@tel.transport.invalid';
+  user.moved = true;
+  assert.equal((await w.redeem(resetBody)).status, 200);
+  assert.equal(w.pool.size, 1);
+  assert.equal(user.password, 'nueva2026');
+  assert.equal(user.signedOut, 1);
+});
+
 Deno.test('cognito reset: a failure gives the link back and never loses the account', async () => {
-  for (const step of ['operator_login_email_service', 'setPassword']) {
+  for (const step of ['operator_login_email_service', 'findMoved', 'setPassword']) {
     const w = resetWorld();
     w.fail.set(step, { when: 'before', times: 1 });
     assert.deepEqual(await answerOf(await w.redeem(resetBody)), [502, 'upstream_error'], step);

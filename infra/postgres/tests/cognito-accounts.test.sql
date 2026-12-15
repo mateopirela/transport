@@ -4,7 +4,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(17);
+select plan(26);
 
 create function pg_temp.claims(p jsonb) returns void language sql as $$
   select set_config('request.jwt.claims', coalesce(p::text, ''), true)
@@ -89,6 +89,63 @@ select public.cognito_sync_account();
 reset role;
 select is((select phone_verified_at is not null from public.profiles where id = 'a1a1a1a1-0000-4000-8000-000000000001'),
   true, 'a verified phone confirms the phone of the profile');
+
+-- X7 (compat/11_phone_login.sql): the sign-in of an operator without an email
+-- follows the one Cognito has, only from one synthetic email to another.
+insert into auth.users (id, aud, role, email, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+select id::uuid, 'authenticated', 'authenticated', email, now(), '{"provisioned_by": "redeem-invitation"}',
+       jsonb_build_object('role', 'operator', 'full_name', 'Operador', 'phone', phone), now(), now()
+from (values
+  ('a1a1a1a1-0000-4000-8000-000000000011', '528133330011@tel.transport.invalid', '+528133330011'),
+  ('a1a1a1a1-0000-4000-8000-000000000012', '528133330012@tel.transport.invalid', '+528133330012')
+) v(id, email, phone);
+set local role authenticated;
+select pg_temp.claims(pg_temp.token('a1a1a1a1-0000-4000-8000-000000000011',
+  '{"app_email": "528133330099@tel.transport.invalid", "app_phone": "+528133330099", "iat": 2000}'));
+select public.cognito_sync_account();
+reset role;
+select is((select email || ' ' || phone from auth.users where id = 'a1a1a1a1-0000-4000-8000-000000000011'),
+  '528133330099@tel.transport.invalid 528133330099', 'the sign-in and the phone of the token reach the account');
+
+set local role authenticated;
+select pg_temp.claims(pg_temp.token('a1a1a1a1-0000-4000-8000-000000000012',
+  '{"app_email": "528133330099@tel.transport.invalid"}'));
+select lives_ok($$ select public.cognito_sync_account() $$, 'a sign-in email of another row does not stop the session');
+reset role;
+select is((select email from auth.users where id = 'a1a1a1a1-0000-4000-8000-000000000012'),
+  '528133330012@tel.transport.invalid', 'and the row stays as it was');
+
+-- Another device still has a token from before the change.
+set local role authenticated;
+select pg_temp.claims(pg_temp.token('a1a1a1a1-0000-4000-8000-000000000011',
+  '{"app_email": "528133330011@tel.transport.invalid", "app_phone": "+528133330011", "iat": 1999}'));
+select lives_ok($$ select public.cognito_sync_account() $$, 'an older token keeps working');
+reset role;
+select is((select email || ' ' || phone from auth.users where id = 'a1a1a1a1-0000-4000-8000-000000000011'),
+  '528133330099@tel.transport.invalid 528133330099', 'and does not bring the old number back');
+
+-- A phone another row confirmed: the new sign-in arrives, the phone does not,
+-- and the session goes on.
+set local role authenticated;
+select pg_temp.claims(pg_temp.token('a1a1a1a1-0000-4000-8000-000000000011',
+  '{"app_email": "528112345678@tel.transport.invalid", "app_phone": "+528112345678", "iat": 3000}'));
+select lives_ok($$ select public.cognito_sync_account() $$, 'a phone of another row does not stop the session');
+reset role;
+select is((select email || ' ' || phone from auth.users where id = 'a1a1a1a1-0000-4000-8000-000000000011'),
+  '528112345678@tel.transport.invalid 528133330099', 'the sign-in follows Cognito and the phone stays unconfirmed');
+
+set local role authenticated;
+select pg_temp.claims(pg_temp.token('a1a1a1a1-0000-4000-8000-000000000001',
+  '{"app_email": "528133330077@tel.transport.invalid"}'));
+select public.cognito_sync_account();
+select pg_temp.claims(pg_temp.token('a1a1a1a1-0000-4000-8000-000000000012',
+  '{"app_email": "real@example.com"}'));
+select public.cognito_sync_account();
+reset role;
+select is((select email from auth.users where id = 'a1a1a1a1-0000-4000-8000-000000000001'),
+  'nueva@example.com', 'a real email is never replaced');
+select is((select email from auth.users where id = 'a1a1a1a1-0000-4000-8000-000000000012'),
+  '528133330012@tel.transport.invalid', 'nor does a real one replace a synthetic one');
 
 select * from finish();
 rollback;

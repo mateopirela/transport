@@ -263,6 +263,49 @@ describe('Cognito account flows in the app (AWS12)', () => {
     expect(sync).toHaveBeenCalledWith(expect.objectContaining({ accessToken: 'fresh' }));
   });
 
+  it('finishes a change of the phone an operator signs in with (X7)', async () => {
+    const jwt = (claims: object) => `h.${btoa(JSON.stringify(claims))}.s`;
+    const phone = '+528110000099';
+    const old = { app_email: '528110000013@tel.transport.invalid', app_phone: phone };
+    const verifyPhoneCode = vi.fn(async () => undefined);
+    const attributes: Record<string, string> = {};
+    const getUser = vi.fn(async () => ({ mfa: [], attributes }));
+    const { backend, data, sync, sessions } = flows({ verifyPhoneCode, getUser });
+    const next = (claims: object) => ({ ...SESSION, accessToken: jwt(claims) });
+
+    // Verified, but the sign-in did not follow: said so, and not given as done.
+    vi.mocked(sessions.refreshNow).mockResolvedValueOnce(next(old));
+    expect(await backend.verifyPhoneCode(phone, '123456')).toMatchObject({
+      error: { code: 'phone_login_pending' },
+    });
+    vi.mocked(sessions.refreshNow).mockResolvedValueOnce(
+      next({ ...old, app_phone_login: 'taken' }),
+    );
+    expect(await backend.verifyPhoneCode(phone, '123456')).toMatchObject({
+      error: { code: 'phone_login_taken' },
+    });
+    expect(sync).not.toHaveBeenCalled();
+
+    // The refresh fails after Cognito took the code: the saved token still has
+    // the old phone, and the retry does not spend the code again.
+    vi.mocked(sessions.refreshNow).mockRejectedValueOnce(new Error('offline'));
+    expect((await backend.verifyPhoneCode(phone, '123456')).error).toBeTruthy();
+    Object.assign(attributes, { phone_number: phone, phone_number_verified: 'true' });
+    verifyPhoneCode.mockClear();
+    const done = next({ ...old, app_email: '528110000099@tel.transport.invalid' });
+    vi.mocked(sessions.refreshNow).mockResolvedValueOnce(done);
+    expect(await backend.verifyPhoneCode(phone, '123456')).toEqual({ error: null });
+    expect(verifyPhoneCode).not.toHaveBeenCalled();
+    expect(sync).toHaveBeenCalledWith(done);
+
+    // Postgres did not take the phone: another account had confirmed it.
+    data.phoneConfirmed = vi.fn(async () => false);
+    vi.mocked(sessions.refreshNow).mockResolvedValueOnce(done);
+    expect(await backend.verifyPhoneCode(phone, '123456')).toMatchObject({
+      error: { code: 'phone_exists' },
+    });
+  });
+
   it('drops the pending company from custom:signup once registered', async () => {
     const updateSignupMetadata = vi.fn(async () => undefined);
     const { backend, data } = flows({ updateSignupMetadata });

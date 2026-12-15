@@ -838,6 +838,8 @@ insert into tests.self_scoped values
   ('request_company_review'),
   -- W1: whether the caller's own phone is confirmed (82_identity_base).
   ('account_phone_status'),
+  -- X7: about the caller's own pending phone change (96_operator_phone_login).
+  ('phone_login_taken'),
   ('auth_carrier_company_id'), ('auth_is_manager'), ('auth_business_unit_ids'), ('can_operate_unit'),
   ('coordinator_runs_document_owner'), ('conversation_business_unit_id'),
   ('create_load'), ('request_brokered_load'), ('record_location_consent'), ('revoke_location_consent'), ('register_push_token'),

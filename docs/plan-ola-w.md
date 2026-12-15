@@ -164,6 +164,6 @@ Faltaban las cuentas o un teléfono para probarlo al construirlo:
 
 - **Medidas reales de cada unidad.** Hecha en X6: en Flota, al registrar o editar una unidad, se pueden escribir alto, ancho, largo, peso vacío y peso bruto máximo. Son opcionales; lo que quede vacío usa lo típico del tipo. Los ejes ya se capturaban.
 - **Hora de salida en la petición a HERE.** Sin ella, las restricciones por horario podrían no considerarse.
-- **Teléfono de un operador sin correo.** Si lo cambia al confirmarlo, sigue entrando con el anterior; la pantalla lo avisa. Hace falta trabajo en el servidor.
+- **Teléfono de un operador sin correo.** Hecha en X7: al confirmar otro número con el código, entra con el nuevo y el anterior deja de servir. Si otra cuenta ya entra con ese número, el cambio se rechaza y sigue con el suyo ([seguridad.md](seguridad.md#teléfono-con-el-que-entra-un-operador-x7)).
 - **Pantalla para `loads.direct_publishing`.** Hecha en X3: se cambia en `/admin/ajustes`, sección "Publicación directa".
 - **Next.js 16.4.1 a 16.4.5.** Hecha en X1 (#166): corrige los avisos de seguridad moderados.

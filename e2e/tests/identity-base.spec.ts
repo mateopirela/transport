@@ -1,6 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
-import { parseAccountPhoneStatus, phoneVerificationError, type Database } from '@transport/shared';
+import {
+  parseAccountPhoneStatus,
+  phoneAuthEmail,
+  phoneVerificationError,
+  type Database,
+} from '@transport/shared';
 
 import { DEMO_PASSWORD, users } from '../support/demo';
 import { supabaseSettings } from '../support/env';
@@ -10,7 +15,8 @@ import { supabaseSettings } from '../support/env';
 // real Supabase Auth are checked with its API, as the screens will use it:
 //   * an account confirms its phone with a code (updateUser and verifyOtp),
 //     the profile learns it, and a phone another account confirmed is refused;
-//   * so does an operator who only has a phone.
+//   * so does an operator who only has a phone, who signs in with the phone
+//     they confirmed last (X7).
 // No SMS is sent: supabase/config.toml has fixed codes for made-up phones.
 // The setting auth.phone_verification stays off, so no other spec notices.
 
@@ -102,4 +108,38 @@ test('an operator without an email confirms the phone of the invitation', async 
   expect(error).toBeNull();
   expect((await statusOf(ivan))?.verified).toBe(true);
   await signedIn('528110000013@tel.transport.invalid');
+});
+
+test('an operator without an email signs in with the new phone and no longer with the old one', async () => {
+  const OLD = '+528110000013';
+  const confirm = async ({ client }: Account, phone: string) => {
+    // Auth waits 5 seconds between two codes of an account (max_frequency).
+    await expect(async () => {
+      expect((await client.auth.updateUser({ phone })).error).toBeNull();
+    }).toPass({ intervals: [1_000], timeout: 15_000 });
+    const { error } = await client.auth.verifyOtp({ phone, token: CODE, type: 'phone_change' });
+    expect(error).toBeNull();
+  };
+  const ivan = await signedIn(phoneAuthEmail(OLD));
+
+  await test.step('writing another phone changes nothing until its code', async () => {
+    await setPhone(ivan, FREE_PHONE);
+    await signedIn(phoneAuthEmail(OLD));
+  });
+
+  await test.step('the confirmed phone is how he signs in, and the session goes on', async () => {
+    await confirm(ivan, FREE_PHONE);
+    expect((await statusOf(ivan))?.verified).toBe(true);
+    expect((await signedIn(phoneAuthEmail(FREE_PHONE))).id).toBe(ivan.id);
+    await expect(signedIn(phoneAuthEmail(OLD))).rejects.toThrow();
+    const { data } = await ivan.client.auth.refreshSession();
+    expect(data.user?.email).toBe(phoneAuthEmail(FREE_PHONE));
+    expect((await ivan.client.rpc('phone_login_taken')).data).toBe(false);
+  });
+
+  await test.step('back to the phone of the seed, the same way', async () => {
+    await setPhone(ivan, OLD);
+    await confirm(ivan, OLD);
+    expect((await signedIn(phoneAuthEmail(OLD))).id).toBe(ivan.id);
+  });
 });

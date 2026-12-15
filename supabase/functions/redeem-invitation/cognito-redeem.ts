@@ -61,6 +61,11 @@ export interface InvitedAccount {
 export interface InvitedAccounts {
   find(email: string): Promise<InvitedAccount | null>;
   /**
+   * X7: the username of the account with this platform id when its sign-in
+   * changed to another phone; null when it never did.
+   */
+  findMoved(userId: string): Promise<string | null>;
+  /**
    * Creates the account without a usable password and without sending
    * anything. Returns its username. `checkSupabase`: refuse (`in_supabase`)
    * when Supabase still has that email.
@@ -342,7 +347,13 @@ export async function redeemAccessResetWithCognito(
     email = login;
     // The operator's own account, with its id: whether Supabase still has it
     // does not matter (checkSupabase), because this is how it moves.
-    const claimed = await claimAccount({ email, userId: profileId, checkSupabase: false }, deps);
+    // X7: Postgres learns of a phone that became the sign-in with the next
+    // token. Until then its email is the old one, and looking for it would
+    // find nobody and create a second account of the same operator.
+    const moved = await accounts.findMoved(profileId);
+    const claimed = moved
+      ? { username: moved, created: false }
+      : await claimAccount({ email, userId: profileId, checkSupabase: false }, deps);
     if ('refused' in claimed) {
       log.error('the sign-in of the operator belongs to another Cognito account', { profileId });
       return await giveBack('redeem_in_progress', 409);

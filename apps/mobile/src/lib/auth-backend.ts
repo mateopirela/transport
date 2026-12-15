@@ -1,4 +1,9 @@
-import { PENDING_COMPANY_KEY, type RedeemableKind } from '@transport/shared';
+import {
+  explainPhoneVerificationError,
+  parseAccountPhoneStatus,
+  PENDING_COMPANY_KEY,
+  type RedeemableKind,
+} from '@transport/shared';
 
 import type { AuthBackend } from './auth';
 import type { Supabase } from './supabase';
@@ -69,7 +74,18 @@ export function createSupabaseAuthBackend(client: Supabase): AuthBackend {
 
     sendPhoneCode: (phone) => client.auth.updateUser({ phone }),
 
-    verifyPhoneCode: (phone, token) =>
-      client.auth.verifyOtp({ phone, token, type: 'phone_change' }),
+    async phoneConfirmed() {
+      const { data } = await client.rpc('account_phone_status');
+      return parseAccountPhoneStatus(data)?.verified ?? null;
+    },
+
+    async verifyPhoneCode(phone, token) {
+      const { error } = await client.auth.verifyOtp({ phone, token, type: 'phone_change' });
+      if (!error) return { error: null };
+      // X7: another account may already sign in with that phone.
+      return {
+        error: await explainPhoneVerificationError(error, () => client.rpc('phone_login_taken')),
+      };
+    },
   };
 }

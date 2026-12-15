@@ -1,4 +1,4 @@
-// The minimum version of the app (AWS17, docs/release.md §7.14). Postgres has
+// The minimum version of the app (AWS17, docs/release.md §7.16). Postgres has
 // it (platform settings mobile.*, RPC mobile_app_requirements); the app
 // compares its own version before anything else and, when it is older, only
 // asks to update. The patterns are the ones of admin_set_platform_setting

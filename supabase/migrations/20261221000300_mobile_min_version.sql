@@ -1,4 +1,4 @@
--- AWS17 · Minimum version of the app (docs/runbook-corte-aws.md §4, docs/release.md §7.14).
+-- AWS17 · Minimum version of the app (docs/runbook-corte-aws.md §4, docs/release.md §7.16).
 --
 -- The app asks, before anyone signs in, which is the oldest version that may
 -- still be used on its platform. An older one shows only "Actualiza la app".

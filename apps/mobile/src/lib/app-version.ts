@@ -7,7 +7,7 @@ import {
 
 import type { Supabase } from './supabase';
 
-// The minimum version of the app (AWS17, docs/release.md §7.14), without
+// The minimum version of the app (AWS17, docs/release.md §7.16), without
 // React Native so it is tested on its own.
 
 /** A check is abandoned after this long: the app never waits for it. */

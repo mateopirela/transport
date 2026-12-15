@@ -516,3 +516,12 @@ Las Lambdas firman tokens `service_role` cortos con una llave de KMS ([release.m
 - **El token no sale de la función.** Solo se manda a la URL del parámetro `/transport/api/url`, que escribe CDK; el nombre del parámetro y `SERVICE_TOKEN_KEY_ARN` son variables de CDK que un secreto no puede reemplazar, y el rol solo puede leer ese parámetro. Si KMS falla, el log guarda el nombre del error, nunca el mensaje. Las funciones con URL y `storage-signer` rechazan con 401 un token de servicio que llegue como credencial de un usuario, así que uno filtrado no se puede reusar por ellas.
 - **Límite conocido.** PostgREST no le dice a Postgres qué llave firmó, así que quien pueda firmar con la llave de servicio también podría armar un token de usuario. Esos mismos roles ya tienen `service_role`, que puede más, así que no les da poder nuevo; la protección es que solo ellos pueden firmar.
 - **Rotación** con `SERVICE_TOKEN_KEYS` en tres despliegues, sin cortar el servicio (release.md §7.13).
+
+## App con backend en AWS y versión mínima (AWS17)
+
+- **Una RPC más para `anon`.** `mobile_app_requirements` se suma a la lista cerrada de funciones `security definer` que ejecuta `anon` (suites 00 y 18). Es pública a propósito: una versión bloqueada puede no tener sesión. Solo acepta `ios` o `android` y devuelve dos ajustes `mobile.*` de esa plataforma. `anon` sigue sin permisos sobre `platform_settings` (suite 94). En AWS pasa por los límites de WAF.
+- **Solo el admin con segundo factor la cambia**, por `admin_set_platform_setting`, con auditoría. Una versión mínima equivocada deja a todos fuera de la app: la pantalla del admin lo advierte y "Quitar" lo deshace.
+- **El botón solo abre tiendas.** El enlace se valida en Postgres, en la web y en la app: https y `apps.apple.com`, `testflight.apple.com`, `play.google.com` o `expo.dev`. Una cuenta de admin robada no puede mandar a los operadores a otro sitio.
+- **No es una barrera de seguridad.** La versión la dice la propia app, así que quien la modifique se la salta. La autorización sigue en Postgres. Si la consulta falla, la app abre.
+- **El workflow de la app separa credenciales.** El job con OIDC no tiene `EXPO_TOKEN`, no baja el repo y su sesión solo lee tres parámetros de SSM. El job con `EXPO_TOKEN` no tiene `id-token`. `eas-env.ts` rechaza lo que no tenga la forma de un valor público y no lo imprime, para que un secreto mal puesto no acabe compilado en la app.
+- **Sin llave nueva en la app.** Con `EXPO_PUBLIC_MAPS_PROVIDER=aws` tampoco lleva las de Google.

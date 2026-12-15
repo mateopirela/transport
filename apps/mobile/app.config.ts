@@ -71,7 +71,7 @@ export default ({ config }: ConfigContext): ExpoConfig =>
     slug: 'transport',
     scheme: 'transport',
     // Three numbers. Raise it in every build for the stores: the minimum version
-    // (AWS17, docs/release.md §7.14) tells builds apart by it.
+    // (AWS17, docs/release.md §7.16) tells builds apart by it.
     version: '0.1.0',
     orientation: 'portrait',
     icon: './assets/icon.png',

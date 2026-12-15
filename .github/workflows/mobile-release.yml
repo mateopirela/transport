@@ -4,7 +4,7 @@ name: Mobile release
 # and Google Play internal testing (profiles in apps/mobile/eas.json). Manual
 # only. Builds run on EAS servers with the credentials stored there; the app's
 # public variables come from the EAS environment of the profile. With
-# `backend` (AWS17, docs/release.md §7.14) this workflow first sets the ones
+# `backend` (AWS17, docs/release.md §7.16) this workflow first sets the ones
 # that choose the servers: `aws` reads the public settings of the AWS account
 # of the profile (preview: staging; production: production) and `supabase`
 # goes back; `keep`, the default, changes nothing.

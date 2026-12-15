@@ -221,7 +221,7 @@ export const mobileSystemCopy = {
   offline: 'Sin conexión. Algunos datos pueden no estar actualizados.',
   missingConfigTitle: 'Falta configuración',
   missingConfigBody:
-    'La app no tiene la dirección del servidor. Revisa EXPO_PUBLIC_SUPABASE_URL y EXPO_PUBLIC_SUPABASE_ANON_KEY, o las variables de AWS (docs/release.md §7.14).',
+    'La app no tiene la dirección del servidor. Revisa EXPO_PUBLIC_SUPABASE_URL y EXPO_PUBLIC_SUPABASE_ANON_KEY, o las variables de AWS (docs/release.md §7.16).',
   /** Android notification channel name (shown in the system settings). */
   notificationChannel: 'Avisos generales',
   profileLoadFailed: 'No pudimos cargar tu perfil. Revisa tu conexión e inténtalo de nuevo.',

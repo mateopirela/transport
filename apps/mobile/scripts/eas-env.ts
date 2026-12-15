@@ -1,5 +1,5 @@
 // The public EXPO_PUBLIC_* variables that point a build of the app at AWS or
-// back at Supabase (AWS17, docs/release.md §7.14). mobile-release.yml runs it
+// back at Supabase (AWS17, docs/release.md §7.16). mobile-release.yml runs it
 // with Node.js and loads its output in the EAS environment of the profile
 // with `eas env:push`. Everything here is compiled into the app and public:
 // anything that does not look like the expected value is refused, so a secret

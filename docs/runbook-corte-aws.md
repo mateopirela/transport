@@ -20,16 +20,16 @@ Herramientas:
 | ~~2~~ | ~~Que `trip-route-path`, `shared-document-url`, `validate-carrier-cfdi` e `issue-client-cfdi` acepten el token de Cognito~~ Hecho en AWS21 | | Deploy AWS del 2026-12-15 las prueba con una sesión real, y el ensayo desde sus pantallas | |
 | ~~3~~ | ~~Aceptar una invitación con Cognito~~ Hecho en AWS22 | | Las tres pruebas de invitaciones pasan en el ensayo | |
 | ~~4~~ | ~~Una corrida de `dispatch-notifications` contra Aurora~~ Hecho | | Log de la Lambda en staging: el último 503 es de las 15:13 UTC del 2026-12-15 y desde las 15:14 todas las corridas responden 200. Los correos salen simulados porque su secreto no tiene proveedor (bloqueo 8) | |
-| 5 | Cerrar los despliegues viejos de la web de staging y después repetir la copia con datos reales (§3.2) | La copia real se probó el 2026-12-14, antes de AWS12 a AWS22 | 32 de 46 direcciones de Amplify responden 200 sin contraseña (2026-12-15). El workflow ya las revisa todas y no copia mientras quede una abierta | Mateo, §9 "De AWS16" |
-| 6 | Volver a correr Deploy AWS con `production` | Los stacks de `transport-prod` son del 2026-12-14, antes de AWS12 a AWS22: no existe `TransportServiceToken` ni la app `transport` de Amplify | CloudFormation y Amplify de `transport-prod`, solo lectura, 2026-12-15 | Mateo, §2 pasos 4 y 5 |
+| 5 | Cerrar los despliegues viejos de la web de staging y después repetir la copia con datos reales (§3.2) | La copia real se probó el 2026-12-14, antes de AWS12 a AWS22 | 32 de 46 direcciones de Amplify responden 200 sin contraseña (2026-12-15). El workflow ya las revisa todas y no copia mientras quede una abierta | Mateo crea el grupo de Identity Center, §9 "De AWS16" |
+| ~~6~~ | ~~Correr Deploy AWS con `production`~~ Hecho | | [Corrida 49604271084](https://github.com/mateopirela/transport/actions/runs/49604271084) del 2026-12-15: stacks y web en verde, en `https://transport.amplify.app`. Si después hay cambios en `main`, se repite antes del corte | |
 | 7 | Decidir qué reciben los testers con el APK viejo (§0.2) | Su app deja de guardar cambios en T-0 | | Mateo |
-| 8 | Llenar en producción los secretos de `trip-route-path` (mapas) y `dispatch-notifications` (correo), §2 paso 5 | Los viajes se quedarían con el trazo aproximado, sin ruta para camión ni sus casetas, y no saldrían los correos de aviso. Nada se cae | En staging `trip-route-path` responde `approximate` y los correos salen simulados. En las dos cuentas esos secretos siguen como los creó el stack (fecha de cambio en Secrets Manager) | Mateo |
+| 8 | Llenar en producción el secreto de `dispatch-notifications` (correo), §2 paso 5. El de `trip-route-path` (mapas) quedó lleno el 2026-12-15 en las dos cuentas | No saldrían los correos de aviso. Nada se cae | En staging los correos salen simulados. En `transport-prod` ese secreto sigue como lo creó el stack | Mateo |
 
 ### Orden para poder agendar
 
 1. Cerrar los despliegues viejos de staging (§9 "De AWS16").
 2. Correr la copia con datos reales en staging y enseguida la de la seed (§3.2).
-3. Correr Deploy AWS con `production` (§2 paso 4).
+3. ~~Correr Deploy AWS con `production` (§2 paso 4)~~ Hecho el 2026-12-15.
 4. Llenar los secretos de `transport-prod` (§2 paso 5) y crear en Cognito las cuentas del admin y de Logística (§2 paso 6).
 5. Decidir qué reciben los testers (§0.2) y, si es la app nueva, sacar la build (§2 paso 8).
 
@@ -45,9 +45,9 @@ Con eso se fija la ventana con JP (§1).
 | Archivos en S3 | AWS14, AWS20 | Sí, desde la web: documento del viaje, documento compartido (copiado desde Supabase Storage) y CFDI de los dos lados, con XML y PDF |
 | Chat en tiempo real | AWS10, AWS20 | Sí, en los dos sentidos |
 | Invitaciones | AWS22 | Sí: operador nuevo por teléfono, operador que restablece su acceso y coordinador por correo |
-| Oferta, contratación y asignación de un viaje | AWS23 | Sí. El trazo por carretera responde, sin proveedor de mapas todavía (bloqueo 8) |
+| Oferta, contratación y asignación de un viaje | AWS23, AWS26 | Sí. El trazo para camión lo dibuja Amazon Location desde AWS26 |
 | Ruta de funciones y AWS WAF | AWS15, AWS21 | Sí, con sesión de Cognito |
-| Web en Amplify | AWS16 | Sí, con contraseña. Producción: bloqueo 6 |
+| Web en Amplify | AWS16 | Sí, con contraseña. Producción: desplegada, sin tráfico |
 | App con backend en AWS y versión mínima | AWS17 | No en este ensayo. La build `preview` de Android contra staging compiló el 2026-12-15 (#178) y nadie la ha instalado. Faltan las credenciales de iOS en EAS (Mateo) |
 | `send-sms` y Stripe: nada más depende de ellas | AWS19 | §0.1 |
 
@@ -113,7 +113,7 @@ Cada paso con su comprobación. Lo que dice "Mateo" necesita credenciales que so
 4. Desplegar la infraestructura y la web a producción: Actions → Deploy AWS → Run workflow → `production`, desde el mismo commit que tiene producción en Supabase (mismas migraciones). La web queda en `https://transport.amplify.app`, sin tráfico pero abierta: quien tenga la dirección ve `/login`. Comprobación: los dos jobs terminan en verde y el paso de migraciones dice la misma última migración que `supabase_migrations.schema_migrations` del Supabase de producción.
 
 5. Mateo, en la cuenta `transport-prod`: secretos de los stacks como en staging (`SupabaseMigrationSecret` con la URL y la llave anon del Supabase de producción, para que las cuentas se muevan al iniciar sesión; secretos de las Lambdas; llaves de Amazon Location), salida del sandbox de SMS y suscripción a las alarmas (release.md §7.4 a §7.10). Lo que el ensayo mostró que es fácil olvidar:
-   - `TripRoutePathSecret…`: `"MAPS_PROVIDER": "aws"` y `"AWS_LOCATION_API_KEY"` con la llave `transport-production-server`. Sin ellos la función responde bien y el viaje se queda con el trazo aproximado. Para probarlo antes, lo mismo en staging con `transport-staging-server` y repetir §3.1: el aviso `trip-route-path answered "approximate"` debe desaparecer.
+   - `TripRoutePathSecret…`: `"MAPS_PROVIDER": "aws"` y `"AWS_LOCATION_API_KEY"` con la llave `transport-production-server`. Sin ellos la función responde bien y el viaje se queda con el trazo aproximado. Hecho en las dos cuentas el 2026-12-15; el ensayo (§3.1) falla si el trazo no sale de Amazon Location.
    - `DispatchNotificationsSecret…`: `EMAIL_PROVIDER_API_KEY`, `EMAIL_FROM` y `"SITE_URL": "https://transport.amplify.app"`. Sin los dos primeros los correos de aviso solo se registran en el log.
    - `SupabaseMigrationSecret…`: se llenó el 2026-12-14, antes de AWS12. Revisar que tenga también `serviceRoleKey`; sin ella nadie puede registrarse ni recuperar una cuenta que no se ha movido.
 
@@ -329,7 +329,7 @@ Lo que dejaron pendiente los PR #146 a #159, agrupado. "Corte" quiere decir que 
 
 | Pendiente | Para quién |
 | --- | --- |
-| Secretos de mapas y de correo de las Lambdas (bloqueo 8 de §0). En staging son opcionales y sirven para ver el trazo por carretera antes del corte | Mateo |
+| Secreto de correo de las Lambdas (bloqueo 8 de §0); el de mapas quedó lleno en las dos cuentas el 2026-12-15 | Mateo |
 | Ver la ruta de camión dibujada por Amazon Location en el ensayo. La prueba acepta el trazo aproximado y deja un aviso; con la llave en el secreto debe responder `road` | Después de Mateo |
 | Un aviso push real desde AWS: ninguna cuenta demo tiene un teléfono registrado (`"pushed":0` en todas las corridas) | Con la build de la app (§2 paso 8) |
 
@@ -357,8 +357,8 @@ Lo que dejaron pendiente los PR #146 a #159, agrupado. "Corte" quiere decir que 
 | Pendiente | Para quién |
 | --- | --- |
 | ~~Confirmar el nombre de la app de Amplify de producción~~ Hecho: se llama `transport` (Mateo, 2026-12-15) | Mateo |
-| Primer Deploy AWS a `production` con la web (crea la app). Si Amplify agrega un sufijo a la dirección, corregir `infra/src/web-origins.ts` y volver a correrlo | Mateo |
-| Los despliegues de staging anteriores a AWS16 siguen en su propia dirección (`https://<id>--transport-web.amplify.app`) sin contraseña. Los del ensayo con la seed apuntan a Aurora de staging, así que con datos reales ahí quedan detrás del acceso de la plataforma y RLS, no de esta contraseña. Cerrarlos antes de §3.2: `aws amplifygen3 access-control edit --type team` (pide IAM Identity Center) y `access-control enable --scope non-active --env preview`, o borrar la app (`transport-web`) y volver a desplegar, lo que puede cambiar su dirección | Mateo |
+| ~~Primer Deploy AWS a `production` con la web~~ Hecho el 2026-12-15: `https://transport.amplify.app`, sin sufijo | |
+| Los despliegues de staging anteriores a AWS16 siguen en su propia dirección (`https://<id>--transport-web.amplify.app`) sin contraseña. Los del ensayo con la seed apuntan a Aurora de staging, así que con datos reales ahí quedan detrás del acceso de la plataforma y RLS, no de esta contraseña. Cerrarlos antes de §3.2: crear en la cuenta principal un grupo de IAM Identity Center (no hay ninguno y Amplify lo pide), después `aws amplifygen3 access-control edit --type team --instance-arn <instancia> --group-id <grupo>` y `access-control enable --scope non-active --env preview`, o borrar la app (`transport-web`) y volver a desplegar, lo que puede cambiar su dirección | Mateo |
 
 ## 10. Resultado del ensayo en staging
 

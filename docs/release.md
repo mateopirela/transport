@@ -369,7 +369,7 @@ La web en Amplify, **sin tráfico hasta el corte**: los usuarios siguen en Verce
 | --- | --- | --- |
 | Cuándo se despliega | Cada push a `main` | Solo a mano: Deploy AWS → _Run workflow_ → `production` |
 | App y entorno de Amplify | `transport-web`, `preview` | `transport`, `production` |
-| Dirección | `https://preview-x3h3--transport-web.amplify.app` | `https://transport.amplify.app` (por confirmar en el primer despliegue) |
+| Dirección | `https://preview-x3h3--transport-web.amplify.app` | `https://transport.amplify.app` |
 | Datos, acceso, archivos y mapas | Lo que digan las variables de Supabase del environment; el ensayo (AWS11) la apunta a AWS | Todo en AWS, sin variables de Supabase |
 | Quién la puede abrir | Quien tenga la contraseña de acceso | Cualquiera con la dirección |
 

@@ -694,7 +694,11 @@ Deno.test(
     assert.deepEqual(sent.Origin, [-100.3161, 25.6866], 'positions go as [lng, lat]');
     assert.equal(sent.TravelMode, 'Truck');
     assert.deepEqual(sent.Waypoints, [
-      { Position: [-102, 23], PassThrough: true, Matching: { Radius: 2000 } },
+      {
+        Position: [-102, 23],
+        PassThrough: true,
+        Matching: { Radius: 2000, Strategy: 'MatchMostSignificantRoad' },
+      },
     ]);
     const profile = truckProfile(TRUCK);
     assert.equal(sent.TravelModeOptions.Truck.AxleCount, 5);

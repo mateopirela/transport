@@ -93,20 +93,13 @@ test('trip: offer, contract, assignment and the road trace of trip-route-path', 
     const answer = await traced;
     expect(answer.status()).toBe(200);
     const { source } = (await answer.json()) as { source?: string };
-    expect(['road', 'approximate']).toContain(source);
+    // Amazon Location draws it (the secret of trip-route-path on staging). With
+    // "approximate", the function's log says what Amazon answered.
+    expect(source).toBe('road');
 
     await andrea.goto(tripPath);
     await expect(andrea.getByText(roadsCopy.mandatory).first()).toBeVisible();
-    if (source === 'road') {
-      await expect(andrea.getByText(roadsCopy.truck.label).first()).toBeVisible();
-    } else {
-      // The function works, but no maps provider drew the route: its secret
-      // has no MAPS_PROVIDER nor key (Mateo, infra/functions/edge/README.md).
-      process.stdout.write(
-        '::warning::trip-route-path answered "approximate": its secret has no maps provider, so trips keep the approximate trace (docs/runbook-corte-aws.md §2).\n',
-      );
-      await expect(andrea.getByText(roadsCopy.truck.unchecked).first()).toBeVisible();
-    }
+    await expect(andrea.getByText(roadsCopy.truck.label).first()).toBeVisible();
   });
 });
 

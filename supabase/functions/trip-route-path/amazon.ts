@@ -11,10 +11,8 @@
 // nor an error of `fetch` (its message may quote the URL): only statuses,
 // the name of the error and Amazon's own notice codes.
 //
-// Por verificar: whether Amazon Location returns the tolls of the
-// Monterrey–Guadalajara corridor (its data come from HERE; the documentation
-// consulted on 2026-12-13 does not list the countries with toll costs). When
-// it gives none the trace is still a truck's, without a figure, and the
+// Amazon Location returns the tolls of the Monterrey–Guadalajara corridor in
+// MXN (real requests of 2026-12-15). When it gives none the trace is still a truck's, without a figure, and the
 // screens show the catalog's tolls.
 import type { Logger } from '../../../packages/shared/src/observability/logger.ts';
 import {
@@ -77,7 +75,9 @@ export function amazonRoutesRequest(
     Waypoints: vias.slice(0, AMAZON_MAX_WAYPOINTS).map((via) => ({
       Position: position(via),
       PassThrough: true,
-      Matching: { Radius: WAYPOINT_MATCH_RADIUS_M },
+      // Amazon answers 400 to a radius without its strategy; this is the one
+      // that takes more than 200 m, and the closest to HERE's snapRadius.
+      Matching: { Radius: WAYPOINT_MATCH_RADIUS_M, Strategy: 'MatchMostSignificantRoad' },
     })),
     TravelMode: 'Truck',
     TravelModeOptions: {

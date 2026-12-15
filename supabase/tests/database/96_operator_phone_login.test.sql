@@ -49,6 +49,7 @@ create function tests.email_of(p_n integer)
 returns text
 language sql
 security definer
+set search_path = ''
 as $$ select email::text from auth.users where id = tests.id(p_n) $$;
 
 create function tests.login(p_n integer)

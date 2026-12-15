@@ -19,6 +19,11 @@
 --     phone is also the sign-in, that would lock the operator out. The phone
 --     stays unconfirmed here and account_phone_status says so.
 --
+--   - Only with a token issued after the one that made the last change
+--     (`iat`, kept in raw_app_meta_data). Another device of the operator may
+--     hold a token from before the change for up to an hour, and it must not
+--     bring the old phone and sign-in back.
+--
 -- Append-only (migrate.sh records the checksum of this file).
 
 create or replace function public.cognito_sync_account(p_metadata jsonb default null)
@@ -34,6 +39,8 @@ declare
   v_phone text := nullif(ltrim(btrim(coalesce(v_claims ->> 'app_phone', '')), '+'), '');
   v_metadata jsonb;
   v_now timestamptz := now();
+  v_iat bigint := coalesce((v_claims ->> 'iat')::numeric::bigint, 0);
+  v_contact_iat bigint;
 begin
   -- Only an access token of the pool (auth.check_request already refused
   -- anything else) with a platform user.
@@ -41,12 +48,23 @@ begin
     raise exception 'not authenticated' using errcode = '42501';
   end if;
 
-  if exists (select 1 from auth.users u where u.id = v_user_id) then
+  -- Locked: two syncs of one account go one after the other.
+  select coalesce((u.raw_app_meta_data ->> 'contact_iat')::bigint, -1)
+  into v_contact_iat
+  from auth.users u
+  where u.id = v_user_id
+  for update;
+
+  if found then
+    if v_iat <= v_contact_iat then
+      return;
+    end if;
     if v_phone is not null then
       begin
         update auth.users u
         set phone = v_phone,
             phone_confirmed_at = v_now,
+            raw_app_meta_data = coalesce(u.raw_app_meta_data, '{}') || jsonb_build_object('contact_iat', v_iat),
             updated_at = v_now
         where u.id = v_user_id
           and (u.phone is distinct from v_phone or u.phone_confirmed_at is null);
@@ -59,6 +77,7 @@ begin
       begin
         update auth.users u
         set email = v_email,
+            raw_app_meta_data = coalesce(u.raw_app_meta_data, '{}') || jsonb_build_object('contact_iat', v_iat),
             updated_at = v_now
         where u.id = v_user_id
           and split_part(lower(u.email), '@', 2) = 'tel.transport.invalid'

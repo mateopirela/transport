@@ -4,7 +4,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(24);
+select plan(26);
 
 create function pg_temp.claims(p jsonb) returns void language sql as $$
   select set_config('request.jwt.claims', coalesce(p::text, ''), true)
@@ -101,7 +101,7 @@ from (values
 ) v(id, email, phone);
 set local role authenticated;
 select pg_temp.claims(pg_temp.token('a1a1a1a1-0000-4000-8000-000000000011',
-  '{"app_email": "528133330099@tel.transport.invalid", "app_phone": "+528133330099"}'));
+  '{"app_email": "528133330099@tel.transport.invalid", "app_phone": "+528133330099", "iat": 2000}'));
 select public.cognito_sync_account();
 reset role;
 select is((select email || ' ' || phone from auth.users where id = 'a1a1a1a1-0000-4000-8000-000000000011'),
@@ -115,11 +115,20 @@ reset role;
 select is((select email from auth.users where id = 'a1a1a1a1-0000-4000-8000-000000000012'),
   '528133330012@tel.transport.invalid', 'and the row stays as it was');
 
+-- Another device still has a token from before the change.
+set local role authenticated;
+select pg_temp.claims(pg_temp.token('a1a1a1a1-0000-4000-8000-000000000011',
+  '{"app_email": "528133330011@tel.transport.invalid", "app_phone": "+528133330011", "iat": 1999}'));
+select lives_ok($$ select public.cognito_sync_account() $$, 'an older token keeps working');
+reset role;
+select is((select email || ' ' || phone from auth.users where id = 'a1a1a1a1-0000-4000-8000-000000000011'),
+  '528133330099@tel.transport.invalid 528133330099', 'and does not bring the old number back');
+
 -- A phone another row confirmed: the new sign-in arrives, the phone does not,
 -- and the session goes on.
 set local role authenticated;
 select pg_temp.claims(pg_temp.token('a1a1a1a1-0000-4000-8000-000000000011',
-  '{"app_email": "528112345678@tel.transport.invalid", "app_phone": "+528112345678"}'));
+  '{"app_email": "528112345678@tel.transport.invalid", "app_phone": "+528112345678", "iat": 3000}'));
 select lives_ok($$ select public.cognito_sync_account() $$, 'a phone of another row does not stop the session');
 reset role;
 select is((select email || ' ' || phone from auth.users where id = 'a1a1a1a1-0000-4000-8000-000000000011'),

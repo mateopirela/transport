@@ -157,12 +157,12 @@ Faltaban las cuentas o un teléfono para probarlo al construirlo:
 - **Mateo:** el admin no confirma su teléfono, aunque D15-E4 dice "cada cuenta". Se dejó así porque ya pasa el segundo factor y es el único que puede apagar el ajuste si falla el proveedor.
 - **Mateo:** como Logística, JP ve las ofertas de transportistas que compiten con su empresa. Se le pide una cuenta aparte, pero el sistema no sabe que las dos son suyas.
 - **JP:** si Logística debe poder cancelar una carga o un viaje intermediado y ver la línea de tiempo del viaje. Hoy eso es solo del admin.
-- **JP:** las alturas y las taras del catálogo de camiones (`packages/shared/src/roads/truck.ts`) son valores típicos, no los de su flota.
+- **JP:** las alturas y las taras del catálogo de camiones (`packages/shared/src/roads/truck.ts`) son valores típicos, no los de su flota. Desde X6 puede escribir las reales de cada unidad en Flota.
 - **JP o Mateo:** el panel de marca del acceso todavía dice "Publica tu carga. Compara ofertas. Sigue el viaje.", y el cliente ya no publica ni compara ofertas.
 
 ### Mejoras para una ola siguiente
 
-- **Medidas reales de cada unidad** en Flota, para que la ruta de camión no use las típicas del tipo.
+- **Medidas reales de cada unidad.** Hecha en X6: en Flota, al registrar o editar una unidad, se pueden escribir alto, ancho, largo, peso vacío y peso bruto máximo. Son opcionales; lo que quede vacío usa lo típico del tipo. Los ejes ya se capturaban.
 - **Hora de salida en la petición a HERE.** Sin ella, las restricciones por horario podrían no considerarse.
 - **Teléfono de un operador sin correo.** Si lo cambia al confirmarlo, sigue entrando con el anterior; la pantalla lo avisa. Hace falta trabajo en el servidor.
 - **Pantalla para `loads.direct_publishing`.** Hecha en X3: se cambia en `/admin/ajustes`, sección "Publicación directa".

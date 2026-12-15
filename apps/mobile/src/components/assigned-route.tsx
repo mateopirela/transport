@@ -77,11 +77,12 @@ export function acknowledgementLine(
 }
 
 /**
- * What the trace of a route considers (W5, D31-E3): HERE's, the size and
- * weight of the kind of truck; any other one, nothing of a truck.
+ * What the trace of a route considers (W5, D31-E3): a truck's, the size
+ * and weight recorded for the unit (X6) or those of its kind; any other one, nothing of a truck.
  */
 export function truckRouteText(route: Partial<Pick<AssignedRoute, 'path'>>): string {
-  return isTruckRoute(route) ? copy.truck.profile : copy.truck.unchecked;
+  if (!isTruckRoute(route)) return copy.truck.unchecked;
+  return route.path?.measured ? copy.truck.profileMeasured : copy.truck.profile;
 }
 
 /**
@@ -147,7 +148,7 @@ export function AssignedRouteSection({
             title={copy.truck.label}
             lines={[
               ...(tolls ? [copy.truck.tolls(tolls.cents, tolls.at, tollsBy)] : []),
-              copy.truck.profile,
+              truckRouteText(route),
             ]}
           />
         ) : null}

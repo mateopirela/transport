@@ -359,6 +359,15 @@ describe('who drew the trace (W5, D31-E3)', () => {
     expect(traced({ path_provider: 'here', path_tolls_cents: null })?.path?.tolls).toBeNull();
   });
 
+  it('says whether the unit had real dimensions (X6)', () => {
+    const typical = { axles: 5, kind: 'rigid' };
+    const measured = { ...typical, heightCm: 398 };
+    expect(traced({ path_provider: 'here', path_truck: typical })?.path?.measured).toBe(false);
+    expect(traced({ path_provider: 'here', path_truck: measured })?.path?.measured).toBe(true);
+    expect(traced({ path_provider: 'aws', path_truck: measured })?.path?.measured).toBe(true);
+    expect(traced({ path_provider: 'google', path_truck: measured })?.path?.measured).toBe(false);
+  });
+
   it("Amazon Location's is a truck's too, with its tolls (AWS2)", () => {
     const aws = traced({ path_provider: 'aws', path_tolls_cents: 74800, path_tolls_at: at });
     expect(aws?.path).toMatchObject({ provider: 'aws', tolls: { cents: 74800, at } });

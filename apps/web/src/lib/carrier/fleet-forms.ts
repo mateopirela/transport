@@ -2,7 +2,7 @@
 // schemas shared with the app (vehicleFormSchema, operatorDraftSchema,
 // availabilityFormSchema, carrierRouteFormSchema). Unit-tested; the schemas
 // decide what is valid.
-import type { Tables } from '@transport/shared';
+import { metersToCm, vehicleMeasureTexts, type Tables } from '@transport/shared';
 
 /** Text input → number for zod: blank is `undefined`, garbage is `NaN` (rejected). */
 export function parseNumberInput(text: string | undefined): number | undefined {
@@ -27,6 +27,11 @@ export function vehicleSchemaInput(entries: Entries, features: readonly string[]
     capacityM3: tractor ? undefined : parseNumberInput(entries.capacityM3),
     features: tractor ? [] : [...features],
     axleCount: parseNumberInput(entries.axleCount),
+    heightCm: metersToCm(parseNumberInput(entries.heightM)),
+    widthCm: metersToCm(parseNumberInput(entries.widthM)),
+    lengthCm: metersToCm(parseNumberInput(entries.lengthM)),
+    tareKg: parseNumberInput(entries.tareKg),
+    maxGrossKg: parseNumberInput(entries.maxGrossKg),
   };
 }
 
@@ -40,6 +45,11 @@ export type VehicleFormRow = Pick<
   | 'capacity_kg'
   | 'capacity_m3'
   | 'axle_count'
+  | 'height_cm'
+  | 'width_cm'
+  | 'length_cm'
+  | 'tare_kg'
+  | 'max_gross_kg'
 >;
 
 /** The form's values from a unit row (to edit it). Features are checkboxes, apart. */
@@ -53,6 +63,7 @@ export function vehicleFormValues(row: VehicleFormRow): Entries {
     capacityKg: row.capacity_kg?.toString() ?? '',
     capacityM3: row.capacity_m3?.toString() ?? '',
     axleCount: row.axle_count?.toString() ?? '',
+    ...vehicleMeasureTexts(row),
   };
 }
 

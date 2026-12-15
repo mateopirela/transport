@@ -56,6 +56,23 @@ describe('vehicleSchemaInput', () => {
     expect(vehicleFormSchema.safeParse(input).success).toBe(true);
   });
 
+  it('reads the real dimensions, the lengths in meters (X6)', () => {
+    const typed = {
+      heightM: '4.15',
+      widthM: '2.6',
+      lengthM: '12.05',
+      tareKg: '9,100',
+      maxGrossKg: '',
+    };
+    expect(vehicleSchemaInput({ kind: 'tractor', ...typed }, [])).toMatchObject({
+      heightCm: 415,
+      widthCm: 260,
+      lengthCm: 1205,
+      tareKg: 9100,
+      maxGrossKg: undefined,
+    });
+  });
+
   it('reports a missing capacity on a rigid truck', () => {
     const parsed = vehicleFormSchema.safeParse(
       vehicleSchemaInput({ kind: 'rigid', plate: 'XY1234', unitType: 'torton' }, []),
@@ -77,6 +94,11 @@ describe('vehicleFormValues', () => {
         capacity_kg: 14000,
         capacity_m3: null,
         axle_count: 3,
+        height_cm: 415,
+        width_cm: null,
+        length_cm: 1205,
+        tare_kg: 9100,
+        max_gross_kg: null,
       }),
     ).toEqual({
       kind: 'rigid',
@@ -87,6 +109,11 @@ describe('vehicleFormValues', () => {
       capacityKg: '14000',
       capacityM3: '',
       axleCount: '3',
+      heightM: '4.15',
+      widthM: '',
+      lengthM: '12.05',
+      tareKg: '9100',
+      maxGrossKg: '',
     });
   });
 });

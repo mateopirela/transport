@@ -4249,12 +4249,17 @@ export interface Database {
           current_operator_id: string | null;
           features: Database['public']['Enums']['special_requirement'][];
           fleet_number: string | null;
+          height_cm: number | null;
           id: string;
           kind: Database['public']['Enums']['vehicle_kind'];
+          length_cm: number | null;
+          max_gross_kg: number | null;
           model_year: number | null;
           plate: string;
+          tare_kg: number | null;
           unit_type: Database['public']['Enums']['unit_type'] | null;
           updated_at: string;
+          width_cm: number | null;
         };
         ComputedFields: never;
         Insert: {
@@ -4268,12 +4273,17 @@ export interface Database {
           current_operator_id?: string | null;
           features?: Database['public']['Enums']['special_requirement'][];
           fleet_number?: string | null;
+          height_cm?: number | null;
           id?: string;
           kind: Database['public']['Enums']['vehicle_kind'];
+          length_cm?: number | null;
+          max_gross_kg?: number | null;
           model_year?: number | null;
           plate: string;
+          tare_kg?: number | null;
           unit_type?: Database['public']['Enums']['unit_type'] | null;
           updated_at?: string;
+          width_cm?: number | null;
         };
         Update: {
           archived_at?: string | null;
@@ -4286,12 +4296,17 @@ export interface Database {
           current_operator_id?: string | null;
           features?: Database['public']['Enums']['special_requirement'][];
           fleet_number?: string | null;
+          height_cm?: number | null;
           id?: string;
           kind?: Database['public']['Enums']['vehicle_kind'];
+          length_cm?: number | null;
+          max_gross_kg?: number | null;
           model_year?: number | null;
           plate?: string;
+          tare_kg?: number | null;
           unit_type?: Database['public']['Enums']['unit_type'] | null;
           updated_at?: string;
+          width_cm?: number | null;
         };
         Relationships: [
           {

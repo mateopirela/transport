@@ -17,6 +17,7 @@ import {
   toEwktPoint,
   uuidField,
   vehicleFormSchema,
+  vehicleMeasureColumns,
 } from '@transport/shared';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
@@ -91,6 +92,7 @@ export async function saveCarrierVehicle(_prev: FormState, formData: FormData): 
     capacity_m3: v.capacityM3 ?? null,
     features: v.features,
     axle_count: v.axleCount ?? null,
+    ...vehicleMeasureColumns(v),
   };
   const vehicleId = uuidOf(formData, 'vehicleId');
   if (vehicleId) {

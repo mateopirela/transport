@@ -157,6 +157,9 @@ export const roadsCopy = {
     label: 'Ruta para camión',
     profile:
       'El trazo usa las medidas y el peso del tipo de unidad, no los medidos en el camión. Sigue los señalamientos.',
+    /** The unit has real dimensions in Flota (X6), all or some. */
+    profileMeasured:
+      'El trazo usa las medidas registradas en Flota; las que faltan son las típicas del tipo de unidad. Sigue los señalamientos.',
     unchecked:
       'Esta ruta no considera restricciones para camión (altura, peso). Sigue los señalamientos.',
     /** "Casetas según HERE: $1,120 · 10 dic 2026" (or "según Amazon Location"). */

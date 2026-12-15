@@ -6,6 +6,8 @@ import { UNIT_TYPES } from '../enums';
 import { decodeFlexiblePolyline, simplifyPath } from './flexible-polyline';
 import { tollDifferences, tollsDifferMuch } from './toll-differences';
 import {
+  hasTruckMeasures,
+  parseTruckMeasures,
   RIGID_TRUCKS,
   TRAILER_BODIES,
   truckProfile,
@@ -117,6 +119,69 @@ describe('truckProfile', () => {
       }),
     );
     expect(new Set([truckProfileKey(base), ...changed]).size).toBe(changed.length + 1);
+  });
+});
+
+describe('the real dimensions of the unit (X6)', () => {
+  const measures = {
+    heightCm: 398,
+    widthCm: 250,
+    lengthCm: 2_050,
+    tareKg: 17_200,
+    maxGrossKg: 43_000,
+  };
+
+  it('replace the typical ones, and the weights follow them', () => {
+    expect(truckProfile(truck(measures))).toEqual({
+      ...truckProfile(truck()),
+      heightCm: 398,
+      widthCm: 250,
+      lengthCm: 2_050,
+      // 17.2 t + 20 t, up to the next half ton.
+      grossWeightKg: 37_500,
+      weightPerAxleKg: 7_750,
+    });
+    expect(truckProfile(truck({ ...measures, cargoKg: null })).grossWeightKg).toBe(43_000);
+  });
+
+  it('one alone changes only what it says', () => {
+    const typical = truckProfile(truck());
+    expect(truckProfile(truck({ heightCm: 440 }))).toEqual({ ...typical, heightCm: 440 });
+    expect(truckProfile(truck({ lengthCm: 1_800 }))).toEqual({ ...typical, lengthCm: 1_800 });
+    // With the weight of the load known, the maximum changes nothing.
+    expect(truckProfile(truck({ maxGrossKg: 45_000 }))).toEqual(typical);
+  });
+
+  it('are of the whole unit: no trailer is added to them', () => {
+    const full = truck({ axles: 9, tareKg: 24_000, lengthCm: 2_900 });
+    expect(truckProfile(full)).toMatchObject({ grossWeightKg: 44_000, lengthCm: 2_900 });
+    const rigid = truck({ kind: 'rigid', unitType: 'torton', axles: 5, tareKg: 15_000 });
+    expect(truckProfile(rigid).grossWeightKg).toBe(35_000);
+  });
+
+  it('never ask for a truck lighter than the one that goes', () => {
+    // Loaded over its recorded maximum: its real weight.
+    expect(truckProfile(truck({ maxGrossKg: 30_000 })).grossWeightKg).toBe(36_000);
+    // Empty, over the typical maximum of a pickup, with the load unknown.
+    const heavy = truck({ kind: 'rigid', unitType: 'pickup_3_5t', axles: 2, tareKg: 8_000 });
+    expect(truckProfile({ ...heavy, cargoKg: null }).grossWeightKg).toBe(8_000);
+  });
+
+  it('are read from the JSON of the trip, without what is not a measure', () => {
+    expect(parseTruckMeasures({ ...measures, axles: 5, kind: 'rigid' })).toEqual(measures);
+    expect(
+      parseTruckMeasures({
+        heightCm: '398',
+        widthCm: 0,
+        lengthCm: -1,
+        tareKg: null,
+        maxGrossKg: 1.5,
+      }),
+    ).toEqual({});
+    for (const none of [null, undefined, 'x', {}, { axles: 5 }]) {
+      expect(hasTruckMeasures(none)).toBe(false);
+    }
+    expect(hasTruckMeasures({ tareKg: 9_000 })).toBe(true);
   });
 });
 

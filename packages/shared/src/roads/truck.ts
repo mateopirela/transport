@@ -4,16 +4,50 @@
 // imports and free of Node and browser APIs: the Edge Function
 // `trip-route-path` uses it.
 //
-// The fleet does not record dimensions, tare or gross weight, so they come
-// from this catalog. They are those of the KIND of unit, not measured ones
-// (the screens say so). Widths, lengths and gross weights are the maximums of
+// A carrier may record the real dimensions and weights of a unit in Flota
+// (X6). What it leaves empty comes from this catalog: those of the KIND of
+// unit, not measured ones (the screens say which were used). Widths, lengths and gross weights are the maximums of
 // NOM-012-SCT-2-2017 for road types ET and A (tables B-2 and C-2, 6.2.1.1 and
 // 6.2.1.2); the heights are the legal maximum (4.25 m) when the cargo may
 // reach it, and the usual one of the body otherwise. The tares are typical
 // figures of the industry, on the heavy side.
 
+/**
+ * The dimensions and weights recorded for a unit (X6): as it travels, trailers
+ * included. Whatever is absent is the typical one of its kind.
+ */
+export interface TruckMeasures {
+  heightCm?: number;
+  widthCm?: number;
+  lengthCm?: number;
+  /** Empty weight. */
+  tareKg?: number;
+  /** Maximum gross weight, load included. */
+  maxGrossKg?: number;
+}
+
+const MEASURES = ['heightCm', 'widthCm', 'lengthCm', 'tareKg', 'maxGrossKg'] as const;
+
+/** The recorded measures of a truck's JSON (trip_route_truck), without what is not one. */
+export function parseTruckMeasures(value: unknown): TruckMeasures {
+  const measures: TruckMeasures = {};
+  if (typeof value !== 'object' || value === null) return measures;
+  for (const field of MEASURES) {
+    const measure = (value as Record<string, unknown>)[field];
+    if (typeof measure === 'number' && Number.isInteger(measure) && measure > 0) {
+      measures[field] = measure;
+    }
+  }
+  return measures;
+}
+
+/** Whether any measure of the truck was recorded in Flota. */
+export function hasTruckMeasures(value: unknown): boolean {
+  return Object.keys(parseTruckMeasures(value)).length > 0;
+}
+
 /** What request_trip_route_path answers of the trip's truck and load. */
-export interface TripTruck {
+export interface TripTruck extends TruckMeasures {
   /** vehicle_kind; null when the unit is unknown (a tractor-trailer). */
   kind: string | null;
   /** unit_type of the unit, or the one the load asks for (a tractor has none). */
@@ -128,6 +162,17 @@ function grossKg(tareKg: number, maxKg: number, cargoKg: number | null): number 
 }
 
 /**
+ * grossKg with the weights recorded for the unit over the typical ones. An
+ * empty weight over the typical maximum raises it: with the load unknown, the
+ * truck is never lighter than it is empty.
+ */
+function measuredGrossKg(truck: TripTruck, typicalTareKg: number, typicalMaxKg: number): number {
+  const tareKg = truck.tareKg ?? typicalTareKg;
+  const maxKg = truck.maxGrossKg ?? Math.max(typicalMaxKg, tareKg);
+  return grossKg(tareKg, maxKg, truck.cargoKg);
+}
+
+/**
  * The heaviest axle: an even share, or what the rest take once the steering
  * axle has its maximum (a two-axle truck carries most of it on the rear one).
  */
@@ -135,7 +180,10 @@ function heaviestAxleKg(gross: number, axles: number): number {
   return Math.ceil(Math.max(gross / axles, (gross - STEERING_AXLE_KG) / (axles - 1)));
 }
 
-/** The profile a route is asked with for a trip's truck and load. */
+/**
+ * The profile a route is asked with for a trip's truck and load: the measures
+ * recorded for the unit, over the typical ones of its kind (X6).
+ */
 export function truckProfile(truck: TripTruck): TruckProfile {
   const axles = Math.min(
     9,
@@ -147,16 +195,16 @@ export function truckProfile(truck: TripTruck): TruckProfile {
     const base = named ?? (axles === 2 ? RABON : TORTON);
     // More axles than the kind has: a truck with a trailer of its own.
     const pulls = axles > 3;
-    const gross = grossKg(
+    const gross = measuredGrossKg(
+      truck,
       base.tareKg + (pulls ? FURTHER_TRAILER_TARE_KG : 0),
       pulls ? (COMBINATION_MAX_GROSS_KG.get(axles) ?? MAX_GROSS_KG) : base.maxGrossKg,
-      truck.cargoKg,
     );
     return {
       type: 'straightTruck',
-      heightCm: base.heightCm,
-      widthCm: base.widthCm,
-      lengthCm: pulls ? DOUBLE_LENGTH_CM : base.lengthCm,
+      heightCm: truck.heightCm ?? base.heightCm,
+      widthCm: truck.widthCm ?? base.widthCm,
+      lengthCm: truck.lengthCm ?? (pulls ? DOUBLE_LENGTH_CM : base.lengthCm),
       grossWeightKg: gross,
       weightPerAxleKg: heaviestAxleKg(gross, axles),
       axles,
@@ -166,16 +214,16 @@ export function truckProfile(truck: TripTruck): TruckProfile {
   }
   const body = TRAILER_BODIES.get(truck.unitType ?? '') ?? UNKNOWN_BODY;
   const double = axles >= DOUBLE_FROM_AXLES;
-  const gross = grossKg(
+  const gross = measuredGrossKg(
+    truck,
     body.tareKg + (double ? FURTHER_TRAILER_TARE_KG : 0),
     COMBINATION_MAX_GROSS_KG.get(axles) ?? MAX_GROSS_KG,
-    truck.cargoKg,
   );
   return {
     type: 'tractor',
-    heightCm: body.heightCm,
-    widthCm: WIDTH_CM,
-    lengthCm: double ? DOUBLE_LENGTH_CM : SINGLE_LENGTH_CM,
+    heightCm: truck.heightCm ?? body.heightCm,
+    widthCm: truck.widthCm ?? WIDTH_CM,
+    lengthCm: truck.lengthCm ?? (double ? DOUBLE_LENGTH_CM : SINGLE_LENGTH_CM),
     grossWeightKg: gross,
     weightPerAxleKg: heaviestAxleKg(gross, axles),
     axles,

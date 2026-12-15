@@ -79,6 +79,11 @@ export type VehicleRow = Pick<
   | 'capacity_m3'
   | 'features'
   | 'axle_count'
+  | 'height_cm'
+  | 'width_cm'
+  | 'length_cm'
+  | 'tare_kg'
+  | 'max_gross_kg'
   | 'business_unit_id'
   | 'current_operator_id'
 >;

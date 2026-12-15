@@ -722,6 +722,35 @@ Deno.test(
   },
 );
 
+Deno.test('both providers are asked with the real dimensions of the unit (X6)', async () => {
+  const measured = { ...TRUCK, heightCm: 398, widthCm: 250, lengthCm: 2050, tareKg: 17_200 };
+  const request = () =>
+    ok([{ assigned_at: ASSIGNED_AT, points: POINTS, truck: measured, provider: null }]);
+
+  const here = setup({ env: WITH_HERE, request });
+  await handleTripRoutePath(post({ tripId: TRIP }), here.deps);
+  const sent = new URL(hereCall(here.calls)?.url ?? '').searchParams;
+  assert.equal(sent.get('vehicle[height]'), '398');
+  assert.equal(sent.get('vehicle[width]'), '250');
+  assert.equal(sent.get('vehicle[length]'), '2050');
+  assert.equal(sent.get('vehicle[grossWeight]'), '37500', 'its own tare plus the load');
+  assert.deepEqual(bodyOf(storeCall(here.calls)).p_truck, measured);
+  const put = here.calls.find((c) => c.url.endsWith('/rpc/put_route_path_service'));
+  assert.notEqual(
+    bodyOf(put).p_key,
+    await routePathKey(PROFILE_KEY, POINTS),
+    'not cached as the route of a typical truck',
+  );
+
+  const aws = setup({ env: AWS_ENV, request });
+  await handleTripRoutePath(post({ tripId: TRIP }), aws.deps);
+  const { TravelModeOptions } = bodyOf(aws.calls.find((c) => c.url.startsWith(AMAZON_URL))) as {
+    TravelModeOptions: { Truck: Record<string, unknown> };
+  };
+  const { Height, Width, Length, GrossWeight } = TravelModeOptions.Truck;
+  assert.deepEqual([Height, Width, Length, GrossWeight], [398, 250, 2050, 37_500]);
+});
+
 Deno.test('without MAPS_PROVIDER=aws, Amazon Location is never asked (production)', async () => {
   for (const env of [
     { AWS_LOCATION_API_KEY: 'aws-key', HERE_API_KEY: 'here-key' },

@@ -22,12 +22,26 @@ import { validateForm, type FieldErrors } from '../lib/forms';
 import type { Supabase } from '../lib/supabase';
 import { BusinessUnitChoice } from './business-unit-fields';
 import { ChoiceCell, MultiChoiceCell } from './choice-cell';
-import { Cell, FieldCell, Group, Notice } from './ui';
+import { Cell, FieldCell, Footnote, Group, GroupLabel, Notice } from './ui';
 
 const copy = fleetCopy.units;
 const KIND_OPTIONS = toOptions(VEHICLE_KINDS, vehicleKindLabels);
 const UNIT_TYPE_OPTIONS = toOptions(UNIT_TYPES, unitTypeLabels);
 const FEATURE_OPTIONS = toOptions(SPECIAL_REQUIREMENTS, specialRequirementLabels);
+
+/** The real dimensions (X6): the form's text, its error in the schema and its label. */
+const MEASURES = [
+  { field: 'heightM', error: 'heightCm', label: copy.measures.height, keyboard: 'decimal-pad' },
+  { field: 'widthM', error: 'widthCm', label: copy.measures.width, keyboard: 'decimal-pad' },
+  { field: 'lengthM', error: 'lengthCm', label: copy.measures.length, keyboard: 'decimal-pad' },
+  { field: 'tareKg', error: 'tareKg', label: copy.measures.tare, keyboard: 'number-pad' },
+  {
+    field: 'maxGrossKg',
+    error: 'maxGrossKg',
+    label: copy.measures.maxGross,
+    keyboard: 'number-pad',
+  },
+] as const;
 
 /** The save of a form: its label, what it does and whether it is running. */
 export interface FormSave {
@@ -182,6 +196,20 @@ export function useVehicleForm({
           error={errors.features}
         />
       </Group>
+      <GroupLabel>{copy.measures.title}</GroupLabel>
+      <Group>
+        {MEASURES.map(({ field, error, label, keyboard }) => (
+          <FieldCell
+            key={field}
+            label={label}
+            value={form[field]}
+            onChangeText={(text) => set(field, text)}
+            error={errors[error]}
+            keyboardType={keyboard}
+          />
+        ))}
+      </Group>
+      <Footnote>{copy.measures.hint}</Footnote>
       {message ? (
         <Notice tone={message.tone === 'info' ? 'done' : 'danger'}>{message.text}</Notice>
       ) : null}

@@ -10,21 +10,43 @@ Herramientas:
 
 ## 0. Antes de agendar: lo que falta
 
-El ensayo en staging prueba la copia de datos, el acceso con Cognito, la lectura por PostgREST y RLS en Aurora. Para que los usuarios no pierdan funciones el día del corte faltan estas piezas, que no son de AWS11 (detalle en §9):
+**El corte todavía no se puede agendar** (AWS18, 2026-12-15). El ensayo con la seed pasó 12 de 14 pruebas. Las dos que fallan son funciones que los usuarios perderían el día del corte.
 
-| Falta | Por qué bloquea |
-| --- | --- |
-| ~~Registro, confirmación de correo y teléfono, y recuperación de contraseña con Cognito en la web y la app~~ | Hecho en AWS12 con `AUTH_BACKEND=cognito` y `DATA_BACKEND=aws`. Falta: Mateo agrega `serviceRoleKey` a `SupabaseMigrationSecret` (release.md §7.6) y la recuperación en la app (hoy solo en la web, como en Supabase) |
-| ~~Una credencial de servicio que PostgREST en AWS acepte~~ Hecho en AWS13 ([release.md §7.13](release.md#713-credencial-de-servicio-para-postgrest-aws13)): tokens `service_role` firmados con KMS. El día del corte se activa con `DATA_BACKEND=aws` en el secreto del API de datos de las Lambdas y `{ "dataBackend": "aws" }` en el de `storage-signer` (§4, T+40) | Sin ella no funcionaban contra Aurora la confirmación de subidas a S3 (AWS6), las 8 Lambdas de AWS9 ni los avisos de `dispatch-notifications`. Falta aparte: `trip-route-path`, `shared-document-url` y las de CFDI verifican al usuario con `/auth/v1/user` de Supabase, y `redeem-invitation` crea usuarios en Supabase Auth |
-| ~~`documents` e `invoices` en S3 y `shared-document-url` y CFDI sobre S3~~ Hecho en AWS14 ([release.md §7.15](release.md#715-documentos-facturas-y-cfdi-en-s3-aws14)). Se activa con `STORAGE_BACKEND=aws` en la web, en la app y en el secreto del API de datos de las Lambdas (§4, T+38). Falta que `shared-document-url` y las de CFDI acepten el token de Cognito (hoy usan `/auth/v1/user`) | Esas funciones usaban Supabase Storage directo (AWS6, AWS9) |
-| ~~Ruta `/functions/v1/*` hacia las Lambdas (o `FUNCTIONS_URL`)~~ Hecho en AWS15: `<DATA_URL>/functions/v1/<nombre>` en el CloudFront de PostgREST; con `DATA_BACKEND=aws` la web y la app llaman ahí. Falta que los handlers acepten el token de Cognito (va con la credencial de servicio) | La web y la app armaban la URL de las funciones con `SUPABASE_URL` (AWS9) |
-| ~~Web de producción en Amplify~~ Hecho en AWS16: Deploy AWS con `production` despliega también la web a la app `fulmis` de Amplify, con todos los backends en AWS y sin variables de Supabase. Falta: correrlo la primera vez (crea la app) y revisar que su dirección sea `https://fulmis.amplify.app` ([release.md §7.5](release.md#75-web-en-aws-amplify-aws4-y-aws16)) | El job `web` de deploy-aws.yml solo desplegaba a staging (AWS4) |
-| ~~Build de la app con `EXPO_PUBLIC_AUTH_BACKEND=cognito`, `EXPO_PUBLIC_DATA_BACKEND=aws` y las URL de AWS, y una forma de obligar a actualizar~~ Hecho en AWS17 ([release.md §7.16](release.md#716-app-con-backend-en-aws-y-versión-mínima-aws17)): Mobile release con `backend = aws` y versión mínima en `/admin/ajustes`. Falta: Mateo crea las llaves de firma de Android y iOS en EAS y pone `EXPO_PUBLIC_SITE_URL` | Las builds viejas siguen hablando con Supabase; después del corte sus escrituras fallarían. La app nunca se publicó, así que hoy no hay builds viejas en las tiendas |
-| ~~Correos de Cognito con SES y dominio propio~~ **Código listo (AWS19), falta el dominio de Mateo** | El remitente de Cognito tiene un límite de 50 correos al día (AWS7). Con `SES_DOMAIN` vacío todo sigue con ese remitente; los pasos para activarlo están en [release.md §7.14](release.md#714-correos-de-cognito-con-ses-y-dominio-propio-aws19) (elegir el dominio, `SES_DOMAIN`, DNS, salida del sandbox) |
-| ~~AWS WAF delante de CloudFront y de las function URL~~ Hecho en AWS15 (las function URL solo responden por CloudFront). Falta: Mateo pide subir la cuota de Lambda a 1,000 para aplicar la concurrencia reservada, y revisar las métricas de WAF en el ensayo (release.md §7.12) | Límite de peticiones antes de abrir tráfico (AWS8, AWS9) |
-| ~~`send-sms` y Stripe~~ **Revisado (AWS19): nada más depende de ellas** | Ver §0.1. Lo único que depende de `send-sms` es la confirmación del teléfono, que en AWS hace Cognito (AWS12) |
+### Bloqueos
 
-Cuando estén, se repite el ensayo de §3 con datos reales (§3.2) y se agenda la ventana.
+| # | Qué falta | Qué pasaría en el corte | Cómo se sabe | Para quién |
+| --- | --- | --- | --- | --- |
+| 1 | Que el navegador suba archivos y mande mensajes sin Supabase. `createBrowserSupabase()` ([browser.ts](../apps/web/src/lib/supabase/browser.ts)) devuelve `null` sin las variables de Supabase, y la web de producción en Amplify no las lleva. Lo usan el chat (`chat-panel.tsx`), los documentos de la empresa (`document-upload.tsx`) y los del viaje (`trip-document-upload.tsx`). Aun con las variables no serviría: el firmador de S3 necesita el token de Cognito, que está en una cookie que el navegador no puede leer | Nadie puede mandar un mensaje ni subir un documento desde la web. Una empresa nueva no puede mandar sus papeles a revisión | Ensayo del 2026-12-15 (§10): la pantalla dice "El servicio de cuentas no está configurado en este entorno" | Bloque nuevo |
+| 2 | Que `trip-route-path`, `shared-document-url`, `validate-carrier-cfdi` e `issue-client-cfdi` acepten el token de Cognito. Hoy preguntan a `/auth/v1/user`, que es de Supabase Auth y no existe en PostgREST | No hay ruta del viaje, ni documentos compartidos, ni CFDI | Lectura del código y de los PR de AWS13 y AWS14. No se probó en staging | Bloque nuevo |
+| 3 | Aceptar una invitación con Cognito: `redeem-invitation` crea la cuenta en Supabase Auth, y en la web además depende del punto 1 ([redeem.ts](../apps/web/src/lib/auth/redeem.ts)) | Un Gerente no puede sumar operadores ni coordinadores por enlace | Lectura del código | Bloque nuevo |
+| 4 | Una corrida de `dispatch-notifications` contra Aurora. En staging responde 503 cada minuto: el secreto del API de datos sigue con su valor inicial, sin `"DATA_BACKEND": "aws"` | No saldrían avisos push ni correos, y se vería hasta el día del corte | Logs de la Lambda en staging, 2026-12-15 03:17 UTC | Mateo (secreto de staging), luego revisar el log |
+| 5 | Cerrar los despliegues viejos de la web de staging y después repetir la copia con datos reales (§3.2) | La copia real se probó el 2026-12-14, antes de AWS12 a AWS17 | 32 direcciones de Amplify responden 200 sin contraseña (2026-12-15) | Mateo, §9 "De AWS16" |
+| 6 | Volver a correr Deploy AWS con `production` | Los stacks de `transport-prod` son del 2026-12-14, antes de AWS12 a AWS17: no existe `TransportServiceToken` ni la app `fulmis` de Amplify | CloudFormation y Amplify de `transport-prod`, solo lectura | Mateo, §2 pasos 4 y 5 |
+| 7 | Decidir qué reciben los testers con el APK viejo (§0.2) | Su app deja de guardar cambios en T-0 | | Mateo |
+
+Los puntos 1 a 3 son cambios de código que ningún bloque de la ola tenía asignados. Cuando estén, se repite el ensayo de §3.1. El corte se agenda cuando sus 14 pruebas pasen y la copia de §3.2 se haya repetido.
+
+### Listo
+
+| Qué | Bloque | Probado en staging |
+| --- | --- | --- |
+| Acceso, registro y recuperación con Cognito en la web | AWS12 | Sí: registro, código equivocado, primer ingreso con su empresa y envío del código de recuperación. Falta escribir un código leído de un correo real (ninguna prueba lee ese buzón) |
+| Admin con app autenticadora en Cognito | AWS12 | Sí: la da de alta, vuelve a entrar con el código y abre `/admin/usuarios` |
+| Credencial de servicio para PostgREST | AWS13 | Solo el firmador de S3 (prueba de humo de cada despliegue). Ver el bloqueo 4 |
+| Archivos en S3 | AWS14 | El firmador sí; desde la web no, por el bloqueo 1 |
+| Ruta de funciones y AWS WAF | AWS15 | La ruta sí; las funciones con sesión no, por el bloqueo 2 |
+| Web en Amplify | AWS16 | Sí, con contraseña. Producción: bloqueo 6 |
+| App con backend en AWS y versión mínima | AWS17 | No en este ensayo. Faltan las llaves de firma en EAS (Mateo) |
+| `send-sms` y Stripe: nada más depende de ellas | AWS19 | §0.1 |
+
+### Sin dominio propio
+
+Decisión de Mateo (2026-12-14). No bloquea el corte y tiene dos efectos:
+
+- La web queda en `https://fulmis.amplify.app`. La dirección se confirma en el primer despliegue a producción; si Amplify le agrega un sufijo, el job falla y dice qué línea de `infra/src/web-origins.ts` cambiar.
+- Cognito manda sus correos con el remitente de AWS y un tope de 50 al día. Quien entra con su contraseña de siempre no recibe correo. Lo gastan los registros y las recuperaciones, incluidas las del admin y Logística (§2 paso 6). La copia del 2026-12-14 tenía 19 cuentas, así que alcanza. Para quitar el tope hace falta el dominio ([release.md §7.14](release.md#714-correos-de-cognito-con-ses-y-dominio-propio-aws19)).
+
+El SMS de las dos cuentas sigue en sandbox. Mientras siga así, el ajuste `auth.phone_verification` se queda apagado y basta con confirmar el correo.
 
 ### 0.1 Revisión de `send-sms` y Stripe (AWS19, 2026-12-14)
 
@@ -45,9 +67,18 @@ El aviso de §1 (72 horas antes) debe decirles cuál de las dos aplica.
 ## 1. Ventana
 
 - Duración: 2 horas, con 1 hora extra de margen para regresar (§6). Propuesta: domingo de 22:00 a 00:00 hora de Monterrey, cuando no hay viajes en curso que reporten estados. La fija Mateo con JP.
-- Aviso a los usuarios: 72 horas antes y el mismo día, por el canal de soporte (WhatsApp de JP). Durante la ventana la web y la app quedan en solo lectura.
+- Aviso a los usuarios: 72 horas antes y el mismo día, por el canal de soporte (WhatsApp de JP), con los textos de §4.1. Durante la ventana la web y la app quedan en solo lectura.
 - Quién: Mateo (aprueba cada paso marcado "Mateo" y hace los de consola) y quien opere los workflows. Nadie hace merge a `main` durante la ventana.
-- Tiempo medido en el ensayo con la seed (§10): la copia, de punta a punta, 3 minutos 38 segundos. Con datos reales se mide en el ensayo de §3.2 y se ajusta la ventana.
+- Tiempos medidos (§10):
+
+  | Paso | Duración |
+  | --- | --- |
+  | Copia con datos reales a staging, de punta a punta (2026-12-14: 19 cuentas, 4 archivos) | 2 min 23 s; la carga en Aurora, 1 min 27 s |
+  | Copia con la seed a staging (2026-12-15) | 3 min 31 s, con el arranque de Supabase en el runner |
+  | Compilar y publicar la web, y las 14 pruebas | 7 min, con una que esperó 3 minutos a fallar |
+  | Deploy AWS a staging | 6 a 13 min |
+
+  En §4 la copia tiene media hora, de sobra para repetirla una vez. No hace falta cambiar las 2 horas.
 
 ## 2. Preparación (días antes)
 
@@ -87,32 +118,52 @@ Actions → AWS rehearsal and data copy → Run workflow → `source = demo`, `e
 2. Copia con los mismos scripts del corte: `dump-source.sh` en solo lectura, la tarea de restauración en Aurora de staging y `copy-storage.sh` al bucket de archivos.
 3. Crea usuarios de Cognito para seis cuentas demo (`rehearsal-accounts.sh`, contraseñas al azar en cada corrida).
 4. Compila la web con todos los backends en AWS (Cognito, PostgREST, AppSync Events y S3; sin Supabase) y la despliega al entorno `preview` de la app de Amplify de staging (el plan de la app admite dos entornos, `preview` y `production`, y no se pudo crear un tercero). Al terminar quita las variables del ensayo de `preview`, así el siguiente Deploy AWS lo deja como lo dejó AWS4. El job de la web del ensayo comparte el grupo de concurrencia del job `web` de Deploy AWS, así que los dos nunca despliegan a `preview` al mismo tiempo; si la variable de un ensayo no se puede quitar, el job falla y dice cómo quitarla a mano.
-5. Corre [e2e/aws/rehearsal.spec.ts](../e2e/aws/rehearsal.spec.ts): anónimo redirigido a iniciar sesión; cliente, Gerente, coordinadores y hombre-camión entran con Cognito y leen por PostgREST; RLS en Aurora separa unidades de negocio y empresas; una sesión con un token que Cognito no firmó no recibe datos.
+5. Corre las pruebas de [e2e/aws/](../e2e/aws). Las que escriben (AWS18):
+   - `writes.spec.ts`: Andrea y Ana se escriben en el chat del viaje y el mensaje llega por AppSync Events sin recargar; Andrea sube la Carta Porte a S3, Ana la abre y recibe los mismos bytes, y Luis (otra empresa) recibe 404.
+   - `account-writes.spec.ts`: una cuenta se registra en Cognito, entra con su empresa y pide recuperar su contraseña; el admin da de alta su app autenticadora y solo entra al panel con el código. La cuenta usa el simulador de correo de SES (`success+…@simulator.amazonses.com`). Nadie lee ese buzón: el job la confirma con su rol de AWS y la borra al final.
+
+   Las de lectura, en [rehearsal.spec.ts](../e2e/aws/rehearsal.spec.ts): anónimo redirigido a iniciar sesión; cliente, Gerente, coordinadores y hombre-camión entran con Cognito y leen por PostgREST; RLS en Aurora separa unidades de negocio y empresas; una sesión con un token que Cognito no firmó no recibe datos.
 
 El reporte y las capturas quedan como artefacto del job (solo datos demo).
 
-Después del ensayo la base de staging queda con la seed. El siguiente Deploy AWS vuelve a agregar las cuentas de la prueba de humo de PostgREST.
+Después del ensayo la base de staging queda con la seed y lo que escribieron las pruebas (mensajes, un documento, una empresa), todo inventado. La copia siguiente lo reemplaza. El siguiente Deploy AWS vuelve a agregar las cuentas de la prueba de humo de PostgREST.
 
 ### 3.2 Con datos reales
 
 Igual, con `source = supabase`, `environment = staging`. Copia producción a staging en solo lectura; no corre E2E (las cuentas reales no tienen usuario de Cognito hasta que entran). Sirve para medir el tiempo de la copia y revisar conteos. Ojo: la web de staging en Amplify queda con datos reales; pide usuario y contraseña desde AWS16 (release.md §7.5; la copia se detiene si no los pide). Al terminar, volver a copiar la seed.
 
+Corrió una vez, el 2026-12-14 (§10), antes de la contraseña de AWS16. **AWS18 no la repitió**: §9 "De AWS16" pide cerrar antes los despliegues viejos de staging, y el 2026-12-15 siguen abiertas 32 de las 34 direcciones de la app `transport-web`. La revisión del workflow solo mira la dirección principal. Cuando Mateo las cierre, se corre esta copia y enseguida la de §3.1.
+
 ## 4. Día del corte, en orden
 
 | Hora | Paso | Comprobación |
 | --- | --- | --- |
-| T-60 min | Avisar el inicio. Confirmar que nadie hará merge. Revisar que el último Deploy AWS de producción y el de Supabase son del mismo commit. Si hay builds de la app que apuntan a Supabase en teléfonos: en `/admin/ajustes` de la web actual, guardar el enlace y la versión mínima de la build de AWS (después de T-0 Supabase ya no acepta el cambio). Desde ese momento esas builds quedan bloqueadas | Misma última migración en los dos |
+| T-60 min | Avisar el inicio (§4.1). Confirmar que nadie hará merge. Tener listo el cambio de T+50 en Vercel y comprobar que ese día Vercel acepta despliegues: el 2026-12-15 rechazó dos por su límite diario de archivos. Revisar que el último Deploy AWS de producción y el de Supabase son del mismo commit. Si hay builds de la app que apuntan a Supabase en teléfonos: en `/admin/ajustes` de la web actual, guardar el enlace y la versión mínima de la build de AWS (después de T-0 Supabase ya no acepta el cambio). Desde ese momento esas builds quedan bloqueadas | Misma última migración en los dos |
 | T-0 | Solo lectura en Supabase (SQL Editor, Mateo): `alter role authenticated set default_transaction_read_only = on; alter role anon set default_transaction_read_only = on; alter role service_role set default_transaction_read_only = on; notify pgrst, 'reload config';` y `update cron.job set active = false;` | Desde la web de Vercel, guardar algo debe fallar. Por verificar en el ensayo: que el PostgREST de Supabase aplique la configuración de rol al cambiar de rol en cada petición; si no, poner la web en mantenimiento y apagar las Edge Functions que escriben |
 | T+5 | Actions → AWS rehearsal and data copy → `step = copy`, `source = supabase`, `environment = production`, `confirm = copiar-a-produccion`. La tarea pausa las tareas de pg_cron de Aurora antes de cargar y en producción las deja pausadas, para que ninguna (por ejemplo `expire-stale-loads`) cambie la copia mientras se revisa | El log de la tarea muestra "Restored" con el conteo de cada tabla y "pg_cron jobs active: 0"; el paso de archivos dice "0 without the same file in S3" |
 | T+35 | Revisar en Aurora de producción (tarea de migraciones o consola de RDS Query Editor si se habilita): `select count(*) from auth.users`, `from public.trips`, `from storage.objects` contra los mismos conteos en Supabase | Iguales |
 | T+38 | Mateo: en Secrets Manager de `transport-prod`, agregar `"DATA_BACKEND": "aws"` y `"STORAGE_BACKEND": "aws"` (AWS14) al secreto `/transport/functions/data-api-secret-arn` y poner `{ "dataBackend": "aws" }` en `/transport/storage/data-api-secret-arn` (AWS13). Las funciones lo leen en 5 minutos como máximo | Log de `transport-cron-dispatch-notifications` sin `not_configured` ni `service token failed` |
-| T+40 | Mateo entra a la web de Amplify de producción con su cuenta (se mueve a Cognito al entrar) y con la del admin (TOTP) | Ve sus viajes; `/admin/usuarios` abre con el código |
+| T+40 | Mateo entra a `https://fulmis.amplify.app` con su cuenta (se mueve a Cognito al entrar) y con la del admin (TOTP) | Ve sus viajes; `/admin/usuarios` abre con el código |
 | T+45 | Probar: publicar una carga de prueba, ofertar, mandar un mensaje en el chat (llega sin recargar, AppSync Events), subir y abrir un documento | Todo responde; el log de PostgREST no tiene 5xx |
-| T+50 | Cambiar la entrada de la web: redirección de `transport-five-delta.vercel.app` a la URL de Amplify (o el dominio propio, cuando exista). Publicar la build de la app. En `/admin/ajustes` de la web de Amplify, guardar el enlace de cada tienda y la misma versión mínima (la copia trae los valores de Supabase: comprobar) | La URL vieja lleva a Amplify |
+| T+50 | Cambiar la entrada de la web: en el proyecto de Vercel, redirección temporal (307) de `/:path*` a `https://fulmis.amplify.app/:path*`. Temporal, porque los navegadores guardan una permanente y estorbaría al regresar (§6). Conservar la ruta deja funcionando los enlaces ya enviados. Publicar la build de la app. En `/admin/ajustes` de la web de Amplify, guardar el enlace de cada tienda y la misma versión mínima (la copia trae los valores de Supabase: comprobar) | `https://transport-five-delta.vercel.app/login` lleva a `https://fulmis.amplify.app/login` |
 | T+55 | Reactivar las tareas de pg_cron en Aurora: el mismo workflow con `step = resume-cron`, `environment = production`, `confirm = copiar-a-produccion`. Revisar los secretos de las Lambdas de producción | El log dice cuántas tareas quedaron activas; `cron.job_run_details` con corridas exitosas |
-| T+60 | Avisar el fin. Vigilar alarmas, logs de PostgREST, de las Lambdas y Sentry durante 2 horas | Sin errores nuevos |
+| T+60 | Avisar el fin con la dirección nueva (§4.1). Vigilar alarmas, logs de PostgREST, de las Lambdas y Sentry durante 2 horas | Sin errores nuevos |
 
 Si un paso falla y no se arregla en 15 minutos, se regresa (§6).
+
+### 4.1 Avisos a los usuarios
+
+Los manda JP por WhatsApp. Entre corchetes va lo que se llena al agendar. Todos tienen que volver a iniciar sesión, porque la sesión de la web anterior no pasa a la nueva.
+
+72 horas antes:
+
+> El [día] de [hora] a [hora] vamos a cambiar Transport de servidor. En ese rato vas a poder consultar tus cargas y viajes, pero no publicar, ofertar, mandar mensajes ni subir documentos. Al terminar, la página va a estar en https://fulmis.amplify.app. Entras con el mismo correo y la misma contraseña.
+
+Al terminar:
+
+> Ya puedes usar Transport en https://fulmis.amplify.app. Guarda esa dirección. La anterior te lleva a la nueva. Vuelve a iniciar sesión con tu correo y tu contraseña de siempre. Si no te deja entrar, usa "¿Olvidaste tu contraseña?" y te llega un código por correo (revisa spam). Si sigue sin funcionar, escríbeme por aquí.
+
+A quien tenga la app se le agrega la línea de §0.2: el enlace de la versión nueva o que espere. Al admin y a Logística les avisa Mateo aparte, porque entran con la recuperación de contraseña y dan de alta otra vez su app autenticadora (§2 paso 6).
 
 ## 5. Comprobaciones después del corte
 
@@ -223,12 +274,21 @@ Lo que dejaron pendiente los PR #146 a #159, agrupado. "Corte" quiere decir que 
 
 | Pendiente | Para quién |
 | --- | --- |
-| Correr el ensayo con datos reales (§3.2) cuando estén los secretos de §2 | Mateo |
+| Repetir el ensayo con datos reales (§3.2). Corrió el 2026-12-14; antes de repetirlo hay que cerrar los despliegues viejos de staging | Mateo |
 | Copia de regreso automatizada (Aurora a Supabase) | Seguimiento |
-| E2E del admin con TOTP en Cognito y de escrituras (chat en tiempo real, subida de archivos) en el ensayo | Seguimiento, después de la credencial de servicio |
+| ~~E2E del admin con TOTP en Cognito y de escrituras (chat en tiempo real, subida de archivos) en el ensayo~~ Hecho en AWS18. El admin pasa; el chat y la subida fallan por el bloqueo 1 de §0 | AWS18 |
 | Que `dump-source.sh` pueda tomar `pg_read_all_data` y `bypassrls` en Supabase (§2 paso 1) | Por verificar |
 | Que el PostgREST de Supabase aplique `default_transaction_read_only` por rol (§4, T-0) | Por verificar |
 | ~~El aviso "no configurado" del inicio de sesión depende de las variables de Supabase aunque el acceso sea con Cognito~~ Hecho en AWS12 | AWS12 |
+
+### De AWS18
+
+| Pendiente | Para quién |
+| --- | --- |
+| Bloqueos 1 a 3 de §0: subida de archivos y chat desde el navegador, token de Cognito en las cuatro funciones, invitaciones con Cognito | Bloque nuevo |
+| Que el workflow de copia revise también los despliegues viejos de staging, no solo la dirección principal | Seguimiento |
+| Recuperar una contraseña con un código leído de un correo real (a mano, en staging) | Mateo |
+| La pantalla de alta de la app autenticadora dice que el factor se borra "desde el panel de Supabase"; con Cognito es en Cognito | Bloque nuevo |
 
 ### De AWS17
 
@@ -267,3 +327,7 @@ Se llena con cada corrida de §3.1 (fecha, commit, duración de la copia, result
 | 2026-12-14 | `#161` | Bien: 15 cuentas, 1 archivo, 7 tareas de pg_cron activas al terminar; el archivo en S3 con su tamaño; 6 usuarios de Cognito | No corrió: Amplify no dejó crear el entorno `rehearsal` (límite de entornos del plan). Se usa `preview` | [49371147852](https://github.com/mateopirela/transport/actions/runs/49371147852) |
 | 2026-12-14 | `#162` | Bien (como la anterior) | Web desplegada en `preview` (`https://preview-x3h3--transport-web.amplify.app`) con Cognito, PostgREST y Aurora. 5 de 6 pruebas bien: anónimo, Gerente, coordinadores (RLS por unidad de negocio), hombre-camión y sesión falsificada. La del cliente esperaba 404 en la carga de otra empresa y la página responde 200 con la pantalla de no encontrada (la ruta tiene `loading.tsx`); se corrigió la prueba | [49379845195](https://github.com/mateopirela/transport/actions/runs/49379845195) |
 | 2026-12-14 | `#163` | Bien: 15 cuentas y 1 archivo en Aurora y S3, 7 de 7 tareas de pg_cron activas; 3 min 38 s | 6 de 6 en `preview` con Cognito, PostgREST y Aurora; web y E2E en 3 min 8 s; variables del ensayo quitadas de `preview` al terminar | [49388316041](https://github.com/mateopirela/transport/actions/runs/49388316041) |
+| 2026-12-14 | `6e3a901` | **Datos reales** (`source = supabase`), 2 min 23 s: 19 cuentas y 4 archivos; "0 without the same file in S3" y 7 de 7 tareas de pg_cron activas. Enseguida se volvió a copiar la seed | No aplica | [49392058482](https://github.com/mateopirela/transport/actions/runs/49392058482) |
+| 2026-12-14 | `c9a4f58` | Bien, 3 min 11 s | Bien | [49392701852](https://github.com/mateopirela/transport/actions/runs/49392701852) |
+| 2026-12-15 | rama de AWS18 | Bien, 3 min 33 s | No corrió: error de configuración en la prueba nueva, corregido | [49469874857](https://github.com/mateopirela/transport/actions/runs/49469874857) |
+| 2026-12-15 | rama de AWS18 | Bien, 3 min 31 s | 12 de 14. Pasan las lecturas, el registro, la recuperación y el admin con TOTP. Fallan el chat y la subida a S3 desde la web (bloqueo 1 de §0) | [49470823323](https://github.com/mateopirela/transport/actions/runs/49470823323) |

@@ -89,6 +89,7 @@ test('files: a trip document goes to S3 and only the trip reads it back', async 
     (response) =>
       response.request().method() === 'PUT' &&
       new URL(response.url()).hostname.endsWith('.amazonaws.com'),
+    { timeout: 30_000 },
   );
   await form.getByRole('button', { name: upload.submit }).click();
   expect((await put).status()).toBe(200);

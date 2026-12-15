@@ -49,14 +49,17 @@ export async function confirmSimulatorAccount(email: string): Promise<void> {
   ]);
 }
 
-/** Removes the account from Cognito; its rows leave with the next copy. */
+/**
+ * Removes the account from Cognito; its rows leave with the next copy. An
+ * account that was never created is fine; any other failure is not.
+ */
 export async function deleteSimulatorAccount(email: string): Promise<void> {
-  await aws([
-    'cognito-idp',
-    'admin-delete-user',
-    '--user-pool-id',
-    await userPool(email),
-    '--username',
-    email,
-  ]);
+  const target = ['--user-pool-id', await userPool(email), '--username', email];
+  try {
+    await aws(['cognito-idp', 'admin-delete-user', ...target]);
+  } catch (error) {
+    if (!String((error as { stderr?: unknown }).stderr).includes('UserNotFoundException')) {
+      throw error;
+    }
+  }
 }

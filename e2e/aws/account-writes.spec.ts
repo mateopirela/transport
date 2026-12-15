@@ -19,10 +19,10 @@ const run = Date.now();
 
 test.describe('sign-up and recovery', () => {
   const email = simulatorEmail(`aws18-${run}`);
-  let created = false;
+  let submitted = false;
 
   test.afterAll(async () => {
-    if (created) await deleteSimulatorAccount(email);
+    if (submitted) await deleteSimulatorAccount(email);
   });
 
   test('an account registers in Cognito, gets its company, and asks for a new password', async ({
@@ -52,9 +52,10 @@ test.describe('sign-up and recovery', () => {
     await page.getByLabel(f.fiscalState).selectOption('Nuevo León');
     await sameAddressAsFiscal(page);
     await acceptTermsOnWeb(page);
+    // Before the click: Cognito has the account before the page changes.
+    submitted = true;
     await page.getByRole('button', { name: authCopy.signUp.submit }).click();
     await expect(page).toHaveURL(/\/verificar-correo$/u);
-    created = true;
 
     // Cognito sent a code and refuses another one.
     await page.getByLabel(f.emailCode).fill('000000');

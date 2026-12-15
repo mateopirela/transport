@@ -36,7 +36,7 @@ Los puntos 1 a 3 son cambios de código que ningún bloque de la ola tenía asig
 | Archivos en S3 | AWS14 | El firmador sí; desde la web no, por el bloqueo 1 |
 | Ruta de funciones y AWS WAF | AWS15 | La ruta sí; las funciones con sesión no, por el bloqueo 2 |
 | Web en Amplify | AWS16 | Sí, con contraseña. Producción: bloqueo 6 |
-| App con backend en AWS y versión mínima | AWS17 | No en este ensayo. Faltan las llaves de firma en EAS (Mateo) |
+| App con backend en AWS y versión mínima | AWS17 | No en este ensayo. La build `preview` de Android contra staging compiló el 2026-12-15 (#178) y nadie la ha instalado. Faltan las credenciales de iOS en EAS (Mateo) |
 | `send-sms` y Stripe: nada más depende de ellas | AWS19 | §0.1 |
 
 ### Sin dominio propio
@@ -294,7 +294,7 @@ Lo que dejaron pendiente los PR #146 a #159, agrupado. "Corte" quiere decir que 
 
 | Pendiente | Para quién |
 | --- | --- |
-| Crear en EAS el keystore de Android y las credenciales de iOS (interactivo) y poner `EXPO_PUBLIC_SITE_URL` (release.md §7.16) | Mateo |
+| Crear en EAS las credenciales de iOS (interactivo; el keystore de Android ya existe) y poner `EXPO_PUBLIC_SITE_URL` (release.md §7.16) | Mateo |
 | Subir `version` de la app antes de la build de producción del corte | Quien haga la build |
 | Mapa real en Android con Amazon Location (hoy, sin Google, la ruta esquemática). Necesita un módulo nativo de mapas y una llave restringida a la app | Seguimiento |
 

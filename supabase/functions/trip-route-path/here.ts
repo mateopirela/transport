@@ -9,7 +9,11 @@ import {
   simplifyPath,
 } from '../../../packages/shared/src/roads/flexible-polyline.ts';
 import { encodePolyline } from '../../../packages/shared/src/roads/route-path.ts';
-import type { TripTruck, TruckProfile } from '../../../packages/shared/src/roads/truck.ts';
+import {
+  parseTruckMeasures,
+  type TripTruck,
+  type TruckProfile,
+} from '../../../packages/shared/src/roads/truck.ts';
 
 type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 
@@ -51,6 +55,7 @@ export function parseTripTruck(value: unknown): TripTruck | null {
     axles,
     cargoKg: typeof cargoKg === 'number' && cargoKg > 0 ? cargoKg : null,
     hazmat: hazmat === true,
+    ...parseTruckMeasures(value),
   };
 }
 

@@ -19,7 +19,13 @@ import {
 import { loadFormSchema, type LoadFormInput } from './load';
 import { adminContractSchema, offerFormSchema } from './offer';
 import { operatorFormSchema, todayInMexicoCity } from './operator';
-import { vehicleFormSchema, type VehicleFormInput } from './vehicle';
+import {
+  metersToCm,
+  vehicleFormSchema,
+  vehicleMeasureColumns,
+  vehicleMeasureTexts,
+  type VehicleFormInput,
+} from './vehicle';
 
 /** Messages of a failed parse, keyed by dotted path. */
 function issues(schema: z.ZodType, input: unknown): Record<string, string> {
@@ -250,11 +256,72 @@ describe('vehicleFormSchema', () => {
       axleCount: m.axleCount,
     });
     expect(vehicleFormSchema.parse({ ...trailer, axleCount: 5 }).axleCount).toBe(5);
+    // The real dimensions (X6): optional, in range, empty below gross.
+    const measured = {
+      heightCm: 150,
+      widthCm: 400,
+      lengthCm: 3_500,
+      tareKg: 500,
+      maxGrossKg: 1_000,
+    };
+    expect(vehicleFormSchema.parse({ ...trailer, ...measured })).toMatchObject(measured);
+    expect(
+      issues(vehicleFormSchema, {
+        ...trailer,
+        heightCm: 41_500,
+        widthCm: Number.NaN,
+        lengthCm: 23,
+        tareKg: 16,
+        maxGrossKg: 46.5,
+      }),
+    ).toEqual({
+      heightCm: m.measureRange(1.5, 5, 'm'),
+      widthCm: m.measureRange(1.5, 4, 'm'),
+      lengthCm: m.measureRange(3, 35, 'm'),
+      tareKg: m.measureRange(500, 60_000, 'kg'),
+      maxGrossKg: m.measureRange(1_000, 100_000, 'kg'),
+    });
+    expect(issues(vehicleFormSchema, { ...trailer, tareKg: 20_000, maxGrossKg: 20_000 })).toEqual({
+      tareKg: m.tareBelowGross,
+    });
     expect(issues(vehicleFormSchema, { ...trailer, modelYear: 1900 })).toEqual({
       modelYear: m.vehicleYear,
     });
     expect(issues(vehicleFormSchema, { ...trailer, modelYear: 3000 })).toEqual({
       modelYear: m.vehicleYear,
+    });
+  });
+});
+
+describe('the real dimensions of a unit (X6)', () => {
+  const tractor = { kind: 'tractor', plate: 'XY1234' } as const;
+
+  it('reads meters as whole centimeters, and leaves blanks and garbage to the schema', () => {
+    expect([4.15, 2.6, 0.29, 12.055].map(metersToCm)).toEqual([415, 260, 29, 1206]);
+    expect(metersToCm(undefined)).toBeUndefined();
+    expect(metersToCm(Number.NaN)).toBeNaN();
+  });
+
+  it('go to their columns and back to the form, blank when empty', () => {
+    const none = vehicleMeasureColumns(vehicleFormSchema.parse(tractor));
+    expect(new Set(Object.values(none))).toEqual(new Set([null]));
+    expect(new Set(Object.values(vehicleMeasureTexts(none)))).toEqual(new Set(['']));
+    const all = vehicleMeasureColumns(
+      vehicleFormSchema.parse({
+        ...tractor,
+        heightCm: 415,
+        widthCm: 260,
+        lengthCm: 2_005,
+        tareKg: 16_800,
+        maxGrossKg: 46_500,
+      }),
+    );
+    expect(vehicleMeasureTexts(all)).toEqual({
+      heightM: '4.15',
+      widthM: '2.6',
+      lengthM: '20.05',
+      tareKg: '16800',
+      maxGrossKg: '46500',
     });
   });
 });

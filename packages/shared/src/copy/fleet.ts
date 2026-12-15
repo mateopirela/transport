@@ -64,6 +64,16 @@ export const fleetCopy = {
     capacityKgLabel: 'Capacidad (kg)',
     capacityM3Label: 'Volumen (m³, opcional)',
     featuresLabel: 'Características',
+    /** The real dimensions of the unit, for its truck route (X6). */
+    measures: {
+      title: 'Medidas reales (opcional)',
+      hint: 'Con ellas, la ruta para camión considera los puentes bajos y las restricciones de tamaño y peso. Escribe las de la unidad como circula, con su remolque. Lo que dejes vacío usa lo típico de su tipo.',
+      height: 'Alto (m)',
+      width: 'Ancho (m)',
+      length: 'Largo (m)',
+      tare: 'Peso vacío (kg)',
+      maxGross: 'Peso bruto máximo (kg)',
+    },
     save: 'Guardar unidad',
     saved: 'Unidad guardada.',
     archive: 'Dar de baja la unidad',

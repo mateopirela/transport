@@ -1,10 +1,13 @@
-import type {
-  SpecialRequirement,
-  Tables,
-  TablesInsert,
-  UnitType,
-  VehicleFormValues,
-  VehicleKind,
+import {
+  metersToCm,
+  vehicleMeasureColumns,
+  vehicleMeasureTexts,
+  type SpecialRequirement,
+  type Tables,
+  type TablesInsert,
+  type UnitType,
+  type VehicleFormValues,
+  type VehicleKind,
 } from '@transport/shared';
 
 // Pure helpers between the fleet forms (text inputs) and the database rows.
@@ -28,6 +31,12 @@ export interface VehicleFormState {
   features: SpecialRequirement[];
   /** Axles of the truck (H4); blank uses the default of its kind. */
   axleCount: string;
+  /** Real dimensions (X6): meters and kg; blank uses the typical ones of its kind. */
+  heightM: string;
+  widthM: string;
+  lengthM: string;
+  tareKg: string;
+  maxGrossKg: string;
 }
 
 export const EMPTY_VEHICLE_FORM: VehicleFormState = {
@@ -40,6 +49,11 @@ export const EMPTY_VEHICLE_FORM: VehicleFormState = {
   capacityM3: '',
   features: [],
   axleCount: '',
+  heightM: '',
+  widthM: '',
+  lengthM: '',
+  tareKg: '',
+  maxGrossKg: '',
 };
 
 export type VehicleRow = Pick<
@@ -54,6 +68,11 @@ export type VehicleRow = Pick<
   | 'capacity_m3'
   | 'features'
   | 'axle_count'
+  | 'height_cm'
+  | 'width_cm'
+  | 'length_cm'
+  | 'tare_kg'
+  | 'max_gross_kg'
 >;
 
 export function vehicleFormFromRow(row: VehicleRow): VehicleFormState {
@@ -67,6 +86,7 @@ export function vehicleFormFromRow(row: VehicleRow): VehicleFormState {
     capacityM3: row.capacity_m3?.toString() ?? '',
     features: row.features,
     axleCount: row.axle_count?.toString() ?? '',
+    ...vehicleMeasureTexts(row),
   };
 }
 
@@ -83,6 +103,11 @@ export function vehicleSchemaInput(form: VehicleFormState) {
     capacityM3: tractor ? undefined : parseNumberInput(form.capacityM3),
     features: form.features,
     axleCount: parseNumberInput(form.axleCount),
+    heightCm: metersToCm(parseNumberInput(form.heightM)),
+    widthCm: metersToCm(parseNumberInput(form.widthM)),
+    lengthCm: metersToCm(parseNumberInput(form.lengthM)),
+    tareKg: parseNumberInput(form.tareKg),
+    maxGrossKg: parseNumberInput(form.maxGrossKg),
   };
 }
 
@@ -99,6 +124,7 @@ export function vehicleColumns(
     capacity_m3: values.capacityM3 ?? null,
     features: values.features,
     axle_count: values.axleCount ?? null,
+    ...vehicleMeasureColumns(values),
   };
 }
 

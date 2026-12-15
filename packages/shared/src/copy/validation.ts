@@ -32,6 +32,9 @@ export const validationMessages = {
   plate: 'Escribe unas placas válidas (5 a 8 letras o números).',
   vehicleYear: 'Escribe un año de modelo válido.',
   axleCount: 'Escribe un número de ejes entre 2 y 9.',
+  measureRange: (min: number, max: number, unit: 'm' | 'kg') =>
+    `Escribe un valor entre ${min.toLocaleString('es-MX')} y ${max.toLocaleString('es-MX')} ${unit}.`,
+  tareBelowGross: 'El peso vacío debe ser menor que el peso bruto máximo.',
   roadCode: 'Usa letras, números y guiones (p. ej. SLP-LAG).',
   httpsUrl: 'Escribe un enlace que empiece con https://.',
   coordinate: 'Escribe una coordenada válida.',

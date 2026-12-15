@@ -36,7 +36,9 @@ export function TruckRouteDetails({ route }: { route: Traced }) {
           {t.tolls(tolls.cents, tolls.at, provider)}
         </p>
       )}
-      <p className="text-footnote text-text-dim">{t.profile}</p>
+      <p className="text-footnote text-text-dim">
+        {route.path?.measured ? t.profileMeasured : t.profile}
+      </p>
     </>
   );
 }

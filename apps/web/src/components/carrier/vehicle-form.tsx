@@ -30,6 +30,18 @@ const c = fleetCopy.units;
 const w = carrierWebCopy.fleet;
 
 /**
+ * The real dimensions (X6): the field of the form, its error in the schema
+ * and its label. Lengths are typed in meters and kept in centimeters.
+ */
+const MEASURES = [
+  { name: 'heightM', error: 'heightCm', label: c.measures.height, inputMode: 'decimal' },
+  { name: 'widthM', error: 'widthCm', label: c.measures.width, inputMode: 'decimal' },
+  { name: 'lengthM', error: 'lengthCm', label: c.measures.length, inputMode: 'decimal' },
+  { name: 'tareKg', error: 'tareKg', label: c.measures.tare, inputMode: 'numeric' },
+  { name: 'maxGrossKg', error: 'maxGrossKg', label: c.measures.maxGross, inputMode: 'numeric' },
+] as const;
+
+/**
  * Registers a unit or edits it (G10b; B18 on the app): kind (fixed after
  * registration), plate, fleet number, model year and, for the unit that
  * carries the cargo, body type, capacity and features. A new unit needs its
@@ -193,6 +205,23 @@ export function VehicleForm({
           </>
         )}
       </div>
+      <fieldset className="space-y-4" aria-describedby={`${id}-measures-hint`}>
+        <legend className="text-label text-text-dim">{c.measures.title}</legend>
+        <p id={`${id}-measures-hint`} className="text-footnote text-text-dim">
+          {c.measures.hint}
+        </p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {MEASURES.map(({ name, error, label, inputMode }) => (
+            <Field
+              key={name}
+              name={name}
+              label={label}
+              state={{ ...fieldState, fieldErrors: { [name]: errors[error] ?? '' } }}
+              inputMode={inputMode}
+            />
+          ))}
+        </div>
+      </fieldset>
       <StickyFormActions>
         <Button type="submit" variant={primary ? 'primary' : 'secondary'} loading={pending}>
           {c.save}

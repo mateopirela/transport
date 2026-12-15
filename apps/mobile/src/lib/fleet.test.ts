@@ -54,6 +54,28 @@ describe('vehicle form', () => {
       capacity_m3: null,
       features: ['tarp'],
       axle_count: null,
+      height_cm: null,
+      width_cm: null,
+      length_cm: null,
+      tare_kg: null,
+      max_gross_kg: null,
+    });
+  });
+
+  it('reads the real dimensions, the lengths in meters (X6)', () => {
+    const typed = {
+      heightM: '4.15',
+      widthM: '2.6',
+      lengthM: '12.05',
+      tareKg: '9,100',
+      maxGrossKg: '',
+    };
+    expect(vehicleSchemaInput({ ...EMPTY_VEHICLE_FORM, ...typed })).toMatchObject({
+      heightCm: 415,
+      widthCm: 260,
+      lengthCm: 1205,
+      tareKg: 9100,
+      maxGrossKg: undefined,
     });
   });
 
@@ -96,6 +118,11 @@ describe('vehicle form', () => {
         capacity_m3: 45.5,
         features: [],
         axle_count: 3,
+        height_cm: 415,
+        width_cm: null,
+        length_cm: 1205,
+        tare_kg: 9100,
+        max_gross_kg: null,
       }),
     ).toEqual({
       kind: 'rigid',
@@ -107,6 +134,11 @@ describe('vehicle form', () => {
       capacityM3: '45.5',
       features: [],
       axleCount: '3',
+      heightM: '4.15',
+      widthM: '',
+      lengthM: '12.05',
+      tareKg: '9100',
+      maxGrossKg: '',
     });
   });
 });

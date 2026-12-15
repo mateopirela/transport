@@ -216,6 +216,13 @@ describe('what the trace considers of a truck (W5, D31-E3)', () => {
     expect(shown).not.toContain(roadsCopy.truck.unchecked);
   });
 
+  it('says when the trace uses the dimensions recorded in Flota (X6)', async () => {
+    const path = hereRoute.path && { ...hereRoute.path, measured: true };
+    const shown = texts(await section({ ...hereRoute, path }));
+    expect(shown).toContain(roadsCopy.truck.profileMeasured);
+    expect(shown).not.toContain(roadsCopy.truck.profile);
+  });
+
   it.each([
     ["Google's", googleRoute],
     ['the approximate one', route],

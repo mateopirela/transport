@@ -20,6 +20,7 @@ import {
   type RoutePathSource,
 } from './route-path';
 import type { SuggestedRoute } from './suggest';
+import { hasTruckMeasures } from './truck';
 
 export interface AssignedRoutePlace extends LatLng {
   city: string;
@@ -55,6 +56,8 @@ export interface AssignedRoutePath {
    * axles and when; null when it gave none or the trace is not a truck's.
    */
   tolls: { cents: number; at: string } | null;
+  /** A truck's trace drawn with real dimensions of the unit, all or some (X6). */
+  measured?: boolean;
 }
 
 export interface AssignedRoute {
@@ -87,7 +90,7 @@ export interface AssignedRoute {
 
 /** Columns of `trip_routes` the screens read (everything but who confirmed). */
 export const TRIP_ROUTE_SELECT =
-  'trip_id, corridor_id, corridor_code, corridor_name, reversed, distance_km, toll_class, tolls_cents, tolls_missing, segments, assigned_at, acknowledged_at, path_source, path_provider, path_polyline, path_tolls_cents, path_tolls_at';
+  'trip_id, corridor_id, corridor_code, corridor_name, reversed, distance_km, toll_class, tolls_cents, tolls_missing, segments, assigned_at, acknowledged_at, path_source, path_provider, path_truck, path_polyline, path_tolls_cents, path_tolls_at';
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -157,7 +160,8 @@ function storedPath(row: Record<string, unknown>): AssignedRoute['path'] {
   const cents = num(row.path_tolls_cents);
   const at = str(row.path_tolls_at);
   const tolls = isTruckPathProvider(provider) && cents !== null && at ? { cents, at } : null;
-  return { source, provider, points, tolls };
+  const measured = isTruckPathProvider(provider) && hasTruckMeasures(row.path_truck);
+  return { source, provider, points, tolls, measured };
 }
 
 /**

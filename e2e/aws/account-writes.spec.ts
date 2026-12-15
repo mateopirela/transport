@@ -1,12 +1,11 @@
 import { randomBytes } from 'node:crypto';
 
 import { expect, test } from '@playwright/test';
-import { adminCopy, authCopy, secondFactorCopy } from '@transport/shared';
+import { adminCopy, authCopy } from '@transport/shared';
 
 import { testMoralRfc } from '../support/data';
-import { unusedCode } from '../support/totp';
 import { acceptTermsOnWeb, sameAddressAsFiscal } from '../support/web';
-import { rehearsalAccount, submitSignIn } from './accounts';
+import { enrollSecondFactorOnAws, rehearsalAccount, submitSignIn } from './accounts';
 import { confirmSimulatorAccount, deleteRehearsalAccount, simulatorEmail } from './cognito-admin';
 
 // The accounts the rehearsal writes in Cognito (AWS18): one that registers on
@@ -89,7 +88,6 @@ test.describe('sign-up and recovery', () => {
 test('admin: enrolls an authenticator app and only enters the panel with its code', async ({
   page,
 }) => {
-  const c = secondFactorCopy;
   const admin = rehearsalAccount('admin');
 
   // The password alone opens only the enrollment.
@@ -97,20 +95,7 @@ test('admin: enrolls an authenticator app and only enters the panel with its cod
   await expect(page).toHaveURL(/\/segundo-factor/u);
   await page.goto('/admin/usuarios');
   await expect(page).toHaveURL(/\/segundo-factor\?next=%2Fadmin%2Fusuarios$/u);
-  await page.getByRole('button', { name: c.enroll.start }).click();
-  const key = (await page.getByLabel(c.enroll.secretLabel).textContent())?.trim() ?? '';
-  // Not expect(key): a failure would print the key in the public log.
-  if (!/^[A-Z2-7]{16,}$/u.test(key)) throw new Error('The enrollment shows no base32 key.');
-  await page.getByLabel(c.codeLabel).fill(await unusedCode(key));
-  await page.getByRole('button', { name: c.enroll.submit }).click();
-
-  // Cognito signs the account out: aal2 only comes from a sign-in with the code.
-  await expect(page).toHaveURL(/\/login\?/u);
-  await submitSignIn(page, admin, '/admin/usuarios');
-  await expect(page).toHaveURL(/\/login\/codigo/u);
-  await page.getByLabel(c.codeLabel).fill(await unusedCode(key));
-  await page.getByRole('button', { name: c.challenge.submit }).click();
-  await expect(page).toHaveURL(/\/admin\/usuarios$/u);
+  await enrollSecondFactorOnAws(page, admin, '/admin/usuarios');
   await expect(page.getByRole('heading', { name: adminCopy.users.title })).toBeVisible();
   // admin_list_users answered: the seed's accounts are in the list.
   await expect(page.getByText('ana.garza@demo.test').first()).toBeVisible();

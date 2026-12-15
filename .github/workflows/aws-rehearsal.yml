@@ -158,6 +158,25 @@ jobs:
             "$api_url/storage/v1/object/trip-documents/5eed0008-0000-4000-8000-000000000001/a1100000-0000-4000-8000-000000000011.pdf" \
             -H "Authorization: Bearer $service_key" -H "apikey: $service_key" \
             -H 'Content-Type: application/pdf' --data-binary "@$RUNNER_TEMP/aws11.pdf"
+          # AWS23: the seed's documents are rows without a file. The carrier's
+          # tax certificate, shared with the client of the trip in unloading,
+          # gets one, so the rehearsal opens a shared document that was copied.
+          db_url=$(sed -n 's/^SOURCE_DB_URL=//p' "$RUNNER_TEMP/source.env")
+          path=$(docker run --rm --network host \
+            public.ecr.aws/docker/library/postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67 \
+            psql "$db_url" -X -At -c "select d.storage_path from public.document_shares s
+              join public.documents d on d.id = s.document_id
+              join public.document_requirements r on r.id = d.requirement_id
+              where s.trip_id = '5eed0008-0000-4000-8000-000000000001'
+                and s.revoked_at is null and r.code = 'tax_status_certificate'")
+          if [ -z "$path" ]; then
+            echo "::error::The seed shares no tax certificate on the trip in unloading."
+            exit 1
+          fi
+          printf '%%PDF-1.4\n%% Transport AWS23 shared document\n%%%%EOF\n' > "$RUNNER_TEMP/aws23.pdf"
+          curl -sSf -o /dev/null -X POST "$api_url/storage/v1/object/documents/$path" \
+            -H "Authorization: Bearer $service_key" -H "apikey: $service_key" \
+            -H 'Content-Type: application/pdf' --data-binary "@$RUNNER_TEMP/aws23.pdf"
 
       - name: 'Supabase source: check the secrets'
         if: inputs.step == 'copy' && inputs.source == 'supabase'
@@ -192,6 +211,46 @@ jobs:
             echo "::error::$STAGING_WEB/login answered $status without a password, not 401. Run Deploy AWS for staging before copying real data (docs/release.md §7.5)."
             exit 1
           fi
+
+      # AWS23: an older deployment keeps answering at its own address, with the
+      # settings it was made with. All of them have to be closed too. The AWS
+      # session of this check is an output that only reaches its step, so the
+      # steps that read the source still run without AWS credentials. A demo
+      # run does the same check and only reports it: it copies no real data.
+      - name: Assume the deploy role to list the web deployments
+        if: inputs.step == 'copy' && inputs.environment == 'staging'
+        id: web_check_role
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: transport-web-check-${{ github.run_id }}
+          role-duration-seconds: 900
+          aws-region: ${{ env.AWS_REGION }}
+          output-credentials: true
+          output-env-credentials: false
+
+      - name: Check that the older deployments of the staging web are closed
+        if: inputs.step == 'copy' && inputs.environment == 'staging'
+        continue-on-error: ${{ inputs.source == 'demo' }}
+        env:
+          AWS_ACCESS_KEY_ID: ${{ steps.web_check_role.outputs.aws-access-key-id }}
+          AWS_SECRET_ACCESS_KEY: ${{ steps.web_check_role.outputs.aws-secret-access-key }}
+          AWS_SESSION_TOKEN: ${{ steps.web_check_role.outputs.aws-session-token }}
+          AWS_AMPLIFY_TELEMETRY: '0'
+        run: |
+          # `aws amplifygen3` ships in recent AWS CLI v2 releases only.
+          (
+            cd "$RUNNER_TEMP"
+            curl -sSfo awscliv2.zip https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip
+            unzip -q awscliv2.zip
+            sudo ./aws/install --update
+          )
+          account=$(aws sts get-caller-identity --query Account --output text)
+          if [ "$account" != "319698060311" ]; then
+            echo "::error::The staging web lives in 319698060311, not in $account."
+            exit 1
+          fi
+          bash scripts/amplify-web-closed.sh transport-web
 
       - name: Dump the source (read only)
         if: inputs.step == 'copy'
@@ -304,7 +363,7 @@ jobs:
             docker run --rm --network host \
               public.ecr.aws/docker/library/postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67 \
               psql "$db_url" -X -At -F ' ' -c "select email, id from auth.users where email in (
-                'admin@demo.test', 'ana.garza@demo.test', 'luis.ramirez@demo.test', 'jorge.villarreal@demo.test',
+                'admin@demo.test', 'admin.nuevo@demo.test', 'ana.garza@demo.test', 'luis.ramirez@demo.test', 'jorge.villarreal@demo.test',
                 'andrea.cavazos@demo.test', 'hector.ibarra@demo.test', 'jose.sanchez@demo.test') order by email"
             echo 'EOF'
           } >> "$GITHUB_OUTPUT"

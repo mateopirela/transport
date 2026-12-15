@@ -25,6 +25,7 @@ import {
   type EdgeFunctionSpec,
 } from '../../functions/edge/catalog.ts';
 import { ORIGIN_SECRET_NAME } from '../../functions/edge/origin.ts';
+import { AUTH_PARAMETERS } from './auth-stack.js';
 import { reserveConcurrency } from './concurrency.js';
 import { databaseFunctionArnPattern } from './database-stack.js';
 import type { NetworkStack } from './network-stack.js';
@@ -244,6 +245,22 @@ export class FunctionsStack extends Stack {
     return this.filesBucket;
   }
 
+  /**
+   * AWS21: whose sessions the functions accept (cognito-caller.ts): the pool
+   * of TransportAuth and its two app clients, read from SSM at deploy time.
+   * Public ids, not secrets.
+   */
+  private cognitoSettings(): Record<string, string> {
+    const parameter = (name: string) => ssm.StringParameter.valueForStringParameter(this, name);
+    return {
+      COGNITO_USER_POOL_ID: parameter(AUTH_PARAMETERS.userPoolId),
+      COGNITO_CLIENT_IDS: [
+        parameter(AUTH_PARAMETERS.webClientId),
+        parameter(AUTH_PARAMETERS.mobileClientId),
+      ].join(','),
+    };
+  }
+
   private edgeFunction(
     spec: EdgeFunctionSpec,
     settings: FunctionsSettings,
@@ -335,6 +352,7 @@ export class FunctionsStack extends Stack {
         DATA_URL_PARAMETER: dataUrlParameter,
         SERVICE_TOKEN_KEY_ARN: serviceTokenKeyArn,
         ...(filesBucket ? { FILES_BUCKET: filesBucket } : {}),
+        ...(spec.checksCaller ? this.cognitoSettings() : {}),
         LOG_LEVEL: 'info',
         NODE_OPTIONS: '--enable-source-maps',
       },
@@ -375,7 +393,7 @@ export const functionsStacks: StackFactory = (scope, { config, env, network }) =
       'Transport Edge Functions on Lambda, the Lambda endpoint for Aurora and their secrets (AWS9)',
   });
   // AWS13: reads the signing key from its SSM parameter at deploy time;
-  // AWS14: and the files bucket of TransportStorage.
-  dependOnStacks(scope, stack, [SERVICE_TOKEN_STACK_ID, STORAGE_STACK_ID]);
+  // AWS14: and the files bucket of TransportStorage; AWS21: and the user pool.
+  dependOnStacks(scope, stack, [SERVICE_TOKEN_STACK_ID, STORAGE_STACK_ID, 'TransportAuth']);
   return stack;
 };

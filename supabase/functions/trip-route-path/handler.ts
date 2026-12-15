@@ -4,7 +4,7 @@
 //
 //   POST { tripId } with the user's JWT → { source: 'road' | 'approximate' | 'unchanged' }
 //
-// 1. The user comes from the JWT (Auth `/user`), never from the body.
+// 1. The user comes from the JWT (../_shared/caller.ts), never from the body.
 // 2. Rate limit: 20 calls a minute per user (consume_rate_limit).
 // 3. request_trip_route_path, with the user's JWT, decides: only who reads
 //    the trip's route (its Gerente, a Coordinador of its unit, its operator,
@@ -46,6 +46,7 @@ import {
   type RoutePathProvider,
 } from '../../../packages/shared/src/roads/route-path.ts';
 import { truckProfile, truckProfileKey } from '../../../packages/shared/src/roads/truck.ts';
+import { callerIdOf, type VerifyCaller } from '../_shared/caller.ts';
 import { AMAZON_MAX_WAYPOINTS, fetchAmazonRoute } from './amazon.ts';
 import { fetchHereRoute, parseTripTruck } from './here.ts';
 
@@ -55,6 +56,8 @@ export interface Dependencies {
   env: (name: string) => string | undefined;
   fetch: FetchLike;
   log?: Logger;
+  /** The Cognito session check (AWS21): only the Lambda runtime passes it, on AWS. */
+  verifyCaller?: VerifyCaller;
 }
 
 export const GOOGLE_ROUTES_URL = 'https://routes.googleapis.com/directions/v2:computeRoutes';
@@ -204,22 +207,6 @@ function cachedTrace(value: unknown, provider: Trace['provider']): Trace | null 
   return { provider, polyline, tollsCents: tolls, at: fetchedAt };
 }
 
-/** The id of the JWT's user, or null when Auth does not accept the token. */
-async function userIdOf(
-  supabaseUrl: string,
-  anonKey: string,
-  authorization: string,
-  fetch: FetchLike,
-): Promise<string | null> {
-  const response = await fetch(`${supabaseUrl}/auth/v1/user`, {
-    method: 'GET',
-    headers: { apikey: anonKey, Authorization: authorization },
-  });
-  if (!response.ok) return null;
-  const user = (await response.json().catch(() => null)) as { id?: unknown } | null;
-  return typeof user?.id === 'string' && UUID.test(user.id) ? user.id : null;
-}
-
 /** A PostgREST RPC with the user's JWT. */
 function userRpc(
   supabaseUrl: string,
@@ -259,7 +246,7 @@ export async function handleTripRoutePath(request: Request, deps: Dependencies):
   if (!tripId) return json({ error: 'invalid_request' }, 400);
 
   try {
-    const userId = await userIdOf(supabaseUrl, anonKey, authorization, deps.fetch);
+    const userId = await callerIdOf(supabaseUrl, anonKey, authorization, deps);
     if (!userId) return json({ error: 'unauthorized' }, 401);
 
     const limited = await userRpc(

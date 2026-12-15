@@ -47,6 +47,7 @@ import {
   parseDataUrl,
 } from '../service-token/data-backend.ts';
 import { isServiceToken } from '../service-token/token.ts';
+import type { VerifyCaller } from '../../../supabase/functions/_shared/caller.ts';
 import type { ObjectStore } from '../../../supabase/functions/_shared/object-store.ts';
 
 export {
@@ -70,6 +71,8 @@ export interface HandlerDeps {
   log: Logger;
   /** The files bucket (AWS14), for the functions that touch files directly. */
   files?: ObjectStore;
+  /** The Cognito session check (AWS21), only with DATA_BACKEND=aws. */
+  verifyCaller?: VerifyCaller;
 }
 
 export type EdgeHandler = (request: Request, deps: HandlerDeps) => Promise<Response>;
@@ -85,10 +88,11 @@ export const DISPATCH_SECRET_NAME = 'NOTIFICATIONS_DISPATCH_SECRET';
  * replace them (the region, the role's temporary credentials, the handler…,
  * AWS13's DATA_URL, DATA_URL_PARAMETER and SERVICE_TOKEN_KEY_ARN: whoever could write a
  * secret must not be able to send the service token to another host; and
- * AWS14's FILES_BUCKET, the bucket the S3 store signs for).
+ * AWS14's FILES_BUCKET, the bucket the S3 store signs for; and AWS21's
+ * COGNITO_*, the user pool and app clients whose sessions are accepted).
  */
 const RUNTIME_ONLY =
-  /^(AWS_(REGION|DEFAULT_REGION|ACCESS_KEY_ID|SECRET_ACCESS_KEY|SESSION_TOKEN|LAMBDA_.*|EXECUTION_ENV|XRAY_.*)|LAMBDA_.*|_HANDLER|_X_AMZN_TRACE_ID|NODE_OPTIONS|TZ|DATA_URL|DATA_URL_PARAMETER|SERVICE_TOKEN_KEY_ARN|FILES_BUCKET)$/u;
+  /^(AWS_(REGION|DEFAULT_REGION|ACCESS_KEY_ID|SECRET_ACCESS_KEY|SESSION_TOKEN|LAMBDA_.*|EXECUTION_ENV|XRAY_.*)|LAMBDA_.*|_HANDLER|_X_AMZN_TRACE_ID|NODE_OPTIONS|TZ|DATA_URL|DATA_URL_PARAMETER|SERVICE_TOKEN_KEY_ARN|FILES_BUCKET|COGNITO_USER_POOL_ID|COGNITO_CLIENT_IDS)$/u;
 
 export function isRuntimeOnly(name: string): boolean {
   return RUNTIME_ONLY.test(name);
@@ -153,6 +157,23 @@ export async function withDataBackend(
       }
     : {};
   return (name) => (DATA_API_NAMES.has(name) ? values[name] : env(name));
+}
+
+/**
+ * The session check of one invocation (AWS21). With DATA_BACKEND=aws the
+ * handlers always get one, so they never ask Supabase Auth, which is not
+ * there; without its settings it throws and the caller gets an error, never a
+ * session. On Supabase it is undefined and the handlers ask Auth as always.
+ */
+export function callerCheckFor(
+  env: Env,
+  verifyCaller: VerifyCaller | undefined,
+): VerifyCaller | undefined {
+  if (!isAwsDataBackend(env('DATA_BACKEND'))) return undefined;
+  return (
+    verifyCaller ??
+    (() => Promise.reject(new Error('COGNITO_USER_POOL_ID or COGNITO_CLIENT_IDS is missing')))
+  );
 }
 
 /** The bearer token of a request, if any. */
@@ -301,6 +322,8 @@ export interface RuntimeOptions {
   dataUrl?: (() => Promise<string | undefined>) | undefined;
   /** The files bucket (AWS14, files.ts); the handler uses it with STORAGE_BACKEND=aws. */
   files?: ObjectStore | undefined;
+  /** Checks a Cognito session (AWS21, cognito-caller.ts); used with DATA_BACKEND=aws. */
+  verifyCaller?: VerifyCaller | undefined;
   fetch?: FetchLike | undefined;
   sink?: ((level: string, line: string) => void) | undefined;
 }
@@ -358,6 +381,7 @@ export function createLambdaHandler(
       (msg, fields) => refusalLog.warn(msg, fields),
       options.dataUrl,
     );
+    const verifyCaller = callerCheckFor(env, options.verifyCaller);
     const observed = observe(
       options.name,
       (request, log) =>
@@ -366,6 +390,7 @@ export function createLambdaHandler(
           fetch: fetchImpl,
           log,
           ...(options.files ? { files: options.files } : {}),
+          ...(verifyCaller ? { verifyCaller } : {}),
         }),
       // The merged env, so LOG_LEVEL in the function's secret applies.
       { env, reporter: null, errorHeaders: options.errorHeaders, sink: options.sink },

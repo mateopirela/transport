@@ -517,6 +517,17 @@ Las Lambdas firman tokens `service_role` cortos con una llave de KMS ([release.m
 - **Límite conocido.** PostgREST no le dice a Postgres qué llave firmó, así que quien pueda firmar con la llave de servicio también podría armar un token de usuario. Esos mismos roles ya tienen `service_role`, que puede más, así que no les da poder nuevo; la protección es que solo ellos pueden firmar.
 - **Rotación** con `SERVICE_TOKEN_KEYS` en tres despliegues, sin cortar el servicio (release.md §7.13).
 
+## Sesión de Cognito en las funciones (AWS21)
+
+`trip-route-path`, `shared-document-url`, `validate-carrier-cfdi` e `issue-client-cfdi` actúan con la credencial de servicio en nombre de un usuario. En AWS lo identifican con [cognito-caller.ts](../infra/functions/edge/cognito-caller.ts) en lugar de `/auth/v1/user` ([README](../infra/functions/edge/README.md#quién-llama-la-sesión-de-cognito-aws21)). Producción sigue en Supabase y sus Edge Functions preguntan a Auth como antes. Lo que se revisó:
+
+- **Un solo verificador, con la librería de AWS** (`aws-jwt-verify`). Pruebas con llaves generadas en cada corrida: firma de otra llave con nuestro `kid`, contenido cambiado, `alg: none`, HS256 con la llave pública como secreto, `kid` desconocido o ausente, token vencido o sin vencimiento, otro grupo de usuarios, otro `client_id`, token de ID, token de servicio, `role` distinto de `authenticated` y `app_user_id` ausente o que no es uuid. Todos son 401 y ninguno llega a PostgREST ni a S3.
+- **Una sesión cerrada deja de servir.** La firma no dice si la sesión sigue viva, así que además se pregunta a Cognito (`GetUser` con el token del usuario). Rechaza sesiones cerradas y cuentas deshabilitadas o borradas. PostgREST no pregunta: ahí un token revocado dura hasta su hora, igual que en Supabase.
+- **Falla cerrado.** Con los datos en AWS el handler siempre recibe el verificador; sin la configuración de Cognito no acepta a nadie, y nunca cae a `/auth/v1/user`. Una caída de Cognito es 502, no 401 ni un usuario.
+- **Nadie elige el grupo de usuarios.** El id y los app clients los pone CDK desde `TransportAuth` y un secreto no los puede reemplazar. El emisor y la dirección del JWKS salen de ese id, nunca del token.
+- **Los permisos no cambiaron de lugar.** El rol, `aal2` (`is_admin()` con el token del usuario) y la empresa suspendida los decide Postgres en las mismas RPC. El id que recibe la RPC de servicio sale del token verificado, no del cuerpo.
+- **Sin permisos de IAM nuevos** (`GetUser` no usa IAM) y sin tokens en los errores ni en los logs (prueba).
+
 ## App con backend en AWS y versión mínima (AWS17)
 
 - **Una RPC más para `anon`.** `mobile_app_requirements` se suma a la lista cerrada de funciones `security definer` que ejecuta `anon` (suites 00 y 18). Es pública a propósito: una versión bloqueada puede no tener sesión. Solo acepta `ios` o `android` y devuelve dos ajustes `mobile.*` de esa plataforma. `anon` sigue sin permisos sobre `platform_settings` (suite 95). En AWS pasa por los límites de WAF.

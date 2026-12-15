@@ -4,6 +4,7 @@ import { buildApp } from '../app.js';
 import { resolveStageConfig, type Stage } from '../config.js';
 import { testApp, validationViolations } from '../test-utils.js';
 import { CRON_FUNCTION_PREFIX, EDGE_FUNCTIONS } from '../../functions/edge/catalog.ts';
+import { AUTH_PARAMETERS } from './auth-stack.js';
 import { API_PARAMETERS } from './api-stack.js';
 import { FunctionsStack, functionsStacks } from './functions-stack.js';
 import { DATA_URL_PARAMETER, SERVICE_TOKEN_SIGNER_TAG } from './service-token-stack.js';
@@ -65,13 +66,48 @@ describe('FunctionsStack', () => {
         'SERVICE_TOKEN_KEY_ARN',
       ];
       const keys = Object.keys(variables).sort();
-      expect(keys.filter((key) => key !== 'FILES_BUCKET')).toEqual(expected);
+      expect(keys.filter((key) => key !== 'FILES_BUCKET' && !key.startsWith('COGNITO_'))).toEqual(
+        expected,
+      );
       if (variables.FILES_BUCKET !== undefined) {
         expect(JSON.stringify(variables.FILES_BUCKET)).toContain('Ref');
       }
       expect(variables.DATA_URL_PARAMETER).toBe('/transport/api/url');
       expect(JSON.stringify(variables.SERVICE_TOKEN_KEY_ARN)).toContain('Ref');
     }
+  });
+
+  it('gives the Cognito pool and both app clients to the functions that check their caller (AWS21)', () => {
+    const { template } = staging;
+    // The name of the SSM parameter behind a `Ref` of the template.
+    const source = (ref: string) =>
+      (template.findParameters(ref)[ref] as { Default?: string } | undefined)?.Default;
+    const checked: string[] = [];
+    for (const fn of resources(template, 'AWS::Lambda::Function')) {
+      const { Variables } = fn.Properties.Environment as { Variables: Record<string, unknown> };
+      if (!('COGNITO_USER_POOL_ID' in Variables) && !('COGNITO_CLIENT_IDS' in Variables)) continue;
+      checked.push(
+        /^Edge Function (\S+) on Lambda/u.exec(String(fn.Properties.Description))?.[1] ?? '',
+      );
+      expect(source((Variables.COGNITO_USER_POOL_ID as { Ref: string }).Ref)).toBe(
+        AUTH_PARAMETERS.userPoolId,
+      );
+      const [separator, refs] = (
+        Variables.COGNITO_CLIENT_IDS as { 'Fn::Join': [string, unknown[]] }
+      )['Fn::Join'];
+      const parts = refs.map((part) =>
+        typeof part === 'string' ? part : source((part as { Ref: string }).Ref),
+      );
+      expect(parts.join(separator)).toBe(
+        `${AUTH_PARAMETERS.webClientId},${AUTH_PARAMETERS.mobileClientId}`,
+      );
+    }
+    expect(checked.sort()).toEqual([
+      'issue-client-cfdi',
+      'shared-document-url',
+      'trip-route-path',
+      'validate-carrier-cfdi',
+    ]);
   });
 
   it('names the cron functions transport-cron-* and gives them no URL and no retries', () => {

@@ -483,6 +483,9 @@ importers:
       aws-cdk-lib:
         specifier: 2.279.0
         version: 2.279.0(constructs@10.8.1)
+      aws-jwt-verify:
+        specifier: 5.2.1
+        version: 5.2.1
       cdk-nag:
         specifier: 3.1.0
         version: 3.1.0(aws-cdk-lib@2.279.0(constructs@10.8.1))(constructs@10.8.1)
@@ -3983,6 +3986,10 @@ packages:
     resolution: {integrity: sha512-As5zs8aeIaBmrX3vFroo1C+oKVAPL0fAmupF9A1uc3oBiRPArQbkdTEEnc6ojcpHx0f7J4U/xKO9nqgV1+l6fQ==}
     engines: {node: '>= 22.0.0'}
     hasBin: true
+
+  aws-jwt-verify@5.2.1:
+    resolution: {integrity: sha512-J+buA4M+qvQDk58WXFBLkDodkEX3DDL1ac5XFQPW3opxAsaLXYu5hYnlSHsaBRDBUXBAn695kE/cw/mdyJKwJg==}
+    engines: {node: '>=18.0.0'}
 
   axios@1.21.1:
     resolution: {integrity: sha512-6eI5Q/Y4u/Um9dDlsRoq5pY2rxnUTv+L4PpLitnbk/i4jb3MxLZ5CsN5Ih3IysbeRYK4pR+P7qfMsOQl9fwwFQ==}
@@ -10825,6 +10832,8 @@ snapshots:
       constructs: 10.8.1
 
   aws-cdk@2.1150.0: {}
+
+  aws-jwt-verify@5.2.1: {}
 
   axios@1.21.1(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1):
     dependencies:

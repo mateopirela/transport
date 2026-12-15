@@ -3,7 +3,7 @@
 //
 //   POST { shareId } with the user's JWT → { signedPath, expiresIn }
 //
-// 1. The user comes from the JWT (Auth `/user`), never from the body.
+// 1. The user comes from the JWT (../_shared/caller.ts), never from the body.
 // 2. Rate limit: 30 calls a minute per user (consume_rate_limit with the
 //    user's JWT).
 // 3. authorize_shared_document_view_service (service role only) checks that
@@ -23,6 +23,7 @@
 //
 // Paths, tokens, URLs and user ids never reach the logs.
 import { createLogger, type Logger } from '../../../packages/shared/src/observability/logger.ts';
+import { callerIdOf, type VerifyCaller } from '../_shared/caller.ts';
 import { isAwsStorageBackend, objectKeyOf, type ObjectStore } from '../_shared/object-store.ts';
 
 type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
@@ -33,6 +34,8 @@ export interface Dependencies {
   log?: Logger;
   /** S3 (AWS14): only the Lambda entry passes it; used with STORAGE_BACKEND=aws. */
   files?: ObjectStore;
+  /** The Cognito session check (AWS21): only the Lambda runtime passes it, on AWS. */
+  verifyCaller?: VerifyCaller;
 }
 
 export const SIGNED_URL_SECONDS = 60;
@@ -73,22 +76,6 @@ function parseShareId(body: unknown): string | null {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) return null;
   const { shareId } = body as Record<string, unknown>;
   return typeof shareId === 'string' && UUID.test(shareId) ? shareId.toLowerCase() : null;
-}
-
-/** The id of the JWT's user, or null when Auth does not accept the token. */
-async function userIdOf(
-  supabaseUrl: string,
-  anonKey: string,
-  authorization: string,
-  fetch: FetchLike,
-): Promise<string | null> {
-  const response = await fetch(`${supabaseUrl}/auth/v1/user`, {
-    method: 'GET',
-    headers: { apikey: anonKey, Authorization: authorization },
-  });
-  if (!response.ok) return null;
-  const user = (await response.json().catch(() => null)) as { id?: unknown } | null;
-  return typeof user?.id === 'string' && UUID.test(user.id) ? user.id : null;
 }
 
 /** One hit of the caller's limit; a Response when refused. */
@@ -162,7 +149,7 @@ export async function handleSharedDocumentUrl(
   if (!shareId) return json({ error: 'invalid_request' }, 400);
 
   try {
-    const userId = await userIdOf(supabaseUrl, anonKey, authorization, deps.fetch);
+    const userId = await callerIdOf(supabaseUrl, anonKey, authorization, deps);
     if (!userId) return json({ error: 'unauthorized' }, 401);
 
     const refusal = await consumeRateLimit(supabaseUrl, anonKey, authorization, deps.fetch, log);

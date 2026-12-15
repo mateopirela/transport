@@ -17,14 +17,14 @@ Herramientas:
 | # | Qué falta | Qué pasaría en el corte | Cómo se sabe | Para quién |
 | --- | --- | --- | --- | --- |
 | 1 | Que el navegador suba archivos y mande mensajes sin Supabase. `createBrowserSupabase()` ([browser.ts](../apps/web/src/lib/supabase/browser.ts)) devuelve `null` sin las variables de Supabase, y la web de producción en Amplify no las lleva. Lo usan el chat (`chat-panel.tsx`), los documentos de la empresa (`document-upload.tsx`) y los del viaje (`trip-document-upload.tsx`). Aun con las variables no serviría: el firmador de S3 necesita el token de Cognito, que está en una cookie que el navegador no puede leer | Nadie puede mandar un mensaje ni subir un documento desde la web. Una empresa nueva no puede mandar sus papeles a revisión | Ensayo del 2026-12-15 (§10): la pantalla dice "El servicio de cuentas no está configurado en este entorno" | Bloque nuevo |
-| 2 | Que `trip-route-path`, `shared-document-url`, `validate-carrier-cfdi` e `issue-client-cfdi` acepten el token de Cognito. Hoy preguntan a `/auth/v1/user`, que es de Supabase Auth y no existe en PostgREST | No hay ruta del viaje, ni documentos compartidos, ni CFDI | Lectura del código y de los PR de AWS13 y AWS14. No se probó en staging | Bloque nuevo |
+| ~~2~~ | ~~Que `trip-route-path`, `shared-document-url`, `validate-carrier-cfdi` e `issue-client-cfdi` acepten el token de Cognito~~ Hecho en AWS21: revisan la sesión con las llaves del grupo de usuarios y con Cognito | Falta verlas responder con una sesión en staging. Lo prueba cada Deploy AWS en cuanto se cierre el bloqueo 4 | Paso "Smoke test the functions with a Cognito session": revisa la sesión real siempre, y las cuatro funciones cuando dejen de responder `not_configured` | Mateo (bloqueo 4) |
 | 3 | Aceptar una invitación con Cognito: `redeem-invitation` crea la cuenta en Supabase Auth, y en la web además depende del punto 1 ([redeem.ts](../apps/web/src/lib/auth/redeem.ts)) | Un Gerente no puede sumar operadores ni coordinadores por enlace | Lectura del código | Bloque nuevo |
 | 4 | Una corrida de `dispatch-notifications` contra Aurora. En staging responde 503 cada minuto: el secreto del API de datos sigue con su valor inicial, sin `"DATA_BACKEND": "aws"` | No saldrían avisos push ni correos, y se vería hasta el día del corte | Logs de la Lambda en staging, 2026-12-15 03:17 UTC | Mateo (secreto de staging), luego revisar el log |
 | 5 | Cerrar los despliegues viejos de la web de staging y después repetir la copia con datos reales (§3.2) | La copia real se probó el 2026-12-14, antes de AWS12 a AWS17 | 32 direcciones de Amplify responden 200 sin contraseña (2026-12-15) | Mateo, §9 "De AWS16" |
 | 6 | Volver a correr Deploy AWS con `production` | Los stacks de `transport-prod` son del 2026-12-14, antes de AWS12 a AWS17: no existe `TransportServiceToken` ni la app `fulmis` de Amplify | CloudFormation y Amplify de `transport-prod`, solo lectura | Mateo, §2 pasos 4 y 5 |
 | 7 | Decidir qué reciben los testers con el APK viejo (§0.2) | Su app deja de guardar cambios en T-0 | | Mateo |
 
-Los puntos 1 a 3 son cambios de código que ningún bloque de la ola tenía asignados. Cuando estén, se repite el ensayo de §3.1. El corte se agenda cuando sus 14 pruebas pasen y la copia de §3.2 se haya repetido.
+Los puntos 1 a 3 son cambios de código que ningún bloque de la ola tenía asignados (el 2 quedó en AWS21). Cuando estén, se repite el ensayo de §3.1. El corte se agenda cuando sus 14 pruebas pasen y la copia de §3.2 se haya repetido.
 
 ### Listo
 
@@ -34,7 +34,7 @@ Los puntos 1 a 3 son cambios de código que ningún bloque de la ola tenía asig
 | Admin con app autenticadora en Cognito | AWS12 | Sí: la da de alta, vuelve a entrar con el código y abre `/admin/usuarios` |
 | Credencial de servicio para PostgREST | AWS13 | Solo el firmador de S3 (prueba de humo de cada despliegue). Ver el bloqueo 4 |
 | Archivos en S3 | AWS14 | El firmador sí; desde la web no, por el bloqueo 1 |
-| Ruta de funciones y AWS WAF | AWS15 | La ruta sí; las funciones con sesión no, por el bloqueo 2 |
+| Ruta de funciones y AWS WAF | AWS15 | La ruta sí; las funciones con sesión, cuando se cierre el bloqueo 4 (AWS21) |
 | Web en Amplify | AWS16 | Sí, con contraseña. Producción: bloqueo 6 |
 | App con backend en AWS y versión mínima | AWS17 | No en este ensayo. La build `preview` de Android contra staging compiló el 2026-12-15 (#178) y nadie la ha instalado. Faltan las credenciales de iOS en EAS (Mateo) |
 | `send-sms` y Stripe: nada más depende de ellas | AWS19 | §0.1 |
@@ -232,8 +232,8 @@ Lo que dejaron pendiente los PR #146 a #159, agrupado. "Corte" quiere decir que 
 | Pendiente | Bloque |
 | --- | --- |
 | ~~Registro, confirmación y recuperación de contraseña con Cognito en la web y la app; recuperación de cuentas no migradas (migrarlas con la API de administración de Supabase); *Pre sign-up* que rechace correos que existen en Supabase~~ Hecho en AWS12. Falta: `serviceRoleKey` en el secreto (Mateo) y recuperación en la app | AWS7, AWS12 |
-| ~~Credencial de servicio aceptada por PostgREST para `storage-signer` (`confirm`), las Lambdas y `dispatch-notifications`~~ Hecho en AWS13. Queda: verificar el token de Cognito en los handlers que hoy llaman a `/auth/v1/user` y mover a Cognito la creación de usuarios de `redeem-invitation`; probar en staging una subida con `confirm` y una corrida de `dispatch-notifications` con `DATA_BACKEND=aws` | AWS6, AWS9, AWS10, AWS13 |
-| ~~`documents` e `invoices` a S3; `shared-document-url` y CFDI sobre S3 (subir el XML y el PDF con URL firmada por el tope de 6 MB)~~ Hecho en AWS14. Queda probar en staging un documento compartido y un CFDI completo cuando esas funciones acepten el token de Cognito | AWS6, AWS9, AWS14 |
+| ~~Credencial de servicio aceptada por PostgREST para `storage-signer` (`confirm`), las Lambdas y `dispatch-notifications`~~ Hecho en AWS13. Los handlers que llamaban a `/auth/v1/user` aceptan la sesión de Cognito desde AWS21. Queda: mover a Cognito la creación de usuarios de `redeem-invitation`; probar en staging una subida con `confirm` y una corrida de `dispatch-notifications` con `DATA_BACKEND=aws` | AWS6, AWS9, AWS10, AWS13 |
+| ~~`documents` e `invoices` a S3; `shared-document-url` y CFDI sobre S3 (subir el XML y el PDF con URL firmada por el tope de 6 MB)~~ Hecho en AWS14. Queda probar en staging un documento compartido y un CFDI completo: esas funciones ya aceptan la sesión de Cognito (AWS21) y les falta el secreto del API de datos (bloqueo 4 de §0) | AWS6, AWS9, AWS14 |
 | ~~Ruta `/functions/v1/*` en CloudFront o `FUNCTIONS_URL` en los clientes~~ Hecho (AWS15) | AWS9 |
 | ~~Web de producción en Amplify y la URL de Amplify en `WEB_REFERERS` (Location) y `webOrigins` (S3)~~ Hecho en AWS16 (`infra/src/web-origins.ts`); falta el primer despliegue a producción, que confirma la dirección | AWS2, AWS4, AWS6, AWS16 |
 | ~~SES con dominio propio para los correos de Cognito~~ Código en AWS19 (stack `TransportEmail`, plantillas en español, activación con `SES_DOMAIN`). Falta: que Mateo elija el dominio y haga los pasos de release.md §7.14 | AWS7, AWS19 |
@@ -285,7 +285,7 @@ Lo que dejaron pendiente los PR #146 a #159, agrupado. "Corte" quiere decir que 
 
 | Pendiente | Para quién |
 | --- | --- |
-| Bloqueos 1 a 3 de §0: subida de archivos y chat desde el navegador, token de Cognito en las cuatro funciones, invitaciones con Cognito | Bloque nuevo |
+| Bloqueos 1 y 3 de §0: subida de archivos y chat desde el navegador, invitaciones con Cognito. ~~Token de Cognito en las cuatro funciones~~ Hecho en AWS21 | Bloque nuevo |
 | Que el workflow de copia revise también los despliegues viejos de staging, no solo la dirección principal | Seguimiento |
 | Recuperar una contraseña con un código leído de un correo real (a mano, en staging) | Mateo |
 | La pantalla de alta de la app autenticadora dice que el factor se borra "desde el panel de Supabase"; con Cognito es en Cognito | Bloque nuevo |
@@ -304,7 +304,7 @@ Lo que dejaron pendiente los PR #146 a #159, agrupado. "Corte" quiere decir que 
 | --- | --- |
 | Pedir en Service Quotas 1,000 ejecuciones simultáneas de Lambda en `transport-staging` y `transport-prod`, y luego subir `ACCOUNT_CONCURRENCY` en `infra/src/stacks/concurrency.ts` | Mateo |
 | Revisar las métricas y muestras de WAF después del ensayo (`PerIp`, `CrossSiteScripting_BODY`) y ajustar límites si bloquean tráfico real | Por verificar en el ensayo |
-| Que los handlers acepten el token de Cognito (hoy `/auth/v1/user` de Supabase); sin eso, las funciones por la ruta nueva responden 401 | Con la credencial de servicio |
+| ~~Que los handlers acepten el token de Cognito (hoy `/auth/v1/user` de Supabase)~~ Hecho en AWS21 | AWS21 |
 | `redeem-invitation` en la web sigue en Supabase (registro con Supabase Auth); en la app va a la Lambda con los datos en AWS | Con el registro en Cognito |
 | Rotación del secreto de origen junto con un despliegue de `TransportApi` | Seguimiento |
 | WAF de la web en Amplify (firewall propio de Amplify) | Seguimiento |

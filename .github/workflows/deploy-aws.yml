@@ -245,45 +245,57 @@ jobs:
         if: env.STAGE == 'staging'
         run: bash infra/functions/storage-signer/smoke.sh
 
-  # AWS4 (docs/plan-aws.md §8, docs/release.md §7.5): the web app on AWS
-  # Amplify, in the staging account only. A test deployment with no traffic:
-  # the domain and Vercel do not change, and a manual production run skips
-  # this job. Classic Amplify Hosting (AWS::Amplify::App, the only Amplify
-  # resource CDK has) supports Next.js up to 15, so the app uses the current
-  # AWS Amplify and its CLI (`aws amplifygen3`), which supports Next.js 16.2+
-  # and proxy.ts. Its app and environments have no CloudFormation resource.
+  # AWS4 and AWS16 (docs/plan-aws.md §8, docs/release.md §7.5): the web app on
+  # AWS Amplify, after the stacks it talks to.
+  #   - staging: a test deployment that asks for an access password (AWS16);
+  #   - production (manual runs only): the web of the cutover, with every
+  #     backend on AWS and nothing of Supabase. It has no traffic until the
+  #     cutover: the users stay on Vercel.
+  # Classic Amplify Hosting (AWS::Amplify::App, the only Amplify resource CDK
+  # has) supports Next.js up to 15, so the app uses the current AWS Amplify
+  # and its CLI (`aws amplifygen3`), which supports Next.js 16.2+ and
+  # proxy.ts. Its app and environments have no CloudFormation resource.
   web:
-    name: web on Amplify (staging)
-    if: github.event_name == 'push' || inputs.environment == 'staging'
+    name: web on Amplify (${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'staging' }})
+    needs: deploy
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    environment: staging
+    environment: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'staging' }}
     concurrency:
-      group: deploy-aws-web-staging
+      group: deploy-aws-web-${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'staging' }}
       cancel-in-progress: false
     env:
+      STAGE: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'staging' }}
       AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
       AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
       AWS_AMPLIFY_TELEMETRY: '0'
-      # Amplify app (apps/web/amplify.jsonc) and the environment it deploys to.
-      AMPLIFY_APP: transport-web
-      AMPLIFY_ENV: preview
     steps:
+      # The Amplify app and environment of each account. An app's name is the
+      # start of its public address (infra/src/web-origins.ts). The account
+      # ids are written here so a wrong variable can never send one web to the
+      # other account.
       - name: Check the environment variables
         env:
           AWS_DEPLOY_ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
         run: |
-          if [ -z "$AWS_DEPLOY_ROLE_ARN" ] || [ -z "$AWS_ACCOUNT_ID" ]; then
-            echo "::error::Set AWS_DEPLOY_ROLE_ARN and AWS_ACCOUNT_ID in the 'staging' environment (docs/release.md §7)."
+          case "$STAGE" in
+            staging) account=319698060311 app=transport-web env=preview ;;
+            production) account=972602748525 app=fulmis env=production ;;
+            *) echo "::error::Unknown stage '$STAGE'."; exit 1 ;;
+          esac
+          if [ "$AWS_ACCOUNT_ID" != "$account" ]; then
+            echo "::error::AWS_ACCOUNT_ID of the '$STAGE' environment is '$AWS_ACCOUNT_ID', not $account (docs/release.md §7)."
             exit 1
           fi
           case "$AWS_DEPLOY_ROLE_ARN" in
-            "arn:aws:iam::$AWS_ACCOUNT_ID:role/"*) ;;
+            "arn:aws:iam::$account:role/"*) ;;
             *)
-              echo "::error::AWS_DEPLOY_ROLE_ARN is not a role of account $AWS_ACCOUNT_ID."
+              echo "::error::AWS_DEPLOY_ROLE_ARN is not a role of account $account."
               exit 1
               ;;
           esac
+          echo "AMPLIFY_APP=$app" >> "$GITHUB_ENV"
+          echo "AMPLIFY_ENV=$env" >> "$GITHUB_ENV"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -296,10 +308,12 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
 
+      # Staging still builds against Supabase (production never does).
       # Only the public Supabase settings reach this build (URL and anon key,
       # the same values every browser already gets). They are inlined into
       # the JavaScript, so a secret key here would be published: refuse one.
       - name: Check the public Supabase settings
+        if: env.STAGE == 'staging'
         env:
           SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
         run: |
@@ -326,14 +340,6 @@ jobs:
             exit 1
           fi
 
-      # Built before any AWS credentials exist in the job.
-      - name: Build for Amplify
-        env:
-          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
-          NEXT_PUBLIC_SENTRY_ENVIRONMENT: aws-staging
-        run: sh scripts/amplify-web-build.sh
-
       # `aws amplifygen3` ships in recent AWS CLI v2 releases only; the one in
       # the runner image can be older. Installed outside the checkout.
       - name: Install the latest AWS CLI v2
@@ -357,17 +363,92 @@ jobs:
         run: |
           account=$(aws sts get-caller-identity --query Account --output text)
           if [ "$account" != "$AWS_ACCOUNT_ID" ]; then
-            echo "::error::The credentials belong to account $account, not to $AWS_ACCOUNT_ID (staging)."
-            exit 1
-          fi
-          if [ "$account" != "319698060311" ]; then
-            echo "::error::The web deploys only to transport-staging (319698060311), not to $account."
+            echo "::error::The credentials belong to account $account, not to $AWS_ACCOUNT_ID ($STAGE)."
             exit 1
           fi
 
+      # Names and addresses that every browser gets (no secrets), from the
+      # stacks the deploy job just updated. A missing one stops the run: the
+      # production web never falls back to Supabase or Google.
+      - name: Read the AWS settings of the web (production)
+        if: env.STAGE == 'production'
+        run: |
+          parameter() { aws ssm get-parameter --name "$1" --query Parameter.Value --output text; }
+          client_id=$(parameter /transport/auth/web-client-id)
+          data_url=$(parameter /transport/api/url)
+          realtime_host=$(parameter /transport/realtime/http-domain)
+          # The browser key of Amazon Location: limited to map tiles and place
+          # search from our own sites, and published in the JavaScript. Masked
+          # only to keep it out of this log.
+          location_key=$(aws location describe-key --key-name transport-production-web \
+            --query Key --output text)
+          for value in "$client_id" "$data_url" "$realtime_host" "$location_key"; do
+            if [ -z "$value" ] || [ "$value" = "None" ]; then
+              echo "::error::A setting of the web is missing: check TransportAuth, TransportApi, TransportRealtime and TransportLocation."
+              exit 1
+            fi
+          done
+          echo "::add-mask::$location_key"
+          {
+            echo "COGNITO_CLIENT_ID=$client_id"
+            echo "AWS_DATA_URL=$data_url"
+            echo "NEXT_PUBLIC_REALTIME_HOST=$realtime_host"
+            echo "NEXT_PUBLIC_STORAGE_BACKEND=aws"
+            echo "NEXT_PUBLIC_STORAGE_SIGNER_URL=$data_url/functions/v1/storage-signer"
+            echo "NEXT_PUBLIC_MAPS_PROVIDER=aws"
+            echo "NEXT_PUBLIC_AWS_LOCATION_API_KEY=$location_key"
+          } >> "$GITHUB_ENV"
+
+      # The build (dependencies' code) gets neither the AWS credentials of the
+      # job nor what would let it ask GitHub for an OIDC token. No Supabase
+      # setting in production, whatever the environment has.
+      - name: Build for Amplify
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ env.STAGE == 'staging' && vars.NEXT_PUBLIC_SUPABASE_URL || '' }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ env.STAGE == 'staging' && vars.NEXT_PUBLIC_SUPABASE_ANON_KEY || '' }}
+          NEXT_PUBLIC_SENTRY_DSN: ${{ vars.NEXT_PUBLIC_SENTRY_DSN }}
+          NEXT_PUBLIC_SENTRY_ENVIRONMENT: aws-${{ env.STAGE }}
+        run: |
+          env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_SESSION_TOKEN \
+            -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL \
+            sh scripts/amplify-web-build.sh
+
+      # The variables of an environment need the app to exist, so the first
+      # production run creates it. `create` also writes an amplify.jsonc: the
+      # one of the repository is put back.
+      - name: Create the Amplify app if missing (production)
+        if: env.STAGE == 'production'
+        working-directory: apps/web
+        run: |
+          if out=$(aws amplifygen3 app get --app "$AMPLIFY_APP" --output json 2>&1); then
+            echo "The app $AMPLIFY_APP exists."
+          elif printf '%s' "$out" | grep -q 'not found'; then
+            aws amplifygen3 create --name "$AMPLIFY_APP" --yes
+            git checkout -- amplify.jsonc
+          else
+            echo "::error::Could not read the Amplify app $AMPLIFY_APP: $out"
+            exit 1
+          fi
+
+      # Read by the server at runtime (public identifiers and addresses).
+      - name: Point the web to AWS (production)
+        if: env.STAGE == 'production'
+        working-directory: apps/web
+        run: |
+          set_var() { aws amplifygen3 var set "$1" "$2" --app "$AMPLIFY_APP" -e "$AMPLIFY_ENV"; }
+          set_var AUTH_BACKEND cognito
+          set_var COGNITO_REGION "$AWS_REGION"
+          set_var COGNITO_WEB_CLIENT_ID "$COGNITO_CLIENT_ID"
+          set_var DATA_BACKEND aws
+          set_var DATA_URL "$AWS_DATA_URL"
+
+      - name: New access password (staging)
+        if: env.STAGE == 'staging'
+        run: bash scripts/amplify-web-access.sh set "$AMPLIFY_APP" "$AMPLIFY_ENV" "$RUNNER_TEMP/web-access"
+
       # Uploads apps/web/.amplify without a server-side build. The first run
-      # creates the app (named in amplify.jsonc) and its environments. The
-      # command waits for the deployment and fails if it fails.
+      # of staging created the app and its environments. The command waits for
+      # the deployment and fails if it fails.
       - name: Deploy to Amplify
         id: amplify
         working-directory: apps/web
@@ -382,6 +463,15 @@ jobs:
             exit 1
           fi
           echo "url=$url" >> "$GITHUB_OUTPUT"
+          # The map key and the file uploads only accept this address.
+          if ! grep -Fq "$STAGE: '$url'," ../../infra/src/web-origins.ts; then
+            echo "::error::The web is at $url, which is not the $STAGE address of infra/src/web-origins.ts: maps and file uploads will not work there. Correct that file and deploy again."
+            exit 1
+          fi
+
+      - name: Store the access password (staging)
+        if: env.STAGE == 'staging'
+        run: bash scripts/amplify-web-access.sh publish "$RUNNER_TEMP/web-access"
 
       # Proves that the server compute and proxy.ts run on Amplify:
       #   - /login renders (server compute);
@@ -390,15 +480,35 @@ jobs:
       #     public to sign-in); without the proxy the same path is a 404. A
       #     protected page such as /cliente would not tell them apart: its
       #     layout (requireAccess) redirects to the same URL by itself.
+      # And what AWS16 added: staging answers 401 without its password (with
+      # the header that makes a browser ask for it), also where a path looks
+      # like a file; production shows no "not configured" notice.
       - name: Smoke test
         env:
           URL: ${{ steps.amplify.outputs.url }}
         run: |
           probe=/amplify-smoke-proxy-check
+          config="$RUNNER_TEMP/curl-access"
+          : > "$config"
+          if [ "$STAGE" = staging ]; then
+            (umask 077; rm -f "$config"; printf 'user = "transport:%s"\n' "$(cat "$RUNNER_TEMP/web-access")" > "$config")
+          fi
+          trap 'rm -f "$config"' EXIT
           check() {
-            login=$(curl -s -o /dev/null -w '%{http_code}' "$URL/login")
-            redirect=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$URL$probe")
+            login=$(curl -s -K "$config" -o "$RUNNER_TEMP/login.html" -w '%{http_code}' "$URL/login")
+            redirect=$(curl -s -K "$config" -o /dev/null -w '%{http_code} %{redirect_url}' "$URL$probe" \
+              | sed 's#//[^/@]*@#//#') # curl repeats the user and password
             echo "GET /login: $login; GET $probe: $redirect"
+            if [ "$STAGE" = staging ]; then
+              for path in /login "$probe" "$probe.png"; do
+                closed=$(curl -s -o /dev/null -w '%{http_code} %header{www-authenticate}' "$URL$path")
+                echo "GET $path without the password: $closed"
+                case "$closed" in "401 Basic "*) ;; *) return 1 ;; esac
+              done
+            elif grep -q 'El servicio de cuentas no está configurado' "$RUNNER_TEMP/login.html"; then
+              echo "/login says that the accounts service is not configured"
+              return 1
+            fi
             [ "$login" = 200 ] || return 1
             case "$redirect" in
               30[78]\ *"/login?next=%2Famplify-smoke-proxy-check") return 0 ;;
@@ -408,8 +518,8 @@ jobs:
           # A new URL can take up to a minute to reach every edge location.
           for attempt in 1 2 3 4 5 6 7 8 9 10; do
             if check; then
-              echo "### Web on Amplify (staging)" >> "$GITHUB_STEP_SUMMARY"
-              echo "Test deployment without traffic: $URL" >> "$GITHUB_STEP_SUMMARY"
+              echo "### Web on Amplify ($STAGE)" >> "$GITHUB_STEP_SUMMARY"
+              echo "Without traffic until the cutover: $URL" >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
             sleep 15

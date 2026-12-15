@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { defineConfig, devices } from '@playwright/test';
 
 // Rehearsal on AWS (AWS11, docs/runbook-corte-aws.md): the specs of aws/
@@ -8,6 +10,10 @@ import { defineConfig, devices } from '@playwright/test';
 
 const baseURL = process.env.E2E_BASE_URL?.trim();
 if (!baseURL) throw new Error('Set E2E_BASE_URL to the Amplify URL of the rehearsal.');
+
+// The staging web asks for an access password (AWS16): the file where
+// scripts/amplify-web-access.sh left it. Only sent to the web's own origin.
+const accessFile = process.env.E2E_WEB_ACCESS_FILE?.trim();
 
 export default defineConfig({
   testDir: './aws',
@@ -23,6 +29,15 @@ export default defineConfig({
     : [['list']],
   use: {
     baseURL,
+    ...(accessFile
+      ? {
+          httpCredentials: {
+            username: 'transport',
+            password: readFileSync(accessFile, 'utf8'),
+            origin: new URL(baseURL).origin,
+          },
+        }
+      : {}),
     locale: 'es-MX',
     timezoneId: 'America/Mexico_City',
     // No traces: they would keep the typed rehearsal passwords, and the report

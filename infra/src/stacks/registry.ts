@@ -48,3 +48,6 @@ export { serviceTokenStacks } from './service-token-stack.js';
 
 // AWS19 · Cognito emails through SES with the platform's domain (nothing until SES_DOMAIN is set)
 export { emailStacks } from './email-stack.js';
+
+// AWS16 · Access password of the staging web (the web itself deploys with the Amplify CLI)
+export { webStacks } from './web-stack.js';

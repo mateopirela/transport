@@ -2,6 +2,7 @@ import { CfnOutput, Stack, type StackProps } from 'aws-cdk-lib';
 import * as location from 'aws-cdk-lib/aws-location';
 import type { Construct } from 'constructs';
 import type { Stage, StageConfig } from '../config.js';
+import { AMPLIFY_WEB_ORIGINS } from '../web-origins.js';
 import type { StackFactory } from './types.js';
 
 // Amazon Location Service (AWS2, docs/plan-aws.md §8): the API keys of the
@@ -20,14 +21,17 @@ import type { StackFactory } from './types.js';
 // place search. A key compiled into the binary would only be exposure.
 
 /**
- * Where the web key may be used from (HTTP Referer, at most 5). Staging: the
- * local web of the developers; the Amplify domain of AWS4 is added by that
- * block. Production: the web of today (Vercel); the custom domain is added
- * when it exists (docs/plan-aws.md §5).
+ * Where the web key may be used from (HTTP Referer, at most 5): the web on
+ * Amplify of the account (AWS16), plus the local web of the developers in
+ * staging and the web of today (Vercel) in production.
  */
 export const WEB_REFERERS: Record<Stage, readonly string[]> = {
-  staging: ['http://localhost:3020/*', 'http://127.0.0.1:3020/*'],
-  production: ['https://transport-five-delta.vercel.app/*'],
+  staging: [
+    'http://localhost:3020/*',
+    'http://127.0.0.1:3020/*',
+    `${AMPLIFY_WEB_ORIGINS.staging}/*`,
+  ],
+  production: ['https://transport-five-delta.vercel.app/*', `${AMPLIFY_WEB_ORIGINS.production}/*`],
 };
 
 /** The web draws maps (tiles of the style) and searches places for the load form. */

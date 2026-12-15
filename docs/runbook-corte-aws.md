@@ -18,7 +18,7 @@ El ensayo en staging prueba la copia de datos, el acceso con Cognito, la lectura
 | ~~Una credencial de servicio que PostgREST en AWS acepte~~ Hecho en AWS13 ([release.md §7.13](release.md#713-credencial-de-servicio-para-postgrest-aws13)): tokens `service_role` firmados con KMS. El día del corte se activa con `DATA_BACKEND=aws` en el secreto del API de datos de las Lambdas y `{ "dataBackend": "aws" }` en el de `storage-signer` (§4, T+40) | Sin ella no funcionaban contra Aurora la confirmación de subidas a S3 (AWS6), las 8 Lambdas de AWS9 ni los avisos de `dispatch-notifications`. Falta aparte: `trip-route-path`, `shared-document-url` y las de CFDI verifican al usuario con `/auth/v1/user` de Supabase, y `redeem-invitation` crea usuarios en Supabase Auth |
 | ~~`documents` e `invoices` en S3 y `shared-document-url` y CFDI sobre S3~~ Hecho en AWS14 ([release.md §7.15](release.md#715-documentos-facturas-y-cfdi-en-s3-aws14)). Se activa con `STORAGE_BACKEND=aws` en la web, en la app y en el secreto del API de datos de las Lambdas (§4, T+38). Falta que `shared-document-url` y las de CFDI acepten el token de Cognito (hoy usan `/auth/v1/user`) | Esas funciones usaban Supabase Storage directo (AWS6, AWS9) |
 | ~~Ruta `/functions/v1/*` hacia las Lambdas (o `FUNCTIONS_URL`)~~ Hecho en AWS15: `<DATA_URL>/functions/v1/<nombre>` en el CloudFront de PostgREST; con `DATA_BACKEND=aws` la web y la app llaman ahí. Falta que los handlers acepten el token de Cognito (va con la credencial de servicio) | La web y la app armaban la URL de las funciones con `SUPABASE_URL` (AWS9) |
-| Web de producción en Amplify | El job `web` de deploy-aws.yml solo despliega a staging (AWS4) |
+| ~~Web de producción en Amplify~~ Hecho en AWS16: Deploy AWS con `production` despliega también la web a la app `fulmis` de Amplify, con todos los backends en AWS y sin variables de Supabase. Falta: correrlo la primera vez (crea la app) y revisar que su dirección sea `https://fulmis.amplify.app` ([release.md §7.5](release.md#75-web-en-aws-amplify-aws4-y-aws16)) | El job `web` de deploy-aws.yml solo desplegaba a staging (AWS4) |
 | Build de la app con `EXPO_PUBLIC_AUTH_BACKEND=cognito`, `EXPO_PUBLIC_DATA_BACKEND=aws` y las URL de AWS, y una forma de obligar a actualizar | Las builds viejas siguen hablando con Supabase; después del corte sus escrituras fallarían |
 | ~~Correos de Cognito con SES y dominio propio~~ **Código listo (AWS19), falta el dominio de Mateo** | El remitente de Cognito tiene un límite de 50 correos al día (AWS7). Con `SES_DOMAIN` vacío todo sigue con ese remitente; los pasos para activarlo están en [release.md §7.14](release.md#714-correos-de-cognito-con-ses-y-dominio-propio-aws19) (elegir el dominio, `SES_DOMAIN`, DNS, salida del sandbox) |
 | ~~AWS WAF delante de CloudFront y de las function URL~~ Hecho en AWS15 (las function URL solo responden por CloudFront). Falta: Mateo pide subir la cuota de Lambda a 1,000 para aplicar la concurrencia reservada, y revisar las métricas de WAF en el ensayo (release.md §7.12) | Límite de peticiones antes de abrir tráfico (AWS8, AWS9) |
@@ -67,7 +67,7 @@ Cada paso con su comprobación. Lo que dice "Mateo" necesita credenciales que so
 
 3. Mateo: guardar en GitHub (Settings → Environments, en `staging` para el ensayo y en `production` para el corte) los secretos `SUPABASE_SOURCE_DB_URL` (URL del *session pooler*, ver [infra/datacopy/README.md](../infra/datacopy/README.md)), `SUPABASE_SOURCE_S3_ACCESS_KEY_ID`, `SUPABASE_SOURCE_S3_SECRET_ACCESS_KEY` y las variables `SUPABASE_SOURCE_DB_CA_CERT` (certificado de la CA de la base, para `verify-full`), `SUPABASE_SOURCE_S3_ENDPOINT` y `SUPABASE_SOURCE_S3_REGION`. Recomendado: en el environment `production`, una regla de *required reviewers* con Mateo, para que ningún job de producción corra sin su aprobación.
 
-4. Desplegar la infraestructura a producción: Actions → Deploy AWS → Run workflow → `production`, desde el mismo commit que tiene producción en Supabase (mismas migraciones). Comprobación: el job termina en verde y el paso de migraciones dice la misma última migración que `supabase_migrations.schema_migrations` del Supabase de producción.
+4. Desplegar la infraestructura y la web a producción: Actions → Deploy AWS → Run workflow → `production`, desde el mismo commit que tiene producción en Supabase (mismas migraciones). La web queda en `https://fulmis.amplify.app`, sin tráfico pero abierta: quien tenga la dirección ve `/login`. Comprobación: los dos jobs terminan en verde y el paso de migraciones dice la misma última migración que `supabase_migrations.schema_migrations` del Supabase de producción.
 
 5. Mateo, en la cuenta `transport-prod`: secretos de los stacks como en staging (`SupabaseMigrationSecret` con la URL y la llave anon del Supabase de producción, para que las cuentas se muevan al iniciar sesión; secretos de las Lambdas; llaves de Amazon Location), salida del sandbox de SMS y suscripción a las alarmas (release.md §7.4 a §7.10).
 
@@ -95,7 +95,7 @@ Después del ensayo la base de staging queda con la seed. El siguiente Deploy AW
 
 ### 3.2 Con datos reales
 
-Igual, con `source = supabase`, `environment = staging`. Copia producción a staging en solo lectura; no corre E2E (las cuentas reales no tienen usuario de Cognito hasta que entran). Sirve para medir el tiempo de la copia y revisar conteos. Ojo: la web de staging en Amplify queda con datos reales; limitar su acceso antes (seguimiento de AWS4: control de acceso de Amplify) y volver a copiar la seed al terminar.
+Igual, con `source = supabase`, `environment = staging`. Copia producción a staging en solo lectura; no corre E2E (las cuentas reales no tienen usuario de Cognito hasta que entran). Sirve para medir el tiempo de la copia y revisar conteos. Ojo: la web de staging en Amplify queda con datos reales; pide usuario y contraseña desde AWS16 (release.md §7.5; la copia se detiene si no los pide). Al terminar, volver a copiar la seed.
 
 ## 4. Día del corte, en orden
 
@@ -184,12 +184,12 @@ Lo que dejaron pendiente los PR #146 a #159, agrupado. "Corte" quiere decir que 
 | ~~Credencial de servicio aceptada por PostgREST para `storage-signer` (`confirm`), las Lambdas y `dispatch-notifications`~~ Hecho en AWS13. Queda: verificar el token de Cognito en los handlers que hoy llaman a `/auth/v1/user` y mover a Cognito la creación de usuarios de `redeem-invitation`; probar en staging una subida con `confirm` y una corrida de `dispatch-notifications` con `DATA_BACKEND=aws` | AWS6, AWS9, AWS10, AWS13 |
 | ~~`documents` e `invoices` a S3; `shared-document-url` y CFDI sobre S3 (subir el XML y el PDF con URL firmada por el tope de 6 MB)~~ Hecho en AWS14. Queda probar en staging un documento compartido y un CFDI completo cuando esas funciones acepten el token de Cognito | AWS6, AWS9, AWS14 |
 | ~~Ruta `/functions/v1/*` en CloudFront o `FUNCTIONS_URL` en los clientes~~ Hecho (AWS15) | AWS9 |
-| Web de producción en Amplify y la URL de Amplify en `WEB_REFERERS` (Location) y `webOrigins` (S3) | AWS2, AWS4, AWS6 |
+| ~~Web de producción en Amplify y la URL de Amplify en `WEB_REFERERS` (Location) y `webOrigins` (S3)~~ Hecho en AWS16 (`infra/src/web-origins.ts`); falta el primer despliegue a producción, que confirma la dirección | AWS2, AWS4, AWS6, AWS16 |
 | ~~SES con dominio propio para los correos de Cognito~~ Código en AWS19 (stack `TransportEmail`, plantillas en español, activación con `SES_DOMAIN`). Falta: que Mateo elija el dominio y haga los pasos de release.md §7.14 | AWS7, AWS19 |
 | ~~AWS WAF con límite de peticiones delante de CloudFront y de las function URL~~ Hecho (AWS15); concurrencia reservada lista, se aplica cuando Mateo suba la cuota de Lambda (hoy 10 en las dos cuentas) | AWS8, AWS9 |
 | ~~Refrescar el token de Cognito y guardar las cookies en el proxy de la web~~ Hecho en AWS12 | AWS8, AWS12 |
 | Decidir con Mateo si el admin y Logística vuelven a escribir su código cada hora con Cognito. AWS12 lo dejó igual (cada hora): D46 pide el código por sesión, pero un refresh no dice nada de la sesión y no hay forma segura de dar `aal2` a un token refrescado (release.md §7.6) | AWS7, AWS12 |
-| Control de acceso de la web de staging en Amplify antes de copiarle datos reales | AWS4 |
+| ~~Control de acceso de la web de staging en Amplify antes de copiarle datos reales~~ Hecho en AWS16: la web de staging pide usuario y contraseña, y el workflow de copia se detiene si no la pide | AWS4, AWS16 |
 
 ### Antes o poco después del corte
 
@@ -207,7 +207,7 @@ Lo que dejaron pendiente los PR #146 a #159, agrupado. "Corte" quiere decir que 
 | Certificado propio con TLS 1.2 mínimo y dominio propio | AWS4, AWS8 |
 | Llave de Location para búsquedas desde la app, si se usa | AWS2 |
 | Mover Stripe cuando vuelva la suscripción (AWS19 revisó que hoy nada lo llama, §0.1) | AWS9 |
-| Revisar el aviso de vulnerabilidad de Next.js 16.4.1 | AWS4 |
+| ~~Revisar el aviso de vulnerabilidad de Next.js 16.4.1~~ Hecho: `main` está en 16.4.5 (#166) y `pnpm audit` ya no reporta ningún aviso de `next` (2026-12-14) | AWS4, AWS16 |
 
 ### Por verificar en staging
 
@@ -240,6 +240,14 @@ Lo que dejaron pendiente los PR #146 a #159, agrupado. "Corte" quiere decir que 
 | `redeem-invitation` en la web sigue en Supabase (registro con Supabase Auth); en la app va a la Lambda con los datos en AWS | Con el registro en Cognito |
 | Rotación del secreto de origen junto con un despliegue de `TransportApi` | Seguimiento |
 | WAF de la web en Amplify (firewall propio de Amplify) | Seguimiento |
+
+### De AWS16
+
+| Pendiente | Para quién |
+| --- | --- |
+| Confirmar el nombre `fulmis` de la app de Amplify antes del primer despliegue a producción: es la dirección que verán los usuarios (no hay dominio propio) y una app no se puede renombrar | Mateo |
+| Primer Deploy AWS a `production` con la web (crea la app). Si Amplify agrega un sufijo a la dirección, corregir `infra/src/web-origins.ts` y volver a correrlo | Mateo |
+| Los despliegues de staging anteriores a AWS16 siguen en su propia dirección (`https://<id>--transport-web.amplify.app`) sin contraseña. Los del ensayo con la seed apuntan a Aurora de staging, así que con datos reales ahí quedan detrás del acceso de la plataforma y RLS, no de esta contraseña. Cerrarlos antes de §3.2: `aws amplifygen3 access-control edit --type team` (pide IAM Identity Center) y `access-control enable --scope non-active --env preview`, o borrar la app (`transport-web`) y volver a desplegar, lo que puede cambiar su dirección | Mateo |
 
 ## 10. Resultado del ensayo en staging
 

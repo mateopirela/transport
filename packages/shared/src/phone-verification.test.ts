@@ -5,7 +5,7 @@ import { USER_ROLES } from './enums';
 import {
   explainPhoneVerificationError,
   isPhoneNotConfirmedError,
-  isPhoneVerifiedInToken,
+  isPhoneAlreadyVerified,
   parseAccountPhoneStatus,
   pendingPhoneLogin,
   phoneLoginProblem,
@@ -138,10 +138,19 @@ describe('the phone an operator without an email signs in with (X7)', () => {
     expect(phoneVerificationError({ code: 'phone_login_pending' })).toBe('login_phone_pending');
   });
 
-  it('knows a phone Cognito already verified', () => {
-    expect(isPhoneVerifiedInToken(token({ app_phone: NEW_PHONE }), NEW_PHONE)).toBe(true);
-    expect(isPhoneVerifiedInToken(token({ app_phone: PHONE }), NEW_PHONE)).toBe(false);
-    expect(isPhoneVerifiedInToken(token({}), NEW_PHONE)).toBe(false);
+  it('asks Cognito whether the phone is already verified', async () => {
+    const asked = (attributes: Record<string, string>) =>
+      isPhoneAlreadyVerified(
+        { getUser: async () => ({ mfa: [], attributes }) },
+        'token',
+        NEW_PHONE,
+      );
+    expect(await asked({ phone_number: NEW_PHONE, phone_number_verified: 'true' })).toBe(true);
+    expect(await asked({ phone_number: NEW_PHONE, phone_number_verified: 'false' })).toBe(false);
+    expect(await asked({ phone_number: PHONE, phone_number_verified: 'true' })).toBe(false);
+    expect(await asked({})).toBe(false);
+    const down = { getUser: async () => Promise.reject(new Error('offline')) };
+    expect(await isPhoneAlreadyVerified(down, 'token', NEW_PHONE)).toBe(false);
   });
 
   it('asks why only when Supabase Auth did not say', async () => {

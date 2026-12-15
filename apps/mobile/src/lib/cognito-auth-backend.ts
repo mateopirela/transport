@@ -1,7 +1,7 @@
 import {
   CognitoAuthError,
   encodeSignupMetadata,
-  isPhoneVerifiedInToken,
+  isPhoneAlreadyVerified,
   phoneLoginProblem,
   signupMetadataFromIdToken,
   withoutPendingCompany,
@@ -155,7 +155,9 @@ export function createCognitoAuthBackend(deps: {
       attempt(async () => {
         const token = await accessToken();
         // Already verified: an earlier try that stopped after this step (X7).
-        if (!isPhoneVerifiedInToken(token, phone)) await cognito.verifyPhoneCode(token, code);
+        if (!(await isPhoneAlreadyVerified(cognito, token, phone))) {
+          await cognito.verifyPhoneCode(token, code);
+        }
         if (!accountFlows) return;
         // A new token carries the verified phone; then Postgres takes it.
         const fresh = await sessions.refreshNow();

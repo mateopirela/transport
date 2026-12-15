@@ -8,7 +8,7 @@
 import {
   authErrors,
   explainPhoneVerificationError,
-  isPhoneVerifiedInToken,
+  isPhoneAlreadyVerified,
   phoneCaptureSchema,
   phoneCodeSchema,
   phoneLoginProblem,
@@ -143,7 +143,7 @@ async function verifyCognitoPhoneCode(phone: string, code: string): Promise<Form
   if (!access || !session) redirect(paths.signIn);
   try {
     // Already verified: an earlier try that stopped after this step (X7).
-    if (!isPhoneVerifiedInToken(session.accessToken, phone)) {
+    if (!(await isPhoneAlreadyVerified(access.client, session.accessToken, phone))) {
       await access.client.verifyPhoneCode(session.accessToken, code);
     }
   } catch (error) {

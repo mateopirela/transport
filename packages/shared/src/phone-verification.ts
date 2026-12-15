@@ -17,7 +17,7 @@
 // Cognito in the next token (infra/src/lambda/auth/phone-login.ts).
 import type { phoneVerificationCopy } from './copy/identity';
 import type { UserRole } from './enums';
-import { decodeJwtPayload } from './auth/cognito';
+import { decodeJwtPayload, type CognitoClient } from './auth/cognito';
 import { isE164Phone, isPhoneAuthEmail, normalizeMxPhone, phoneAuthEmail } from './phone';
 import { isPlatformStaff } from './roles';
 
@@ -150,10 +150,23 @@ export function phoneLoginProblem(
 }
 
 /**
- * Whether Cognito already verified this phone for the account of the token:
- * its code is spent, so a retry goes on without asking for it again (X7).
+ * Whether Cognito already verified this phone for the signed-in account: its
+ * code is spent, so a retry goes on without it (X7). Cognito is asked, not
+ * the saved token, which still has the old phone when the refresh is what
+ * failed. In doubt, false: the code is checked as usual.
  */
-export function isPhoneVerifiedInToken(accessToken: string, phone: string): boolean {
-  const claimed = decodeJwtPayload(accessToken)?.app_phone;
-  return typeof claimed === 'string' && normalizeMxPhone(claimed) === normalizeMxPhone(phone);
+export async function isPhoneAlreadyVerified(
+  client: Pick<CognitoClient, 'getUser'>,
+  accessToken: string,
+  phone: string,
+): Promise<boolean> {
+  try {
+    const { attributes } = await client.getUser(accessToken);
+    return (
+      attributes.phone_number_verified === 'true' &&
+      normalizeMxPhone(attributes.phone_number) === normalizeMxPhone(phone)
+    );
+  } catch {
+    return false;
+  }
 }

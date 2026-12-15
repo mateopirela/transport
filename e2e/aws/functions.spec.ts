@@ -63,6 +63,8 @@ test('trip: offer, contract, assignment and the road trace of trip-route-path', 
     await signInOnAws(luis, 'luis');
     await luis.goto(`/cliente/cargas/${ids.returnLoad}`);
     await luis.getByRole('link', { name: offersCopy.board.open }).click();
+    // The board has its own "Aceptar": wait for the negotiation to replace it.
+    await expect(luis).toHaveURL(/\/negociaciones\//u);
     await acceptPendingOffer(luis);
     await luis.goto(`/cliente/cargas/${ids.returnLoad}`);
     const href = await luis

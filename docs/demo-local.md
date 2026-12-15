@@ -72,7 +72,7 @@ Enlaces de invitación demo de TRN (G2, token fijo, **solo local** y de un solo 
 
 ### Ruta de camión (W5)
 
-En local no hay `HERE_API_KEY` ni `GOOGLE_ROUTES_API_KEY`: la ruta asignada se dibuja con el trazo aproximado y avisa que no considera restricciones para camión. Con la llave de HERE en `supabase/functions/.env` y `supabase functions serve`, un viaje asignado que no haya salido muestra "Ruta para camión" y las casetas de HERE.
+En local no hay `HERE_API_KEY` ni `GOOGLE_ROUTES_API_KEY`: la ruta de un corredor se dibuja con el trazo aproximado y avisa que no considera restricciones para camión, y un viaje sin corredor dice que su ruta todavía no está disponible (D31-E4). Con la llave de HERE en `supabase/functions/.env` y `supabase functions serve`, un viaje asignado que no haya salido muestra "Ruta para camión" y las casetas de HERE.
 
 ### Pago rápido (I4)
 

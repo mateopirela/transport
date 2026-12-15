@@ -158,6 +158,12 @@ Lo que quedó pendiente de la reunión con JP del 2026-12-03; Mateo pidió const
 |---|---|---|
 | D58-E1 | **El RFC se acepta en cualquier formato y lo revisa el equipo.** No se contrata validación de pago. Al registrarse, el RFC solo se normaliza (mayúsculas, sin espacios ni guiones), es obligatorio y tiene máximo 30 caracteres; sigue siendo único. Ya no se rechaza por forma, fecha, RFC genérico ni dígito verificador. El admin ve "RFC por revisar" en la cola y en el detalle de la empresa cuando el RFC no tiene el formato del SAT, cuando no cuadra su dígito verificador o cuando su longitud no corresponde a la persona elegida. La persona moral o física es la que eligió quien registra (antes salía de la longitud del RFC). Las listas del SAT, los RFC de los CFDI y el RFC de Fulmis se siguen validando. Reemplaza "se valida con forma, fecha y dígito verificador" de D58 | Confirmada (Mateo) |
 
+## Enmiendas del 2026-12-15
+
+| # | Decisión o enmienda | Estado |
+|---|---|---|
+| D31-E4 | **Todos los viajes tienen ruta obligatoria.** Si un corredor del catálogo cubre el origen y el destino, manda ese, igual que antes. Si no hay corredor, la ruta va de la recolección a la entrega por la carretera que dibuje el proveedor (Amazon Location, HERE o Google), con los kilómetros y las casetas que él calcule. Es obligatoria desde que tiene ese trazo: el operador la confirma antes de salir y hay alerta de desvío. Mientras no lo tiene (sin llave o con el proveedor caído), las pantallas dicen que la ruta todavía no está disponible, la salida no se bloquea y no hay alertas. Si el viaje sale sin trazo, se queda sin ruta. La confirmación vale para un solo trazo: otro operador, otro camión, otra dirección u otro trazo la borran. Los viajes ya asignados no cambian. Bloque X8 | Confirmada (Mateo): "esto debería ser general, para todas las rutas"; cuándo se borra la confirmación, propuesta |
+
 ## D16 · Documentos por perfil (lista de JP)
 
 | Perfil | Datos del registro | Documentos |

@@ -179,6 +179,20 @@ jobs:
             *) echo "::error::SUPABASE_SOURCE_S3_ENDPOINT must be https://<project>.supabase.co/storage/v1/s3."; exit 1 ;;
           esac
 
+      # AWS16: real data never reaches staging while its web is open. Checked
+      # before anything is read from the source. STAGING_WEB is the address of
+      # infra/src/web-origins.ts (web-stack.test.ts keeps them equal).
+      - name: Check that the staging web asks for its password
+        if: inputs.step == 'copy' && inputs.source == 'supabase' && inputs.environment == 'staging'
+        env:
+          STAGING_WEB: https://preview-x3h3--transport-web.amplify.app
+        run: |
+          status=$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 "$STAGING_WEB/login" || true)
+          if [ "$status" != 401 ]; then
+            echo "::error::$STAGING_WEB/login answered $status without a password, not 401. Run Deploy AWS for staging before copying real data (docs/release.md §7.5)."
+            exit 1
+          fi
+
       - name: Dump the source (read only)
         if: inputs.step == 'copy'
         env:
@@ -408,6 +422,7 @@ jobs:
           DATA_URL: ${{ steps.settings.outputs.data_url }}
         run: |
           set -o pipefail
+          bash ../../scripts/amplify-web-access.sh set "$AMPLIFY_APP" "$AMPLIFY_ENV" "$RUNNER_TEMP/web-access"
           aws amplifygen3 var set AUTH_BACKEND cognito -e "$AMPLIFY_ENV"
           aws amplifygen3 var set COGNITO_REGION "$AWS_REGION" -e "$AMPLIFY_ENV"
           aws amplifygen3 var set COGNITO_WEB_CLIENT_ID "$CLIENT_ID" -e "$AMPLIFY_ENV"
@@ -422,6 +437,7 @@ jobs:
             exit 1
           fi
           echo "url=$url" >> "$GITHUB_OUTPUT"
+          bash ../../scripts/amplify-web-access.sh publish "$RUNNER_TEMP/web-access"
 
       - name: Install the Playwright browser
         run: pnpm --filter @transport/e2e exec playwright install --with-deps chromium
@@ -431,6 +447,7 @@ jobs:
           CI: 'true'
           E2E_BASE_URL: ${{ steps.amplify.outputs.url }}
           E2E_AWS_ACCOUNTS: ${{ runner.temp }}/aws-accounts.json
+          E2E_WEB_ACCESS_FILE: ${{ runner.temp }}/web-access
           E2E_SCREENSHOTS_DIR: ${{ github.workspace }}/e2e/aws-screenshots
         run: pnpm --filter @transport/e2e exec playwright test -c playwright.aws.config.ts
 
@@ -466,7 +483,7 @@ jobs:
         env:
           URL: ${{ steps.amplify.outputs.url }}
         run: |
-          rm -f "$RUNNER_TEMP/aws-accounts.json"
+          rm -f "$RUNNER_TEMP/aws-accounts.json" "$RUNNER_TEMP/web-access"
           {
             echo "### Rehearsal web and E2E (staging)"
             echo "Status: ${{ job.status }}"

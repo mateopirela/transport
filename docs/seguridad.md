@@ -496,6 +496,15 @@ El API de AppSync Events ([realtime-stack.ts](../infra/src/stacks/realtime-stack
 - **En la web el token de acceso llega al navegador.** Para abrir el WebSocket, el navegador necesita el token de acceso de Cognito, así que una server action (`realtimeAccessToken`) se lo da cuando los datos están en AWS. Es el token de una hora que la app móvil ya tiene en memoria; el refresh token sigue solo en su cookie httpOnly. Esto cambia lo que decía AWS8 ("el token solo lo usan el servidor y `proxy.ts`").
 
 
+## Web en Amplify (AWS16)
+
+- **Staging pide contraseña.** `proxy.ts` responde 401 antes de leer la sesión o consultar datos, en todas las rutas salvo `/_next/static`, `/_next/image` y `favicon.ico`. Antes el proxy también se saltaba lo que terminara en `.png`, `.svg` y parecidos: una ruta dinámica como `/viaje/x.png` habría pasado sin contraseña y sin los límites de sesión de D46. La web no tiene carpeta pública, así que la excepción se quitó para todos los entornos.
+- **La contraseña no se lee en ningún lado del despliegue.** El job la genera (128 bits), la enmascara, la pasa por la entrada estándar o por un archivo que solo él lee, y la escribe en Amplify (variable secreta) y en Secrets Manager. Cambia en cada despliegue. La comparación es de hashes SHA-256 en tiempo constante.
+- **No reemplaza nada.** Es una puerta más: el acceso de la plataforma y RLS siguen decidiendo qué ve cada cuenta. Los despliegues de staging anteriores a AWS16 siguen abiertos en su propia dirección (runbook-corte-aws.md §9).
+- **La copia de datos reales a staging se detiene** si la web de staging no responde 401 sin contraseña.
+- **Producción solo a mano.** Un push nunca elige `production`; la cuenta de cada entorno está escrita en el workflow y se compara con la variable, el rol y la identidad de las credenciales. La compilación, que corre código de dependencias, no recibe las credenciales de AWS ni con qué pedir un token OIDC.
+- **Orígenes exactos.** La llave de mapas y el CORS de S3 de cada cuenta aceptan solo su web, sin comodines de `amplify.app`.
+
 ## Credencial de servicio de PostgREST (AWS13)
 
 Las Lambdas firman tokens `service_role` cortos con una llave de KMS ([release.md §7.13](release.md#713-credencial-de-servicio-para-postgrest-aws13)). Lo que se revisó:

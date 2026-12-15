@@ -28,6 +28,7 @@ import {
   viewerSessionEnd,
 } from './lib/session-limits';
 import { loadViewer, type ViewerDetails } from './lib/viewer';
+import { webAccessDenied } from './lib/web-access';
 
 /**
  * Refreshes the Supabase session cookies on every request and redirects
@@ -37,6 +38,10 @@ import { loadViewer, type ViewerDetails } from './lib/viewer';
  * admin's after 8 h or 30 minutes without a request, the rest after 30 days.
  */
 export async function proxy(request: NextRequest) {
+  // The staging web on Amplify asks for a password first (AWS16).
+  const denied = webAccessDenied(request.headers.get('authorization'));
+  if (denied) return denied;
+
   let response = NextResponse.next({ request });
   let viewer: ViewerDetails | null = null;
   let target: string | null = null;
@@ -210,8 +215,8 @@ function cognitoStoredSession(
 }
 
 export const config = {
-  // Everything except static assets.
-  matcher: [
-    '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)',
-  ],
+  // Everything except static assets. No exception by file extension (AWS16):
+  // the app has no public folder, and a dynamic path such as /viaje/x.png is
+  // a page that would skip the checks above.
+  matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'],
 };

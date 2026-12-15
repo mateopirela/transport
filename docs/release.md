@@ -361,23 +361,36 @@ Riesgos y límites:
 - Quien no entre antes de apagar Supabase tendrá que restablecer su contraseña (§7 de [plan-aws.md](plan-aws.md)); mientras Supabase exista, la recuperación mueve la cuenta (AWS12).
 - *Pre sign-up* deja saber si un correo tiene cuenta en Supabase, igual que el error de correo repetido de Supabase y de Cognito.
 
-### 7.5 Web en AWS Amplify (AWS4, solo staging)
+### 7.5 Web en AWS Amplify (AWS4 y AWS16)
 
-Despliegue **de prueba y sin tráfico** de la web en la cuenta `transport-staging`. El dominio y Vercel no cambian; la web de los usuarios sigue en Vercel hasta el corte (AWS11).
+La web en Amplify, **sin tráfico hasta el corte**: los usuarios siguen en Vercel. No hay dominio propio (decisión de Mateo, 2026-12-14), así que se usa la dirección de Amplify.
 
-**Por qué no es CDK:** el único recurso de Amplify que tiene CloudFormation (y por lo tanto CDK) es el de Amplify Hosting clásico (`AWS::Amplify::App`), y su documentación lo limita a Next.js 15. La web usa Next.js 16.4 con `proxy.ts`. La versión actual de AWS Amplify (CLI `aws amplifygen3`) sí soporta Next.js 16.2 o posterior y `proxy.ts` (corre en su propio cómputo, antes del caché), pero su app y sus entornos no tienen recurso de CloudFormation. Por eso el job `web` de [deploy-aws.yml](../.github/workflows/deploy-aws.yml) despliega con esa CLI, con el mismo rol OIDC del environment `staging`, y no hay stack `TransportWeb` en `infra/`.
+| | Staging | Producción (AWS16) |
+| --- | --- | --- |
+| Cuándo se despliega | Cada push a `main` | Solo a mano: Deploy AWS → _Run workflow_ → `production` |
+| App y entorno de Amplify | `transport-web`, `preview` | `fulmis`, `production` |
+| Dirección | `https://preview-x3h3--transport-web.amplify.app` | `https://fulmis.amplify.app` (por confirmar en el primer despliegue) |
+| Datos, acceso, archivos y mapas | Lo que digan las variables de Supabase del environment; el ensayo (AWS11) la apunta a AWS | Todo en AWS, sin variables de Supabase |
+| Quién la puede abrir | Quien tenga la contraseña de acceso | Cualquiera con la dirección |
 
-Qué hace el job `web` (en cada push a `main`, y en una ejecución manual solo si se elige `staging`; con `production` no corre):
+**Por qué no es CDK:** el único recurso de Amplify que tiene CloudFormation (y por lo tanto CDK) es el de Amplify Hosting clásico (`AWS::Amplify::App`), y su documentación lo limita a Next.js 15. La web usa Next.js 16.4 con `proxy.ts`. La versión actual de AWS Amplify (CLI `aws amplifygen3`) sí soporta Next.js 16.2 o posterior y `proxy.ts` (corre en su propio cómputo, antes del caché), pero su app y sus entornos no tienen recurso de CloudFormation. Por eso el job `web` de [deploy-aws.yml](../.github/workflows/deploy-aws.yml) despliega con esa CLI, con el rol OIDC de cada environment. El stack `TransportWeb` de `infra/` (solo staging) guarda nada más la contraseña de acceso.
 
-1. Revisa las variables del environment y que la llave de Supabase no sea secreta (`sb_secret_…` o un JWT con `role: service_role`): lo que empieza con `NEXT_PUBLIC_` queda en el JavaScript que descarga cualquiera.
-2. Compila con [scripts/amplify-web-build.sh](../scripts/amplify-web-build.sh) **antes** de tener credenciales de AWS: instala con `node_modules` plano (`nodeLinker=hoisted`, solo en ese comando; el adaptador no puede empaquetar los enlaces del almacén aislado de pnpm para el cómputo de `proxy.ts`), corre el adaptador de Next.js de Amplify (`@aws-amplifygen3/adapter-nextjs`, fijo en el lockfile) y revisa que `.amplify/deployment-manifest.json` traiga el cómputo del servidor y el de `proxy.ts`, en Node.js 24.
-3. Instala la AWS CLI v2 más reciente (la del runner puede no traer `amplifygen3`), asume el rol y comprueba que la cuenta sea 319698060311.
-4. `aws amplifygen3 deploy --prebuilt --app transport-web --env preview` desde `apps/web` (lee [apps/web/amplify.jsonc](../apps/web/amplify.jsonc)). La primera vez crea la app `transport-web`. Sube lo compilado, sin compilar del lado de Amplify, y espera a que termine.
-5. Prueba de humo contra la URL que imprime el despliegue: `/login` responde 200 y una ruta sin página (`/amplify-smoke-proxy-check`) redirige a `/login?next=…`. Esa redirección solo la hace `proxy.ts`; sin él la ruta da 404 (con `/cliente` no se notaría, porque su layout redirige igual). La URL queda en el resumen del job.
+Qué hace el job `web`, después de que el job `deploy` termina bien:
+
+1. Comprueba que la cuenta y el rol del environment sean los de ese entorno (los números de cuenta están escritos en el workflow). En staging, además, que la llave de Supabase no sea secreta (`sb_secret_…` o un JWT con `role: service_role`): lo que empieza con `NEXT_PUBLIC_` queda en el JavaScript que descarga cualquiera.
+2. Instala la AWS CLI v2 más reciente (la del runner puede no traer `amplifygen3`) y asume el rol. En producción lee los datos públicos de los stacks: app client de Cognito, URL del API de datos, host de tiempo real y la llave web de Amazon Location. Si falta uno, se detiene.
+3. Compila con [scripts/amplify-web-build.sh](../scripts/amplify-web-build.sh) **sin las credenciales de AWS ni el token OIDC** del job: instala con `node_modules` plano (`nodeLinker=hoisted`, solo en ese comando; el adaptador no puede empaquetar los enlaces del almacén aislado de pnpm para el cómputo de `proxy.ts`), corre el adaptador de Next.js de Amplify (`@aws-amplifygen3/adapter-nextjs`, fijo en el lockfile) y revisa que `.amplify/deployment-manifest.json` traiga el cómputo del servidor y el de `proxy.ts`, en Node.js 24.
+4. En producción crea la app si no existe y pone las variables del servidor (`AUTH_BACKEND=cognito`, `DATA_BACKEND=aws`, `COGNITO_REGION`, `COGNITO_WEB_CLIENT_ID` y `DATA_URL`). En staging pone una contraseña de acceso nueva.
+5. `aws amplifygen3 deploy --prebuilt` desde `apps/web`. Sube lo compilado y espera a que termine. Si la dirección no es la de [infra/src/web-origins.ts](../infra/src/web-origins.ts), falla: la llave de mapas (`WEB_REFERERS`) y el CORS de S3 (`webOrigins`) salen de ese archivo.
+6. Prueba de humo: `/login` responde 200 y una ruta sin página (`/amplify-smoke-proxy-check`) redirige a `/login?next=…`. Esa redirección solo la hace `proxy.ts`; sin él la ruta da 404 (con `/cliente` no se notaría, porque su layout redirige igual). En staging, sin la contraseña todo responde 401; en producción `/login` no muestra "no está configurado". La dirección queda en el resumen del job.
+
+**Contraseña de acceso de staging (AWS16).** El navegador pide usuario (`transport`) y contraseña antes de mostrar cualquier página. La revisa `proxy.ts` ([web-access.ts](../apps/web/src/lib/web-access.ts)) con la variable secreta `WEB_ACCESS_PASSWORD`; sin la variable (producción, Vercel, local) no pide nada. Cambia en cada despliegue. Para leerla: Secrets Manager de `transport-staging` → `WebAccessSecret…` → _Retrieve secret value_. Se hizo así porque el control de acceso propio de Amplify no acepta contraseñas ni deja pasar a las pruebas automáticas, y una lista de IP pide un web ACL propio, que es de un plan de pago. Límites: no tapa el JavaScript de `/_next/static` (el código de este repo, que es público) ni los despliegues anteriores a AWS16, que siguen en su propia dirección (runbook-corte-aws.md §9, "De AWS16").
+
+**Primer despliegue a producción (Mateo).** Antes, confirmar el nombre `fulmis`: es lo que verán los usuarios en la dirección y una app no se puede renombrar. Para otro nombre se cambian juntos `app=` en deploy-aws.yml y `production` en `web-origins.ts`. Si el primer intento falla con `ROLE_NOT_ASSUMABLE`, volver a correrlo: Amplify a veces tarda en poder usar el rol recién creado. Si falla porque la dirección trae un sufijo (alguien ya tenía el nombre), poner en `web-origins.ts` la que dice el error, hacer merge y volver a correr.
 
 En los PR, CI corre `web (amplify build)`: el mismo script, sin credenciales ni despliegue.
 
-**Variables** (Settings → Environments → `staging` → _Variables_, no secretos; son las mismas que ya recibe cualquier navegador):
+**Variables de staging** (Settings → Environments → `staging` → _Variables_, no secretos; son las mismas que ya recibe cualquier navegador). Producción no las usa aunque existan. `NEXT_PUBLIC_SENTRY_DSN` es opcional en los dos environments: sin ella la web no reporta a Sentry.
 
 | Variable | Valor |
 | --- | --- |
@@ -391,8 +404,9 @@ Sin ellas la web se despliega igual y muestra su aviso de "sin configurar" (nadi
 | Qué falla | Qué hacer |
 | --- | --- |
 | `web (amplify build)` en un PR | Leer el error del adaptador. Si es un paquete que el cómputo de `proxy.ts` no puede empaquetar, revisar que la instalación sea plana (el script falla si encuentra el almacén aislado). |
+| La web responde 401 con la contraseña de Secrets Manager | El navegador guardó la de un despliegue anterior: abrir una ventana privada. Si sigue, volver a correr Deploy AWS para staging. |
 | `aws: error: argument command: Invalid choice` con `amplifygen3` | La CLI instalada es vieja; el paso "Install the latest AWS CLI v2" debió actualizarla. |
-| El despliegue falla | `aws amplifygen3 logs get --app transport-web -e preview --log-type build -d <id>` con credenciales de la cuenta de staging (las tiene Mateo), o el enlace `Monitor:` del log del job. |
+| El despliegue falla | `aws amplifygen3 logs get --app transport-web -e preview --log-type build -d <id>` con credenciales de la cuenta de staging (las tiene Mateo; en producción, `--app fulmis -e production`), o el enlace `Monitor:` del log del job. |
 | La prueba de humo falla | `aws amplifygen3 logs get --app transport-web -e preview` (log de ejecución) y `--log-type access`. |
 
 **Costo:** el plan Basic de Amplify no cobra cuota fija; se paga por uso (solicitudes, cómputo y transferencia), casi cero sin tráfico (por verificar en la página de precios). La app crea su propio rol de IAM por entorno para compilar del lado de Amplify, que este repo no usa.
@@ -405,7 +419,7 @@ El stack `TransportLocation` ([location-stack.ts](../infra/src/stacks/location-s
 
 | Llave | Acciones | Restricción | Dónde va |
 | --- | --- | --- | --- |
-| `transport-<stage>-web` | `geo-maps:GetTile`, `geo-places:Autocomplete`, `geo-places:GetPlace` | Referer: en staging `localhost:3020` y `127.0.0.1:3020`; en producción `transport-five-delta.vercel.app` | `NEXT_PUBLIC_AWS_LOCATION_API_KEY` de la web (Vercel o Amplify), con `NEXT_PUBLIC_MAPS_PROVIDER=aws` |
+| `transport-<stage>-web` | `geo-maps:GetTile`, `geo-places:Autocomplete`, `geo-places:GetPlace` | Referer: en staging `localhost:3020` y `127.0.0.1:3020`; en producción `transport-five-delta.vercel.app`; en las dos, la web de Amplify de la cuenta (AWS16) | `NEXT_PUBLIC_AWS_LOCATION_API_KEY` de la web (Vercel o Amplify), con `NEXT_PUBLIC_MAPS_PROVIDER=aws` |
 | `transport-<stage>-server` | `geo-routes:CalculateRoutes` | Ninguna de origen: nunca sale del servidor | Secreto `AWS_LOCATION_API_KEY` de las Edge Functions, con `MAPS_PROVIDER=aws` |
 
 Pasos de Mateo para probarlo en staging (después del despliegue de este bloque):
@@ -416,7 +430,7 @@ Pasos de Mateo para probarlo en staging (después del despliegue de este bloque)
 4. Edge Functions del proyecto de Supabase de staging: secretos `MAPS_PROVIDER=aws` y `AWS_LOCATION_API_KEY=<llave de servidor>`. No hace falta volver a desplegar.
 5. Comprobar: el formulario de carga sugiere direcciones mientras se escribe; los mapas dibujan con el estilo de Amazon (con la capa de camión); un viaje asignado Monterrey ↔ Guadalajara dice "Ruta para camión" y, si Amazon da casetas para ese corredor (**por verificar**), "Casetas según Amazon Location". Si no, los registros de `trip-route-path` dicen por qué (el estado HTTP o el código del aviso) y el viaje usa HERE o Google.
 
-Cuando exista el dominio de Amplify (AWS4) o el propio, se agrega a `WEB_REFERERS` en `location-stack.ts` (máximo 5 por llave). Si una llave se filtra: cambiar su `keyName` en el stack (crea otra), poner el valor nuevo donde va y hacer merge; el despliegue borra la vieja. Cuando las funciones pasen a Lambda (AWS9), la llave de servidor se guarda en Secrets Manager.
+Las direcciones de Amplify salen de `infra/src/web-origins.ts` (AWS16); otra se agrega a `WEB_REFERERS` en `location-stack.ts` (máximo 5 por llave). Si una llave se filtra: cambiar su `keyName` en el stack (crea otra), poner el valor nuevo donde va y hacer merge; el despliegue borra la vieja. Cuando las funciones pasen a Lambda (AWS9), la llave de servidor se guarda en Secrets Manager.
 
 ### 7.7 Archivos en S3 (AWS6)
 

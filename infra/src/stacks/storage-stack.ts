@@ -20,6 +20,7 @@ import type { Stage, StageConfig } from '../config.js';
 import { ORIGIN_SECRET_NAME } from '../../functions/edge/origin.ts';
 import { BUCKETS } from '../../functions/storage-signer/core.js';
 import { PENDING_UPLOAD_DAYS, PENDING_UPLOAD_TAG } from '../../functions/storage-signer/pending.ts';
+import { AMPLIFY_WEB_ORIGINS } from '../web-origins.js';
 import { reserveConcurrency } from './concurrency.js';
 import {
   dependOnStacks,
@@ -58,15 +59,16 @@ export interface StorageSettings {
 
 export const STORAGE_SETTINGS: Record<Stage, StorageSettings> = {
   staging: {
-    // The local web only, for now. The Amplify test deployment (AWS4) gets a
-    // new URL per app and the function URL CORS takes exact origins only (no
-    // `*.amplifyapp.com`): add its URL here once it is stable (follow-up).
-    // Server-side calls (signed downloads) need no CORS.
+    // The local web and the one on Amplify (AWS16). The function URL CORS
+    // takes exact origins only, so the address of a single deployment
+    // (`https://<id>--transport-web.amplify.app`) cannot upload. Server-side
+    // calls (signed downloads) need no CORS.
     webOrigins: [
       'http://localhost:3000',
       'http://127.0.0.1:3000',
       'http://localhost:3020',
       'http://127.0.0.1:3020',
+      AMPLIFY_WEB_ORIGINS.staging,
     ],
     noncurrentVersionDays: 7,
     accessLogDays: 30,
@@ -74,8 +76,8 @@ export const STORAGE_SETTINGS: Record<Stage, StorageSettings> = {
     awsDataBackendByDefault: true,
   },
   production: {
-    // The web of the users today (Vercel). The own domain is added with it.
-    webOrigins: ['https://transport-five-delta.vercel.app'],
+    // The web of the users today (Vercel) and the one of the cutover (AWS16).
+    webOrigins: ['https://transport-five-delta.vercel.app', AMPLIFY_WEB_ORIGINS.production],
     noncurrentVersionDays: 30,
     accessLogDays: 365,
     logRetention: logs.RetentionDays.ONE_YEAR,

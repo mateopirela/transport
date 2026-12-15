@@ -222,6 +222,18 @@ describe('migrate user', () => {
     expect(real).not.toHaveBeenCalled();
   });
 
+  it('does not take as proven a phone that Supabase did not make the sign-in (X7)', () => {
+    const email = '528110000013@tel.transport.invalid';
+    const user = { id: ID, email, email_confirmed_at: NOW, phone_confirmed_at: NOW };
+    const base = { 'custom:app_user_id': ID, email, email_verified: 'true' };
+    expect(attributesOf({ email }, { ...user, phone: '528110000099' })).toEqual(base);
+    expect(attributesOf({ email }, { ...user, phone: '528110000013' })).toEqual({
+      ...base,
+      phone_number: '+528110000013',
+      phone_number_verified: 'true',
+    });
+  });
+
   it('keeps a password that predates the current policy', async () => {
     const weak = await handlerWith(
       supabase(200, session({ id: ID, email: 'ana@example.com', email_confirmed_at: NOW })),

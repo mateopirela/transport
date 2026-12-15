@@ -576,6 +576,7 @@ Un operador sin correo entra con su teléfono: su cuenta tiene un correo sintét
 - **Número reciclado.** El anterior queda libre también en `auth.identities`, y otro operador puede registrarse con él.
 - **En Cognito lo hace el trigger del token.** Con el teléfono que Cognito marca como verificado, *Pre token generation* cambia el correo de la cuenta con una sola llamada. Hasta esa llamada sirve el número anterior y desde ahí el nuevo. Si falla, el token sale igual y el siguiente lo vuelve a intentar. `cognito_sync_account` lleva el correo a Postgres con la siguiente sesión.
 - **Cuentas que siguen en Supabase.** Antes de cambiar el correo se busca el número en Supabase; si lo tiene otra cuenta, o Supabase no responde, no se cambia. La cuenta que cambió queda marcada con su id en `preferred_username`, que ninguna app puede escribir. Con esa marca, *Migrate user* no revive el número anterior y *Pre sign-up* deja que lo use un operador nuevo.
+- **Al migrar una cuenta.** El teléfono de un operador sin correo pasa a Cognito como verificado solo si coincide con el de su acceso. Si no coincide, Supabase lo dio por confirmado sin código y no sirve de prueba.
 - **Sesiones.** Las abiertas siguen; es la misma cuenta y la misma contraseña.
 - **Copia de datos.** Copia `auth.users` con el correo que tenga en ese momento y une por id, así que no hay que hacer nada.
 - **Permisos nuevos.** *Pre token generation* puede `AdminUpdateUserAttributes` y leer el secreto de Supabase. Los tres triggers y `redeem-invitation` pueden `ListUsers`. Todo sobre el ARN de nuestro grupo (prueba de aserciones).
@@ -583,5 +584,7 @@ Un operador sin correo entra con su teléfono: su cuenta tiene un correo sintét
 Límites:
 
 - Si una cuenta entró a Cognito antes de la copia definitiva y después cambia su teléfono en Supabase, Cognito no se entera: su número anterior sigue sirviendo ahí y el nuevo crearía una segunda cuenta de Cognito con el mismo id. Antes del corte hay que revisar que en el grupo de producción no haya operadores.
+- La búsqueda en Supabase es por el correo sintético. Si el número lo confirmó por SMS una cuenta con correo real que todavía no entra a Cognito, el operador pasa a entrar con él, pero Postgres no lo toma como confirmado: la pantalla le dice que otra cuenta ya lo confirmó y le pide otro. Antes de X7 ese choque impedía iniciar sesión.
+- La marca se busca con `ListUsers`. AWS no garantiza que aparezca al instante, así que alguien que entre con el número anterior y la contraseña correcta justo después del cambio podría recrear ese acceso, mientras Supabase siga encendido.
 - Después de vaciar el secreto de Supabase ya no se puede ver si el número es de un operador que nunca entró a Cognito. En ese caso el cambio se hace en Cognito y `auth.users` conserva el correo anterior.
 - `AUTH_BACKEND=cognito` con los datos en Supabase no confirma teléfonos en Postgres (ya era así desde AWS7).

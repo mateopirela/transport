@@ -1,5 +1,6 @@
 import {
   explainPhoneVerificationError,
+  parseAccountPhoneStatus,
   PENDING_COMPANY_KEY,
   type RedeemableKind,
 } from '@transport/shared';
@@ -72,6 +73,11 @@ export function createSupabaseAuthBackend(client: Supabase): AuthBackend {
     updatePhone: (userId, phone) => client.from('profiles').update({ phone }).eq('id', userId),
 
     sendPhoneCode: (phone) => client.auth.updateUser({ phone }),
+
+    async phoneConfirmed() {
+      const { data } = await client.rpc('account_phone_status');
+      return parseAccountPhoneStatus(data)?.verified ?? null;
+    },
 
     async verifyPhoneCode(phone, token) {
       const { error } = await client.auth.verifyOtp({ phone, token, type: 'phone_change' });

@@ -268,7 +268,7 @@ describe('Cognito account flows in the app (AWS12)', () => {
     const phone = '+528110000099';
     const old = { app_email: '528110000013@tel.transport.invalid', app_phone: phone };
     const verifyPhoneCode = vi.fn(async () => undefined);
-    const { backend, sync, sessions } = flows({ verifyPhoneCode });
+    const { backend, data, sync, sessions } = flows({ verifyPhoneCode });
     const next = (claims: object) => ({ ...SESSION, accessToken: jwt(claims) });
 
     // Verified, but the sign-in did not follow: said so, and not given as done.
@@ -292,6 +292,13 @@ describe('Cognito account flows in the app (AWS12)', () => {
     expect(await backend.verifyPhoneCode(phone, '123456')).toEqual({ error: null });
     expect(verifyPhoneCode).not.toHaveBeenCalled();
     expect(sync).toHaveBeenCalledWith(done);
+
+    // Postgres did not take the phone: another account had confirmed it.
+    data.phoneConfirmed = vi.fn(async () => false);
+    vi.mocked(sessions.refreshNow).mockResolvedValueOnce(done);
+    expect(await backend.verifyPhoneCode(phone, '123456')).toMatchObject({
+      error: { code: 'phone_exists' },
+    });
   });
 
   it('drops the pending company from custom:signup once registered', async () => {

@@ -14,6 +14,10 @@
 --     for a synthetic one only our own functions can do (no mail gets there).
 --   - If another row has it, this one stays as it was and the sign-in goes
 --     on: Cognito, not this column, decides who signs in.
+--   - The same for the phone. 09 refused the session when another row (an
+--     account that never moved from Supabase) had confirmed it; now that the
+--     phone is also the sign-in, that would lock the operator out. The phone
+--     stays unconfirmed here and account_phone_status says so.
 --
 -- Append-only (migrate.sh records the checksum of this file).
 
@@ -39,12 +43,17 @@ begin
 
   if exists (select 1 from auth.users u where u.id = v_user_id) then
     if v_phone is not null then
-      update auth.users u
-      set phone = v_phone,
-          phone_confirmed_at = v_now,
-          updated_at = v_now
-      where u.id = v_user_id
-        and (u.phone is distinct from v_phone or u.phone_confirmed_at is null);
+      begin
+        update auth.users u
+        set phone = v_phone,
+            phone_confirmed_at = v_now,
+            updated_at = v_now
+        where u.id = v_user_id
+          and (u.phone is distinct from v_phone or u.phone_confirmed_at is null);
+      exception
+        when unique_violation then
+          raise warning 'cognito_sync_account: the phone of % belongs to another row', v_user_id;
+      end;
     end if;
     if split_part(v_email, '@', 2) = 'tel.transport.invalid' then
       begin

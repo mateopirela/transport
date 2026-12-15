@@ -1,5 +1,6 @@
 import { CognitoIdentityProviderClient } from '@aws-sdk/client-cognito-identity-provider';
 import { isPhoneAuthEmail } from '../../../../packages/shared/src/phone.ts';
+import { pendingPhoneLogin } from '../../../../packages/shared/src/phone-verification.ts';
 import { APP_USER_ID_ATTRIBUTE, isUuid } from './claims.js';
 import { findMovedLogin } from './phone-login.js';
 import {
@@ -124,11 +125,16 @@ export function attributesOf(
   }
 
   const phone = e164(user.phone);
+  // X7: here a verified phone is what an operator without an email signs in
+  // with. Supabase changes that sign-in itself when a code proved the phone,
+  // so one that does not match was marked as confirmed without a code.
+  const phoneConfirmed =
+    confirmed(user.phone_confirmed_at) && pendingPhoneLogin(email, phone) === null;
   if ('phone' in login) {
     if (phone !== login.phone) throw new Error('Supabase returned another account');
     attributes.phone_number = phone;
-    attributes.phone_number_verified = confirmed(user.phone_confirmed_at) ? 'true' : 'false';
-  } else if (phone && confirmed(user.phone_confirmed_at)) {
+    attributes.phone_number_verified = phoneConfirmed ? 'true' : 'false';
+  } else if (phone && phoneConfirmed) {
     attributes.phone_number = phone;
     attributes.phone_number_verified = 'true';
   }

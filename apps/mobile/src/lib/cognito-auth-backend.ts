@@ -166,6 +166,11 @@ export function createCognitoAuthBackend(deps: {
           throw new CognitoAuthError(problem, problem, 409, 'The sign-in did not change');
         const synced = await sync(fresh);
         if (synced.error) throw synced.error;
+        // Postgres did not take it: another account, one that has not moved
+        // from Supabase, had confirmed that phone.
+        if ((await data.phoneConfirmed?.()) === false) {
+          throw new CognitoAuthError('phone_exists', 'PhoneTaken', 409, 'Phone of another account');
+        }
       }),
   };
 }

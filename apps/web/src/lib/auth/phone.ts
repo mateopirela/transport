@@ -72,6 +72,11 @@ export async function confirmPhoneCode(_prev: FormState, formData: FormData): Pr
   if (!status.verified && cognitoAccountFlows()) {
     const failed = await verifyCognitoPhoneCode(status.phone, parsed.data.code);
     if (failed) return failed;
+    // Cognito has it but Postgres did not take it: another account, one that
+    // has not moved from Supabase, had confirmed that phone (X7).
+    if ((await readPhoneStatus(supabase))?.verified === false) {
+      return { error: c.errors.phone_taken };
+    }
   } else if (!status.verified) {
     const { error } = await supabase.auth.verifyOtp({
       phone: status.phone,

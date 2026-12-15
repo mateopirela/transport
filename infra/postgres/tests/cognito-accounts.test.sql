@@ -4,7 +4,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(22);
+select plan(24);
 
 create function pg_temp.claims(p jsonb) returns void language sql as $$
   select set_config('request.jwt.claims', coalesce(p::text, ''), true)
@@ -114,6 +114,16 @@ select lives_ok($$ select public.cognito_sync_account() $$, 'a sign-in email of 
 reset role;
 select is((select email from auth.users where id = 'a1a1a1a1-0000-4000-8000-000000000012'),
   '528133330012@tel.transport.invalid', 'and the row stays as it was');
+
+-- A phone another row confirmed: the new sign-in arrives, the phone does not,
+-- and the session goes on.
+set local role authenticated;
+select pg_temp.claims(pg_temp.token('a1a1a1a1-0000-4000-8000-000000000011',
+  '{"app_email": "528112345678@tel.transport.invalid", "app_phone": "+528112345678"}'));
+select lives_ok($$ select public.cognito_sync_account() $$, 'a phone of another row does not stop the session');
+reset role;
+select is((select email || ' ' || phone from auth.users where id = 'a1a1a1a1-0000-4000-8000-000000000011'),
+  '528112345678@tel.transport.invalid 528133330099', 'the sign-in follows Cognito and the phone stays unconfirmed');
 
 set local role authenticated;
 select pg_temp.claims(pg_temp.token('a1a1a1a1-0000-4000-8000-000000000001',

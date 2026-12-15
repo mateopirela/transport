@@ -74,6 +74,8 @@ export interface AuthBackend {
   sendPhoneCode(phone: string): PromiseLike<Outcome>;
   /** D15-E4: auth.verifyOtp of type phone_change with the code of the SMS. */
   verifyPhoneCode(phone: string, code: string): PromiseLike<Outcome>;
+  /** X7: whether Postgres has the phone of the account as confirmed; null when it cannot tell. */
+  phoneConfirmed?(): Promise<boolean | null>;
   /** AWS12, Cognito: the 6-digit code of the sign-up email (absent with Supabase's link). */
   confirmSignUpCode?(email: string, code: string): PromiseLike<Outcome>;
   /** AWS12, Cognito: another sign-up code. */

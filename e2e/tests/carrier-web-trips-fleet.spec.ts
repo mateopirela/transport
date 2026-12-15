@@ -1,6 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
-  adjustmentsWebCopy,
   carrierTripsCopy,
   carrierWebCopy,
   clientTripsCopy,
@@ -89,10 +88,10 @@ test('the carrier staff assign, document and cancel trips and run the fleet on t
     await expect(
       andrea.getByText(carrierTripsCopy.assign.current('CS53-01', 'Pedro López')),
     ).toBeVisible();
-    // D31-E1: León → Apodaca has no corridor in the catalog, so the trip was
-    // assigned no route and its operator confirms nothing.
+    // D31-E4: León → Apodaca has no corridor in the catalog and the local stack
+    // has no maps provider, so its route is not available (nor mandatory).
     await expect(andrea.getByRole('heading', { name: roadsCopy.section })).toBeVisible();
-    await expect(andrea.getByText(adjustmentsWebCopy.route.none)).toBeVisible();
+    await expect(andrea.getByText(roadsCopy.pending.title)).toBeVisible();
     await expect(andrea.getByText(roadsCopy.mandatory)).toHaveCount(0);
     // D19-E2: neither the trip nor the assignment names a business unit.
     await expect(andrea.getByText(/unidad de negocio/iu)).toHaveCount(0);

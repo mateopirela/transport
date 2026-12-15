@@ -207,7 +207,7 @@ export default async function CarrierTripPage({
       )
     : null;
   const showsRoute =
-    route !== null || (trip.status !== 'pending_assignment' && trip.status !== 'cancelled');
+    available || (trip.status !== 'pending_assignment' && trip.status !== 'cancelled');
   // T5: "Fuera de ruta" while the truck is off the route, and its list.
   const offRoute = deviations ? openRouteDeviation(deviations.deviations, trip.status) : null;
   const pathSource = route?.path?.source ?? 'approximate';

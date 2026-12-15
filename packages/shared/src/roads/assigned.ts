@@ -264,10 +264,11 @@ export function assignedRouteFromSuggestion(
 /**
  * `count` points of a line at even distances along it, without its ends: what
  * the navigation is told to pass through so it follows the line (X8). They are
- * vertices of the line, so each one is on the road; fewer when the line has
- * fewer.
+ * vertices of the line, so each one is on the road; all of them when the line
+ * has no more.
  */
 export function pointsAlongPath(path: readonly LatLng[], count: number): LatLng[] {
+  if (path.length - 2 <= count) return path.slice(1, -1).map(({ lat, lng }) => ({ lat, lng }));
   let total = 0;
   const measured = path.map((point, i) => {
     const previous = path[i - 1];

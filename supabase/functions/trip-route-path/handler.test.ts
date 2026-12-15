@@ -71,7 +71,10 @@ const hereBody = (section: Record<string, unknown> = {}) => ({
       sections: [
         {
           polyline: flexible(HERE_POINTS),
-          summary: { tolls: { total: { type: 'value', currency: 'MXN', value: 1234.5 } } },
+          summary: {
+            length: 805_500,
+            tolls: { total: { type: 'value', currency: 'MXN', value: 1234.5 } },
+          },
           tolls: [{ fares: [] }],
           ...section,
         },
@@ -162,7 +165,8 @@ function setup(options: {
       if (url.startsWith(AMAZON_URL)) return (options.amazon ?? (() => ok(amazonBody())))();
       if (url === GOOGLE_ROUTES_URL) {
         return (
-          options.routes ?? (() => ok({ routes: [{ polyline: { encodedPolyline: ROAD } }] }))
+          options.routes ??
+          (() => ok({ routes: [{ polyline: { encodedPolyline: ROAD }, distanceMeters: 812_000 }] }))
         )();
       }
       if (url.endsWith('/rpc/get_route_path_service'))
@@ -214,7 +218,10 @@ Deno.test('draws the road with Routes and stores it with the service role', asyn
 
   const routes = calls.find((c) => c.url === GOOGLE_ROUTES_URL);
   assert.equal(headersOf(routes)['X-Goog-Api-Key'], 'routes-key');
-  assert.equal(headersOf(routes)['X-Goog-FieldMask'], 'routes.polyline.encodedPolyline');
+  assert.equal(
+    headersOf(routes)['X-Goog-FieldMask'],
+    'routes.polyline.encodedPolyline,routes.distanceMeters',
+  );
   const sent = bodyOf(routes) as {
     origin: unknown;
     destination: unknown;
@@ -239,6 +246,7 @@ Deno.test('draws the road with Routes and stores it with the service role', asyn
     p_truck: null,
     p_tolls_cents: null,
     p_tolls_at: null,
+    p_distance_m: 812_000,
   });
   assert.equal(headersOf(store).Authorization, 'Bearer service-key');
   assert.ok(!lines.join('\n').includes('routes-key'), 'the key never reaches the logs');
@@ -398,6 +406,7 @@ Deno.test('a fresh Routes answer is cached by its points', async () => {
     p_polyline: ROAD,
     p_provider: 'google',
     p_tolls_cents: null,
+    p_distance_m: 812_000,
   });
 });
 
@@ -482,6 +491,7 @@ Deno.test('with its key HERE draws the road for the truck and Google is not aske
     p_polyline: HERE_ROAD,
     p_provider: 'here',
     p_tolls_cents: 123_450,
+    p_distance_m: 805_500,
   });
   assert.ok(!lines.join('\n').includes('here-secret'), 'the key never reaches the logs');
 });
@@ -858,7 +868,11 @@ Deno.test('Amazon Location takes at most 23 waypoints', () => {
 
 Deno.test('parseAmazonRoute: tolls, ranges, missing figures and refusals', () => {
   const route = (over: Parameters<typeof amazonBody>[0]) => parseAmazonRoute(amazonBody(over));
-  assert.deepEqual(route({}), { polyline: encodePolyline(AMAZON_POINTS), tollsCents: 234_560 });
+  assert.deepEqual(route({}), {
+    polyline: encodePolyline(AMAZON_POINTS),
+    tollsCents: 234_560,
+    distanceM: 800_000,
+  });
   const range = route({
     route: {
       Summary: {
@@ -901,4 +915,67 @@ Deno.test('parseAmazonRoute: tolls, ranges, missing figures and refusals', () =>
     refused: 'malformed_polyline',
   });
   assert.deepEqual(parseAmazonRoute(null), { refused: 'no_route' });
+});
+
+// ---------------------------------------------------------------------------
+// A route without a corridor (X8, D31-E4)
+// ---------------------------------------------------------------------------
+const ENDS = [POINTS[0], POINTS[2]];
+const direct =
+  (provider: string | null = null) =>
+  () =>
+    ok([{ assigned_at: ASSIGNED_AT, points: ENDS, truck: TRUCK, provider }]);
+
+Deno.test('with only the two ends every provider draws the road, with its kilometres', async () => {
+  const google = { MAPS_PROVIDER: undefined, HERE_API_KEY: undefined };
+  for (const [env, metres] of [
+    [AWS_ENV, 800_000],
+    [WITH_HERE, 805_500],
+    [google, 812_000],
+  ] as const) {
+    const { deps, calls } = setup({ env, request: direct() });
+    const response = await handleTripRoutePath(post({ tripId: TRIP }), deps);
+    assert.deepEqual(await response.json(), { source: 'road' });
+    assert.equal(bodyOf(storeCall(calls)).p_distance_m, metres);
+    const amazon = calls.find((c) => c.url.startsWith(AMAZON_URL));
+    if (amazon) assert.deepEqual(bodyOf(amazon).Waypoints, []);
+    const here = hereCall(calls);
+    if (here) assert.deepEqual(new URL(here.url).searchParams.getAll('via'), []);
+    const routes = calls.find((c) => c.url === GOOGLE_ROUTES_URL);
+    if (routes) assert.deepEqual(bodyOf(routes).intermediates, []);
+  }
+});
+
+Deno.test('a distance that is no figure is stored as none, also from the cache', async () => {
+  for (const distanceMeters of [undefined, 0, -5, 'far', null]) {
+    const { deps, calls } = setup({
+      request: direct(),
+      routes: () => ok({ routes: [{ polyline: { encodedPolyline: ROAD }, distanceMeters }] }),
+    });
+    await handleTripRoutePath(post({ tripId: TRIP }), deps);
+    assert.equal(bodyOf(storeCall(calls)).p_distance_m, null);
+  }
+  for (const [cached, metres] of [
+    [{}, null],
+    [{ distanceM: 700_000 }, 700_000],
+  ] as const) {
+    const { deps, calls } = setup({
+      request: direct(),
+      cacheGet: () => ok({ ...CACHED, provider: 'here', tollsCents: 100, ...cached }),
+    });
+    await handleTripRoutePath(post({ tripId: TRIP }), deps);
+    assert.equal(bodyOf(storeCall(calls)).p_distance_m, metres);
+  }
+});
+
+Deno.test('the metres of HERE: sections add up, and one without them leaves none', () => {
+  const metres = (...lengths: (number | undefined)[]) => {
+    const section = hereBody().routes[0]?.sections[0];
+    const route = parseHereRoute({
+      routes: [{ sections: lengths.map((length) => ({ ...section, summary: { length } })) }],
+    });
+    return 'refused' in route ? route.refused : route.distanceM;
+  };
+  assert.equal(metres(1_000, 2_500), 3_500);
+  assert.equal(metres(1_000, undefined), null);
 });

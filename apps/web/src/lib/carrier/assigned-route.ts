@@ -65,7 +65,8 @@ export function loadRouteSource(
   trip: { status: TripStatus; route: AssignedRoute | null } | null,
 ): 'catalog' | 'trip' | 'none' {
   if (!trip) return 'catalog';
-  if (trip.route) return 'trip';
+  // Cancelled before its road was drawn: it never had one to follow.
+  if (trip.route && (trip.status !== 'cancelled' || isRouteAvailable(trip.route))) return 'trip';
   return trip.status === 'pending_assignment' || trip.status === 'cancelled' ? 'catalog' : 'none';
 }
 

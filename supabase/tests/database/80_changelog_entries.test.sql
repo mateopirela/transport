@@ -3,13 +3,13 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(16);
+select plan(17);
 
 insert into auth.users (id, aud, role, email, email_confirmed_at, raw_user_meta_data, created_at, updated_at)
 values ('00000000-0000-0000-0000-0000000000e1', 'authenticated', 'authenticated', 'e1@changelog-entries.test', now(),
         jsonb_build_object('role', 'shipper', 'phone', '+525500000000', 'full_name', 'Prueba'), now(), now());
 
-select is((select count(*)::int from public.changelog_entries), 17, 'the six entries of wave T, the seven of wave W and the four of 2026-12-14 are seeded');
+select is((select count(*)::int from public.changelog_entries), 18, 'the six entries of wave T, the seven of wave W, the four of 2026-12-14 and the one of X8 are seeded');
 select ok(
   (select bool_and(char_length(summary) <= 60) from public.changelog_entries),
   'every entry is short'
@@ -21,20 +21,23 @@ insert into public.pipeline_requests (id, submitted_by, description, status, cli
 set local role authenticated;
 select set_config('request.jwt.claims', jsonb_build_object('sub', '00000000-0000-0000-0000-0000000000e1', 'role', 'authenticated')::text, true);
 
-select is((select total from public.pipeline_changelog() limit 1), 18::bigint, 'the feed joins requests and manual entries');
+select is((select total from public.pipeline_changelog() limit 1), 19::bigint, 'the feed joins requests and manual entries');
 select is((select summary from public.pipeline_changelog(1)), 'Cambio de una solicitud.', 'newest first across both sources');
 select is(
-  (select summary from public.pipeline_changelog(1, 1)),
+  (select summary from public.pipeline_changelog(1, 1)), 'Todos los viajes tienen ruta obligatoria.', 'then X8'
+);
+select is(
+  (select summary from public.pipeline_changelog(1, 2)),
   'Admin puede activar la publicación directa en Ajustes.',
   'the entries of 2026-12-14 follow, newest first'
 );
 select is(
-  (select summary from public.pipeline_changelog(1, 5)),
+  (select summary from public.pipeline_changelog(1, 6)),
   'Logística recibe y cotiza las cargas de los clientes.',
   'then wave W, in its order'
 );
 select is(
-  (select summary from public.pipeline_changelog(1, 12)),
+  (select summary from public.pipeline_changelog(1, 13)),
   'Sin suscripción: gratis para todos.',
   'and then wave T'
 );

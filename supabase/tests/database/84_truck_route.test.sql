@@ -303,8 +303,8 @@ select ok(
                    and not has_function_privilege('authenticated', f, 'execute')
                    and not has_function_privilege('anon', f, 'execute'))
    from unnest(array[
-     'public.store_trip_route_path_service(uuid, timestamptz, text, text, jsonb, bigint, timestamptz)',
-     'public.get_route_path_service(text)', 'public.put_route_path_service(text, text, text, bigint)']) f),
+     'public.store_trip_route_path_service(uuid, timestamptz, text, text, jsonb, bigint, timestamptz, double precision)',
+     'public.get_route_path_service(text)', 'public.put_route_path_service(text, text, text, bigint, double precision)']) f),
   'only the service role stores a trace and uses the cache');
 select is(
   (select count(*)::integer from pg_proc p join pg_namespace n on n.oid = p.pronamespace

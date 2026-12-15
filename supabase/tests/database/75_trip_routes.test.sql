@@ -12,8 +12,8 @@
 --   * acknowledge_trip_route: only the trip's operator, before leaving,
 --     idempotent;
 --   * record_trip_event('departed') needs the confirmation only when the
---     trip has a route: a trip without a corridor, a trip assigned before T1
---     (no row) and a trip already under way are never blocked.
+--     trip has a route: a trip without a corridor and without its road yet
+--     (97_route_for_every_trip), a trip assigned before T1 (no row) and a trip already under way are never blocked.
 -- The catalog of this suite is its own (the pilot corridors are archived
 -- here), so the figures do not depend on the reference data.
 begin;
@@ -469,26 +469,27 @@ select is(
     'select public.assign_trip(%L, %L, %L)', tests.val('trip_s'), 'e7500000-0000-4000-8000-00000000000a',
     'd7500000-0000-4000-8000-000000000005')),
   '', 'the Gerente assigns the trip to Saltillo');
-select is(tests.route('trip_s'), 'none', 'without a corridor for its pair the trip gets no route');
+select is(tests.route('trip_s'), 'DIRECT,f,c3,f',
+  'without a corridor for its pair the trip gets its own route, still without kilometres (97_route_for_every_trip)');
 
 -- ---------------------------------------------------------------------------
 -- trip_routes: who reads the route of trip 1 (unit A, operator O)
 -- ---------------------------------------------------------------------------
-select is(tests.as_user('a7500000-0000-4000-8000-000000000002', 'select count(*) from public.trip_routes'), '1',
+select is(tests.as_user('a7500000-0000-4000-8000-000000000002', format('select count(*) from public.trip_routes where trip_id = %L', tests.val('trip1'))), '1',
   'the Gerente reads it');
-select is(tests.as_user('a7500000-0000-4000-8000-000000000003', 'select count(*) from public.trip_routes'), '1',
+select is(tests.as_user('a7500000-0000-4000-8000-000000000003', format('select count(*) from public.trip_routes where trip_id = %L', tests.val('trip1'))), '1',
   'the Coordinador of the trip''s unit reads it');
-select is(tests.as_user('a7500000-0000-4000-8000-000000000005', 'select count(*) from public.trip_routes'), '1',
+select is(tests.as_user('a7500000-0000-4000-8000-000000000005', format('select count(*) from public.trip_routes where trip_id = %L', tests.val('trip1'))), '1',
   'its operator reads it');
-select is(tests.as_user('a7500000-0000-4000-8000-000000000008', 'select count(*) from public.trip_routes'), '1',
+select is(tests.as_user('a7500000-0000-4000-8000-000000000008', format('select count(*) from public.trip_routes where trip_id = %L', tests.val('trip1'))), '1',
   'an admin reads it');
-select is(tests.as_user('a7500000-0000-4000-8000-000000000004', 'select count(*) from public.trip_routes'), '0',
+select is(tests.as_user('a7500000-0000-4000-8000-000000000004', format('select count(*) from public.trip_routes where trip_id = %L', tests.val('trip1'))), '0',
   'the Coordinador of another unit does not');
-select is(tests.as_user('a7500000-0000-4000-8000-000000000006', 'select count(*) from public.trip_routes'), '0',
+select is(tests.as_user('a7500000-0000-4000-8000-000000000006', format('select count(*) from public.trip_routes where trip_id = %L', tests.val('trip1'))), '0',
   'nor the operator of another trip, even of the same unit');
-select is(tests.as_user('a7500000-0000-4000-8000-000000000001', 'select count(*) from public.trip_routes'), '0',
+select is(tests.as_user('a7500000-0000-4000-8000-000000000001', format('select count(*) from public.trip_routes where trip_id = %L', tests.val('trip1'))), '0',
   'nor the client of the trip');
-select is(tests.as_user('a7500000-0000-4000-8000-000000000007', 'select count(*) from public.trip_routes'), '0',
+select is(tests.as_user('a7500000-0000-4000-8000-000000000007', format('select count(*) from public.trip_routes where trip_id = %L', tests.val('trip1'))), '0',
   'nor another carrier');
 select is(
   left(tests.as_user('a7500000-0000-4000-8000-000000000005', format(
@@ -554,7 +555,7 @@ select is(
 -- A trip without a corridor: nothing to confirm, nothing asked.
 select is(
   tests.as_user('a7500000-0000-4000-8000-000000000005', format('select public.acknowledge_trip_route(%L)', tests.val('trip_s'))),
-  '55000: the trip has no assigned route', 'a trip without a route has nothing to confirm');
+  '55000: the trip has no assigned route', 'a route without its road yet has nothing to confirm');
 select ok(
   tests.as_user('a7500000-0000-4000-8000-000000000005', format(
     'select public.record_trip_event(%L, %L, now(), 25.6866, -100.3161)', tests.val('trip_s'), 'departed'))
@@ -573,9 +574,9 @@ select ok(
   'a trip assigned before this migration (no stored route) leaves as before');
 
 -- A trip already under way is never blocked, whatever its route says.
-insert into public.trip_routes (trip_id, corridor_id, corridor_code, corridor_name, reversed, distance_km, toll_class,
+insert into public.trip_routes (trip_id, corridor_id, catalog_corridor_id, corridor_code, corridor_name, reversed, distance_km, toll_class,
                                 tolls_cents, tolls_missing, segments)
-select tests.val('trip2'), p.corridor_id, p.corridor_code, p.corridor_name, p.reversed, p.distance_km, p.toll_class,
+select tests.val('trip2'), p.corridor_id, p.corridor_id, p.corridor_code, p.corridor_name, p.reversed, p.distance_km, p.toll_class,
        p.tolls_cents, p.tolls_missing, p.segments
 from public.trip_route_plan(tests.val('load_mg2'), 'c7500000-0000-4000-8000-000000000002',
                             'e7500000-0000-4000-8000-00000000000a') p;

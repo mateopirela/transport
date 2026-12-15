@@ -733,4 +733,4 @@ grant execute on function public.put_route_path_service(text, text, text, bigint
 -- Novedades
 -- ---------------------------------------------------------------------------
 insert into public.changelog_entries (summary, merged_at) values
-  ('Todos los viajes tienen ruta obligatoria, no solo Monterrey–Guadalajara.', '2026-12-15 18:00:00-06');
+  ('Todos los viajes tienen ruta obligatoria.', '2026-12-15 18:00:00-06');

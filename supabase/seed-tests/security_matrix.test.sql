@@ -211,9 +211,9 @@ values ('e2400000-0000-4000-8000-000000000003', tests.val('road_segment'), 'medi
 insert into tests.vals values ('road_risk', 'e2400000-0000-4000-8000-000000000003');
 -- T1 (D31-E1): the assigned route of the seed's trip, as assign_trip stores
 -- it (the seed inserts its trips directly, so none has one).
-insert into public.trip_routes (trip_id, corridor_id, corridor_code, corridor_name, reversed, distance_km, toll_class,
-                                tolls_cents, tolls_missing, segments)
-select tests.val('trip'), c.id, c.code, c.name, false, 971, 'c5', 74800, true,
+insert into public.trip_routes (trip_id, corridor_id, catalog_corridor_id, corridor_code, corridor_name, reversed,
+                                distance_km, toll_class, tolls_cents, tolls_missing, segments)
+select tests.val('trip'), c.id, c.id, c.code, c.name, false, 971, 'c5', 74800, true,
        '[{"id": "e2400000-0000-4000-8000-000000000005", "code": "B24", "name": "Prueba"}]'::jsonb
 from public.road_corridors c where c.id = tests.val('road_corridor');
 -- T5 (D31-E2): an episode off the route of the seed's trip, and the

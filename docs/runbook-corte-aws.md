@@ -75,7 +75,7 @@ El aviso de §1 (72 horas antes) debe decirles cuál de las dos aplica.
   | --- | --- |
   | Copia con datos reales a staging, de punta a punta (2026-12-14: 19 cuentas, 4 archivos) | 2 min 23 s; la carga en Aurora, 1 min 27 s |
   | Copia con la seed a staging (2026-12-15) | 3 min 31 s, con el arranque de Supabase en el runner |
-  | Compilar y publicar la web, y las 14 pruebas | 7 min, con una que esperó 3 minutos a fallar |
+  | Compilar y publicar la web, y las 14 pruebas | 4 min 30 s |
   | Deploy AWS a staging | 6 a 13 min |
 
   En §4 la copia tiene media hora, de sobra para repetirla una vez. No hace falta cambiar las 2 horas.
@@ -331,3 +331,4 @@ Se llena con cada corrida de §3.1 (fecha, commit, duración de la copia, result
 | 2026-12-14 | `c9a4f58` | Bien, 3 min 11 s | Bien | [49392701852](https://github.com/mateopirela/transport/actions/runs/49392701852) |
 | 2026-12-15 | rama de AWS18 | Bien, 3 min 33 s | No corrió: error de configuración en la prueba nueva, corregido | [49469874857](https://github.com/mateopirela/transport/actions/runs/49469874857) |
 | 2026-12-15 | rama de AWS18 | Bien, 3 min 31 s | 12 de 14. Pasan las lecturas, el registro, la recuperación y el admin con TOTP. Fallan el chat y la subida a S3 desde la web (bloqueo 1 de §0) | [49470823323](https://github.com/mateopirela/transport/actions/runs/49470823323) |
+| 2026-12-15 | `b095009` (AWS18) | Bien, 3 min 29 s | Igual: 12 de 14, con los mismos dos fallos. Web y pruebas en 4 min 30 s | [49474051187](https://github.com/mateopirela/transport/actions/runs/49474051187) |

@@ -4,7 +4,7 @@ Con `STORAGE_BACKEND=aws` la web y la app guardan los archivos en S3 y no en Sup
 
 ## Qué buckets se mueven
 
-Con `aws` se mueven los cinco: `chat`, `evidence`, `trip-documents`, `documents` e `invoices` (`AWS_STORAGE_BUCKETS` en `packages/shared/src/file-storage.ts`). Las funciones que tocan `documents` e `invoices` sin pasar por el firmador (`shared-document-url` y las de CFDI) usan S3 cuando su propio secreto dice `"STORAGE_BACKEND": "aws"` (AWS14, [release.md §7.14](../../../docs/release.md#714-documentos-facturas-y-cfdi-en-s3-aws14)).
+Con `aws` se mueven los cinco: `chat`, `evidence`, `trip-documents`, `documents` e `invoices` (`AWS_STORAGE_BUCKETS` en `packages/shared/src/file-storage.ts`). Las funciones que tocan `documents` e `invoices` sin pasar por el firmador (`shared-document-url` y las de CFDI) usan S3 cuando su propio secreto dice `"STORAGE_BACKEND": "aws"` (AWS14, [release.md §7.15](../../../docs/release.md#715-documentos-facturas-y-cfdi-en-s3-aws14)).
 
 ## Cómo funciona
 

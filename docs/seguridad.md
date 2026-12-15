@@ -409,7 +409,7 @@ Con `STORAGE_BACKEND=aws` los archivos van a S3 ([infra/functions/storage-signer
 - La function URL no usa IAM (la llama el navegador con el token de sesión). CORS solo admite los orígenes de la web de cada entorno, sin comodines.
 - Los logs guardan acción, bucket, estado y motivo. Nunca el token, las llaves, la ruta ni la URL firmada.
 
-Lo que agregó AWS14 (documentos compartidos, CFDI y limpieza, [release.md §7.14](release.md#714-documentos-facturas-y-cfdi-en-s3-aws14)):
+Lo que agregó AWS14 (documentos compartidos, CFDI y limpieza, [release.md §7.15](release.md#715-documentos-facturas-y-cfdi-en-s3-aws14)):
 
 - Cada función alcanza solo su carpeta: `shared-document-url` tiene `s3:GetObject` en `documents/*`; las dos de CFDI leen, suben y etiquetan en `invoices/*`. Las otras cinco no tienen permisos de S3 (prueba de aserciones). Ninguna puede borrar objetos. `FILES_BUCKET` lo pone CDK y un secreto no lo puede cambiar.
 - Dos negaciones explícitas valen para toda URL de subida que firmen estos roles: sin `If-None-Match` o sin la etiqueta `transport-upload=pending`, S3 la rechaza.

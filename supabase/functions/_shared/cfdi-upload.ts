@@ -268,7 +268,8 @@ interface Context {
   userId: string;
   trip: string;
   dataUrl: string;
-  serviceHeaders: Record<string, string>;
+  /** The caller's own token: RLS decides what these requests see. */
+  userHeaders: Record<string, string>;
   rpc: (name: string, args: Record<string, unknown>) => Promise<Response>;
 }
 
@@ -620,13 +621,15 @@ async function submitUpload(
 
 /**
  * The invoice already recorded with this XML, as the answer of a `submit`
- * (its first answer was lost); null when there is none. Only called for a
- * file the caller uploaded.
+ * (its first answer was lost); null when there is none the caller can read.
+ * Read with the user's token, so RLS applies their access of today: someone
+ * who uploaded the file and left the company gets nothing here, and then
+ * check_freight_invoice_service refuses them.
  */
 async function recordedInvoice(ctx: Context, xmlPath: string): Promise<Response | null> {
   const response = await ctx.deps.fetch(
     `${ctx.dataUrl}/rest/v1/freight_invoices?select=id,validation&xml_path=eq.${encodeURIComponent(xmlPath)}`,
-    { method: 'GET', headers: ctx.serviceHeaders },
+    { method: 'GET', headers: ctx.userHeaders },
   );
   const rows: unknown = response.ok ? await response.json().catch(() => null) : null;
   if (!Array.isArray(rows)) {
@@ -724,7 +727,7 @@ export async function handleCfdiUpload(
       userId,
       trip: direct.trip,
       dataUrl: supabaseUrl,
-      serviceHeaders: serviceHeaders(serviceKey),
+      userHeaders: { apikey: anonKey, Authorization: authorization },
       rpc: (name, args) =>
         deps.fetch(`${supabaseUrl}/rest/v1/rpc/${name}`, {
           method: 'POST',

@@ -70,7 +70,7 @@ function memoryStore() {
 function setup(
   options: { check?: Answer; record?: Answer; register?: Answer; recorded?: Answer } = {},
 ) {
-  const calls: { url: string; body: unknown }[] = [];
+  const calls: { url: string; body: unknown; authorization: string | null }[] = [];
   const lines: string[] = [];
   const s3 = memoryStore();
   const names = [XML_NAME, PDF_NAME];
@@ -87,7 +87,11 @@ function setup(
     randomUUID: () => names[next++ % names.length] as string,
     files: s3.store,
     fetch: async (url, init) => {
-      calls.push({ url, body: typeof init.body === 'string' ? JSON.parse(init.body) : null });
+      calls.push({
+        url,
+        body: typeof init.body === 'string' ? JSON.parse(init.body) : null,
+        authorization: new Headers(init.headers).get('Authorization'),
+      });
       if (url.endsWith('/auth/v1/user')) return ok({ id: USER });
       if (url.endsWith('/rpc/consume_rate_limit')) return ok(0);
       if (url.endsWith('/rpc/check_freight_invoice_service')) {
@@ -289,12 +293,26 @@ Deno.test('submit: repeated after it was recorded, answers with the same invoice
     calls.some((c) => c.url.includes('/rpc/check_') || c.url.includes('/rpc/record_')),
     false,
   );
+  // With the caller's token: RLS applies the access they have today.
+  assert.equal(
+    calls.find((c) => c.url.includes('/rest/v1/freight_invoices?'))?.authorization,
+    'Bearer user-jwt',
+  );
   // Not for someone else's file, and never a guess when the lookup fails.
   s3.put(XML_PATH, XML, 'application/xml', OTHER);
   assert.equal((await handleValidateCarrierCfdi(step(submitXml), deps)).status, 404);
   const failing = setup({ recorded: () => ok({ code: '42501' }, 403) });
   failing.s3.put(XML_PATH, XML, 'application/xml');
   assert.equal((await handleValidateCarrierCfdi(step(submitXml), failing.deps)).status, 502);
+});
+
+Deno.test('submit: who uploaded the file and lost access to the trip learns nothing', async () => {
+  // RLS hides the recorded invoice and the database refuses the caller.
+  const { deps, s3 } = setup({ recorded: () => ok([]), check: () => ok({ code: '42501' }, 403) });
+  s3.put(XML_PATH, XML, 'application/xml');
+  const response = await handleValidateCarrierCfdi(step(submitXml), deps);
+  assert.equal(response.status, 404);
+  assert.deepEqual(await response.json(), { error: 'not_found' });
 });
 
 Deno.test('submit: when the record call throws, the files stay confirmed', async () => {

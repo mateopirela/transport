@@ -25,7 +25,8 @@ import { groupRow } from '@/components/ui/variants';
  * unit's class with their source and date, the warnings of unsafe segments
  * at the hour the truck passes, and the segments in order, each one "cuota"
  * or "libre" with its kilometres. The map of the same route is the section
- * above (RouteMap). Without a corridor for the pair it says so. H5: the
+ * above (RouteMap). Without a corridor for the pair it says that
+ * the route is calculated with the assignment (X8). H5: the
  * typical waiting and loading time at the pickup, when known.
  */
 export function SuggestedRoute({

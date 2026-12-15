@@ -64,7 +64,7 @@ export async function loadRouteDeviationThresholds(
 
 /**
  * The admin's view of a trip's deviations (T5): null when the trip has no
- * assigned route (nothing to deviate from), else its episodes, the
+ * assigned route or it is still without its road (nothing to deviate from), else its episodes, the
  * thresholds and the kind of trace it is measured against.
  */
 export async function tripRouteDeviations(
@@ -73,11 +73,12 @@ export async function tripRouteDeviations(
 ): Promise<(TripRouteDeviations & { pathSource: RoutePathSource }) | null> {
   const route = await supabase
     .from('trip_routes')
-    .select('path_source')
+    .select('catalog_corridor_id, path_source')
     .eq('trip_id', tripId)
     .maybeSingle();
   if (route.error) throw new Error(`Trip route query failed: ${route.error.message}`);
   if (!route.data) return null;
   const pathSource: RoutePathSource = route.data.path_source === 'road' ? 'road' : 'approximate';
+  if (route.data.catalog_corridor_id === null && pathSource !== 'road') return null;
   return { ...(await loadTripRouteDeviations(supabase, tripId)), pathSource };
 }

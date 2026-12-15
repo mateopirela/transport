@@ -25,6 +25,7 @@ export function TripMap({
   trail,
   route,
   road = null,
+  routePending = false,
 }: {
   origin: RoutePoint;
   destination: RoutePoint;
@@ -33,6 +34,8 @@ export function TripMap({
   route?: readonly LatLng[];
   /** The road trace stored with the trip (T5): drawn as is instead of tracing `route`. */
   road?: readonly LatLng[] | null;
+  /** The route is still without its road (X8): nothing joins the two ends. */
+  routePending?: boolean;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const fitted = useRef(false);
@@ -76,6 +79,7 @@ export function TripMap({
             destination={destination}
             trail={trail}
             route={route}
+            routePending={routePending}
             caption={c.unavailable}
           />
         )}

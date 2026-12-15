@@ -11,9 +11,11 @@ import {
   assignedRouteTollSegments,
   assignedRouteWaypoints,
   isRouteAcknowledgementRequiredError,
+  isRouteAvailable,
   isTruckRoute,
   MAX_DIRECTIONS_WAYPOINTS,
   parseAssignedRoute,
+  pointsAlongPath,
   ROUTE_ACKNOWLEDGEMENT_REQUIRED_MESSAGE,
   routeAcknowledgementError,
   routeAcknowledgementPending,
@@ -396,6 +398,92 @@ describe('who drew the trace (W5, D31-E3)', () => {
     expect(roadsCopy.truck.tolls(74_800, at)).toMatch(/^Casetas según HERE: \$748 · 10/u);
     expect(roadsCopy.truck.tolls(74_800, at, 'aws')).toMatch(
       /^Casetas según Amazon Location: \$748 · 10/u,
+    );
+  });
+});
+
+describe('a route without a corridor (X8, D31-E4)', () => {
+  /** As assign_trip stores it: the trip's own id, and nothing to follow yet. */
+  const pendingRow = {
+    ...row,
+    corridor_id: row.trip_id,
+    corridor_code: 'DIRECT',
+    corridor_name: 'Monterrey → Guadalajara',
+    distance_km: null,
+    tolls_cents: 0,
+    segments: [],
+    path_source: 'approximate',
+    path_polyline: encodePolyline([MTY, GDL]),
+  };
+  const road = [MTY, SAL, SLP, GDL];
+  /** Once trip-route-path stored its road. */
+  const roadRow = {
+    ...pendingRow,
+    distance_km: '812.4',
+    tolls_cents: 123_400,
+    tolls_missing: false,
+    segments: [{ ...stored('1', MTY, GDL, 812.4, true, 123_400), highway: null }],
+    path_source: 'road',
+    path_provider: 'aws',
+    path_polyline: encodePolyline(road),
+    path_tolls_cents: 123_400,
+    path_tolls_at: '2026-12-15T18:00:00+00:00',
+  };
+
+  it('has nothing to draw, navigate nor confirm until its road is there', () => {
+    const route = parseAssignedRoute(pendingRow);
+    expect(route).toMatchObject({ direct: true, segments: [], distanceKm: 0, path: null });
+    expect(isRouteAvailable(route)).toBe(false);
+    expect(routeAcknowledgementPending(route, 'assigned')).toBe(false);
+    expect(route && assignedRouteWaypoints(route)).toEqual([]);
+  });
+
+  it('is mandatory like any other once it is', () => {
+    const route = parseAssignedRoute(roadRow);
+    expect(route).toMatchObject({ direct: true, distanceKm: 812.4, tollsCents: 123_400 });
+    expect(isRouteAvailable(route)).toBe(true);
+    expect(isTruckRoute(route)).toBe(true);
+    expect(routeAcknowledgementPending(route, 'assigned')).toBe(true);
+  });
+
+  it('a corridor is available with or without a road', () => {
+    const route = parseAssignedRoute(row);
+    expect(route?.direct).toBeUndefined();
+    expect(isRouteAvailable(route)).toBe(true);
+    expect(isRouteAvailable(null)).toBe(false);
+  });
+
+  it('a road that does not decode is not there', () => {
+    const route = parseAssignedRoute({ ...roadRow, path_polyline: '~' });
+    expect(isRouteAvailable(route)).toBe(false);
+  });
+
+  it('navigates through points of its road, within what the URL takes', () => {
+    const line = Array.from({ length: 200 }, (_, i) => ({ lat: 25 - i / 50, lng: -100 }));
+    const route = parseAssignedRoute({ ...roadRow, path_polyline: encodePolyline(line) });
+    if (!route) throw new Error('no route');
+    const via = assignedRouteWaypoints(route);
+    expect(via).toHaveLength(MAX_DIRECTIONS_WAYPOINTS);
+    expect(via[4]?.lat).toBeCloseTo(23, 1);
+    const url = new URL(directionsUrl(MTY, GDL, null, via));
+    expect(url.searchParams.get('waypoints')?.split('|')).toHaveLength(MAX_DIRECTIONS_WAYPOINTS);
+  });
+
+  it('takes the points at even distances, whatever the detail of each stretch', () => {
+    const detailed = Array.from({ length: 50 }, (_, i) => ({ lat: 20 + i / 1000, lng: -100 }));
+    const line = [...detailed, ...[21, 22, 23, 24].map((lat) => ({ lat, lng: -100 }))];
+    expect(pointsAlongPath(line, 3).map((p) => p.lat)).toEqual([21, 22, 23]);
+    expect(pointsAlongPath(line, 0)).toEqual([]);
+    expect(pointsAlongPath([MTY, GDL], 9)).toEqual([]);
+    expect(pointsAlongPath([], 9)).toEqual([]);
+  });
+
+  it('carries the version of the road the operator confirms', () => {
+    const drawnAt = '2026-12-15T18:00:05.123456+00:00';
+    expect(parseAssignedRoute({ ...roadRow, path_drawn_at: drawnAt })?.path?.drawnAt).toBe(drawnAt);
+    expect(parseAssignedRoute(roadRow)?.path).not.toHaveProperty('drawnAt');
+    expect(routeAcknowledgementError('the assigned route changed since it was read')).toBe(
+      'changed',
     );
   });
 });

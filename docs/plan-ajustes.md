@@ -82,7 +82,7 @@ Para no chocar en T-B: T1 deja en `packages/shared` la lógica y el copy que usa
   - **Unidad de la oferta y del viaje (D19-E2):** `make_offer` ya resuelve la unidad así cuando no llega `p_business_unit_id` (del camión; sin camión, de la única unidad que opera quien oferta), y `assign_trip` nunca la pidió (el viaje pasa a la unidad del camión). Falta: que la empresa que solo tiene la unidad interna caiga en ella, y que el error de quien opera varias y no eligió camión (`business_unit_id is required`, hoy con el copy `carrierLoadsCopy.errors.businessUnitRequired`) pida camión sin hablar de unidades de negocio. El parámetro `p_business_unit_id` se conserva por compatibilidad con la app ya publicada; la UI deja de mandarlo.
   - **Cobranza solo del Gerente (D53):** `freight_invoices_select_carrier`, `freight_invoice_uploader_allowed` (`20261110080000_freight_invoices.sql`; la lectura del bucket `invoices` sigue esa política), `carrier_freight_ledger()` y la solicitud de pago rápido dejan de incluir al Coordinador; los avisos de cobro (factura, pago, retención de `process_freight_due`, pago rápido) van solo al Gerente, sin cambiar `notify_carrier_staff` para los demás avisos. pgTAP de que el Coordinador no lee nada de Cobranza.
   - **Coordinadores en Flota (D52):** lectura de los coordinadores de la empresa con sus unidades para el Gerente (si la consulta de Mi Empresa ya sirve, se reutiliza y no se agrega nada).
-  - **Ruta asignada (D31-E1):** al asignar el viaje (`assign_trip`) se guarda en el viaje la ruta del catálogo: el corredor y una copia de sus tramos en ese momento (el catálogo lo edita el admin y no tiene versiones); RPC nueva `acknowledge_trip_route` del operador, y el inicio del viaje (`record_trip_event` con `departed`) la exige cuando hay ruta. Los puntos del trazo son los extremos de los tramos, que es lo que el catálogo tiene. Sin corredor para el par, no se exige nada. `roadsCopy` pasa a "Ruta asignada" y "obligatoria".
+  - **Ruta asignada (D31-E1):** al asignar el viaje (`assign_trip`) se guarda en el viaje la ruta del catálogo: el corredor y una copia de sus tramos en ese momento (el catálogo lo edita el admin y no tiene versiones); RPC nueva `acknowledge_trip_route` del operador, y el inicio del viaje (`record_trip_event` con `departed`) la exige cuando hay ruta. Los puntos del trazo son los extremos de los tramos, que es lo que el catálogo tiene. Sin corredor para el par, no se exige nada (cambió con X8, D31-E4: más abajo). `roadsCopy` pasa a "Ruta asignada" y "obligatoria".
   - **Copy:** "Negociaciones" → "Historial" (D54) en `carrier-web.ts` (menú, título y "Volver a…") y en `carrier-loads.ts` ("Mis negociaciones" de la app); "Flota" en `mobileNavCopy`; textos del mapa sin llave. `directionsUrl` acepta puntos intermedios.
 - **Fuera de alcance:** pantallas; detectar desvíos; borrar tablas de facturación; SMS.
 - **Tests:** pgTAP de cada punto (las suites 26 y 44 cambian con D19-E1 y D24-E2), suite 18 y `supabase/seed-tests/security_matrix.test.sql` actualizadas; Vitest de esquemas y helpers; `pnpm db:types`.
@@ -130,6 +130,16 @@ Se agregó el 2026-12-04, cuando Mateo contestó la pregunta abierta de §4: "un
   - **RLS:** solo leen los episodios quienes ya pueden ver el viaje del lado del transportista y el admin; solo escribe el backend.
 - **Fuera de alcance:** desvíos con tráfico en vivo o el mapa especializado (§3); bloquear el viaje o penalizar; avisar al cliente.
 - **Tests:** pgTAP de la detección (dentro, fuera una vez, fuera dos veces, regreso, viaje sin ruta, viaje entregado), de los avisos y de la RLS; Vitest de la geometría compartida; Deno de la Edge Function con Routes simulado; Playwright y Maestro del aviso.
+
+#### X8 🔒 · Ruta para todos los viajes (D31-E4)
+
+Se agregó el 2026-12-15, a petición de Mateo. Hasta entonces solo tenían ruta los viajes con un corredor del catálogo, y en producción solo hay corredores Monterrey ↔ Guadalajara.
+
+- **Datos:** `assign_trip` guarda una fila en `trip_routes` para cada viaje. `catalog_corridor_id` nombra el corredor y es nulo cuando no hay. En ese caso la fila empieza sin tramos ni kilómetros, y `store_trip_route_path_service` los llena con la carretera que dibujó el proveedor.
+- **Obligatoria:** lo decide `trip_route_mandatory` (con corredor, siempre; sin corredor, cuando hay trazo por carretera). La usan la confirmación, la salida y la detección de desvíos.
+- **Quién pide el trazo:** la pantalla del viaje de quien asigna, en cuanto asigna, y después la del operador, el Gerente o el Coordinador al abrir el viaje. Solo se pide antes de la salida.
+- **App publicada:** una fila sin trazo se lee en las builds anteriores como "sin ruta"; con trazo trae un tramo de punta a punta y la confirman como cualquier otra.
+- **Fuera de alcance:** vista previa de la ruta antes de asignar y rellenar los viajes ya asignados.
 
 ---
 

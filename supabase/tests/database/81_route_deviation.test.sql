@@ -304,9 +304,9 @@ select ok(
 select ok(
   has_function_privilege('authenticated', 'public.request_trip_route_path(uuid)', 'execute')
   and not has_function_privilege('anon', 'public.request_trip_route_path(uuid)', 'execute')
-  and has_function_privilege('service_role', 'public.store_trip_route_path_service(uuid, timestamptz, text, text, jsonb, bigint, timestamptz)', 'execute')
-  and not has_function_privilege('authenticated', 'public.store_trip_route_path_service(uuid, timestamptz, text, text, jsonb, bigint, timestamptz)', 'execute')
-  and not has_function_privilege('anon', 'public.store_trip_route_path_service(uuid, timestamptz, text, text, jsonb, bigint, timestamptz)', 'execute'),
+  and has_function_privilege('service_role', 'public.store_trip_route_path_service(uuid, timestamptz, text, text, jsonb, bigint, timestamptz, double precision)', 'execute')
+  and not has_function_privilege('authenticated', 'public.store_trip_route_path_service(uuid, timestamptz, text, text, jsonb, bigint, timestamptz, double precision)', 'execute')
+  and not has_function_privilege('anon', 'public.store_trip_route_path_service(uuid, timestamptz, text, text, jsonb, bigint, timestamptz, double precision)', 'execute'),
   'signed-in users ask for the road; only the service role stores it');
 select ok(
   has_table_privilege('authenticated', 'public.trip_route_deviations', 'select')
@@ -331,8 +331,8 @@ select is(
    from public.trip_routes where trip_id = tests.val('trip1')),
   'approximate,3,LINESTRING(-100.3161 25.6866,-102 23,-103.3496 20.6597)',
   'the stored route is drawn from the pickup through the ends of its segments to the delivery');
-select is((select count(*)::integer from public.trip_routes where trip_id = tests.val('trip_s')), 0,
-  'a trip without a corridor has no route and no trace');
+select is((select concat_ws(',', path_source, jsonb_array_length(segments)) from public.trip_routes where trip_id = tests.val('trip_s')),
+  'approximate,0', 'a trip without a corridor has only the line between its ends (97_route_for_every_trip)');
 
 -- ---------------------------------------------------------------------------
 -- The detection (approximate trace: 15 km)
@@ -416,7 +416,7 @@ select tests.as_user('a8000000-0000-4000-8000-000000000008',
 -- No route, or not on the road yet
 -- ---------------------------------------------------------------------------
 select tests.send('trip_s', 1, 22.0, -98.0, 2, 22.0, -98.0);
-select is(tests.episodes('trip_s'), 'none', 'a trip without a route is never off it');
+select is(tests.episodes('trip_s'), 'none', 'a trip whose road was never drawn is never off it');
 
 select tests.trip('trip2', 'm', 'g', 3);
 update public.trips set status = 'en_route_to_pickup', started_at = now() - interval '2 hours'

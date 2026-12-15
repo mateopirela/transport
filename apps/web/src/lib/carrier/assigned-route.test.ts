@@ -57,15 +57,21 @@ describe('mapRouteOf', () => {
   const pickup = { lat: 25.7, lng: -100.3, label: 'Bodega' };
   const delivery = { lat: 20.6, lng: -103.4 };
 
+  const mapOf = (...args: Parameters<typeof mapRouteOf>) => {
+    const map = mapRouteOf(...args);
+    if (!map) throw new Error('the route has no map');
+    return map;
+  };
+
   it('navigates with Waze to the delivery, and warns under the map only without a trip', () => {
-    const map = mapRouteOf(ROUTE, pickup, delivery);
+    const map = mapOf(ROUTE, pickup, delivery);
     expect(new URL(map.wazeHref).searchParams.get('ll')).toBe('20.60000,-103.40000');
     expect(map.unchecked).toBe(false);
-    expect(mapRouteOf({ ...ROUTE, source: 'catalog' }, pickup, delivery).unchecked).toBe(true);
+    expect(mapOf({ ...ROUTE, source: 'catalog' }, pickup, delivery).unchecked).toBe(true);
   });
 
   it('traces from the pickup to the delivery through the points between the segments', () => {
-    const map = mapRouteOf(ROUTE, pickup, delivery);
+    const map = mapOf(ROUTE, pickup, delivery);
     expect(map.points).toEqual([
       { lat: 25.7, lng: -100.3 },
       { lat: SAL.lat, lng: SAL.lng },
@@ -76,7 +82,7 @@ describe('mapRouteOf', () => {
   });
 
   it('opens Google Maps with the same points as waypoints', () => {
-    const url = new URL(mapRouteOf(ROUTE, pickup, delivery).directionsHref);
+    const url = new URL(mapOf(ROUTE, pickup, delivery).directionsHref);
     expect(url.origin + url.pathname).toBe('https://www.google.com/maps/dir/');
     expect(url.searchParams.get('origin')).toBe('25.70000,-100.30000');
     expect(url.searchParams.get('destination')).toBe('20.60000,-103.40000');
@@ -85,9 +91,24 @@ describe('mapRouteOf', () => {
 
   it('joins the two ends when the route is a single segment', () => {
     const single = { ...ROUTE, segments: [segment('s1', MTY, GDL, true)] };
-    const map = mapRouteOf(single, pickup, delivery);
+    const map = mapOf(single, pickup, delivery);
     expect(map.points).toHaveLength(2);
     expect(new URL(map.directionsHref).searchParams.has('waypoints')).toBe(false);
+  });
+
+  it('follows the road of a route without a corridor, and has no map until it is drawn (X8)', () => {
+    const direct: AssignedRoute = {
+      ...ROUTE,
+      direct: true,
+      segments: [segment('t1', MTY, GDL, true)],
+      path: { source: 'road', provider: 'aws', points: [MTY, SAL, SLP, GDL], tolls: null },
+    };
+    const map = mapOf(direct, pickup, delivery);
+    expect(map.road).toEqual([MTY, SAL, SLP, GDL]);
+    expect(new URL(map.directionsHref).searchParams.get('waypoints')).toBe(
+      '25.42320,-101.00530|22.15650,-100.98550',
+    );
+    expect(mapRouteOf({ ...direct, segments: [], path: null }, pickup, delivery)).toBeNull();
   });
 });
 
@@ -97,6 +118,9 @@ describe('loadRouteSource', () => {
     expect(loadRouteSource({ status: 'pending_assignment', route: null })).toBe('catalog');
     // Cancelled before it was assigned a route: nothing was ever mandatory.
     expect(loadRouteSource({ status: 'cancelled', route: null })).toBe('catalog');
+    const pending: AssignedRoute = { ...ROUTE, direct: true, segments: [], path: null };
+    expect(loadRouteSource({ status: 'cancelled', route: pending })).toBe('catalog');
+    expect(loadRouteSource({ status: 'assigned', route: pending })).toBe('trip');
   });
 
   it('shows the route saved with the trip once it is assigned, in any later status', () => {

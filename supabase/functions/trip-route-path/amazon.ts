@@ -19,7 +19,7 @@ import {
   decodeFlexiblePolyline,
   simplifyPath,
 } from '../../../packages/shared/src/roads/flexible-polyline.ts';
-import { encodePolyline } from '../../../packages/shared/src/roads/route-path.ts';
+import { encodePolyline, parseDistanceM } from '../../../packages/shared/src/roads/route-path.ts';
 import type { TruckProfile } from '../../../packages/shared/src/roads/truck.ts';
 import { amazonRoutesUrl } from '../../../packages/shared/src/maps/provider.ts';
 
@@ -35,6 +35,8 @@ export interface AmazonRoute {
   polyline: string;
   /** Tolls for the truck in cents of MXN; null when Amazon Location gave none. */
   tollsCents: number | null;
+  /** Metres of the whole route; null when Amazon Location gave none. */
+  distanceM: number | null;
 }
 
 /** CalculateRoutes takes at most 23 waypoints between the origin and the destination. */
@@ -147,10 +149,10 @@ export function parseAmazonRoute(body: unknown): AmazonRoute | { refused: string
   const simplified = simplifyPath(points);
   if (simplified.length < 2) return { refused: 'malformed_polyline' };
 
+  const summary = isObject(route) && isObject(route.Summary) ? route.Summary : null;
   // The total of the route; without one, legs that say they have no tolls cost nothing.
   let tollsCents: number | null = null;
   if (!notices.some((n) => isTollNotice(n.code))) {
-    const summary = isObject(route) && isObject(route.Summary) ? route.Summary : null;
     const tolls = summary && isObject(summary.Tolls) ? summary.Tolls : null;
     if (tolls && 'Total' in tolls) {
       tollsCents = mxnCents(tolls.Total);
@@ -162,7 +164,11 @@ export function parseAmazonRoute(body: unknown): AmazonRoute | { refused: string
       tollsCents = free ? 0 : null;
     }
   }
-  return { polyline: encodePolyline(simplified), tollsCents };
+  return {
+    polyline: encodePolyline(simplified),
+    tollsCents,
+    distanceM: parseDistanceM(summary?.Distance),
+  };
 }
 
 /** The road for the truck through the points, or null when Amazon Location has none or fails. */

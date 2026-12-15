@@ -96,8 +96,8 @@ export interface OperatorTrip {
   unloadDwell?: DwellEstimate | null;
   /**
    * The route assigned to the trip (D31-E1), which the operator confirms
-   * before leaving. Null when the catalog has no corridor for it; absent in
-   * copies saved on the phone before T3.
+   * before leaving; without a corridor, once its road is drawn (X8). Null when
+   * the trip was assigned before routes were stored; absent in copies saved on the phone before T3.
    */
   route?: AssignedRoute | null;
   /**
@@ -227,11 +227,20 @@ export async function loadOperatorTrip(client: Supabase): Promise<OperatorTrip |
 
 /**
  * The operator confirms the route assigned to their trip (acknowledge_trip_route,
- * D31-E1), which the departure asks for. Throws the PostgREST error as is
+ * D31-E1), which the departure asks for. `drawnAt` is the version of the road on
+ * screen without a corridor (X8): the server refuses it if another replaced it. Throws the PostgREST error as is
  * (routeAcknowledgementError names the known ones).
  */
-export async function acknowledgeTripRoute(client: Supabase, tripId: string): Promise<void> {
-  const { error } = await client.rpc('acknowledge_trip_route', { p_trip_id: tripId });
+export async function acknowledgeTripRoute(
+  client: Supabase,
+  tripId: string,
+  route: Pick<AssignedRoute, 'direct' | 'path'>,
+): Promise<void> {
+  const drawnAt = route.direct ? route.path?.drawnAt : undefined;
+  const { error } = await client.rpc('acknowledge_trip_route', {
+    p_trip_id: tripId,
+    ...(drawnAt ? { p_path_drawn_at: drawnAt } : {}),
+  });
   if (error) throw error;
 }
 

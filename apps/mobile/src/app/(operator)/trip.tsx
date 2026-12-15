@@ -15,6 +15,7 @@ import {
   formatDateTime,
   internalChatCopy,
   isRouteAcknowledgementRequiredError,
+  isRouteAvailable,
   missingTripDocumentsFromError,
   roadsCopy,
   routeAcknowledgementPending,
@@ -480,7 +481,9 @@ function TripView({
     : null;
   const routePending = routeAcknowledgementPending(route, status);
   // T5 (D31-E2): ask the road trace once, and say when the truck is off the route.
-  useRoadPathRequest(supabase, trip.id, route, onReload);
+  // Without a corridor its road is drawn before leaving or not at all (X8).
+  const wantsRoad = route !== null && (isRouteAvailable(route) || status === 'assigned');
+  useRoadPathRequest(supabase, trip.id, wantsRoad ? route : null, onReload);
   const offRoute = useOpenRouteDeviation(supabase, trip.id, trip.readAt);
   const tripStep = nextStep(status);
   // While it is not confirmed, the block's one primary is the confirmation.
@@ -778,6 +781,7 @@ function TripView({
         pickup={{ lat: trip.load.origin_lat, lng: trip.load.origin_lng }}
         delivery={{ lat: trip.load.destination_lat, lng: trip.load.destination_lng }}
         viewer="operator"
+        started={status !== 'assigned'}
       />
     );
   }
@@ -970,9 +974,10 @@ function TripView({
           route={route}
           confirm={() =>
             supabase
-              ? acknowledgeTripRoute(supabase, trip.id)
+              ? acknowledgeTripRoute(supabase, trip.id, route)
               : Promise.reject(new Error('offline'))
           }
+          onChanged={onReload}
           onConfirmed={() => {
             setConfirmedRouteAt(new Date().toISOString());
             onReload();

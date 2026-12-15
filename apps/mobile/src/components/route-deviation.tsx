@@ -1,4 +1,5 @@
 import {
+  isRouteAvailable,
   isTruckRoute,
   routeDeviationCopy,
   type AssignedRoute,
@@ -83,16 +84,21 @@ export function RouteDeviationsSection({
   );
 }
 
+/** How often, and how many times, a screen looks again for a road someone else asked for. */
+export const ROAD_RETRY_MS = 10_000;
+export const ROAD_RETRIES = 3;
+
 /**
- * Asks once per trip for the road trace of its assigned route while it is
- * not drawn for its truck (T5, W5): the server draws it with HERE, or else
- * with Google Routes, and stores it; `onRoad` reloads the screen to draw it.
- * Silent when it cannot.
+ * Asks once per assignment for the road trace of its route while it is not
+ * drawn for its truck (T5, W5): the server draws it and stores it; `onRoad`
+ * reloads the screen to draw it. Silent when it cannot. A route without a
+ * corridor is nothing until it has its road (X8): when the answer is not the
+ * road, another screen may be getting it, so it reloads a few times more.
  */
 export function useRoadPathRequest(
   client: Supabase | null,
   tripId: string,
-  route: Pick<AssignedRoute, 'path'> | null | undefined,
+  route: Pick<AssignedRoute, 'path' | 'direct' | 'assignedAt'> | null | undefined,
   onRoad: () => void,
 ): void {
   const asked = useRef<string | null>(null);
@@ -109,13 +115,27 @@ export function useRoadPathRequest(
     };
   }, []);
   const needed = route !== null && route !== undefined && !isTruckRoute(route);
+  const missing = needed && !isRouteAvailable(route);
+  const assignment = `${tripId} ${route?.assignedAt ?? ''}`;
   useEffect(() => {
-    if (!client || !needed || asked.current === tripId) return;
-    asked.current = tripId;
+    // A truck's road that goes away (the unit was edited) is asked for again.
+    if (!needed) asked.current = null;
+    if (!client || !needed || asked.current === assignment) return;
+    asked.current = assignment;
     void requestRoadPath(client, tripId).then((road) => {
-      if (road && mounted.current && asked.current === tripId) onRoadRef.current();
+      if (road && mounted.current && asked.current === assignment) onRoadRef.current();
     });
-  }, [client, tripId, needed]);
+  }, [client, tripId, assignment, needed]);
+  useEffect(() => {
+    if (!client || !missing) return undefined;
+    let left = ROAD_RETRIES;
+    const timer = setInterval(() => {
+      onRoadRef.current();
+      left -= 1;
+      if (left === 0) clearInterval(timer);
+    }, ROAD_RETRY_MS);
+    return () => clearInterval(timer);
+  }, [client, assignment, missing]);
 }
 
 /**

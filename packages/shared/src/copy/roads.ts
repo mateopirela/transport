@@ -128,6 +128,7 @@ export const roadsCopy = {
     errors: {
       none: 'Este viaje no tiene una ruta asignada.',
       started: 'El viaje ya inició; la ruta ya no se confirma.',
+      changed: 'La ruta cambió mientras la revisabas. Revísala otra vez y confírmala.',
       notFound: 'No encontramos este viaje entre los tuyos.',
       generic: 'No pudimos confirmar la ruta. Intenta de nuevo.',
     },
@@ -166,8 +167,21 @@ export const roadsCopy = {
     tolls: (cents: number, at: string, provider: TruckRoutePathProvider = 'here') =>
       `Casetas según ${truckPathProviderLabels[provider]}: ${formatMoney(cents)} · ${formatDate(at)}`,
   },
-  none: 'Sin ruta en el catálogo',
-  noneHint: 'Todavía no tenemos tramos de carretera para este recorrido.',
+  /** Load detail, without a corridor: its route comes with the trip (X8, D31-E4). */
+  none: 'La ruta se calcula al asignar',
+  noneHint:
+    'Cuando elijas camión y operador calculamos la ruta por carretera, con sus kilómetros y casetas.',
+  /** A trip whose road is not drawn yet, or never was (X8). */
+  pending: {
+    title: 'La ruta todavía no está disponible',
+    staff:
+      'Estamos calculando la ruta por carretera. Mientras no esté lista, el operador puede salir sin confirmarla.',
+    operator:
+      'Estamos calculando la ruta por carretera. Si no está lista cuando te toque salir, puedes salir sin confirmarla.',
+    /** The trip left without it: it is not drawn any more. */
+    started:
+      'El viaje salió antes de que la ruta estuviera lista, así que no hay ruta obligatoria.',
+  },
   tolls: 'Casetas estimadas',
   noData: 'Sin dato',
   tollsMissing: 'Faltan tarifas de algunos tramos; el total es un mínimo.',

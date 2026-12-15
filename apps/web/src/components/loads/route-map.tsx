@@ -52,11 +52,14 @@ export function RouteMap({
   destination,
   roadFactor,
   route = null,
+  routePending = false,
 }: {
   origin: RoutePoint | null;
   destination: RoutePoint | null;
   roadFactor: number;
   route?: MapRoute | null;
+  /** The trip has a route still without its road (X8): the ends alone, not joined. */
+  routePending?: boolean;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const ready = origin !== null && destination !== null;
@@ -80,14 +83,14 @@ export function RouteMap({
       surface.addMarker(to, { title: dLabel }),
     ];
     // The assigned route draws its own trace (useRouteTrace).
-    if (!hasRoute) {
+    if (!hasRoute && !routePending) {
       cleanup.push(surface.addLine([from, to], { color: mapColors.route, geodesic: true }));
     }
     surface.fitBounds([from, to]);
     return () => {
       for (const fn of cleanup) fn();
     };
-  }, [surface, oLat, oLng, oLabel, dLat, dLng, dLabel, hasRoute]);
+  }, [surface, oLat, oLng, oLabel, dLat, dLng, dLabel, hasRoute, routePending]);
 
   const showMap = configured && !failed && ready;
   return (
@@ -109,6 +112,7 @@ export function RouteMap({
             origin={origin}
             destination={destination}
             route={hasRoute ? route.points : undefined}
+            routePending={routePending}
             caption={hasRoute ? roadsCopy.map.unavailable : undefined}
           />
         )}
@@ -148,6 +152,7 @@ export function RouteDiagram({
   destination,
   trail = [],
   route = [],
+  routePending = false,
   caption = c.unavailable,
 }: {
   origin: RoutePoint | null;
@@ -155,6 +160,8 @@ export function RouteDiagram({
   trail?: readonly LatLng[];
   /** The points of the assigned route, in travel order. */
   route?: readonly LatLng[];
+  /** Its road is not drawn yet (X8): the two ends are not joined. */
+  routePending?: boolean;
   caption?: string;
 }) {
   if (!origin || !destination) {
@@ -199,7 +206,7 @@ export function RouteDiagram({
               <circle key={index} cx={p.x} cy={p.y} r="0.9" className="fill-accent" />
             ))}
           </>
-        ) : (
+        ) : routePending ? null : (
           <line
             x1={a.x}
             y1={a.y}

@@ -77,6 +77,8 @@ export async function listTollDifferences(
     .from('trip_routes')
     .select(TOLL_COMPARISON_SELECT)
     .not('path_tolls_at', 'is', null)
+    // A route without a corridor has no tolls of the catalog to compare (X8).
+    .not('catalog_corridor_id', 'is', null)
     .order('path_tolls_at', { ascending: false })
     .limit(COMPARED_ROUTES);
   if (error) {

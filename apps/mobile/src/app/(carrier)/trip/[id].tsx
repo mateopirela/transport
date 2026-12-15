@@ -12,6 +12,7 @@ import {
   mapPointUrl,
   supportCopy,
   tripChatTab,
+  isRouteAvailable,
   tripFolio,
   tripStatusLabels,
   tripStatusTone,
@@ -180,7 +181,9 @@ function TripBody({
   const action = cancelled ? null : assignment.action;
   // T5: a route still drawn approximately is asked by road once; then redrawn.
   const redraw = useCallback(() => void reload(), [reload]);
-  useRoadPathRequest(carrier.client, trip.id, cancelled ? null : detail.route, redraw);
+  // Without a corridor its road is drawn before leaving or not at all (X8).
+  const wantsRoad = !cancelled && (isRouteAvailable(detail.route) || trip.status === 'assigned');
+  useRoadPathRequest(carrier.client, trip.id, wantsRoad ? detail.route : null, redraw);
   const openDeviation = detail.deviations?.deviations.find((d) => d.endedAt === null) ?? null;
   const position = trip.lastPosition;
   const folio = tripFolio(trip.id);
@@ -285,6 +288,7 @@ function TripBody({
             pickup={{ lat: l.origin_lat, lng: l.origin_lng }}
             delivery={{ lat: l.destination_lat, lng: l.destination_lng }}
             viewer="staff"
+            started={trip.status !== 'assigned'}
           />
         ) : null}
         {detail.route?.path && detail.deviations && !cancelled ? (

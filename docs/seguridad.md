@@ -212,10 +212,10 @@ El Coordinador conserva lo de D19: los viajes, las negociaciones, los documentos
 
 ### Ruta asignada (D31-E1)
 
-- **`trip_routes`** (una fila por viaje con corredor): RLS activada; la leen el Gerente, el Coordinador de la unidad del viaje, **su** operador y el admin. No la leen el Coordinador de otra unidad, otro operador (ni de la misma unidad), el cliente del viaje, otra empresa ni `anon`. Ningún cliente la escribe: no hay permisos de `insert`, `update` ni `delete`.
+- **`trip_routes`** (una fila por viaje asignado; hasta X8, solo con corredor): RLS activada; la leen el Gerente, el Coordinador de la unidad del viaje, **su** operador y el admin. No la leen el Coordinador de otra unidad, otro operador (ni de la misma unidad), el cliente del viaje, otra empresa ni `anon`. Ningún cliente la escribe: no hay permisos de `insert`, `update` ni `delete`.
 - **`acknowledge_trip_route`** (`security definer`, `search_path` fijo, revocada de `public` y `anon`): la única RPC nueva para clientes. Solo el operador asignado al viaje, por `lock_trip_as_operator` (la misma respuesta `42501 trip not found` para todos los demás, exista o no el viaje); solo antes de salir; idempotente.
 - **Quién elige la ruta.** La plataforma, no el cliente: `assign_trip` la calcula con `trip_route_plan` (interna, nadie la ejecuta por la API) y guarda una copia de los tramos. La regla es la de `suggestRoute` de `packages/shared`.
-- **`record_trip_event('departed')`** exige la confirmación **solo** si el viaje tiene fila en `trip_routes`. Un viaje sin corredor, uno asignado antes de T1 (no se rellenó nada) y uno ya en curso no se bloquean (suite 75).
+- **`record_trip_event('departed')`** exige la confirmación **solo** si el viaje tiene una ruta obligatoria (`trip_route_mandatory`, D31-E4). Un viaje sin corredor que todavía no tiene su trazo por carretera, uno asignado antes de T1 (no se rellenó nada) y uno ya en curso no se bloquean (suites 75 y 97).
 
 ### Suscripción (D24-E2)
 
@@ -326,6 +326,15 @@ Migración `20261212000000_truck_route.sql` y Edge Function `trip-route-path`. N
 - **`vehicles_redraw_truck_routes`** (trigger, `security definer`, revocado de todos los roles): al editar la carrocería o los ejes de una unidad, borra el trazo de HERE de sus viajes que no han salido, para que se pida con el camión como quedó. No recibe datos del cliente más allá de la unidad que ya podía editar.
 - **Un trazo de auto no se sirve como de camión:** la llave de la caché lleva proveedor, perfil del camión (con el peso) y puntos, y la función descarta una fila cuyo proveedor no es el que pidió. Con un aviso crítico de HERE (una vía prohibida para ese camión) el trazo se descarta entero.
 - **La ruta no cambia con el camión en camino:** HERE solo reemplaza un trazo de Google antes de la salida, y se revisa otra vez al guardarlo, con el viaje bloqueado.
+
+### Ruta sin corredor (X8, D31-E4)
+
+Migración `20261223000000_route_for_every_trip.sql`. No hay tablas, roles ni políticas nuevas, ni RPC nuevas para clientes: `trip_routes` la leen los mismos y la escriben las mismas RPC.
+
+- **Obligatoria solo con trazo por carretera.** Sin él no se puede confirmar, no bloquea la salida y no se mide ningún desvío. `trip_route_mandatory` y `trip_route_direct_segments` son internas, revocadas de todos los roles.
+- **La confirmación es de un trazo.** Se borra con otro operador, otra unidad, otras direcciones, al editar las medidas de la unidad o cuando el proveedor entrega un trazo distinto. La app manda a `acknowledge_trip_route` la versión del trazo que mostró (`path_drawn_at`); si otro lo reemplazó mientras tanto, la RPC la rechaza y el operador revisa el nuevo. Las builds anteriores no la mandan y confirman el trazo guardado.
+- **Nada nuevo después de salir.** El trazo se pide y se guarda solo antes de la salida; `store_trip_route_path_service` lo revisa con el viaje bloqueado. Así ningún camión en camino recibe una ruta que su operador no confirmó.
+- **Qué sale al proveedor:** los puntos de recolección y entrega y el perfil del camión, como en W5.
 
 ## SMS con AWS End User Messaging (AWS3, D60)
 

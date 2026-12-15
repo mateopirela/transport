@@ -331,3 +331,101 @@ describe('RouteAckSheet', () => {
     expect(box(root).props.accessibilityState).toEqual({ checked: false });
   });
 });
+
+describe('a route without a corridor (X8, D31-E4)', () => {
+  const pending: AssignedRoute = {
+    ...route,
+    direct: true,
+    corridor: { id: 't1', code: 'DIRECT', name: 'Monterrey → Guadalajara' },
+    segments: [],
+    distanceKm: 0,
+  };
+  const drawn: AssignedRoute = {
+    ...pending,
+    segments: [
+      segment('t1', 'M – G', { ...MTY, city: 'Monterrey' }, { ...GDL, city: 'Guadalajara' }, true),
+    ],
+    distanceKm: 812,
+    path: {
+      source: 'road',
+      provider: 'aws',
+      points: [MTY, SALTILLO, SLP, GDL],
+      tolls: { cents: 123_400, at: '2026-12-15T18:00:00Z' },
+    },
+  };
+  const section = (shown: AssignedRoute, started = false) =>
+    render(
+      <AssignedRouteSection
+        route={shown}
+        pickup={MTY}
+        delivery={GDL}
+        viewer="operator"
+        started={started}
+      />,
+    );
+
+  it('says it is not available yet, and draws no straight line as mandatory', async () => {
+    const root = await section(pending);
+    const shown = texts(root);
+    expect(shown).toContain(roadsCopy.pending.title);
+    expect(shown).toContain(roadsCopy.pending.operator);
+    expect(shown).not.toContain(roadsCopy.mandatory);
+    expect(root.findAll((n) => is(n, 'Polyline'))).toHaveLength(0);
+  });
+
+  it('says the trip left without it', async () => {
+    expect(texts(await section(pending, true))).toContain(roadsCopy.pending.started);
+  });
+
+  it('with its road it is mandatory, without a list of segments', async () => {
+    const root = await section(drawn);
+    const shown = texts(root);
+    expect(shown).toContain(roadsCopy.mandatory);
+    expect(shown).toContain('Monterrey → Guadalajara');
+    expect(shown).toContain(roadsCopy.distance('812 km'));
+    expect(shown).toContain(roadsCopy.truck.label);
+    expect(shown).not.toContain('Cuota');
+    expect(root.find((n) => is(n, 'Polyline')).props.coordinates).toHaveLength(4);
+  });
+
+  it('opens Google Maps through points of its road', () => {
+    const url = new URL(routeDirectionsUrl(MTY, GDL, drawn));
+    expect(url.searchParams.get('waypoints')).toBe('25.43830,-100.97370|22.15650,-100.98550');
+  });
+
+  it('another road while the sheet is open has to be reviewed again', async () => {
+    const version = (drawnAt: string): AssignedRoute => ({
+      ...drawn,
+      path: drawn.path && { ...drawn.path, drawnAt },
+    });
+    const ref = createRef<RouteAckSheetHandle>();
+    const confirm = vi
+      .fn()
+      .mockRejectedValue({ message: 'the assigned route changed since it was read' });
+    const onChanged = vi.fn();
+    const onConfirmed = vi.fn();
+    const sheet = (shown: AssignedRoute) => (
+      <RouteAckSheet
+        ref={ref}
+        route={shown}
+        confirm={confirm}
+        onConfirmed={onConfirmed}
+        onChanged={onChanged}
+      />
+    );
+    const root = await render(sheet(version('a')));
+    const box = () =>
+      root.find((n) => is(n, 'Pressable') && n.props.accessibilityRole === 'checkbox');
+    act(() => ref.current?.open());
+    act(() => box().props.onPress());
+    await act(async () => pressable(root, roadsCopy.acknowledge.submit).props.onPress());
+    expect(texts(root)).toContain(roadsCopy.acknowledge.errors.changed);
+    expect(onChanged).toHaveBeenCalledOnce();
+    expect(onConfirmed).not.toHaveBeenCalled();
+    expect(box().props.accessibilityState).toEqual({ checked: false });
+
+    act(() => box().props.onPress());
+    await act(async () => renderer?.update(sheet(version('b'))));
+    expect(box().props.accessibilityState).toEqual({ checked: false });
+  });
+});

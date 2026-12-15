@@ -5,6 +5,7 @@ import {
   formatDistance,
   formatMoney,
   formatTime,
+  isRouteAvailable,
   isTruckRoute,
   riskWarningText,
   roadsCopy,
@@ -68,7 +69,9 @@ export function RouteWarnings({ warnings }: { warnings: readonly RiskWarning[] }
  * It says whether its trace was drawn for the truck (W5, D31-E3) or does not
  * consider its restrictions.
  * The Gerente and the Coordinador only read it: confirming is the
- * operator's, in the app (acknowledge_trip_route).
+ * operator's, in the app (acknowledge_trip_route). Without a corridor (X8)
+ * there are no segments to list, and until its road is drawn it says only that
+ * it is not available.
  */
 export function AssignedRouteSection({
   id,
@@ -93,12 +96,24 @@ export function AssignedRouteSection({
       </PageSection>
     );
   }
+  if (!isRouteAvailable(route)) {
+    return (
+      <PageSection id={id} title={roadsCopy.section}>
+        <div className="space-y-1 border bg-cell px-4 py-3" data-testid="assigned-route-pending">
+          <p className="text-headline text-text">{roadsCopy.pending.title}</p>
+          <p className="text-subhead text-text-dim">
+            {started ? roadsCopy.pending.started : roadsCopy.pending.staff}
+          </p>
+        </div>
+      </PageSection>
+    );
+  }
   const { toll, free } = assignedRouteTollSegments(route);
   return (
     <PageSection
       id={id}
       title={roadsCopy.section}
-      description={roadsCopy.corridor(route.corridor.name)}
+      description={route.direct ? route.corridor.name : roadsCopy.corridor(route.corridor.name)}
       action={
         <span className="flex flex-wrap items-center gap-2">
           <TruckRouteTag route={route} />
@@ -119,42 +134,44 @@ export function AssignedRouteSection({
           {t.total(formatDistance(route.distanceKm))} · {t.tolls(tollsAmount(route))}
         </p>
         <p className="text-footnote text-text-dim">
-          {roadsCopy.segmentsSummary(toll, free)} ·{' '}
+          {route.direct ? '' : `${roadsCopy.segmentsSummary(toll, free)} · `}
           {roadsCopy.tollClass(tollClassLabels[route.tollClass])}
         </p>
-        {route.tollsMissing && (
+        {route.tollsMissing && !route.direct && (
           <p className="text-footnote text-text-dim">{roadsCopy.tollsMissing}</p>
         )}
         <TruckRouteDetails route={route} />
         <p className="text-footnote text-text-dim">{roadsCopy.mandatoryHint}</p>
       </div>
-      {warnings && <RouteWarnings warnings={warnings} />}
-      <ol className="overflow-hidden border bg-cell" data-testid="assigned-route-segments">
-        {route.segments.map((s) => (
-          <li key={s.id} className={`${groupRow} space-y-0.5 px-4 py-3`}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-subhead font-semibold text-text">
-                {s.name}
-                {s.highway ? ` · ${s.highway}` : ''}
+      {warnings && !route.direct && <RouteWarnings warnings={warnings} />}
+      {!route.direct && (
+        <ol className="overflow-hidden border bg-cell" data-testid="assigned-route-segments">
+          {route.segments.map((s) => (
+            <li key={s.id} className={`${groupRow} space-y-0.5 px-4 py-3`}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-subhead font-semibold text-text">
+                  {s.name}
+                  {s.highway ? ` · ${s.highway}` : ''}
+                </p>
+                <SegmentKindPill isToll={s.isToll} />
+              </div>
+              <p className="text-footnote text-text-dim tabular-nums">
+                {[
+                  t.segmentEnds(s.from.city, s.to.city),
+                  formatDistance(s.distanceKm),
+                  s.isToll
+                    ? roadsCopy.segmentToll(
+                        s.tollCents === null ? roadsCopy.noData : formatMoney(s.tollCents),
+                      )
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
               </p>
-              <SegmentKindPill isToll={s.isToll} />
-            </div>
-            <p className="text-footnote text-text-dim tabular-nums">
-              {[
-                t.segmentEnds(s.from.city, s.to.city),
-                formatDistance(s.distanceKm),
-                s.isToll
-                  ? roadsCopy.segmentToll(
-                      s.tollCents === null ? roadsCopy.noData : formatMoney(s.tollCents),
-                    )
-                  : null,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </p>
-          </li>
-        ))}
-      </ol>
+            </li>
+          ))}
+        </ol>
+      )}
     </PageSection>
   );
 }

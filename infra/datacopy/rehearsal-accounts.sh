@@ -71,6 +71,13 @@ while read -r email uuid; do
     --cli-input-json "file://$work/set-password.json"
   rm -f "$work/set-password.json"
 
+  # AWS18: every rehearsal enrolls the admin's authenticator app again, so the
+  # one of the last run (its key is gone with that run) is turned off.
+  if [ "$email" = "admin@demo.test" ]; then
+    aws cognito-idp admin-set-user-mfa-preference --region "$region" --user-pool-id "$pool" \
+      --username "$email" --software-token-mfa-settings Enabled=false,PreferredMfa=false
+  fi
+
   jq --arg email "$email" --arg password "$password" '. + {($email): $password}' "$out" > "$work/next.json"
   mv "$work/next.json" "$out"
   count=$((count + 1))

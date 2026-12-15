@@ -20,7 +20,7 @@ Herramientas:
 | ~~2~~ | ~~Que `trip-route-path`, `shared-document-url`, `validate-carrier-cfdi` e `issue-client-cfdi` acepten el token de Cognito~~ Hecho en AWS21 | | Deploy AWS del 2026-12-15 las prueba con una sesión real, y el ensayo desde sus pantallas | |
 | ~~3~~ | ~~Aceptar una invitación con Cognito~~ Hecho en AWS22 | | Las tres pruebas de invitaciones pasan en el ensayo | |
 | ~~4~~ | ~~Una corrida de `dispatch-notifications` contra Aurora~~ Hecho | | Log de la Lambda en staging: el último 503 es de las 15:13 UTC del 2026-12-15 y desde las 15:14 todas las corridas responden 200. Los correos salen simulados porque su secreto no tiene proveedor (bloqueo 8) | |
-| 5 | Cerrar los despliegues viejos de la web de staging y después repetir la copia con datos reales (§3.2) | La copia real se probó el 2026-12-14, antes de AWS12 a AWS22 | 32 de 44 direcciones de Amplify responden 200 sin contraseña (2026-12-15). El workflow ya las revisa todas y no copia mientras quede una abierta | Mateo, §9 "De AWS16" |
+| 5 | Cerrar los despliegues viejos de la web de staging y después repetir la copia con datos reales (§3.2) | La copia real se probó el 2026-12-14, antes de AWS12 a AWS22 | 32 de 46 direcciones de Amplify responden 200 sin contraseña (2026-12-15). El workflow ya las revisa todas y no copia mientras quede una abierta | Mateo, §9 "De AWS16" |
 | 6 | Volver a correr Deploy AWS con `production` | Los stacks de `transport-prod` son del 2026-12-14, antes de AWS12 a AWS22: no existe `TransportServiceToken` ni la app `fulmis` de Amplify | CloudFormation y Amplify de `transport-prod`, solo lectura, 2026-12-15 | Mateo, §2 pasos 4 y 5 |
 | 7 | Decidir qué reciben los testers con el APK viejo (§0.2) | Su app deja de guardar cambios en T-0 | | Mateo |
 | 8 | Llenar en producción los secretos de `trip-route-path` (mapas) y `dispatch-notifications` (correo), §2 paso 5 | Los viajes se quedarían con el trazo aproximado, sin ruta para camión ni sus casetas, y no saldrían los correos de aviso. Nada se cae | En staging `trip-route-path` responde `approximate` y los correos salen simulados. En las dos cuentas esos secretos siguen como los creó el stack (fecha de cambio en Secrets Manager) | Mateo |
@@ -86,8 +86,8 @@ El aviso de §1 (72 horas antes) debe decirles cuál de las dos aplica.
   | Paso | Duración |
   | --- | --- |
   | Copia con datos reales a staging, de punta a punta (2026-12-14: 19 cuentas, 4 archivos) | 2 min 23 s; la carga en Aurora, 1 min 27 s |
-  | Copia con la seed a staging (2026-12-15, tres corridas) | 3 min 49 s a 5 min 39 s, con el arranque de Supabase en el runner |
-  | Compilar y publicar la web, y las 20 pruebas (2026-12-15) | 7 min 6 s; las pruebas, 4 min |
+  | Copia con la seed a staging (2026-12-15, cuatro corridas) | 3 min 49 s a 6 min 33 s, con el arranque de Supabase en el runner |
+  | Compilar y publicar la web, y las 20 pruebas (2026-12-15) | 7 min; las pruebas, 4 min |
   | Deploy AWS a staging | 6 a 13 min |
 
   En §4 la copia tiene media hora, de sobra para repetirla una vez. No hace falta cambiar las 2 horas.
@@ -149,7 +149,7 @@ Después del ensayo la base de staging queda con la seed y lo que escribieron la
 
 Igual, con `source = supabase`, `environment = staging`. Copia producción a staging en solo lectura; no corre E2E (las cuentas reales no tienen usuario de Cognito hasta que entran). Sirve para medir el tiempo de la copia y revisar conteos. Ojo: la web de staging en Amplify queda con datos reales; pide usuario y contraseña desde AWS16 (release.md §7.5; la copia se detiene si no los pide). Al terminar, volver a copiar la seed.
 
-Corrió una vez, el 2026-12-14 (§10), antes de la contraseña de AWS16. **Ni AWS18 ni AWS23 la repitieron**: siguen abiertas 32 de las 44 direcciones de la app `transport-web`.
+Corrió una vez, el 2026-12-14 (§10), antes de la contraseña de AWS16. **Ni AWS18 ni AWS23 la repitieron**: siguen abiertas 32 de las 46 direcciones de la app `transport-web`.
 
 Antes de leer nada del origen, el workflow lista todos los entornos y despliegues de esa app y pide `/login` a cada dirección sin contraseña ([amplify-web-closed.sh](../scripts/amplify-web-closed.sh)). Solo sigue si todas responden 401, 403, 404 o 410. Cuando Mateo cierre las viejas (§9 "De AWS16"), se corre esta copia y enseguida la de §3.1. Para saber si ya quedaron cerradas sin copiar nada: `AWS_PROFILE=transport-staging bash scripts/amplify-web-closed.sh transport-web`. Si el control de acceso de Amplify responde con una redirección, el script la toma como abierta y hay que agregar ese caso (por verificar).
 
@@ -378,3 +378,4 @@ Se llena con cada corrida de §3.1 (fecha, commit, duración de la copia, result
 | 2026-12-15 | `64ef3b1` (AWS20 a AWS22) | Bien, 3 min 49 s | 17 de 17: primera vez que pasan el chat, la subida a S3 y las invitaciones. Web y pruebas en 4 min 30 s | [49583846244](https://github.com/mateopirela/transport/actions/runs/49583846244) |
 | 2026-12-15 | `f3d10a0` (rama de AWS23) | Bien, 3 min 52 s: 2 archivos, "0 without the same file in S3", 7 de 7 tareas de pg_cron | 19 de 20. La prueba nueva del viaje pulsó "Aceptar" en la pantalla de la carga mientras cambiaba a la negociación; se corrigió la prueba | [49586864278](https://github.com/mateopirela/transport/actions/runs/49586864278) |
 | 2026-12-15 | `c778bdb` (rama de AWS23) | Bien, 5 min 39 s | **20 de 20**, con trazo de ruta (aproximado, sin proveedor de mapas), documento compartido y CFDI. Web y pruebas en 7 min 6 s | [49589795880](https://github.com/mateopirela/transport/actions/runs/49589795880) |
+| 2026-12-15 | `1b079bf` (rama de AWS23) | Bien, 6 min 33 s | **20 de 20**. El CFDI del transportista también se descarga de S3. Web y pruebas en 6 min 46 s | [49594837425](https://github.com/mateopirela/transport/actions/runs/49594837425) |

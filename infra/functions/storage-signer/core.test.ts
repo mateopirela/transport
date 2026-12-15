@@ -278,6 +278,10 @@ describe('storage signer: confirm creates the row only for a file that arrived',
     const refused = harness({ register: { body: 'too_large' } });
     await handleRequest(request(confirm), refused.deps);
     expect(refused.deps.releaseObject).toHaveBeenCalledWith(`documents/${PATH}`);
+    // Already registered, and the bucket's limit was lowered since: kept.
+    const registered = harness({ access: { result: 'exists' }, register: { body: 'too_large' } });
+    await handleRequest(request(confirm), registered.deps);
+    expect(registered.deps.releaseObject).not.toHaveBeenCalled();
     // An unclear failure may have made the row: the file is kept.
     for (const register of [{ status: 500, body: { message: 'boom' } }, { body: 'something' }]) {
       const unclear = harness({ register });

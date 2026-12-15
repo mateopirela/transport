@@ -345,7 +345,9 @@ export async function handleRequest(
     // The database refused the file (size or type of the bucket): no row was
     // made, so it goes back to pending and the lifecycle rule removes it. On
     // an unclear failure the tag stays off: a row may exist.
-    if (status !== undefined && status !== 200) {
+    // A file that already had its row (a repeated confirm) is never released,
+    // whatever the bucket's limits say today.
+    if (status !== undefined && status !== 200 && answer.result !== 'exists') {
       await deps.releaseObject(key).catch(() => undefined);
     }
     if (status === undefined) {

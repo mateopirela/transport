@@ -21,7 +21,7 @@ Herramientas:
 | ~~3~~ | ~~Aceptar una invitación con Cognito~~ Hecho en AWS22 | | Las tres pruebas de invitaciones pasan en el ensayo | |
 | ~~4~~ | ~~Una corrida de `dispatch-notifications` contra Aurora~~ Hecho | | Log de la Lambda en staging: el último 503 es de las 15:13 UTC del 2026-12-15 y desde las 15:14 todas las corridas responden 200. Los correos salen simulados porque su secreto no tiene proveedor (bloqueo 8) | |
 | 5 | Cerrar los despliegues viejos de la web de staging y después repetir la copia con datos reales (§3.2) | La copia real se probó el 2026-12-14, antes de AWS12 a AWS22 | 32 de 46 direcciones de Amplify responden 200 sin contraseña (2026-12-15). El workflow ya las revisa todas y no copia mientras quede una abierta | Mateo, §9 "De AWS16" |
-| 6 | Volver a correr Deploy AWS con `production` | Los stacks de `transport-prod` son del 2026-12-14, antes de AWS12 a AWS22: no existe `TransportServiceToken` ni la app `fulmis` de Amplify | CloudFormation y Amplify de `transport-prod`, solo lectura, 2026-12-15 | Mateo, §2 pasos 4 y 5 |
+| 6 | Volver a correr Deploy AWS con `production` | Los stacks de `transport-prod` son del 2026-12-14, antes de AWS12 a AWS22: no existe `TransportServiceToken` ni la app `transport` de Amplify | CloudFormation y Amplify de `transport-prod`, solo lectura, 2026-12-15 | Mateo, §2 pasos 4 y 5 |
 | 7 | Decidir qué reciben los testers con el APK viejo (§0.2) | Su app deja de guardar cambios en T-0 | | Mateo |
 | 8 | Llenar en producción los secretos de `trip-route-path` (mapas) y `dispatch-notifications` (correo), §2 paso 5 | Los viajes se quedarían con el trazo aproximado, sin ruta para camión ni sus casetas, y no saldrían los correos de aviso. Nada se cae | En staging `trip-route-path` responde `approximate` y los correos salen simulados. En las dos cuentas esos secretos siguen como los creó el stack (fecha de cambio en Secrets Manager) | Mateo |
 
@@ -55,7 +55,7 @@ Con eso se fija la ventana con JP (§1).
 
 Decisión de Mateo (2026-12-14). No bloquea el corte y tiene dos efectos:
 
-- La web queda en `https://fulmis.amplify.app`. La dirección se confirma en el primer despliegue a producción; si Amplify le agrega un sufijo, el job falla y dice qué línea de `infra/src/web-origins.ts` cambiar.
+- La web queda en `https://transport.amplify.app`. La dirección se confirma en el primer despliegue a producción; si Amplify le agrega un sufijo, el job falla y dice qué línea de `infra/src/web-origins.ts` cambiar.
 - Cognito manda sus correos con el remitente de AWS y un tope de 50 al día. Quien entra con su contraseña de siempre no recibe correo. Lo gastan los registros y las recuperaciones, incluidas las del admin y Logística (§2 paso 6). La copia del 2026-12-14 tenía 19 cuentas, así que alcanza. Para quitar el tope hace falta el dominio ([release.md §7.14](release.md#714-correos-de-cognito-con-ses-y-dominio-propio-aws19)).
 
 El SMS de las dos cuentas sigue en sandbox. Mientras siga así, el ajuste `auth.phone_verification` se queda apagado y basta con confirmar el correo.
@@ -110,11 +110,11 @@ Cada paso con su comprobación. Lo que dice "Mateo" necesita credenciales que so
 
 3. Mateo: guardar en GitHub (Settings → Environments, en `staging` para el ensayo y en `production` para el corte) los secretos `SUPABASE_SOURCE_DB_URL` (URL del *session pooler*, ver [infra/datacopy/README.md](../infra/datacopy/README.md)), `SUPABASE_SOURCE_S3_ACCESS_KEY_ID`, `SUPABASE_SOURCE_S3_SECRET_ACCESS_KEY` y las variables `SUPABASE_SOURCE_DB_CA_CERT` (certificado de la CA de la base, para `verify-full`), `SUPABASE_SOURCE_S3_ENDPOINT` y `SUPABASE_SOURCE_S3_REGION`. Recomendado: en el environment `production`, una regla de *required reviewers* con Mateo, para que ningún job de producción corra sin su aprobación.
 
-4. Desplegar la infraestructura y la web a producción: Actions → Deploy AWS → Run workflow → `production`, desde el mismo commit que tiene producción en Supabase (mismas migraciones). La web queda en `https://fulmis.amplify.app`, sin tráfico pero abierta: quien tenga la dirección ve `/login`. Comprobación: los dos jobs terminan en verde y el paso de migraciones dice la misma última migración que `supabase_migrations.schema_migrations` del Supabase de producción.
+4. Desplegar la infraestructura y la web a producción: Actions → Deploy AWS → Run workflow → `production`, desde el mismo commit que tiene producción en Supabase (mismas migraciones). La web queda en `https://transport.amplify.app`, sin tráfico pero abierta: quien tenga la dirección ve `/login`. Comprobación: los dos jobs terminan en verde y el paso de migraciones dice la misma última migración que `supabase_migrations.schema_migrations` del Supabase de producción.
 
 5. Mateo, en la cuenta `transport-prod`: secretos de los stacks como en staging (`SupabaseMigrationSecret` con la URL y la llave anon del Supabase de producción, para que las cuentas se muevan al iniciar sesión; secretos de las Lambdas; llaves de Amazon Location), salida del sandbox de SMS y suscripción a las alarmas (release.md §7.4 a §7.10). Lo que el ensayo mostró que es fácil olvidar:
    - `TripRoutePathSecret…`: `"MAPS_PROVIDER": "aws"` y `"AWS_LOCATION_API_KEY"` con la llave `transport-production-server`. Sin ellos la función responde bien y el viaje se queda con el trazo aproximado. Para probarlo antes, lo mismo en staging con `transport-staging-server` y repetir §3.1: el aviso `trip-route-path answered "approximate"` debe desaparecer.
-   - `DispatchNotificationsSecret…`: `EMAIL_PROVIDER_API_KEY`, `EMAIL_FROM` y `"SITE_URL": "https://fulmis.amplify.app"`. Sin los dos primeros los correos de aviso solo se registran en el log.
+   - `DispatchNotificationsSecret…`: `EMAIL_PROVIDER_API_KEY`, `EMAIL_FROM` y `"SITE_URL": "https://transport.amplify.app"`. Sin los dos primeros los correos de aviso solo se registran en el log.
    - `SupabaseMigrationSecret…`: se llenó el 2026-12-14, antes de AWS12. Revisar que tenga también `serviceRoleKey`; sin ella nadie puede registrarse ni recuperar una cuenta que no se ha movido.
 
 6. Admin y Logística (D46): sus cuentas tienen TOTP en Supabase y el trigger no las migra (release.md §7.6). Mateo las crea en Cognito con `aws cognito-idp admin-create-user --user-pool-id <pool> --username <correo> --message-action SUPPRESS --user-attributes Name=email,Value=<correo> Name=email_verified,Value=true Name=custom:app_user_id,Value=<id de Supabase>`; cada uno entra con la recuperación de contraseña de Cognito y da de alta su TOTP en `/segundo-factor`. Comprobación: `admin_list_users` responde con `aal2` y no con `aal1`.
@@ -162,9 +162,9 @@ Antes de leer nada del origen, el workflow lista todos los entornos y despliegue
 | T+5 | Actions → AWS rehearsal and data copy → `step = copy`, `source = supabase`, `environment = production`, `confirm = copiar-a-produccion`. La tarea pausa las tareas de pg_cron de Aurora antes de cargar y en producción las deja pausadas, para que ninguna (por ejemplo `expire-stale-loads`) cambie la copia mientras se revisa | El log de la tarea muestra "Restored" con el conteo de cada tabla y "pg_cron jobs active: 0"; el paso de archivos dice "0 without the same file in S3" |
 | T+35 | Revisar en Aurora de producción (tarea de migraciones o consola de RDS Query Editor si se habilita): `select count(*) from auth.users`, `from public.trips`, `from storage.objects` contra los mismos conteos en Supabase | Iguales |
 | T+38 | Mateo: en Secrets Manager de `transport-prod`, agregar `"DATA_BACKEND": "aws"` y `"STORAGE_BACKEND": "aws"` (AWS14) al secreto `/transport/functions/data-api-secret-arn` y poner `{ "dataBackend": "aws" }` en `/transport/storage/data-api-secret-arn` (AWS13). Las funciones lo leen en 5 minutos como máximo | Log de `transport-cron-dispatch-notifications` sin `not_configured` ni `service token failed` |
-| T+40 | Mateo entra a `https://fulmis.amplify.app` con su cuenta (se mueve a Cognito al entrar) y con la del admin (TOTP) | Ve sus viajes; `/admin/usuarios` abre con el código |
+| T+40 | Mateo entra a `https://transport.amplify.app` con su cuenta (se mueve a Cognito al entrar) y con la del admin (TOTP) | Ve sus viajes; `/admin/usuarios` abre con el código |
 | T+45 | Probar: publicar una carga de prueba, ofertar, mandar un mensaje en el chat (llega sin recargar, AppSync Events), subir y abrir un documento | Todo responde; el log de PostgREST no tiene 5xx |
-| T+50 | Cambiar la entrada de la web: en el proyecto de Vercel, redirección temporal (307) de `/:path*` a `https://fulmis.amplify.app/:path*`. Temporal, porque los navegadores guardan una permanente y estorbaría al regresar (§6). Conservar la ruta deja funcionando los enlaces ya enviados. Publicar la build de la app. En `/admin/ajustes` de la web de Amplify, guardar el enlace de cada tienda y la misma versión mínima (la copia trae los valores de Supabase: comprobar) | `https://transport-five-delta.vercel.app/login` lleva a `https://fulmis.amplify.app/login` |
+| T+50 | Cambiar la entrada de la web: en el proyecto de Vercel, redirección temporal (307) de `/:path*` a `https://transport.amplify.app/:path*`. Temporal, porque los navegadores guardan una permanente y estorbaría al regresar (§6). Conservar la ruta deja funcionando los enlaces ya enviados. Publicar la build de la app. En `/admin/ajustes` de la web de Amplify, guardar el enlace de cada tienda y la misma versión mínima (la copia trae los valores de Supabase: comprobar) | `https://transport-five-delta.vercel.app/login` lleva a `https://transport.amplify.app/login` |
 | T+55 | Reactivar las tareas de pg_cron en Aurora: el mismo workflow con `step = resume-cron`, `environment = production`, `confirm = copiar-a-produccion`. Revisar los secretos de las Lambdas de producción | El log dice cuántas tareas quedaron activas; `cron.job_run_details` con corridas exitosas |
 | T+60 | Avisar el fin con la dirección nueva (§4.1). Vigilar alarmas, logs de PostgREST, de las Lambdas y Sentry durante 2 horas | Sin errores nuevos |
 
@@ -176,11 +176,11 @@ Los manda JP por WhatsApp. Entre corchetes va lo que se llena al agendar. Todos 
 
 72 horas antes:
 
-> El [día] de [hora] a [hora] vamos a cambiar Transport de servidor. En ese rato vas a poder consultar tus cargas y viajes, pero no publicar, ofertar, mandar mensajes ni subir documentos. Al terminar, la página va a estar en https://fulmis.amplify.app. Entras con el mismo correo y la misma contraseña.
+> El [día] de [hora] a [hora] vamos a cambiar Transport de servidor. En ese rato vas a poder consultar tus cargas y viajes, pero no publicar, ofertar, mandar mensajes ni subir documentos. Al terminar, la página va a estar en https://transport.amplify.app. Entras con el mismo correo y la misma contraseña.
 
 Al terminar:
 
-> Ya puedes usar Transport en https://fulmis.amplify.app. Guarda esa dirección. La anterior te lleva a la nueva. Vuelve a iniciar sesión con tu correo y tu contraseña de siempre. Si no te deja entrar, usa "¿Olvidaste tu contraseña?" y te llega un código por correo (revisa spam). Si sigue sin funcionar, escríbeme por aquí.
+> Ya puedes usar Transport en https://transport.amplify.app. Guarda esa dirección. La anterior te lleva a la nueva. Vuelve a iniciar sesión con tu correo y tu contraseña de siempre. Si no te deja entrar, usa "¿Olvidaste tu contraseña?" y te llega un código por correo (revisa spam). Si sigue sin funcionar, escríbeme por aquí.
 
 A quien tenga la app se le agrega la línea de §0.2: el enlace de la versión nueva o que espere. Al admin y a Logística les avisa Mateo aparte, porque entran con la recuperación de contraseña y dan de alta otra vez su app autenticadora (§2 paso 6).
 
@@ -356,7 +356,7 @@ Lo que dejaron pendiente los PR #146 a #159, agrupado. "Corte" quiere decir que 
 
 | Pendiente | Para quién |
 | --- | --- |
-| Confirmar el nombre `fulmis` de la app de Amplify antes del primer despliegue a producción: es la dirección que verán los usuarios (no hay dominio propio) y una app no se puede renombrar | Mateo |
+| ~~Confirmar el nombre de la app de Amplify de producción~~ Hecho: se llama `transport` (Mateo, 2026-12-15) | Mateo |
 | Primer Deploy AWS a `production` con la web (crea la app). Si Amplify agrega un sufijo a la dirección, corregir `infra/src/web-origins.ts` y volver a correrlo | Mateo |
 | Los despliegues de staging anteriores a AWS16 siguen en su propia dirección (`https://<id>--transport-web.amplify.app`) sin contraseña. Los del ensayo con la seed apuntan a Aurora de staging, así que con datos reales ahí quedan detrás del acceso de la plataforma y RLS, no de esta contraseña. Cerrarlos antes de §3.2: `aws amplifygen3 access-control edit --type team` (pide IAM Identity Center) y `access-control enable --scope non-active --env preview`, o borrar la app (`transport-web`) y volver a desplegar, lo que puede cambiar su dirección | Mateo |
 

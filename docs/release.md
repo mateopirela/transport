@@ -368,8 +368,8 @@ La web en Amplify, **sin tráfico hasta el corte**: los usuarios siguen en Verce
 | | Staging | Producción (AWS16) |
 | --- | --- | --- |
 | Cuándo se despliega | Cada push a `main` | Solo a mano: Deploy AWS → _Run workflow_ → `production` |
-| App y entorno de Amplify | `transport-web`, `preview` | `fulmis`, `production` |
-| Dirección | `https://preview-x3h3--transport-web.amplify.app` | `https://fulmis.amplify.app` (por confirmar en el primer despliegue) |
+| App y entorno de Amplify | `transport-web`, `preview` | `transport`, `production` |
+| Dirección | `https://preview-x3h3--transport-web.amplify.app` | `https://transport.amplify.app` (por confirmar en el primer despliegue) |
 | Datos, acceso, archivos y mapas | Lo que digan las variables de Supabase del environment; el ensayo (AWS11) la apunta a AWS | Todo en AWS, sin variables de Supabase |
 | Quién la puede abrir | Quien tenga la contraseña de acceso | Cualquiera con la dirección |
 
@@ -386,7 +386,7 @@ Qué hace el job `web`, después de que el job `deploy` termina bien:
 
 **Contraseña de acceso de staging (AWS16).** El navegador pide usuario (`transport`) y contraseña antes de mostrar cualquier página. La revisa `proxy.ts` ([web-access.ts](../apps/web/src/lib/web-access.ts)) con la variable secreta `WEB_ACCESS_PASSWORD`; sin la variable (producción, Vercel, local) no pide nada. Cambia en cada despliegue. Para leerla: Secrets Manager de `transport-staging` → `WebAccessSecret…` → _Retrieve secret value_. Se hizo así porque el control de acceso propio de Amplify no acepta contraseñas ni deja pasar a las pruebas automáticas, y una lista de IP pide un web ACL propio, que es de un plan de pago. Límites: no tapa el JavaScript de `/_next/static` (el código de este repo, que es público) ni los despliegues anteriores a AWS16, que siguen en su propia dirección (runbook-corte-aws.md §9, "De AWS16").
 
-**Primer despliegue a producción (Mateo).** Antes, confirmar el nombre `fulmis`: es lo que verán los usuarios en la dirección y una app no se puede renombrar. Para otro nombre se cambian juntos `app=` en deploy-aws.yml y `production` en `web-origins.ts`. Si el primer intento falla con `ROLE_NOT_ASSUMABLE`, volver a correrlo: Amplify a veces tarda en poder usar el rol recién creado. Si falla porque la dirección trae un sufijo (alguien ya tenía el nombre), poner en `web-origins.ts` la que dice el error, hacer merge y volver a correr.
+**Primer despliegue a producción.** La app se llama `transport` (Mateo, 2026-12-15): es lo que verán los usuarios en la dirección y una app no se puede renombrar. Para otro nombre se cambian juntos `app=` en deploy-aws.yml y `production` en `web-origins.ts`. Si el primer intento falla con `ROLE_NOT_ASSUMABLE`, volver a correrlo: Amplify a veces tarda en poder usar el rol recién creado. Si falla porque la dirección trae un sufijo (alguien ya tenía el nombre), poner en `web-origins.ts` la que dice el error, hacer merge y volver a correr.
 
 En los PR, CI corre `web (amplify build)`: el mismo script, sin credenciales ni despliegue.
 
@@ -406,7 +406,7 @@ Sin ellas la web se despliega igual y muestra su aviso de "sin configurar" (nadi
 | `web (amplify build)` en un PR | Leer el error del adaptador. Si es un paquete que el cómputo de `proxy.ts` no puede empaquetar, revisar que la instalación sea plana (el script falla si encuentra el almacén aislado). |
 | La web responde 401 con la contraseña de Secrets Manager | El navegador guardó la de un despliegue anterior: abrir una ventana privada. Si sigue, volver a correr Deploy AWS para staging. |
 | `aws: error: argument command: Invalid choice` con `amplifygen3` | La CLI instalada es vieja; el paso "Install the latest AWS CLI v2" debió actualizarla. |
-| El despliegue falla | `aws amplifygen3 logs get --app transport-web -e preview --log-type build -d <id>` con credenciales de la cuenta de staging (las tiene Mateo; en producción, `--app fulmis -e production`), o el enlace `Monitor:` del log del job. |
+| El despliegue falla | `aws amplifygen3 logs get --app transport-web -e preview --log-type build -d <id>` con credenciales de la cuenta de staging (las tiene Mateo; en producción, `--app transport -e production`), o el enlace `Monitor:` del log del job. |
 | La prueba de humo falla | `aws amplifygen3 logs get --app transport-web -e preview` (log de ejecución) y `--log-type access`. |
 
 **Costo:** el plan Basic de Amplify no cobra cuota fija; se paga por uso (solicitudes, cómputo y transferencia), casi cero sin tráfico (por verificar en la página de precios). La app crea su propio rol de IAM por entorno para compilar del lado de Amplify, que este repo no usa.

@@ -286,7 +286,7 @@ jobs:
         run: |
           case "$STAGE" in
             staging) account=319698060311 app=transport-web env=preview ;;
-            production) account=972602748525 app=fulmis env=production ;;
+            production) account=972602748525 app=transport env=production ;;
             *) echo "::error::Unknown stage '$STAGE'."; exit 1 ;;
           esac
           if [ "$AWS_ACCOUNT_ID" != "$account" ]; then

@@ -3,8 +3,8 @@
 // public by design and authorization lives in Postgres (RLS + RPCs).
 
 export interface MobileEnv {
-  supabaseUrl: string;
-  supabaseAnonKey: string;
+  /** Null only in a build whose data is on AWS and that has no Supabase at all (AWS17). */
+  supabase: { url: string; anonKey: string } | null;
   /** EAS project id; without it there are no push tokens (degraded mode). */
   easProjectId: string | null;
 }
@@ -33,16 +33,23 @@ function isLocalHost(hostname: string): boolean {
  * Validates the public configuration. Plain `http` is accepted only for local
  * development hosts and only when `allowInsecureLocal` is set (dev builds), so
  * a release build can never send credentials over cleartext.
+ *
+ * With the data and the sign-in on AWS (`awsData`) Supabase is optional:
+ * while a bucket is still there (docs/runbook-corte-aws.md §0) the build may
+ * carry its settings, complete or not at all.
  */
 export function readMobileEnv(
   source: MobileEnvSource,
-  { allowInsecureLocal }: { allowInsecureLocal: boolean },
+  { allowInsecureLocal, awsData = false }: { allowInsecureLocal: boolean; awsData?: boolean },
 ): MobileEnvResult {
   const problems: string[] = [];
   const supabaseUrl = source.EXPO_PUBLIC_SUPABASE_URL?.trim() ?? '';
   const supabaseAnonKey = source.EXPO_PUBLIC_SUPABASE_ANON_KEY?.trim() ?? '';
   const easProjectId = source.EXPO_PUBLIC_EAS_PROJECT_ID?.trim() || null;
 
+  if (awsData && !supabaseUrl && !supabaseAnonKey) {
+    return { ok: true, env: { supabase: null, easProjectId } };
+  }
   if (!supabaseUrl) {
     problems.push('EXPO_PUBLIC_SUPABASE_URL is missing');
   } else {
@@ -65,6 +72,9 @@ export function readMobileEnv(
   if (problems.length > 0) return { ok: false, problems };
   return {
     ok: true,
-    env: { supabaseUrl: supabaseUrl.replace(/\/+$/u, ''), supabaseAnonKey, easProjectId },
+    env: {
+      supabase: { url: supabaseUrl.replace(/\/+$/u, ''), anonKey: supabaseAnonKey },
+      easProjectId,
+    },
   };
 }

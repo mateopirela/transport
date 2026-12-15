@@ -13,17 +13,6 @@ import { readMobileEnv } from './env';
 import { configureAwsRealtime } from './realtime';
 import { sessionStorage } from './secure-store';
 
-// EXPO_PUBLIC_* values are inlined at build time, so each one is read with a
-// static `process.env.NAME` access.
-export const envResult = readMobileEnv(
-  {
-    EXPO_PUBLIC_SUPABASE_URL: process.env.EXPO_PUBLIC_SUPABASE_URL,
-    EXPO_PUBLIC_SUPABASE_ANON_KEY: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY,
-    EXPO_PUBLIC_EAS_PROJECT_ID: process.env.EXPO_PUBLIC_EAS_PROJECT_ID,
-  },
-  { allowInsecureLocal: __DEV__ },
-);
-
 export type Supabase = SupabaseClient<Database>;
 
 // DATA_BACKEND of the app (AWS8): PostgREST on AWS with the Cognito access
@@ -37,9 +26,21 @@ const dataConfig = resolveDataConfig(
 /** True when the data goes to PostgREST on AWS (supabase.auth is then unused). */
 export const usesAwsData = dataConfig.backend === 'aws' && cognitoSessions !== null;
 
+// EXPO_PUBLIC_* values are inlined at build time, so each one is read with a
+// static `process.env.NAME` access.
+export const envResult = readMobileEnv(
+  {
+    EXPO_PUBLIC_SUPABASE_URL: process.env.EXPO_PUBLIC_SUPABASE_URL,
+    EXPO_PUBLIC_SUPABASE_ANON_KEY: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY,
+    EXPO_PUBLIC_EAS_PROJECT_ID: process.env.EXPO_PUBLIC_EAS_PROJECT_ID,
+  },
+  { allowInsecureLocal: __DEV__, awsData: usesAwsData },
+);
+
 function createSupabaseClient(): Supabase | null {
-  if (!envResult.ok) return null;
-  return createClient<Database>(envResult.env.supabaseUrl, envResult.env.supabaseAnonKey, {
+  if (!envResult.ok || !envResult.env.supabase) return null;
+  const { url, anonKey } = envResult.env.supabase;
+  return createClient<Database>(url, anonKey, {
     auth: {
       storage: sessionStorage,
       persistSession: true,

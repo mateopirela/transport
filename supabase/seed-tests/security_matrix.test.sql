@@ -857,7 +857,10 @@ insert into tests.self_scoped values
   ('carrier_owner_operator_gate'),
   -- P3: the public feed of integrated changes, summaries and dates only, the
   -- same for every account (73_pipeline_changelog).
-  ('pipeline_changelog');
+  ('pipeline_changelog'),
+  -- AWS17: the minimum version of the app and its store link, the same for
+  -- everyone, signed in or not (94_mobile_min_version).
+  ('mobile_app_requirements');
 -- AWS12: on AWS only (infra/postgres/compat/09_cognito_accounts.sql), the
 -- caller's own auth.users row from the verified claims of its Cognito token;
 -- no argument names another account (infra/postgres/tests/cognito-accounts).

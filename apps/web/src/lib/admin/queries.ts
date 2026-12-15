@@ -1,6 +1,10 @@
 import 'server-only';
 
 import {
+  APP_PLATFORMS,
+  parseAppRequirements,
+  type AppPlatform,
+  type AppRequirements,
   DIRECT_PUBLISHING_SETTING,
   isDirectPublishingOpen,
   PHONE_VERIFICATION_SETTING,
@@ -226,4 +230,28 @@ export async function listAdminIncidents(supabase: Supabase, filters: IncidentFi
 /** The one-row pilot summary (kpi_pilot_summary), or null if it is empty. */
 export async function loadPilotSummary(supabase: Supabase) {
   return check(await supabase.from('kpi_pilot_summary').select('*').maybeSingle(), 'kpi');
+}
+
+/**
+ * The minimum version of the app and its update link per platform (AWS17),
+ * as the app itself reads them. A failed query is an error: the admin must
+ * not see "none" when a version is blocked.
+ */
+export async function loadAppRequirements(
+  supabase: Supabase,
+): Promise<Record<AppPlatform, AppRequirements>> {
+  const [ios, android] = await Promise.all(
+    APP_PLATFORMS.map(async (platform) => {
+      const { data, error } = await supabase.rpc('mobile_app_requirements', {
+        p_platform: platform,
+      });
+      const requirements = parseAppRequirements(data);
+      if (error || !requirements) {
+        throw new Error(`App requirements query failed: ${error?.message ?? 'unexpected answer'}`);
+      }
+      return requirements;
+    }),
+  );
+  if (!ios || !android) throw new Error('App requirements query failed: no answer');
+  return { ios, android };
 }

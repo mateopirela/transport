@@ -6,6 +6,7 @@ import { permissionCopy } from '../../packages/shared/src/copy/permissions.ts';
 // The icon, the adaptive icon and the splash are Night with the signal square
 // (docs/plan-fulmis.md §1.4), the same in both themes.
 import { palette } from '../../packages/shared/src/design/tokens.ts';
+import { parseMapsProvider } from '../../packages/shared/src/maps/provider.ts';
 // iOS 27 SDK: the app must adopt the UIScene life cycle (F11, docs/release.md).
 import withIosSceneLifecycle from './plugins/with-ios-scene-lifecycle.ts';
 
@@ -49,11 +50,17 @@ const siteHost = (() => {
 // into the native app by the plugin; nothing is created here. Without the
 // iOS key the map uses the phone's own provider (Apple Maps); without the
 // Android key the app keeps its schematic view (src/lib/maps.ts). Changing
-// them needs a new native build.
-const googleMapsKeys = {
-  ios: process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY_IOS?.trim() || undefined,
-  android: process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY_ANDROID?.trim() || undefined,
-};
+// them needs a new native build. With EXPO_PUBLIC_MAPS_PROVIDER=aws (AWS17,
+// D60: Amazon Location replaces Google) no Google key is compiled in: the
+// road trace comes from the server, drawn on Apple Maps on iOS and in the
+// schematic view on Android.
+const usesGoogleMaps = parseMapsProvider(process.env.EXPO_PUBLIC_MAPS_PROVIDER) === 'google';
+const googleMapsKeys = usesGoogleMaps
+  ? {
+      ios: process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY_IOS?.trim() || undefined,
+      android: process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY_ANDROID?.trim() || undefined,
+    }
+  : { ios: undefined, android: undefined };
 
 // withIosSceneLifecycle wraps the whole config (ExpoConfig's `plugins` only
 // types module names, not plugin functions).
@@ -63,6 +70,8 @@ export default ({ config }: ConfigContext): ExpoConfig =>
     name: 'Transport',
     slug: 'transport',
     scheme: 'transport',
+    // Three numbers. Raise it in every build for the stores: the minimum version
+    // (AWS17, docs/release.md §7.14) tells builds apart by it.
     version: '0.1.0',
     orientation: 'portrait',
     icon: './assets/icon.png',

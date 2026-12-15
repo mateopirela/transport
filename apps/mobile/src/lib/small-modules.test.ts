@@ -120,7 +120,10 @@ describe('readMobileEnv', () => {
       ),
     ).toEqual({
       ok: true,
-      env: { supabaseUrl: 'https://abc.supabase.co', supabaseAnonKey: 'anon', easProjectId: null },
+      env: {
+        supabase: { url: 'https://abc.supabase.co', anonKey: 'anon' },
+        easProjectId: null,
+      },
     });
   });
 
@@ -142,6 +145,18 @@ describe('readMobileEnv', () => {
         { ...base, EXPO_PUBLIC_SUPABASE_URL: 'http://evil.example.com' },
         { allowInsecureLocal: true },
       ).ok,
+    ).toBe(false);
+  });
+
+  it('needs no Supabase with the data on AWS, but refuses half of it (AWS17)', () => {
+    const aws = { allowInsecureLocal: false, awsData: true };
+    expect(readMobileEnv({ EXPO_PUBLIC_EAS_PROJECT_ID: 'project' }, aws)).toEqual({
+      ok: true,
+      env: { supabase: null, easProjectId: 'project' },
+    });
+    expect(readMobileEnv(base, aws).ok).toBe(false);
+    expect(
+      readMobileEnv({ ...base, EXPO_PUBLIC_SUPABASE_URL: 'http://abc.supabase.co' }, aws).ok,
     ).toBe(false);
   });
 

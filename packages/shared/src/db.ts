@@ -5519,6 +5519,7 @@ export interface Database {
           isSetofReturn: true;
         };
       };
+      mobile_app_requirements: { Args: { p_platform: string }; Returns: Json };
       move_operator_to_unit: {
         Args: { p_operator_id: string; p_unit_id: string };
         Returns: undefined;

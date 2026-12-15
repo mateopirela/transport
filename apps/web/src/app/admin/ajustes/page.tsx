@@ -1,6 +1,7 @@
 import {
   adminPanelCopy,
   adminSettingsCopy,
+  appVersionSettingsCopy,
   centsToPesosInput,
   directPublishingCopy,
   freightCopy,
@@ -16,6 +17,7 @@ import type { ReactNode } from 'react';
 import { DirectPublishingSetting } from '@/components/admin/direct-publishing-setting';
 import { PhoneVerificationSetting } from '@/components/admin/phone-verification-setting';
 import {
+  AppVersionSettingsForms,
   FulmisSettingsForms,
   RouteDeviationSettingsForms,
   SupportSettingsForms,
@@ -24,7 +26,11 @@ import { QuickPaySettingsForm } from '@/components/admin/quick-pay-forms';
 import { CommissionSettingForm } from '@/components/freight/admin-freight-forms';
 import { PageSection } from '@/components/page-section';
 import { PageHeader } from '@/components/ui/page-header';
-import { loadDirectPublishingSetting, loadPhoneVerificationSetting } from '@/lib/admin/queries';
+import {
+  loadAppRequirements,
+  loadDirectPublishingSetting,
+  loadPhoneVerificationSetting,
+} from '@/lib/admin/queries';
 import { loadFulmisFiscalData } from '@/lib/freight/invoices';
 import { loadCommissionSetting, loadQuickPayAdmin } from '@/lib/freight/queries';
 import { paths } from '@/lib/routing';
@@ -47,6 +53,7 @@ const SECTIONS = [
   { id: 'comision', title: s.commission },
   { id: 'pago-rapido', title: s.quickPay },
   { id: 'desvios', title: routeDeviationCopy.settings.section },
+  { id: 'version-app', title: appVersionSettingsCopy.section },
 ] as const;
 
 /** One section of the settings: its anchor, its title and line, and its forms in a cell. */
@@ -74,7 +81,7 @@ function SettingsSection({
  * data (I5), with which the CFDI of the freight are validated; the general
  * commission (I3); and the quick pay fee and limit (I4). The subscription's
  * section is gone (T2, D24-E2); T5 adds the thresholds of the route deviation; X3, the
- * switch of the clients' direct publishing (D39-E1). Every change that moves money asks first,
+ * switch of the clients' direct publishing (D39-E1); AWS17, the minimum version of the app. Every change that moves money asks first,
  * and every change is an RPC that checks the admin and is audited.
  */
 export default async function AdminSettingsPage() {
@@ -88,6 +95,7 @@ export default async function AdminSettingsPage() {
     commissionBps,
     quickPay,
     deviationKm,
+    appRequirements,
   ] = await Promise.all([
     loadSupportSettings(),
     supabase ? loadPhoneVerificationSetting(supabase) : false,
@@ -98,6 +106,7 @@ export default async function AdminSettingsPage() {
     supabase ? loadCommissionSetting(supabase) : null,
     supabase ? loadQuickPayAdmin(supabase) : null,
     supabase ? loadRouteDeviationThresholds(supabase) : null,
+    supabase ? loadAppRequirements(supabase) : null,
   ]);
   return (
     <>
@@ -177,6 +186,16 @@ export default async function AdminSettingsPage() {
               description={routeDeviationCopy.settings.help}
             >
               <RouteDeviationSettingsForms thresholdKm={deviationKm} />
+            </SettingsSection>
+          )}
+
+          {appRequirements && (
+            <SettingsSection
+              id="version-app"
+              title={appVersionSettingsCopy.section}
+              description={appVersionSettingsCopy.description}
+            >
+              <AppVersionSettingsForms requirements={appRequirements} />
             </SettingsSection>
           )}
         </div>

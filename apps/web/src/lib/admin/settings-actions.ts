@@ -2,12 +2,17 @@
 
 import {
   adminSettingsCopy,
+  APP_PLATFORMS,
+  APP_VERSION_SETTING_KEYS,
+  appVersionSettingsCopy,
   authErrors,
   DIRECT_PUBLISHING_SETTING,
   FULMIS_SETTING_KEYS,
   freightInvoicesCopy,
   normalizeFulmisSetting,
   type FulmisSettingField,
+  isAppUpdateUrl,
+  isAppVersion,
   isValidSupportHours,
   normalizeSupportWhatsapp,
   parseDeviationKm,
@@ -16,6 +21,7 @@ import {
   routeDeviationCopy,
   SUPPORT_SETTING_KEYS,
   waveWWebCopy,
+  type AppPlatform,
   type RoutePathSource,
 } from '@transport/shared';
 import { revalidatePath } from 'next/cache';
@@ -175,4 +181,46 @@ export async function setApproximateDeviationKmAction(
   formData: FormData,
 ): Promise<FormState> {
   return setDeviationKm('approximate', formData);
+}
+
+// The platform is bound by the form, but a Server Action is a public
+// endpoint: anything else than the two platforms is refused.
+const isAppPlatform = (value: unknown): value is AppPlatform =>
+  APP_PLATFORMS.some((platform) => platform === value);
+
+/**
+ * The oldest version of the app that still opens on a platform (AWS17) or,
+ * with "Quitar", none.
+ */
+export async function setAppMinVersionAction(
+  platform: AppPlatform,
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  if (!isAppPlatform(platform)) return { error: c.errors.generic };
+  const key = APP_VERSION_SETTING_KEYS[platform].minVersion;
+  const invalid = appVersionSettingsCopy.minVersionInvalid;
+  if (formData.get('clear') === 'on') return setSetting(key, null, invalid);
+  const typed = String(formData.get('version') ?? '');
+  const version = typed.trim();
+  const state = isAppVersion(version)
+    ? await setSetting(key, version, invalid)
+    : { error: invalid };
+  return keepTyped(state, 'version', typed);
+}
+
+/** Where the blocked app sends people to update (AWS17) or, with "Quitar", nowhere. */
+export async function setAppUpdateUrlAction(
+  platform: AppPlatform,
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  if (!isAppPlatform(platform)) return { error: c.errors.generic };
+  const key = APP_VERSION_SETTING_KEYS[platform].updateUrl;
+  const invalid = appVersionSettingsCopy.updateUrlInvalid;
+  if (formData.get('clear') === 'on') return setSetting(key, null, invalid);
+  const typed = String(formData.get('url') ?? '');
+  const url = typed.trim();
+  const state = isAppUpdateUrl(url) ? await setSetting(key, url, invalid) : { error: invalid };
+  return keepTyped(state, 'url', typed);
 }

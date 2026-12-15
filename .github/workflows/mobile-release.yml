@@ -3,7 +3,11 @@ name: Mobile release
 # B27: EAS Build of the mobile app and, optionally, submission to TestFlight
 # and Google Play internal testing (profiles in apps/mobile/eas.json). Manual
 # only. Builds run on EAS servers with the credentials stored there; the app's
-# public variables come from the EAS environment of the profile, not from here.
+# public variables come from the EAS environment of the profile. With
+# `backend` (AWS17, docs/release.md §7.14) this workflow first sets the ones
+# that choose the servers: `aws` reads the public settings of the AWS account
+# of the profile (preview: staging; production: production) and `supabase`
+# goes back; `keep`, the default, changes nothing.
 # Skipped with a notice while EXPO_TOKEN is not configured. docs/release.md.
 
 on:
@@ -23,6 +27,15 @@ on:
         description: Submit to TestFlight / Play internal testing (production profile only)
         type: boolean
         default: true
+      backend:
+        description: Servers of the app; aws or supabase updates the EAS variables of the profile, keep leaves them
+        type: choice
+        options: [keep, aws, supabase]
+        default: keep
+      wait:
+        description: Wait for the build, so this run shows its result
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -32,10 +45,76 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Only this job can use the AWS role, and it has neither EXPO_TOKEN nor any
+  # package of the repository: it reads three public parameters and ends.
+  aws-settings:
+    name: AWS settings (${{ inputs.profile == 'production' && 'production' || 'staging' }})
+    if: inputs.backend == 'aws'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: ${{ inputs.profile == 'production' && 'production' || 'staging' }}
+    permissions:
+      id-token: write
+    outputs:
+      cognito_client_id: ${{ steps.read.outputs.cognito_client_id }}
+      data_url: ${{ steps.read.outputs.data_url }}
+      realtime_host: ${{ steps.read.outputs.realtime_host }}
+    steps:
+      - name: Only main or a v* tag can be built
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          case "$REF" in
+            refs/heads/main | refs/tags/v*) ;;
+            *) echo "::error::Build from main or a v* tag, not $REF." && exit 1 ;;
+          esac
+
+      # The session policy leaves the deploy role with these three reads only.
+      - name: Assume the deploy role, read only (OIDC)
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: transport-mobile-${{ github.run_id }}
+          role-duration-seconds: 900
+          aws-region: us-east-1
+          inline-session-policy: >-
+            {"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"ssm:GetParameter",
+            "Resource":["arn:aws:ssm:us-east-1:${{ vars.AWS_ACCOUNT_ID }}:parameter/transport/auth/mobile-client-id",
+            "arn:aws:ssm:us-east-1:${{ vars.AWS_ACCOUNT_ID }}:parameter/transport/api/url",
+            "arn:aws:ssm:us-east-1:${{ vars.AWS_ACCOUNT_ID }}:parameter/transport/realtime/http-domain"]}]}
+
+      - name: Check the AWS account
+        env:
+          AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+        run: |
+          account=$(aws sts get-caller-identity --query Account --output text)
+          if [ -z "$AWS_ACCOUNT_ID" ] || [ "$account" != "$AWS_ACCOUNT_ID" ]; then
+            echo "::error::The credentials belong to account $account, not to the one of this environment."
+            exit 1
+          fi
+
+      - name: Read the public settings
+        id: read
+        run: |
+          set -euo pipefail
+          parameter() { aws ssm get-parameter --name "$1" --query Parameter.Value --output text; }
+          client_id=$(parameter /transport/auth/mobile-client-id)
+          data_url=$(parameter /transport/api/url)
+          realtime_host=$(parameter /transport/realtime/http-domain)
+          {
+            echo "cognito_client_id=$client_id"
+            echo "data_url=$data_url"
+            echo "realtime_host=$realtime_host"
+          } >> "$GITHUB_OUTPUT"
+
   build:
     name: eas build (${{ inputs.profile }}, ${{ inputs.platform }})
+    needs: aws-settings
+    # Skipped is fine (backend keep or supabase); failed or cancelled is not.
+    if: ${{ !cancelled() && (needs.aws-settings.result == 'success' || needs.aws-settings.result == 'skipped') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # With `wait` the job lasts as long as the build and its queue on EAS.
+    timeout-minutes: ${{ inputs.wait && 180 || 30 }}
     # Production builds use the production environment (reviewer), preview
     # builds the staging one. EXPO_TOKEN is a secret of each environment.
     environment: ${{ inputs.profile == 'production' && 'production' || 'staging' }}
@@ -110,6 +189,27 @@ jobs:
           jq --arg id "$ASC_APP_ID" '.submit.production.ios.ascAppId = $id' eas.json > eas.tmp.json
           mv eas.tmp.json eas.json
 
+      # Only public EXPO_PUBLIC_* values (scripts/eas-env.ts refuses the rest).
+      # The other variables of the EAS environment are not touched.
+      - name: Point the app at the chosen servers (EAS variables)
+        if: steps.config.outputs.enabled == 'true' && inputs.backend != 'keep'
+        working-directory: apps/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EXPO_NO_TELEMETRY: '1'
+          EXPO_PUBLIC_EAS_PROJECT_ID: ${{ vars.EAS_PROJECT_ID }}
+          PROFILE: ${{ inputs.profile }}
+          BACKEND: ${{ inputs.backend }}
+          EAS_PROJECT_ID: ${{ vars.EAS_PROJECT_ID }}
+          COGNITO_REGION: us-east-1
+          COGNITO_CLIENT_ID: ${{ needs.aws-settings.outputs.cognito_client_id }}
+          DATA_URL: ${{ needs.aws-settings.outputs.data_url }}
+          REALTIME_HOST: ${{ needs.aws-settings.outputs.realtime_host }}
+        run: |
+          node scripts/eas-env.ts > "$RUNNER_TEMP/eas.env"
+          cat "$RUNNER_TEMP/eas.env"
+          npx --yes eas-cli@24.14.0 env:push "$PROFILE" --path "$RUNNER_TEMP/eas.env" --force
+
       - name: Build (and submit) on EAS
         if: steps.config.outputs.enabled == 'true'
         working-directory: apps/mobile
@@ -121,7 +221,9 @@ jobs:
           PROFILE: ${{ inputs.profile }}
           PLATFORM: ${{ inputs.platform }}
           SUBMIT: ${{ inputs.submit }}
+          WAIT: ${{ inputs.wait }}
         run: |
-          args=(build --platform "$PLATFORM" --profile "$PROFILE" --non-interactive --no-wait)
+          args=(build --platform "$PLATFORM" --profile "$PROFILE" --non-interactive)
+          if [ "$WAIT" = true ]; then args+=(--wait); else args+=(--no-wait); fi
           if [ "$SUBMIT" = true ]; then args+=(--auto-submit-with-profile production); fi
           npx --yes eas-cli@24.14.0 "${args[@]}"

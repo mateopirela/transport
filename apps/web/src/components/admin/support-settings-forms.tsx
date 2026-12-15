@@ -2,21 +2,28 @@
 
 import {
   adminSettingsCopy,
+  APP_PLATFORMS,
+  APP_UPDATE_URL_MAX_LENGTH,
+  appVersionSettingsCopy,
   formatPhone,
   FULMIS_LEGAL_NAME_MAX_LENGTH,
   freightInvoicesCopy,
   routeDeviationCopy,
   SUPPORT_HOURS_MAX_LENGTH,
+  type AppPlatform,
+  type AppRequirements,
   type FulmisFiscalData,
   type RoutePathSource,
 } from '@transport/shared';
-import { useActionState, useId } from 'react';
+import { Fragment, useActionState, useId } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Notice } from '@/components/ui/notice';
 import {
+  setAppMinVersionAction,
+  setAppUpdateUrlAction,
   setFulmisLegalNameAction,
   setFulmisRfcAction,
   setFulmisTaxRegimeAction,
@@ -205,6 +212,41 @@ export function RouteDeviationSettingsForms({
         testId="route-deviation-approximate-form"
         clearable={false}
       />
+    </div>
+  );
+}
+
+/** The minimum version of the app and where to update it, per platform (AWS17). */
+export function AppVersionSettingsForms({
+  requirements,
+}: {
+  requirements: Record<AppPlatform, AppRequirements>;
+}) {
+  const v = appVersionSettingsCopy;
+  return (
+    <div className="space-y-6">
+      {APP_PLATFORMS.map((platform) => (
+        <Fragment key={platform}>
+          <SettingForm
+            name="version"
+            label={v.minVersion[platform]}
+            hint={v.minVersionHint}
+            value={requirements[platform].minVersion}
+            action={setAppMinVersionAction.bind(null, platform)}
+            inputProps={{ autoComplete: 'off', inputMode: 'decimal', maxLength: 14 }}
+            testId={`app-min-version-${platform}-form`}
+          />
+          <SettingForm
+            name="url"
+            label={v.updateUrl[platform]}
+            hint={v.updateUrlHint[platform]}
+            value={requirements[platform].updateUrl}
+            action={setAppUpdateUrlAction.bind(null, platform)}
+            inputProps={{ type: 'url', autoComplete: 'off', maxLength: APP_UPDATE_URL_MAX_LENGTH }}
+            testId={`app-update-url-${platform}-form`}
+          />
+        </Fragment>
+      ))}
     </div>
   );
 }

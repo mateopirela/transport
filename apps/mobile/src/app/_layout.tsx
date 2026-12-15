@@ -11,6 +11,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { OfflineBanner } from '../components/offline-banner';
 import { Button, Loading, Notice } from '../components/ui';
+import { VersionGate } from '../components/version-gate';
 import { usePushNavigation } from '../lib/push';
 import { resolveRedirect } from '../lib/routing';
 import { reportError, withSentry } from '../lib/sentry';
@@ -51,11 +52,13 @@ function ThemedRoot() {
       <View style={box.page}>
         <OfflineBanner />
         {supabase && envResult.ok ? (
-          <SessionProvider client={supabase} easProjectId={envResult.env.easProjectId}>
-            <BottomSheetModalProvider>
-              <GuardedStack />
-            </BottomSheetModalProvider>
-          </SessionProvider>
+          <VersionGate client={supabase}>
+            <SessionProvider client={supabase} easProjectId={envResult.env.easProjectId}>
+              <BottomSheetModalProvider>
+                <GuardedStack />
+              </BottomSheetModalProvider>
+            </SessionProvider>
+          </VersionGate>
         ) : (
           <SafeAreaView style={styles.message}>
             <Notice tone="danger" title={mobileSystemCopy.missingConfigTitle}>

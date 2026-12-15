@@ -84,6 +84,11 @@ export function deviationThresholdKm(source: RoutePathSource, value: unknown): n
     : ROUTE_DEVIATION_DEFAULT_KM[source];
 }
 
+/** The metres a provider answered for a route, or null when they are not a figure to keep (X8). */
+export function parseDistanceM(value: unknown): number | null {
+  return typeof value === 'number' && value > 0 && value < 20_000_000 ? value : null;
+}
+
 // ---------------------------------------------------------------------------
 // Encoded polylines (Google's algorithm)
 // ---------------------------------------------------------------------------

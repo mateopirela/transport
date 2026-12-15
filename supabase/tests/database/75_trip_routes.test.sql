@@ -673,7 +673,8 @@ update public.road_corridors set archived_at = now() where code like 'T75-%';
 select tests.as_user('a7500000-0000-4000-8000-000000000002', format(
   'select public.assign_trip(%L, %L, %L)', tests.val('trip3'), 'e7500000-0000-4000-8000-00000000000b',
   'd7500000-0000-4000-8000-000000000006')) is null as quiet;
-select is(tests.route('trip3'), 'none', 'reassigning when no corridor covers the pair any more removes the route');
+select is(tests.route('trip3'), 'DIRECT,f,c5,f',
+  'reassigning when no corridor covers the pair any more leaves the trip with its own route, not confirmed');
 select ok(
   tests.as_user('a7500000-0000-4000-8000-000000000006', format(
     'select public.record_trip_event(%L, %L, now(), 25.6866, -100.3161)', tests.val('trip3'), 'departed'))

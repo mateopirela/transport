@@ -8,7 +8,7 @@ import {
   decodeFlexiblePolyline,
   simplifyPath,
 } from '../../../packages/shared/src/roads/flexible-polyline.ts';
-import { encodePolyline } from '../../../packages/shared/src/roads/route-path.ts';
+import { encodePolyline, parseDistanceM } from '../../../packages/shared/src/roads/route-path.ts';
 import {
   parseTruckMeasures,
   type TripTruck,
@@ -27,6 +27,8 @@ export interface HereRoute {
   polyline: string;
   /** Tolls for the truck's axles in cents of MXN; null when HERE gave none. */
   tollsCents: number | null;
+  /** Metres of the whole route; null when a section came without them. */
+  distanceM: number | null;
 }
 
 export const HERE_ROUTES_URL = 'https://router.hereapi.com/v8/routes';
@@ -140,6 +142,7 @@ export function parseHereRoute(body: unknown): HereRoute | { refused: string } {
   if (critical) return { refused: critical.code };
 
   const points: Point[] = [];
+  let distanceM: number | null = 0;
   let tollsCents: number | null = notices.some((n) => isTollNotice(n.code)) ? null : 0;
   for (const section of sections) {
     const line =
@@ -148,6 +151,8 @@ export function parseHereRoute(body: unknown): HereRoute | { refused: string } {
     // A section starts where the one before it ends.
     points.push(...(points.length > 0 ? line.slice(1) : line));
     // Without a total, a section with tolls has no figure; one without tolls costs nothing.
+    const length = parseDistanceM(isObject(section.summary) ? section.summary.length : null);
+    distanceM = distanceM === null || length === null ? null : distanceM + length;
     const summary = isObject(section.summary) ? section.summary.tolls : undefined;
     const total = isObject(summary) ? summary.total : undefined;
     const cents =
@@ -156,7 +161,7 @@ export function parseHereRoute(body: unknown): HereRoute | { refused: string } {
   }
   const simplified = simplifyPath(points);
   if (simplified.length < 2) return { refused: 'malformed_polyline' };
-  return { polyline: encodePolyline(simplified), tollsCents };
+  return { polyline: encodePolyline(simplified), tollsCents, distanceM };
 }
 
 /** The road for the truck through the points, or null when HERE has none or fails. */

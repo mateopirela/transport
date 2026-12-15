@@ -20,7 +20,8 @@
 //    Google's. All with the corridor's points as pass-through ones. Without
 //    MAPS_PROVIDER (production until the cutover) Amazon is never asked.
 // 5. store_trip_route_path_service (service role) keeps the polyline, who
-//    drew it and the tolls, only if the route was not assigned again
+//    drew it, the tolls and, for a route without a corridor (X8), the
+//    kilometres, only if the route was not assigned again
 //    meanwhile.
 //
 // Answers are cached for 30 days (route_path_cache, keyed by routePathKey:
@@ -43,6 +44,7 @@ import { createLogger, type Logger } from '../../../packages/shared/src/observab
 import {
   decodePolyline,
   isTruckPathProvider,
+  parseDistanceM,
   type RoutePathProvider,
 } from '../../../packages/shared/src/roads/route-path.ts';
 import { truckProfile, truckProfileKey } from '../../../packages/shared/src/roads/truck.ts';
@@ -128,11 +130,11 @@ export function intermediates(points: readonly Point[], max = MAX_INTERMEDIATES)
   ).flatMap((index) => inner.slice(index, index + 1));
 }
 
-/** The road through the points (an encoded polyline), or null when Routes has none or fails. */
-export async function fetchRoadPolyline(
+/** The road through the points, or null when Routes has none or fails. */
+export async function fetchGoogleRoute(
   points: readonly Point[],
   options: { apiKey: string; fetch: FetchLike; log: Logger },
-): Promise<string | null> {
+): Promise<Pick<Trace, 'polyline' | 'distanceM'> | null> {
   const origin = points[0];
   const destination = points.at(-1);
   if (!origin || !destination || points.length < 2) return null;
@@ -145,7 +147,7 @@ export async function fetchRoadPolyline(
     headers: {
       'Content-Type': 'application/json',
       'X-Goog-Api-Key': options.apiKey,
-      'X-Goog-FieldMask': 'routes.polyline.encodedPolyline',
+      'X-Goog-FieldMask': 'routes.polyline.encodedPolyline,routes.distanceMeters',
     },
     body: JSON.stringify({
       origin: waypoint(origin),
@@ -164,12 +166,14 @@ export async function fetchRoadPolyline(
     return null;
   }
   const body = (await response.json().catch(() => null)) as {
-    routes?: { polyline?: { encodedPolyline?: unknown } }[];
+    routes?: { polyline?: { encodedPolyline?: unknown }; distanceMeters?: unknown }[];
   } | null;
-  const encoded = body?.routes?.[0]?.polyline?.encodedPolyline;
+  const route = body?.routes?.[0];
+  const encoded = route?.polyline?.encodedPolyline;
   if (typeof encoded !== 'string') return null;
   const decoded = decodePolyline(encoded);
-  return decoded && decoded.length > 1 ? encoded : null;
+  if (!decoded || decoded.length < 2) return null;
+  return { polyline: encoded, distanceM: parseDistanceM(route?.distanceMeters) };
 }
 
 /**
@@ -192,6 +196,8 @@ interface Trace {
   polyline: string;
   /** A truck provider's tolls (Amazon Location or HERE), in cents of MXN; null when there is no figure. */
   tollsCents: number | null;
+  /** Metres by road; null when the provider gave none, or the trace was cached before X8. */
+  distanceM: number | null;
   /** When the provider answered it. */
   at: string;
 }
@@ -199,12 +205,24 @@ interface Trace {
 /** A trace of the cache, only if the same provider drew it. */
 function cachedTrace(value: unknown, provider: Trace['provider']): Trace | null {
   if (typeof value !== 'object' || value === null) return null;
-  const { polyline, provider: drawnBy, tollsCents, fetchedAt } = value as Record<string, unknown>;
+  const {
+    polyline,
+    provider: drawnBy,
+    tollsCents,
+    distanceM,
+    fetchedAt,
+  } = value as Record<string, unknown>;
   if (typeof polyline !== 'string' || typeof fetchedAt !== 'string' || drawnBy !== provider) {
     return null;
   }
   const tolls = isTruckPathProvider(provider) && typeof tollsCents === 'number' ? tollsCents : null;
-  return { provider, polyline, tollsCents: tolls, at: fetchedAt };
+  return {
+    provider,
+    polyline,
+    tollsCents: tolls,
+    distanceM: parseDistanceM(distanceM),
+    at: fetchedAt,
+  };
 }
 
 /** A PostgREST RPC with the user's JWT. */
@@ -310,7 +328,7 @@ export async function handleTripRoutePath(request: Request, deps: Dependencies):
     const traced = async (
       provider: Trace['provider'],
       drawnBy: string,
-      draw: () => Promise<Pick<Trace, 'polyline' | 'tollsCents'> | null>,
+      draw: () => Promise<Pick<Trace, 'polyline' | 'tollsCents' | 'distanceM'> | null>,
     ): Promise<Trace | null> => {
       const key = await routePathKey(drawnBy, points);
       // A cache that fails (an error answer or no connection) costs a call
@@ -335,6 +353,7 @@ export async function handleTripRoutePath(request: Request, deps: Dependencies):
           p_polyline: drawn.polyline,
           p_provider: provider,
           p_tolls_cents: drawn.tollsCents,
+          p_distance_m: drawn.distanceM,
         });
         if (!put.ok) log.warn('route path cache write failed', { status: put.status });
       } catch (error) {
@@ -385,7 +404,7 @@ export async function handleTripRoutePath(request: Request, deps: Dependencies):
       drawers.push(() =>
         traced('google', 'google', async () => {
           if (!apiKey) return null;
-          const polyline = await fetchRoadPolyline(points, {
+          const route = await fetchGoogleRoute(points, {
             apiKey,
             fetch: deps.fetch,
             log,
@@ -393,7 +412,7 @@ export async function handleTripRoutePath(request: Request, deps: Dependencies):
             log.warn('routes request failed', { error });
             return null;
           });
-          return polyline ? { polyline, tollsCents: null } : null;
+          return route ? { ...route, tollsCents: null } : null;
         }),
       );
     }
@@ -410,6 +429,7 @@ export async function handleTripRoutePath(request: Request, deps: Dependencies):
         p_truck: forTruck ? row.truck : null,
         p_tolls_cents: trace.tollsCents,
         p_tolls_at: trace.tollsCents === null ? null : trace.at,
+        p_distance_m: trace.distanceM,
       });
       if (stored.ok) {
         // False: the trip was assigned again meanwhile; the next screen asks again.

@@ -47,8 +47,8 @@ export const adjustmentsWebCopy = {
     segmentEnds: (from: string, to: string) => `${from} → ${to}`,
     total: (km: string) => `${km} en total`,
     tolls: (amount: string) => `Casetas: ${amount}`,
-    /** The trip was assigned before routes were stored, or its pair has no corridor. */
+    /** The trip was assigned before routes were stored, or before every trip had one (X8). */
     none: 'Este viaje no tiene una ruta asignada.',
-    noneHint: 'No hay un corredor en el catálogo de carreteras para este recorrido.',
+    noneHint: 'Se asignó antes de que todos los viajes tuvieran ruta.',
   },
 } as const;

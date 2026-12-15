@@ -9,7 +9,9 @@ import { supabaseEnv } from '../env';
  * key + the session cookies). Used for Storage uploads, so large files go
  * straight to Storage instead of through a Server Action, and for Realtime
  * subscriptions (RLS applies to every event). Returns `null` when Supabase
- * is not configured.
+ * is not configured, as in the web on AWS: there uploads go through
+ * browserFileStorage, functions through browserFunctionsCaller and realtime
+ * through subscribeRealtime (AWS20).
  */
 export function createBrowserSupabase() {
   const env = supabaseEnv();

@@ -23,9 +23,8 @@ function unavailable(status: number, message: string = c.unavailable) {
  */
 export async function GET(request: NextRequest) {
   const shareId = parseShareId(request.nextUrl.searchParams.get('id'));
-  const env = supabaseEnv();
   const supabase = await createClient();
-  if (!shareId || !env || !supabase) return unavailable(404);
+  if (!shareId || !supabase) return unavailable(404);
 
   const { data, error } = await supabase.functions.invoke<{
     signedPath?: unknown;
@@ -35,7 +34,7 @@ export async function GET(request: NextRequest) {
     const status = (error as { context?: { status?: number } }).context?.status;
     return status === 429 ? unavailable(429, c.rateLimited) : unavailable(404);
   }
-  const url = sharedDocumentRedirect(env.url, data);
+  const url = sharedDocumentRedirect(supabaseEnv()?.url ?? null, data);
   if (!url) return unavailable(404);
 
   const response = NextResponse.redirect(url);

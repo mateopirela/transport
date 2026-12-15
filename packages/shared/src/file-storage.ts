@@ -143,7 +143,10 @@ export function createFileStorage({
 }: FileStorageOptions): FileStorage {
   const supabase = supabaseStorage(client);
   if (config.backend !== 'aws' || !config.signerUrl) return supabase;
-  const aws = awsStorage(client, config.signerUrl, fetchImpl ?? globalThis.fetch.bind(globalThis));
+  const aws = createSignerStorage(
+    createSignerCall({ client, signerUrl: config.signerUrl, fetch: fetchImpl }),
+    fetchImpl,
+  );
   return {
     from: (bucket) => (AWS_STORAGE_BUCKETS.includes(bucket) ? aws : supabase).from(bucket),
   };
@@ -195,35 +198,56 @@ function bodySize(body: StorageBody): number {
   return body.size;
 }
 
-interface SignerResponse {
+export interface SignerResponse {
   readonly status: number;
   readonly body: Record<string, unknown>;
 }
 
-function awsStorage(
-  client: StorageClient,
-  signerUrl: string,
-  fetchImpl: typeof fetch,
-): FileStorage {
-  async function call(payload: Record<string, unknown>): Promise<SignerResponse> {
+/** One request to the storage signer (`upload`, `confirm` or `download`). */
+export type SignerCall = (payload: Record<string, unknown>) => Promise<SignerResponse>;
+
+/** The status and JSON object of a signer answer; anything else reads as an empty object. */
+export async function readSignerResponse(response: Response): Promise<SignerResponse> {
+  const parsed: unknown = await response.json().catch(() => null);
+  const isObject = typeof parsed === 'object' && parsed !== null;
+  return { status: response.status, body: isObject ? (parsed as Record<string, unknown>) : {} };
+}
+
+/**
+ * Calls the signer with the session token of `client`; without a session it
+ * answers 401 and calls nothing. The web's server uses it alone for the
+ * browser, which never has the token (AWS20).
+ */
+export function createSignerCall(options: {
+  readonly client: StorageClient;
+  readonly signerUrl: string;
+  readonly fetch?: typeof fetch;
+}): SignerCall {
+  const { client, signerUrl } = options;
+  const fetchImpl = options.fetch ?? globalThis.fetch.bind(globalThis);
+  return async (payload) => {
     const { data } = await client.auth.getSession();
     const token = data.session?.access_token;
     if (!token) return { status: 401, body: { error: 'not_authenticated' } };
-    const response = await fetchImpl(signerUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify(payload),
-    });
-    let body: Record<string, unknown> = {};
-    try {
-      const parsed: unknown = await response.json();
-      if (typeof parsed === 'object' && parsed !== null) body = parsed as Record<string, unknown>;
-    } catch {
-      body = {};
-    }
-    return { status: response.status, body };
-  }
+    return readSignerResponse(
+      await fetchImpl(signerUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify(payload),
+      }),
+    );
+  };
+}
 
+/**
+ * Files in S3 through `call`: an upload is signed, PUT straight to S3 with
+ * `fetch` and confirmed. `call` reaches the signer (createSignerCall) or, in
+ * the web's browser, the web's own server (AWS20).
+ */
+export function createSignerStorage(
+  call: SignerCall,
+  fetchImpl: typeof fetch = globalThis.fetch.bind(globalThis),
+): FileStorage {
   function errorOf(response: SignerResponse): { data: null; error: StorageError } {
     const message = typeof response.body.error === 'string' ? response.body.error : 'storage error';
     return failure(response.status, message);

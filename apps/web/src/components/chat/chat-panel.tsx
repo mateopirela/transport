@@ -31,7 +31,7 @@ import {
   type ChatRead,
 } from '@/lib/chat/messages';
 import { chatAttachmentHref, type WebArea } from '@/lib/routing';
-import { fileStorage } from '@/lib/file-storage';
+import { browserFileStorage } from '@/lib/files/browser';
 import { subscribeRealtime } from '@/lib/realtime/browser';
 import {
   channelTopic,
@@ -226,13 +226,14 @@ export function ChatPanel({
   }
 
   async function send() {
-    const supabase = createBrowserSupabase();
-    if (!supabase) return setError(chatCopy.errors.send);
+    // The message itself goes through a server action; only the files need the browser.
+    const storage = browserFileStorage();
+    if (!storage && drafts.some((draft) => !draft.path)) return setError(chatCopy.errors.upload);
     clientMessageId.current ??= crypto.randomUUID();
     // Upload what is not uploaded yet; a retry reuses the files already there.
     const uploaded: Draft[] = [];
     for (const draft of drafts) {
-      if (draft.path) {
+      if (draft.path || !storage) {
         uploaded.push(draft);
         continue;
       }
@@ -241,7 +242,7 @@ export function ChatPanel({
         crypto.randomUUID(),
         draft.file.type as keyof typeof CHAT_ATTACHMENT_TYPES,
       );
-      const result = await fileStorage(supabase)
+      const result = await storage
         .from('chat')
         .upload(path, draft.file, { contentType: draft.file.type, upsert: false });
       if (result.error) {

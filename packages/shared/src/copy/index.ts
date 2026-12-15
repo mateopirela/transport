@@ -17,6 +17,7 @@ export * from './carrier-trips';
 export * from './carrier-web';
 export * from './catalogs';
 export * from './cognito-email';
+export * from './app-version';
 export * from './direct-publishing';
 export * from './dwell';
 export * from './client-trips';

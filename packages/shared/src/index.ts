@@ -4,6 +4,7 @@ export * from './account-checklist';
 export * from './auth';
 export * from './auth-security';
 export * from './backhaul';
+export * from './app-version';
 export * from './brokered';
 export * from './cargo-insurance';
 export * from './carrier-dashboard';

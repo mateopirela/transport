@@ -253,6 +253,9 @@ select set_eq(
     'acknowledge_trip_route',
     -- T5: lazy road trace of a trip (D31-E2), callable by who can see the trip.
     'request_trip_route_path',
+    -- Minimum version of the app (AWS17, 95_mobile_min_version): also granted to
+    -- anon (checked below); two public settings of one platform, no rows.
+    'mobile_app_requirements',
     -- Rate limits (B24).
     'consume_rate_limit',
     -- Subscription (H3): the caller's company (any one for admins) and the
@@ -306,8 +309,9 @@ select set_eq(
 select set_eq(
   $$ select p.proname::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace
      where n.nspname = 'public' and p.prosecdef and has_function_privilege('anon', p.oid, 'execute') $$,
-  array['invitation_preview', 'public_shared_load', 'public_shared_trip'],
-  'anon executes only the invitation preview and the two public share-link views'
+  -- AWS17: the minimum version of the app, read before signing in.
+  array['invitation_preview', 'public_shared_load', 'public_shared_trip', 'mobile_app_requirements'],
+  'anon executes only the invitation preview, the two public share-link views and the minimum app version'
 );
 select set_eq(
   $$ select p.proname::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace

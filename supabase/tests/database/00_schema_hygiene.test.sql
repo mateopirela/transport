@@ -56,7 +56,9 @@ select is_empty(
 -- only to a valid invitation token and returns no id (excluded below), and
 -- the two public share-link views (G7, D23) take a 256-bit token, answer a
 -- sanitized JSON and fail the same way for an unknown, expired or revoked
--- token (37_share_links). Anything else must stay closed to anon.
+-- token (37_share_links). mobile_app_requirements (AWS17) answers the minimum
+-- version of the app and its store link, nothing else (95_mobile_min_version).
+-- Anything else must stay closed to anon.
 select set_eq(
   $$
     select p.proname::text
@@ -67,8 +69,8 @@ select set_eq(
       and has_function_privilege('anon', p.oid, 'execute')
       and p.oid::regprocedure::text not in ('invitation_preview(text)')
   $$,
-  array['public_shared_load', 'public_shared_trip'],
-  'anon executes no security definer function in public besides the reviewed invitation preview and the two public share-link views'
+  array['public_shared_load', 'public_shared_trip', 'mobile_app_requirements'],
+  'anon executes no security definer function in public besides the reviewed invitation preview, the two public share-link views and the minimum app version'
 );
 
 -- anon has no privileges on the identity tables.

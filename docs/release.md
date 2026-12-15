@@ -20,7 +20,7 @@ Runbook para llevar la plataforma a `staging` y `production`, y para regresar a 
 | [deploy-staging.yml](../.github/workflows/deploy-staging.yml) | cada merge a `main` (o manual)            | migraciones → Edge Functions → web en staging                                                              |
 | [deploy-production.yml](../.github/workflows/deploy-production.yml) | cada merge a `main` | migraciones → Edge Functions → web en producción (D27; mientras no exista staging) |
 | [release.yml](../.github/workflows/release.yml)           | manual, desde `main` o un tag `v*`        | lo mismo en producción, después de la aprobación del environment `production`                              |
-| [mobile-release.yml](../.github/workflows/mobile-release.yml) | manual, desde `main` o un tag `v*`        | `eas build` del perfil elegido y, con `submit`, envío a TestFlight y a la pista interna de Play            |
+| [mobile-release.yml](../.github/workflows/mobile-release.yml) | manual, desde `main` o un tag `v*`        | `eas build` del perfil elegido y, con `submit`, envío a TestFlight y a la pista interna de Play. Con `backend` apunta la app a AWS o a Supabase ([§7.16](#716-app-con-backend-en-aws-y-versión-mínima-aws17)) |
 | [deploy-aws.yml](../.github/workflows/deploy-aws.yml) | cada merge a `main` (staging); manual (production) | CDK de `infra/` en las cuentas de AWS con OIDC (D60). Ver §7 |
 
 Los tres usan [deploy.yml](../.github/workflows/deploy.yml) o EAS. Cada grupo de secretos se revisa antes de usarse: si falta completo, se salta con un aviso; si falta a medias, el job falla (para no desplegar la mitad).
@@ -230,7 +230,7 @@ Mientras rija D27 (sin staging), producción se actualiza sola:
 
 1. Merge a `main` (con el gate D14) → **Deploy production** corre solo: migraciones → Edge Functions → web. **Deploy staging** también corre, y se salta mientras no existan sus secretos. Revisar el resumen del job (migraciones aplicadas, URL de la web).
 2. Verificar en producción: iniciar sesión en la web, abrir `/aviso-de-privacidad` y recorrer el flujo que cambió.
-3. App móvil (cuando haya cambios para las tiendas): crear el tag (`git tag v2026.10.20 && git push origin v2026.10.20`, formato `vAAAA.MM.DD[-n]`) y correr Actions → **Mobile release** sobre él, perfil `production`, `submit` activado. Al terminar el procesamiento de Apple/Google, habilitar la build para los grupos de prueba. Revisar Sentry (`production`).
+3. App móvil (cuando haya cambios para las tiendas): subir `version` en `apps/mobile/app.config.ts` ([§7.16](#716-app-con-backend-en-aws-y-versión-mínima-aws17)), crear el tag (`git tag v2026.10.20 && git push origin v2026.10.20`, formato `vAAAA.MM.DD[-n]`) y correr Actions → **Mobile release** sobre él, perfil `production`, `submit` activado. Al terminar el procesamiento de Apple/Google, habilitar la build para los grupos de prueba. Revisar Sentry (`production`).
 
 **Release production** (manual) queda como camino de recuperación: volver a desplegar un tag anterior con `migrate` desactivado (ver §5), o repetir un despliegue que falló a medias.
 
@@ -678,3 +678,76 @@ Si falla:
 | El `PUT` responde 403 | El cliente no mandó los encabezados que devolvió el firmador (todos van firmados) o la URL venció (5 minutos). En el navegador, revisar también que el origen esté en `webOrigins` de `storage-stack.ts` |
 | `confirm` responde 502 | El rol no pudo quitar la etiqueta (`s3:DeleteObjectTagging`) o PostgREST no respondió. El archivo no queda registrado; se puede repetir |
 | Una función responde `not_configured` con `STORAGE_BACKEND=aws` | No tiene `FILES_BUCKET`: lo pone CDK a las funciones con `files` en `catalog.ts` |
+
+### 7.16 App con backend en AWS y versión mínima (AWS17)
+
+#### Apuntar la app a AWS
+
+Los servidores de la app se compilan en la build. Los decide el environment de EAS del perfil: `preview` (staging) o `production`. Actions → [Mobile release](../.github/workflows/mobile-release.yml) tiene la opción `backend`:
+
+| `backend` | Qué hace antes de construir |
+| --- | --- |
+| `keep` (por defecto) | Nada: usa las variables que ya tenga EAS |
+| `aws` | Lee de la cuenta de AWS del perfil (`preview`: `transport-staging`; `production`: `transport-prod`) tres parámetros públicos de SSM y guarda en EAS las variables de abajo |
+| `supabase` | Regresa los cuatro interruptores a Supabase y Google. Las demás variables de AWS se quedan en EAS y la app no las lee |
+
+Variables que pone `aws` (públicas, visibles en EAS; las arma y valida [eas-env.ts](../apps/mobile/scripts/eas-env.ts)):
+
+| Variable | Valor |
+| --- | --- |
+| `EXPO_PUBLIC_EAS_PROJECT_ID` | Variable `EAS_PROJECT_ID` del repositorio |
+| `EXPO_PUBLIC_AUTH_BACKEND` | `cognito` |
+| `EXPO_PUBLIC_COGNITO_REGION` | `us-east-1` |
+| `EXPO_PUBLIC_COGNITO_CLIENT_ID` | `/transport/auth/mobile-client-id` |
+| `EXPO_PUBLIC_DATA_BACKEND` | `aws` |
+| `EXPO_PUBLIC_DATA_URL` | `/transport/api/url` (sirve PostgREST y las funciones de AWS15) |
+| `EXPO_PUBLIC_REALTIME_HOST` | `/transport/realtime/http-domain` |
+| `EXPO_PUBLIC_STORAGE_BACKEND` | `aws` |
+| `EXPO_PUBLIC_STORAGE_SIGNER_URL` | `<DATA_URL>/functions/v1/storage-signer` |
+| `EXPO_PUBLIC_MAPS_PROVIDER` | `aws` |
+
+Con `EXPO_PUBLIC_MAPS_PROVIDER=aws` la app no lleva las llaves de Google Maps, aunque estén en EAS: en iPhone el mapa es el de Apple y en Android se ve la ruta esquemática. El trazo por carretera sale del servidor (Amazon Location, AWS2).
+
+Con los datos en AWS la app ya no necesita `EXPO_PUBLIC_SUPABASE_URL` ni `EXPO_PUBLIC_SUPABASE_ANON_KEY`. Si están, tienen que estar las dos.
+
+El job que lee AWS asume el rol de despliegue con una política de sesión que solo permite `ssm:GetParameter` sobre esos tres parámetros, y no tiene `EXPO_TOKEN`. El job que construye tiene `EXPO_TOKEN` y no puede pedir credenciales de AWS.
+
+Lo que Mateo pone a mano, una vez por environment de EAS (`preview` y `production`), desde `apps/mobile`:
+
+```sh
+export EXPO_PUBLIC_EAS_PROJECT_ID=<variable EAS_PROJECT_ID del repositorio>
+npx eas-cli@24.14.0 login
+# URL de la web en Amplify: enlaces a los términos, enlaces compartidos y /viaje/<token>.
+npx eas-cli@24.14.0 env:create preview --name EXPO_PUBLIC_SITE_URL --value https://<web de staging> --visibility plaintext --non-interactive
+# Opcional: Sentry. El DSN es público; el token es secreto.
+npx eas-cli@24.14.0 env:create preview --name EXPO_PUBLIC_SENTRY_DSN --value <dsn> --visibility plaintext --non-interactive
+npx eas-cli@24.14.0 env:create preview --name SENTRY_AUTH_TOKEN --visibility secret   # pide el valor
+# Llaves de firma: la primera vez EAS las crea solo en modo interactivo.
+npx eas-cli@24.14.0 credentials --platform android   # perfil preview: crear el keystore
+npx eas-cli@24.14.0 credentials --platform ios       # pide la cuenta de Apple Developer
+```
+
+Build de staging sin tiendas: Actions → Mobile release → `profile = preview`, `platform = android`, `submit` desactivado, `backend = aws`, `wait` activado. El resultado del job es el de la build, y el log trae el enlace para instalar el APK. Solo corre desde `main` o un tag `v*`.
+
+#### Versión mínima
+
+Al abrir, al volver del fondo y cada 10 minutos, la app llama a la RPC pública `mobile_app_requirements` de su servidor. Si su versión es menor a la mínima de su plataforma, en lugar de todas las pantallas muestra "Actualiza la app" con el botón a la tienda. Si la llamada falla, no cambia nada: un operador sin señal no se queda fuera del viaje. Lo que guardó sin conexión sigue en el teléfono y se manda después de actualizar.
+
+Los valores son ajustes de la plataforma (`mobile.min_version_ios`, `mobile.min_version_android`, `mobile.update_url_ios`, `mobile.update_url_android`). Los cambia el admin en `/admin/ajustes`, sección "Versión de la app", y cada cambio queda en la auditoría. Vienen vacíos: no bloquean a nadie.
+
+Para obligar a actualizar:
+
+1. Subir `version` en [app.config.ts](../apps/mobile/app.config.ts) (tres números) antes de construir. Dos builds con la misma versión no se distinguen: `autoIncrement` solo cambia el número de build.
+2. Construir, enviar a la tienda y comprobar que la versión nueva ya se puede instalar.
+3. En `/admin/ajustes`, guardar el enlace de la tienda y después la versión mínima. Si la versión mínima todavía no se puede instalar, nadie entra a la app; se corrige con "Quitar" y los teléfonos la ven en 10 minutos o al tocar "Revisar otra vez".
+
+Cada servidor tiene sus propios ajustes: una build que apunta a Supabase pregunta en Supabase y una de AWS pregunta en Aurora.
+
+Si falla:
+
+| Qué falla | Qué hacer |
+| --- | --- |
+| `AWS settings` falla con `ParameterNotFound` | Los stacks de ese entorno no están desplegados: correr Deploy AWS |
+| `<VARIABLE> is missing` o `is not valid` | Un parámetro de SSM no tiene la forma esperada. El log no imprime el valor |
+| "Generating a new Keystore is not supported in --non-interactive mode" o faltan credenciales de iOS | Crear las llaves con `eas-cli credentials` (arriba) y repetir |
+| La app abre con "Falta configuración" | La build no tiene las variables de AWS ni las de Supabase: repetir con `backend = aws` |

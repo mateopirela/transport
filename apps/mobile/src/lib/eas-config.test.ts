@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import rootPackage from '../../../../package.json';
 import easJson from '../../eas.json';
 
 // Release profiles (B27): what reaches TestFlight / Play and with which EAS
@@ -10,6 +11,8 @@ interface Profile {
   environment?: string;
   developmentClient?: boolean;
   env?: Record<string, string>;
+  node?: string;
+  pnpm?: string;
 }
 interface EasJson {
   build: Record<string, Profile | undefined>;
@@ -33,6 +36,15 @@ describe('eas.json', () => {
     expect(eas.build.preview?.distribution).toBe('internal');
     expect(eas.build.preview?.environment).toBe('preview');
     expect(eas.build.preview?.env?.EXPO_PUBLIC_SENTRY_ENVIRONMENT).toBe('staging');
+  });
+
+  // The images of EAS bring older ones, and app.config.ts needs Node.js 24.
+  it('builds every profile with the Node.js and pnpm of the repository', () => {
+    expect(`pnpm@${eas.build.base?.pnpm}`).toBe(rootPackage.packageManager);
+    expect(eas.build.base?.node).toMatch(/^24\./u);
+    for (const [name, profile] of Object.entries(eas.build)) {
+      if (name !== 'base') expect(profile?.extends).toBeDefined();
+    }
   });
 
   it('submits only to internal testing (TestFlight and the Play internal track)', () => {

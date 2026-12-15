@@ -10,10 +10,10 @@ export default defineConfig({
       {
         // The platform-independent logic in src/lib (no React Native runtime):
         // storage chunking, routing, deep links, error mapping and auth flows,
-        // plus the local config plugins (plugins/).
+        // plus the local config plugins (plugins/) and the release scripts (scripts/).
         test: {
           name: 'logic',
-          include: ['src/**/*.test.ts', 'plugins/**/*.test.ts'],
+          include: ['src/**/*.test.ts', 'plugins/**/*.test.ts', 'scripts/**/*.test.ts'],
           environment: 'node',
         },
       },

@@ -48,12 +48,15 @@ export function PhoneConfirmation({
   sent: alreadySent,
   waitSeconds,
   next,
+  signsInWithPhone,
 }: {
   /** The phone the code goes to (E.164), or null to capture one. */
   phone: string | null;
   sent: boolean;
   waitSeconds: number;
   next: string | null;
+  /** An operator without an email: the phone they confirm is how they sign in (X7). */
+  signsInWithPhone: boolean;
 }) {
   const [changing, setChanging] = useState(phone === null);
   const save = async (prev: FormState, formData: FormData): Promise<FormState> => {
@@ -80,6 +83,9 @@ export function PhoneConfirmation({
                 state={state}
                 required
               />
+              {signsInWithPhone && (
+                <p className="text-footnote text-text-dim">{c.signInPhoneChanges}</p>
+              )}
             </>
           )}
         </ActionForm>

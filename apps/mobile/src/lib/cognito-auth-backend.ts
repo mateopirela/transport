@@ -1,6 +1,8 @@
 import {
   CognitoAuthError,
   encodeSignupMetadata,
+  isPhoneVerifiedInToken,
+  phoneLoginProblem,
   signupMetadataFromIdToken,
   withoutPendingCompany,
   type CognitoClient,
@@ -149,13 +151,19 @@ export function createCognitoAuthBackend(deps: {
     sendPhoneCode: (phone) =>
       attempt(async () => cognito.sendPhoneCode(await accessToken(), phone)),
 
-    verifyPhoneCode: (_phone, code) =>
+    verifyPhoneCode: (phone, code) =>
       attempt(async () => {
-        await cognito.verifyPhoneCode(await accessToken(), code);
+        const token = await accessToken();
+        // Already verified: an earlier try that stopped after this step (X7).
+        if (!isPhoneVerifiedInToken(token, phone)) await cognito.verifyPhoneCode(token, code);
         if (!accountFlows) return;
         // A new token carries the verified phone; then Postgres takes it.
         const fresh = await sessions.refreshNow();
         if (!fresh) throw new CognitoAuthError('session_expired', 'NoSession', 401, 'Signed out');
+        // X7: an operator without an email now signs in with this phone, or not yet.
+        const problem = phoneLoginProblem(fresh.accessToken);
+        if (problem)
+          throw new CognitoAuthError(problem, problem, 409, 'The sign-in did not change');
         const synced = await sync(fresh);
         if (synced.error) throw synced.error;
       }),

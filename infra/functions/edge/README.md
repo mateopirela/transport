@@ -54,7 +54,7 @@ Prueba en staging (`smoke.sh`, en cada Deploy AWS): con una sesión real de `smo
 
 `redeem-invitation` es la única que crea cuentas. Con `"DATA_BACKEND": "aws"`, `runtime.ts` le pasa `invitedAccounts` (`cognito-accounts.ts`, la API de administración de Cognito) y el handler sigue `supabase/functions/redeem-invitation/cognito-redeem.ts` en lugar de llamar a Supabase Auth. Sin `COGNITO_USER_POOL_ID` responde `not_configured`.
 
-CDK le da esa variable y cinco acciones sobre el grupo de usuarios (`INVITED_ACCOUNT_ACTIONS` en `functions-stack.ts`) por el campo `managesInvitedAccounts` de `catalog.ts`. El orden de los pasos y qué pasa cuando uno falla está en [seguridad.md](../../../docs/seguridad.md#invitaciones-con-cognito-aws22).
+CDK le da esa variable y seis acciones sobre el grupo de usuarios (`INVITED_ACCOUNT_ACTIONS` en `functions-stack.ts`) por el campo `managesInvitedAccounts` de `catalog.ts`. El orden de los pasos y qué pasa cuando uno falla está en [seguridad.md](../../../docs/seguridad.md#invitaciones-con-cognito-aws22).
 
 ## pg_cron con `aws_lambda`
 

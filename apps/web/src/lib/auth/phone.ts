@@ -7,8 +7,11 @@
 // the form.
 import {
   authErrors,
+  explainPhoneVerificationError,
+  isPhoneVerifiedInToken,
   phoneCaptureSchema,
   phoneCodeSchema,
+  phoneLoginProblem,
   phoneVerificationCopy,
   phoneVerificationError,
   RESEND_COOLDOWN_SECONDS,
@@ -67,7 +70,7 @@ export async function confirmPhoneCode(_prev: FormState, formData: FormData): Pr
   if (!status?.phone) return { error: c.errors.generic };
 
   if (!status.verified && cognitoAccountFlows()) {
-    const failed = await verifyCognitoPhoneCode(parsed.data.code);
+    const failed = await verifyCognitoPhoneCode(status.phone, parsed.data.code);
     if (failed) return failed;
   } else if (!status.verified) {
     const { error } = await supabase.auth.verifyOtp({
@@ -76,7 +79,9 @@ export async function confirmPhoneCode(_prev: FormState, formData: FormData): Pr
       type: 'phone_change',
     });
     if (error) {
-      const key = phoneVerificationError(error);
+      const key = phoneVerificationError(
+        await explainPhoneVerificationError(error, () => supabase.rpc('phone_login_taken')),
+      );
       // A wrong or expired code goes on its field; the rest, on the form.
       return key === 'code_rejected'
         ? { fieldErrors: { code: c.errors.code_rejected } }
@@ -127,12 +132,15 @@ async function sendCognitoPhoneCode(phone: string): Promise<PhoneCodeState> {
 }
 
 /** Null when the phone is confirmed in Cognito and in Postgres; the form state otherwise. */
-async function verifyCognitoPhoneCode(code: string): Promise<FormState | null> {
+async function verifyCognitoPhoneCode(phone: string, code: string): Promise<FormState | null> {
   const access = await cognitoAccess();
   const session = await access?.sessions.current().catch(() => null);
   if (!access || !session) redirect(paths.signIn);
   try {
-    await access.client.verifyPhoneCode(session.accessToken, code);
+    // Already verified: an earlier try that stopped after this step (X7).
+    if (!isPhoneVerifiedInToken(session.accessToken, phone)) {
+      await access.client.verifyPhoneCode(session.accessToken, code);
+    }
   } catch (error) {
     const key = phoneVerificationError(error as { code?: string });
     return key === 'code_rejected'
@@ -142,6 +150,9 @@ async function verifyCognitoPhoneCode(code: string): Promise<FormState | null> {
   // A new token carries the verified phone; then Postgres takes it.
   const fresh = await access.sessions.refreshNow().catch(() => null);
   if (!fresh) return { error: c.errors.generic };
+  // X7: an operator without an email now signs in with this phone, or not yet.
+  const problem = phoneLoginProblem(fresh.accessToken);
+  if (problem) return { error: c.errors[phoneVerificationError({ code: problem })] };
   const follow = await afterCognitoSignIn(access.client, fresh);
   return follow.status === 'sync_failed' ? { error: c.errors.generic } : null;
 }

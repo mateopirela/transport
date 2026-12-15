@@ -149,9 +149,31 @@ describe('AuthStack', () => {
     expect(adminGetUser[0]?.Resource).toEqual({
       'Fn::GetAtt': [expect.stringMatching(/^UserPool/u), 'Arn'],
     });
-    // Migrate user and Pre sign-up read the Supabase secret, and nothing else.
+    // X7: one trigger changes the sign-in of an operator; three look one up.
+    for (const [action, roles] of [
+      ['cognito-idp:AdminUpdateUserAttributes', ['PreToken']],
+      ['cognito-idp:ListUsers', ['PreToken', 'MigrateUser', 'PreSignUp']],
+    ] as const) {
+      const policies = (
+        Object.values(staging.template.findResources('AWS::IAM::Policy')) as Resource[]
+      ).filter((policy) => JSON.stringify(policy).includes(action));
+      expect(policies).toHaveLength(1);
+      const granted = JSON.stringify(policies[0]?.Properties.Roles);
+      expect(policies[0]?.Properties.Roles).toHaveLength(roles.length);
+      for (const role of roles) expect(granted).toContain(role);
+      expect(all.filter((s) => actionsOf(s).includes(action))[0]?.Resource).toEqual({
+        'Fn::GetAtt': [expect.stringMatching(/^UserPool/u), 'Arn'],
+      });
+    }
+    // The apps cannot write the attribute that marks such a change.
+    for (const client of Object.values(
+      staging.template.findResources('AWS::Cognito::UserPoolClient'),
+    ) as Resource[]) {
+      expect(client.Properties.WriteAttributes).not.toContain('preferred_username');
+    }
+    // Migrate user, Pre sign-up and the token trigger (X7) read the Supabase secret, and nothing else.
     const secretReads = all.filter((s) => actionsOf(s).includes('secretsmanager:GetSecretValue'));
-    expect(secretReads).toHaveLength(2);
+    expect(secretReads).toHaveLength(3);
     for (const read of secretReads) {
       expect(read.Resource).toEqual({ Ref: expect.stringMatching(/^SupabaseMigrationSecret/u) });
     }

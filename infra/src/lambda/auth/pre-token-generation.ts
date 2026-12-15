@@ -2,6 +2,7 @@ import {
   AdminGetUserCommand,
   CognitoIdentityProviderClient,
 } from '@aws-sdk/client-cognito-identity-provider';
+import { PHONE_LOGIN_CLAIM } from '../../../../packages/shared/src/phone-verification.ts';
 import {
   APP_EMAIL_CLAIM,
   APP_PHONE_CLAIM,
@@ -9,6 +10,8 @@ import {
   APP_USER_ID_CLAIM,
   isUuid,
 } from './claims.js';
+import { createPhoneLoginMover, type PhoneLoginMover } from './phone-login.js';
+import { secretLoader } from './supabase.js';
 
 /**
  * Pre token generation trigger, event version 2 (AWS7, docs/plan-aws.md §3.1).
@@ -38,6 +41,11 @@ import {
  *     (infra/postgres/compat/09_cognito_accounts.sql) writes them into
  *     auth.users, so Postgres learns of a new account and of a confirmed
  *     phone from claims Cognito signed, never from what the app sends.
+ *
+ * Before that, an operator without an email whose verified phone is another
+ * one starts signing in with it (X7, phone-login.ts): `app_email` is then the
+ * new one. When another account has it, `app_phone_login` = `taken` says so to
+ * the apps, only for their message.
  *
  * Any doubt fails closed: no valid id means no token, and a failed lookup
  * means `aal1`.
@@ -101,7 +109,10 @@ export function verifiedContact(attributes: Record<string, string>): Record<stri
  */
 export const AAL2_SOURCES: ReadonlySet<string> = new Set(['TokenGeneration_Authentication']);
 
-export function createPreTokenHandler(lookupMfa: MfaSettingsLookup) {
+export function createPreTokenHandler(
+  lookupMfa: MfaSettingsLookup,
+  movePhoneLogin: PhoneLoginMover = async () => ({ status: 'unchanged' }),
+) {
   return async (event: PreTokenGenerationV2Event): Promise<PreTokenGenerationV2Event> => {
     const appUserId = platformUserId(event.request.userAttributes);
 
@@ -118,6 +129,17 @@ export function createPreTokenHandler(lookupMfa: MfaSettingsLookup) {
       }
     }
 
+    const { userAttributes } = event.request;
+    const login = await movePhoneLogin({
+      userPoolId: event.userPoolId,
+      username: event.userName,
+      userId: appUserId,
+      attributes: userAttributes,
+    });
+    const contact = verifiedContact(
+      login.status === 'moved' ? { ...userAttributes, email: login.email } : userAttributes,
+    );
+
     event.response = {
       claimsAndScopeOverrideDetails: {
         idTokenGeneration: { claimsToAddOrOverride: { [APP_USER_ID_CLAIM]: appUserId } },
@@ -126,7 +148,8 @@ export function createPreTokenHandler(lookupMfa: MfaSettingsLookup) {
             role: 'authenticated',
             [APP_USER_ID_CLAIM]: appUserId,
             aal,
-            ...verifiedContact(event.request.userAttributes),
+            ...contact,
+            ...(login.status === 'taken' ? { [PHONE_LOGIN_CLAIM]: 'taken' } : {}),
           },
         },
       },
@@ -137,9 +160,16 @@ export function createPreTokenHandler(lookupMfa: MfaSettingsLookup) {
 
 const client = new CognitoIdentityProviderClient({});
 
-export const handler = createPreTokenHandler(async (userPoolId, userName) => {
-  const user = await client.send(
-    new AdminGetUserCommand({ UserPoolId: userPoolId, Username: userName }),
-  );
-  return user.UserMFASettingList ?? [];
-});
+export const handler = createPreTokenHandler(
+  async (userPoolId, userName) => {
+    const user = await client.send(
+      new AdminGetUserCommand({ UserPoolId: userPoolId, Username: userName }),
+    );
+    return user.UserMFASettingList ?? [];
+  },
+  createPhoneLoginMover({
+    client,
+    fetch: (...args) => fetch(...args),
+    loadConfig: secretLoader(process.env.SUPABASE_SECRET_ARN),
+  }),
+);

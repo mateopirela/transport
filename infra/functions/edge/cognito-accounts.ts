@@ -1,6 +1,6 @@
 // The accounts of invited operators in the Cognito user pool (AWS22), for
 // supabase/functions/redeem-invitation/cognito-redeem.ts. The admin API with
-// the function's own role: five actions, on our pool only
+// the function's own role: six actions, on our pool only
 // (INVITED_ACCOUNT_ACTIONS in functions-stack.ts).
 //
 // Accounts are found by email and, from then on, named by Cognito's own
@@ -27,6 +27,7 @@ import {
 } from '../../../supabase/functions/redeem-invitation/cognito-redeem.ts';
 import { APP_USER_ID_ATTRIBUTE } from '../../src/lambda/auth/claims.js';
 import { ACCOUNT_IN_SUPABASE } from '../../src/lambda/auth/account-in-supabase.js';
+import { findMovedLogin } from '../../src/lambda/auth/phone-login.js';
 import { INVITED_OPERATOR_FLOW, INVITED_OPERATOR_METADATA_KEY } from './invited-operator.ts';
 
 /** The part of the SDK client this uses (a fake in the tests). */
@@ -94,6 +95,11 @@ export function createInvitedAccounts(client: CognitoSend, userPoolId: string): 
           createdAt: user.UserCreateDate.getTime(),
         };
       }),
+
+    findMoved: (userId) =>
+      run('ListUsers', () =>
+        findMovedLogin(client, userPoolId, userId, AbortSignal.timeout(TIMEOUT_MS)),
+      ),
 
     create: ({ email, userId, fullName, checkSupabase }) =>
       run('AdminCreateUser', async () => {

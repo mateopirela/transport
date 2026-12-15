@@ -40,7 +40,7 @@ export default function VerifyPhone() {
     return (
       <CapturePhone
         userId={session.user.id}
-        keepsSignInPhone={isPhoneAuthEmail(session.user.email)}
+        signsInWithPhone={isPhoneAuthEmail(session.user.email)}
         onSaved={() => setChanging(false)}
         onKeep={phone === null ? undefined : () => setChanging(false)}
       />
@@ -59,13 +59,13 @@ function SignOut() {
 
 function CapturePhone({
   userId,
-  keepsSignInPhone,
+  signsInWithPhone,
   onSaved,
   onKeep,
 }: {
   userId: string;
-  /** An operator without an email: the phone of the invitation is how they sign in. */
-  keepsSignInPhone: boolean;
+  /** An operator without an email: the phone they confirm is how they sign in (X7). */
+  signsInWithPhone: boolean;
   onSaved: () => void;
   /** Back to the code of the phone the account has; absent when it has none. */
   onKeep: (() => void) | undefined;
@@ -115,7 +115,7 @@ function CapturePhone({
             textContentType="telephoneNumber"
           />
         </Group>
-        {keepsSignInPhone ? <Footnote>{appPhoneCopy.signInPhoneStays}</Footnote> : null}
+        {signsInWithPhone ? <Footnote>{copy.signInPhoneChanges}</Footnote> : null}
         {onKeep ? (
           <Button label={appPhoneCopy.keepCurrent} variant="plain" onPress={onKeep} />
         ) : null}

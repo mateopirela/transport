@@ -268,6 +268,7 @@ describe('createLambdaHandler', () => {
   it('gives the accounts of Cognito only with the data on AWS (AWS22)', async () => {
     const accounts = {
       find: vi.fn(),
+      findMoved: vi.fn(),
       create: vi.fn(),
       setPassword: vi.fn(),
       signOutEverywhere: vi.fn(),

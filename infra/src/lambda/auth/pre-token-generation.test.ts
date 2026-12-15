@@ -131,6 +131,38 @@ describe('pre token generation', () => {
     ).toEqual({ app_user_id: COGNITO_SUB });
   });
 
+  it('carries the new sign-in of an operator, or that it is taken (X7)', async () => {
+    const attributes = {
+      sub: COGNITO_SUB,
+      'custom:app_user_id': SUPABASE_ID,
+      email: '528110000013@tel.transport.invalid',
+      email_verified: 'true',
+      phone_number: '+528110000099',
+      phone_number_verified: 'true',
+    };
+    const email = '528110000099@tel.transport.invalid';
+    const move = vi.fn(async () => ({ status: 'moved' as const, email }));
+    const refresh = event(attributes, 'TokenGeneration_RefreshTokens');
+    const moved = await createPreTokenHandler(async () => [], move)(refresh);
+    expect(move).toHaveBeenCalledWith({
+      userPoolId: 'us-east-1_pool',
+      username: COGNITO_SUB,
+      userId: SUPABASE_ID,
+      attributes,
+    });
+    expect(access(moved)).toMatchObject({ app_email: email, app_phone: '+528110000099' });
+    expect(access(moved)).not.toHaveProperty('app_phone_login');
+
+    for (const status of ['taken', 'pending', 'unchanged'] as const) {
+      const same = await createPreTokenHandler(
+        async () => [],
+        async () => ({ status }),
+      )(event(attributes));
+      expect(access(same)?.app_email).toBe(attributes.email);
+      expect(access(same)?.app_phone_login).toBe(status === 'taken' ? 'taken' : undefined);
+    }
+  });
+
   it('never issues the role of the platform or a token without a user', async () => {
     const handler = createPreTokenHandler(async () => []);
     const result = await handler(event({ sub: COGNITO_SUB, 'custom:role': 'admin' }));

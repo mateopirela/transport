@@ -20,6 +20,7 @@ const CONFIG: SupabaseAuthConfig = {
 function event(email: string, triggerSource = 'PreSignUp_SignUp'): PreSignUpEvent {
   return {
     triggerSource,
+    userPoolId: 'us-east-1_pool',
     userName: email,
     request: { userAttributes: { email } },
     response: { autoConfirmUser: false, autoVerifyEmail: false, autoVerifyPhone: false },
@@ -32,8 +33,13 @@ const users = (list: unknown[], status = 200) =>
 function handlerWith(
   fetchMock: ReturnType<typeof users>,
   loadConfig: () => Promise<SupabaseAuthConfig | null> = async () => CONFIG,
+  hasMovedLogin: (pool: string, id: string) => Promise<boolean> = async () => false,
 ) {
-  return createPreSignUpHandler({ fetch: fetchMock as unknown as typeof fetch, loadConfig });
+  return createPreSignUpHandler({
+    fetch: fetchMock as unknown as typeof fetch,
+    loadConfig,
+    hasMovedLogin,
+  });
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -70,6 +76,7 @@ describe('pre sign-up', () => {
       createPreSignUpHandler({
         fetch: offline as unknown as typeof fetch,
         loadConfig: async () => CONFIG,
+        hasMovedLogin: async () => false,
       })(event('ana@example.com')),
     ).rejects.toThrow(SIGN_UP_UNAVAILABLE);
     const noKey = users([]);
@@ -109,6 +116,32 @@ describe('pre sign-up', () => {
     await expect(handlerWith(users([]))(operator)).resolves.toBeDefined();
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     await expect(handlerWith(users([], 500))(operator)).rejects.toThrow(SIGN_UP_UNAVAILABLE);
+  });
+
+  it('gives an invited operator a number whose Supabase account left it (X7)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const email = '528110000013@tel.transport.invalid';
+    const operator = event(email, 'PreSignUp_AdminCreateUser');
+    operator.request.clientMetadata = { [INVITED_OPERATOR_METADATA_KEY]: INVITED_OPERATOR_FLOW };
+    const moved = vi.fn(async () => true);
+    const config = async () => CONFIG;
+    await expect(
+      handlerWith(users([{ id: 'x', email }]), config, moved)(operator),
+    ).resolves.toBeDefined();
+    expect(moved).toHaveBeenCalledWith('us-east-1_pool', 'x');
+    await expect(
+      handlerWith(users([{ id: 'x', email }]), config, async () => Promise.reject(new Error('x')))(
+        operator,
+      ),
+    ).rejects.toThrow(SIGN_UP_UNAVAILABLE);
+    // Only for the operators of redeem-invitation.
+    await expect(
+      handlerWith(
+        users([{ id: 'x', email: 'ana@example.com' }]),
+        config,
+        moved,
+      )(event('ana@example.com')),
+    ).rejects.toThrow(ACCOUNT_IN_SUPABASE);
   });
 
   it('lets nobody sign up with the synthetic email of a phone (AWS22)', async () => {

@@ -1,4 +1,7 @@
+import { CognitoIdentityProviderClient } from '@aws-sdk/client-cognito-identity-provider';
+import { isPhoneAuthEmail } from '../../../../packages/shared/src/phone.ts';
 import { APP_USER_ID_ATTRIBUTE, isUuid } from './claims.js';
+import { findMovedLogin } from './phone-login.js';
 import {
   findSupabaseUserByEmail,
   hasVerifiedFactor,
@@ -34,7 +37,10 @@ export { parseSupabaseSecret, type SupabaseAuthConfig } from './supabase.js';
  *     never confirmed, or without the service role key;
  *   - accounts with a second factor (the admin and Logística, D46): Cognito
  *     would create them without TOTP and whoever knows the password could
- *     enroll their own. They are moved by hand (docs/release.md §7.6).
+ *     enroll their own. They are moved by hand (docs/release.md §7.6);
+ *   - the old number of an operator without an email who already signs in
+ *     here with another one (X7): Supabase still has it with the same
+ *     password, and moving it would bring the number back.
  *
  * The password, the tokens and the event are never logged.
  */
@@ -65,6 +71,8 @@ export interface MigrateUserDeps {
   /** null while the secret has no values (the trigger then refuses everyone). */
   loadConfig: () => Promise<SupabaseAuthConfig | null>;
   fetch: typeof fetch;
+  /** Whether the account with this platform id changed its phone sign-in here (X7). */
+  hasMovedLogin: (userPoolId: string, userId: string) => Promise<boolean>;
   /** Cognito waits 5 seconds for a trigger; Supabase gets less than that. */
   timeoutMs?: number;
 }
@@ -130,6 +138,19 @@ export function attributesOf(
 export function createMigrateUserHandler(deps: MigrateUserDeps) {
   const timeoutMs = deps.timeoutMs ?? 3500;
 
+  async function refuseMovedLogin(event: MigrateUserEvent, user: SupabaseUser): Promise<void> {
+    if (typeof user.email !== 'string' || !isPhoneAuthEmail(user.email)) return;
+    let moved: boolean;
+    try {
+      if (!event.userPoolId || typeof user.id !== 'string') throw new Error('Incomplete account');
+      moved = await deps.hasMovedLogin(event.userPoolId, user.id);
+    } catch (error) {
+      console.warn('The phone sign-in could not be checked', (error as Error).name);
+      throw new Error('Bad credentials', { cause: error });
+    }
+    if (moved) throw new Error('Bad credentials');
+  }
+
   async function forgotPassword(event: MigrateUserEvent): Promise<MigrateUserEvent> {
     const login = loginOf(event.userName);
     // Recovery is by email (the forms ask for one).
@@ -148,6 +169,7 @@ export function createMigrateUserHandler(deps: MigrateUserDeps) {
     if (hasVerifiedFactor(user)) {
       throw new Error('Accounts with a second factor are moved by an administrator');
     }
+    await refuseMovedLogin(event, user);
     event.response.userAttributes = attributesOf(login, user);
     event.response.messageAction = 'SUPPRESS';
     event.response.forceAliasCreation = false;
@@ -199,6 +221,8 @@ export function createMigrateUserHandler(deps: MigrateUserDeps) {
       throw new Error('Accounts with a second factor are moved by an administrator');
     }
 
+    await refuseMovedLogin(event, user);
+
     const attributes = attributesOf(login, user);
     event.response.userAttributes = attributes;
     // The password Supabase just accepted keeps working, even if it predates
@@ -211,7 +235,11 @@ export function createMigrateUserHandler(deps: MigrateUserDeps) {
   };
 }
 
+const cognito = new CognitoIdentityProviderClient({});
+
 export const handler = createMigrateUserHandler({
+  hasMovedLogin: async (userPoolId, userId) =>
+    (await findMovedLogin(cognito, userPoolId, userId, AbortSignal.timeout(1000))) !== null,
   fetch: (...args) => fetch(...args),
   loadConfig: secretLoader(process.env.SUPABASE_SECRET_ARN),
 });

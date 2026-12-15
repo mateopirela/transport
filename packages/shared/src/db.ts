@@ -5649,6 +5649,8 @@ export interface Database {
       };
       owner_operator_id: { Args: { p_company_id: string }; Returns: string };
       owner_operator_ready: { Args: { p_company_id: string }; Returns: boolean };
+      phone_login_email: { Args: { p_phone: string }; Returns: string };
+      phone_login_taken: { Args: Record<PropertyKey, never>; Returns: boolean };
       phone_verification_required: { Args: Record<PropertyKey, never>; Returns: boolean };
       pipeline_changelog: {
         Args: { p_limit?: number; p_offset?: number };

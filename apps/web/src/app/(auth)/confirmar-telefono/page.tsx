@@ -12,7 +12,7 @@ import { AuthCard } from '@/components/auth-card';
 import { PhoneConfirmation } from '@/components/phone-confirmation';
 import { Notice } from '@/components/ui/notice';
 import { textLink } from '@/components/page-section';
-import { phoneCodeProgress, readPhoneStatus } from '@/lib/auth/phone-status';
+import { phoneCodeProgress, readPhoneStatus, signsInWithPhone } from '@/lib/auth/phone-status';
 import { paths, safeNextPath } from '@/lib/routing';
 import { requireAccess } from '@/lib/session';
 import { createClient } from '@/lib/supabase/server';
@@ -31,9 +31,10 @@ export default async function ConfirmPhonePage({ searchParams }: PageProps<'/con
   const viewer = await requireAccess(paths.confirmPhone);
   const { next } = await searchParams;
   const supabase = await createClient();
-  const [status, support] = await Promise.all([
+  const [status, support, byPhone] = await Promise.all([
     supabase ? readPhoneStatus(supabase) : null,
     loadSupportSettings(),
+    supabase ? signsInWithPhone(supabase) : false,
   ]);
   const phone = viewer.phoneStep === 'capture' ? null : (status?.phone ?? null);
   const progress =
@@ -64,6 +65,7 @@ export default async function ConfirmPhonePage({ searchParams }: PageProps<'/con
           phone={phone}
           sent={progress.sent}
           waitSeconds={progress.waitSeconds}
+          signsInWithPhone={byPhone}
           next={safeNextPath(typeof next === 'string' ? next : null)}
         />
       ) : (

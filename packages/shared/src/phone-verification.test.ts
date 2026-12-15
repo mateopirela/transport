@@ -1,10 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { phoneVerificationCopy } from './copy/identity';
 import { USER_ROLES } from './enums';
 import {
+  explainPhoneVerificationError,
   isPhoneNotConfirmedError,
+  isPhoneVerifiedInToken,
   parseAccountPhoneStatus,
+  pendingPhoneLogin,
+  phoneLoginProblem,
   phoneVerificationError,
   phoneVerificationStep,
 } from './phone-verification';
@@ -102,5 +106,55 @@ describe('the forms', () => {
     expect(phoneVerificationCopy.sms('123456')).toMatch(/^123456 /u);
     expect(phoneVerificationCopy.sms('123456')).not.toMatch(/https?:|www\./u);
     expect(phoneVerificationCopy.sms('123456').length).toBeLessThanOrEqual(160);
+  });
+});
+
+describe('the phone an operator without an email signs in with (X7)', () => {
+  const OLD = '528110000013@tel.transport.invalid';
+  const NEW_PHONE = '+528110000099';
+  const token = (claims: object) => `h.${btoa(JSON.stringify(claims))}.s`;
+
+  it('is another one only for a synthetic email and a verified phone', () => {
+    const target = '528110000099@tel.transport.invalid';
+    expect(pendingPhoneLogin(OLD, NEW_PHONE)).toBe(target);
+    // The old mobile prefix is the same number, as the sign-in field reads it.
+    expect(pendingPhoneLogin(OLD, '+5218110000099')).toBe(target);
+    expect(pendingPhoneLogin(OLD.toUpperCase(), '+528110000013')).toBeNull();
+    expect(pendingPhoneLogin('ana@example.com', NEW_PHONE)).toBeNull();
+    expect(pendingPhoneLogin(OLD, null)).toBeNull();
+    expect(pendingPhoneLogin(null, NEW_PHONE)).toBeNull();
+  });
+
+  it('says with a Cognito token whether it changed', () => {
+    const claims = { app_email: OLD, app_phone: NEW_PHONE };
+    expect(phoneLoginProblem(token(claims))).toBe('phone_login_pending');
+    expect(phoneLoginProblem(token({ ...claims, app_phone_login: 'taken' }))).toBe(
+      'phone_login_taken',
+    );
+    expect(phoneLoginProblem(token({ ...claims, app_phone: '+528110000013' }))).toBeNull();
+    expect(phoneLoginProblem(token({ ...claims, app_email: 'ana@example.com' }))).toBeNull();
+    expect(phoneLoginProblem('broken')).toBeNull();
+    expect(phoneVerificationError({ code: 'phone_login_taken' })).toBe('login_phone_taken');
+    expect(phoneVerificationError({ code: 'phone_login_pending' })).toBe('login_phone_pending');
+  });
+
+  it('knows a phone Cognito already verified', () => {
+    expect(isPhoneVerifiedInToken(token({ app_phone: NEW_PHONE }), NEW_PHONE)).toBe(true);
+    expect(isPhoneVerifiedInToken(token({ app_phone: PHONE }), NEW_PHONE)).toBe(false);
+    expect(isPhoneVerifiedInToken(token({}), NEW_PHONE)).toBe(false);
+  });
+
+  it('asks why only when Supabase Auth did not say', async () => {
+    const refused = { code: 'unexpected_failure', status: 500 };
+    const asked = vi.fn(async () => ({ data: true as boolean | null }));
+    expect(await explainPhoneVerificationError(refused, asked)).toEqual({
+      code: 'phone_login_taken',
+    });
+    const wrong = { code: 'otp_expired', status: 403 };
+    expect(await explainPhoneVerificationError(wrong, asked)).toBe(wrong);
+    expect(asked).toHaveBeenCalledTimes(1);
+    for (const answer of [async () => ({ data: false }), async () => Promise.reject(new Error())]) {
+      expect(await explainPhoneVerificationError(refused, answer)).toBe(refused);
+    }
   });
 });

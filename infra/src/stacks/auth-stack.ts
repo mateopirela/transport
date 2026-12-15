@@ -154,7 +154,10 @@ export class AuthStack extends Stack {
     this.preTokenFunction = this.triggerFunction('PreTokenGeneration', 'pre-token-generation.ts', {
       description: 'Cognito pre token generation: role, app_user_id and aal claims (AWS7)',
       settings,
+      environment: { SUPABASE_SECRET_ARN: this.supabaseSecret.secretArn },
     });
+    // X7: whether an operator still only in Supabase has the new phone.
+    this.supabaseSecret.grantRead(this.preTokenFunction);
     this.migrateUserFunction = this.triggerFunction('MigrateUser', 'migrate-user.ts', {
       description: 'Cognito migrate user: checks the password against Supabase Auth (AWS7)',
       settings,
@@ -329,6 +332,29 @@ export class AuthStack extends Stack {
       statements: [
         new iam.PolicyStatement({
           actions: ['cognito-idp:AdminGetUser'],
+          resources: [this.userPool.userPoolArn],
+        }),
+      ],
+    });
+    // X7 (phone-login.ts): the pre token trigger changes the sign-in of an
+    // operator without an email to the phone Cognito verified; the three of
+    // them ask whether an account already did.
+    new iam.Policy(this, 'PreTokenMovePhoneLogin', {
+      roles: [this.preTokenFunction.role as iam.IRole],
+      statements: [
+        new iam.PolicyStatement({
+          actions: ['cognito-idp:AdminUpdateUserAttributes'],
+          resources: [this.userPool.userPoolArn],
+        }),
+      ],
+    });
+    new iam.Policy(this, 'FindMovedPhoneLogins', {
+      roles: [this.preTokenFunction, this.migrateUserFunction, this.preSignUpFunction].map(
+        (fn) => fn.role as iam.IRole,
+      ),
+      statements: [
+        new iam.PolicyStatement({
+          actions: ['cognito-idp:ListUsers'],
           resources: [this.userPool.userPoolArn],
         }),
       ],

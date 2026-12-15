@@ -4,9 +4,6 @@
 
 /** Confirming the phone in the app (D15-E4). */
 export const appPhoneCopy = {
-  /** An operator without an email signs in with the phone of the invitation. */
-  signInPhoneStays:
-    'Aunque cambies el teléfono aquí, sigues entrando con el que registraste al crear tu cuenta.',
   keepCurrent: 'Volver sin cambiarlo',
 } as const;
 

@@ -18,6 +18,7 @@ function event(
 ) {
   return {
     triggerSource,
+    userPoolId: 'us-east-1_pool',
     userName,
     request: { password },
     response: {},
@@ -33,10 +34,17 @@ function supabase(status: number, body: unknown) {
 
 const session = (user: Record<string, unknown>) => ({ access_token: 'supabase-token', user });
 
-function handlerWith(fetchMock: ReturnType<typeof supabase>, config = CONFIG) {
+const neverMoved = async () => false;
+
+function handlerWith(
+  fetchMock: ReturnType<typeof supabase>,
+  config = CONFIG,
+  hasMovedLogin: (pool: string, id: string) => Promise<boolean> = neverMoved,
+) {
   return createMigrateUserHandler({
     fetch: fetchMock as unknown as typeof fetch,
     loadConfig: async () => config,
+    hasMovedLogin,
   });
 }
 
@@ -168,6 +176,7 @@ describe('migrate user', () => {
     const handler = createMigrateUserHandler({
       fetch: fetchMock as unknown as typeof fetch,
       loadConfig: async () => null,
+      hasMovedLogin: neverMoved,
     });
     await expect(handler(event('ana@example.com', 'secreta123'))).rejects.toThrow(
       /not configured/u,
@@ -191,6 +200,28 @@ describe('migrate user', () => {
     ).rejects.toThrow('Bad credentials');
   });
 
+  it('never brings back the old number of an operator who changed it here (X7)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const email = '528110000013@tel.transport.invalid';
+    const answer = () => supabase(200, session({ id: ID, email, email_confirmed_at: NOW }));
+    const moved = vi.fn(async () => true);
+    const old = event(email, 'camion2026');
+    await expect(handlerWith(answer(), CONFIG, moved)(old)).rejects.toThrow('Bad credentials');
+    expect(moved).toHaveBeenCalledWith('us-east-1_pool', ID);
+    // In doubt, no account either.
+    const down = async () => Promise.reject(new Error('timeout'));
+    await expect(handlerWith(answer(), CONFIG, down)(old)).rejects.toThrow('Bad credentials');
+    // One who did not change it moves as always; a real email is not asked about.
+    expect((await handlerWith(answer())(old)).response.userAttributes?.email).toBe(email);
+    const real = vi.fn(async () => true);
+    await handlerWith(
+      supabase(200, session({ id: ID, email: 'ana@example.com', email_confirmed_at: NOW })),
+      CONFIG,
+      real,
+    )(event('ana@example.com', 'secreta123'));
+    expect(real).not.toHaveBeenCalled();
+  });
+
   it('keeps a password that predates the current policy', async () => {
     const weak = await handlerWith(
       supabase(200, session({ id: ID, email: 'ana@example.com', email_confirmed_at: NOW })),
@@ -203,11 +234,22 @@ describe('migrate user at password recovery (AWS12)', () => {
   const FULL = { ...CONFIG, serviceRoleKey: 'service-key' };
   const lookup = (users: unknown[], status = 200) =>
     vi.fn(async () => new Response(JSON.stringify({ users }), { status }));
-  const recovery = (fetchMock: ReturnType<typeof lookup>, userName = 'Ana@Example.com') =>
+  const recovery = (
+    fetchMock: ReturnType<typeof lookup>,
+    userName = 'Ana@Example.com',
+    hasMovedLogin: (pool: string, id: string) => Promise<boolean> = neverMoved,
+  ) =>
     createMigrateUserHandler({
       fetch: fetchMock as unknown as typeof fetch,
       loadConfig: async () => FULL,
+      hasMovedLogin,
     })(event(userName, undefined, 'UserMigration_ForgotPassword'));
+
+  it('nor brings back the old number of an operator at recovery (X7)', async () => {
+    const email = '528110000013@tel.transport.invalid';
+    const fetchMock = lookup([{ id: ID, email, email_confirmed_at: NOW }]);
+    await expect(recovery(fetchMock, email, async () => true)).rejects.toThrow();
+  });
 
   it('moves an account found with the admin API, with its confirmed email', async () => {
     const fetchMock = lookup([

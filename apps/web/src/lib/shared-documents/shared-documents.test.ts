@@ -47,6 +47,9 @@ describe('shared document links', () => {
   it('redirects to the presigned S3 URL of the documents folder (AWS14)', () => {
     const s3 = `https://files-abc.s3.us-east-1.amazonaws.com/documents/c/company/c/${SHARE}.pdf?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature=abc`;
     expect(sharedDocumentRedirect('https://ref.supabase.co', { signedUrl: s3 })).toBe(s3);
+    // Without Supabase (the web on AWS, AWS20) only S3 is possible.
+    expect(sharedDocumentRedirect(null, { signedUrl: s3 })).toBe(s3);
+    expect(sharedDocumentRedirect(null, { signedPath: SIGNED })).toBeNull();
     // The Supabase answer still works.
     expect(sharedDocumentRedirect('https://ref.supabase.co', { signedPath: SIGNED })).toBe(
       `https://ref.supabase.co${SIGNED}`,

@@ -17,7 +17,7 @@ export function RoutePathRequest({ tripId }: { tripId: string }) {
   const router = useRouter();
   useEffect(() => {
     let cancelled = false;
-    // Supabase, or the Lambda behind CloudFront when data is on AWS (AWS15).
+    // Supabase, or the Lambda through this site's server when data is on AWS (AWS20).
     void browserFunctionsCaller()
       .then((supabase) =>
         supabase?.functions.invoke<{ source?: string }>('trip-route-path', { body: { tripId } }),

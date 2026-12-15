@@ -39,13 +39,16 @@ const S3_HOST = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]\.s3\.[a-z0-9-]+\.amazonaws\.c
  * Supabase signed path (`signedPath`) or, with files in S3 (AWS14), the
  * presigned S3 URL (`signedUrl`). An S3 URL is accepted only over https, on
  * an S3 host, inside the `documents` folder and signed; anything else is
- * refused, so the redirect never goes anywhere else.
+ * refused, so the redirect never goes anywhere else. Without Supabase
+ * (`supabaseUrl` null, the web on AWS) only the S3 URL is possible.
  */
 export function sharedDocumentRedirect(
-  supabaseUrl: string,
+  supabaseUrl: string | null,
   answer: { signedPath?: unknown; signedUrl?: unknown } | null | undefined,
 ): string | null {
-  if (answer?.signedUrl === undefined) return signedDocumentUrl(supabaseUrl, answer?.signedPath);
+  if (answer?.signedUrl === undefined) {
+    return supabaseUrl ? signedDocumentUrl(supabaseUrl, answer?.signedPath) : null;
+  }
   if (typeof answer.signedUrl !== 'string') return null;
   try {
     const url = new URL(answer.signedUrl);

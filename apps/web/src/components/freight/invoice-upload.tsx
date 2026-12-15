@@ -103,9 +103,9 @@ function uploadThroughS3(
 /**
  * Uploads a trip's CFDI (I5): the XML and the PDF go straight from the
  * browser to the Edge Function of the direction (validate-carrier-cfdi or
- * issue-client-cfdi), with the user's session (on AWS, the Lambda at
- * `<DATA_URL>/functions/v1/<name>` with the Cognito token, AWS15; with the
- * files on AWS, straight to S3 first, AWS14). The function validates the XML
+ * issue-client-cfdi), with the user's session. On AWS the files go straight
+ * to S3 (AWS14) and this site's server calls the Lambda, because only it has
+ * the Cognito token (AWS20). The function validates the XML
  * and says every rule that failed; on success the page refreshes, so the
  * list shows the invoice.
  */
@@ -134,7 +134,7 @@ export function InvoiceUpload({
     body.set('tripId', tripId);
     if (xml instanceof File && xml.size > 0) body.set('xml', xml);
     if (pdf instanceof File && pdf.size > 0) body.set('pdf', pdf);
-    // Supabase, or the Lambdas behind CloudFront when data is on AWS (AWS15).
+    // Supabase, or the Lambdas through this site's server when data is on AWS (AWS20).
     const supabase = await browserFunctionsCaller();
     if (!supabase) return setErrors([authErrors.notConfigured]);
 

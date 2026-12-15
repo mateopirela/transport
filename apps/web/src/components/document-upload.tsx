@@ -19,8 +19,7 @@ import { IneQrReader } from '@/components/ine-qr-reader';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { fileStorage } from '@/lib/file-storage';
-import { createBrowserSupabase } from '@/lib/supabase/browser';
+import { browserFileStorage } from '@/lib/files/browser';
 import { registerDocument } from '@/lib/verification/actions';
 
 const c = onboardingCopy.documents;
@@ -73,8 +72,8 @@ export function DocumentUpload({
     const issue = documentFileIssue(file);
     if (issue) return setError(documentFileIssueMessages[issue]);
     if (requiresExpiry && !expiresOn) return setError(onboardingCopy.errors.expiryRequired);
-    const supabase = createBrowserSupabase();
-    if (!supabase) return setError(authErrors.notConfigured);
+    const storage = browserFileStorage();
+    if (!storage) return setError(authErrors.notConfigured);
 
     const storagePath = documentStoragePath({
       companyId,
@@ -83,7 +82,7 @@ export function DocumentUpload({
       fileId: crypto.randomUUID(),
       mimeType: file.type,
     });
-    const uploaded = await fileStorage(supabase)
+    const uploaded = await storage
       .from('documents')
       .upload(storagePath, file, { contentType: file.type, upsert: false });
     if (uploaded.error) return setError(onboardingCopy.errors.upload);

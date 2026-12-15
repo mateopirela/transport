@@ -1,62 +1,87 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-type Selected =
-  { backend: 'supabase' } | { backend: 'aws'; target: { url: string; accessToken: string } | null };
-const target = vi.hoisted(() => ({
-  value: { backend: 'supabase' } as Selected | Error,
+const server = vi.hoisted(() => ({
+  backend: { backend: 'supabase' } as { backend: 'supabase' } | { backend: 'aws'; url: string },
+  fails: false,
 }));
 vi.mock('./actions', () => ({
   functionsBackend: () =>
-    target.value instanceof Error ? Promise.reject(target.value) : Promise.resolve(target.value),
+    server.fails ? Promise.reject(new Error('network')) : Promise.resolve(server.backend),
 }));
 vi.mock('../supabase/browser', () => ({ createBrowserSupabase: () => ({ kind: 'supabase' }) }));
 
-import { browserFunctionsCaller } from './browser';
+import { browserFunctionsCaller, publicFunctionsCaller } from './browser';
+
+const onAws = { backend: 'aws', url: 'https://d1.cloudfront.net' } as const;
+
+function stubFetch(answer: () => Response) {
+  const send = vi.fn((_input: RequestInfo | URL, _init?: RequestInit) => Promise.resolve(answer()));
+  vi.stubGlobal('fetch', send);
+  return send;
+}
 
 describe('browserFunctionsCaller', () => {
   afterEach(() => {
-    target.value = { backend: 'supabase' };
+    server.backend = { backend: 'supabase' };
+    server.fails = false;
     vi.unstubAllGlobals();
   });
 
-  it('never falls back to Supabase when data is on AWS without a session', async () => {
-    target.value = { backend: 'aws', target: null };
-    expect(await browserFunctionsCaller()).toBeNull();
-  });
-
   it('does not call anything when the server cannot say which backend is in use', async () => {
-    target.value = new Error('network');
+    server.fails = true;
     expect(await browserFunctionsCaller()).toBeNull();
+    expect(await publicFunctionsCaller()).toBeNull();
   });
 
   it('keeps the Supabase browser client while data is not on AWS', async () => {
     expect(await browserFunctionsCaller()).toEqual({ kind: 'supabase' });
+    expect(await publicFunctionsCaller()).toEqual({ kind: 'supabase' });
   });
 
-  it('calls <DATA_URL>/functions/v1/<name> with the Cognito token on AWS (AWS15)', async () => {
-    target.value = {
-      backend: 'aws',
-      target: { url: 'https://d1.cloudfront.net', accessToken: 'cognito-access' },
-    };
-    const send = vi.fn((_input: RequestInfo | URL, _init?: RequestInit) =>
-      Promise.resolve(
-        new Response(JSON.stringify({ source: 'road' }), {
-          headers: { 'Content-Type': 'application/json' },
-        }),
-      ),
-    );
-    vi.stubGlobal('fetch', send);
+  it('goes through this site on AWS, without a token (AWS20)', async () => {
+    server.backend = onAws;
+    const send = stubFetch(() => Response.json({ source: 'road' }));
     const caller = await browserFunctionsCaller();
-    if (!caller) throw new Error('no caller');
-    const { data, error } = await caller.functions.invoke<{ source: string }>('trip-route-path', {
+    const result = await caller?.functions.invoke('trip-route-path', { body: { tripId: 't1' } });
+    expect(result).toMatchObject({ data: { source: 'road' }, error: null });
+    expect(send).toHaveBeenCalledTimes(1);
+    const [input, init] = send.mock.calls[0] ?? [];
+    expect(input).toBe('/api/funciones');
+    expect(JSON.parse(String(init?.body))).toEqual({
+      name: 'trip-route-path',
       body: { tripId: 't1' },
     });
-    expect(error).toBeNull();
-    expect(data).toEqual({ source: 'road' });
+    expect(new Headers(init?.headers).get('authorization')).toBeNull();
+  });
+
+  it('gives the status and body of a refusal, like Supabase', async () => {
+    server.backend = onAws;
+    stubFetch(() => Response.json({ error: 'invalid_cfdi' }, { status: 422 }));
+    const caller = await browserFunctionsCaller();
+    const result = await caller?.functions.invoke('validate-carrier-cfdi', { body: {} });
+    const context = (result?.error as { context?: unknown }).context as Response;
+    expect([context.status, await context.json()]).toEqual([422, { error: 'invalid_cfdi' }]);
+  });
+
+  it('never sends a file through this site', async () => {
+    server.backend = onAws;
+    const send = stubFetch(() => Response.json({}));
+    const caller = await browserFunctionsCaller();
+    const result = await caller?.functions.invoke('issue-client-cfdi', { body: new FormData() });
+    expect(result?.error).toBeTruthy();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('calls a function without a session at <DATA_URL>/functions/v1/<name>, as anon', async () => {
+    server.backend = onAws;
+    const send = stubFetch(() => Response.json({ kind: 'operator' }));
+    const caller = await publicFunctionsCaller();
+    const result = await caller?.functions.invoke('redeem-invitation', { body: { token: 't' } });
+    expect(result?.data).toEqual({ kind: 'operator' });
     const [input, init] = send.mock.calls[0] ?? [];
-    expect(String(input)).toBe('https://d1.cloudfront.net/functions/v1/trip-route-path');
+    expect(String(input)).toBe('https://d1.cloudfront.net/functions/v1/redeem-invitation');
     const headers = new Headers(init?.headers);
-    expect(headers.get('authorization')).toBe('Bearer cognito-access');
+    expect(headers.get('authorization')).toBeNull();
     expect(headers.get('apikey')).toBeNull();
   });
 });

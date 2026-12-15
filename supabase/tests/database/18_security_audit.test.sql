@@ -253,7 +253,7 @@ select set_eq(
     'acknowledge_trip_route',
     -- T5: lazy road trace of a trip (D31-E2), callable by who can see the trip.
     'request_trip_route_path',
-    -- Minimum version of the app (AWS17, 94_mobile_min_version): also granted to
+    -- Minimum version of the app (AWS17, 95_mobile_min_version): also granted to
     -- anon (checked below); two public settings of one platform, no rows.
     'mobile_app_requirements',
     -- Rate limits (B24).

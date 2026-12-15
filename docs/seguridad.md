@@ -519,7 +519,7 @@ Las Lambdas firman tokens `service_role` cortos con una llave de KMS ([release.m
 
 ## App con backend en AWS y versión mínima (AWS17)
 
-- **Una RPC más para `anon`.** `mobile_app_requirements` se suma a la lista cerrada de funciones `security definer` que ejecuta `anon` (suites 00 y 18). Es pública a propósito: una versión bloqueada puede no tener sesión. Solo acepta `ios` o `android` y devuelve dos ajustes `mobile.*` de esa plataforma. `anon` sigue sin permisos sobre `platform_settings` (suite 94). En AWS pasa por los límites de WAF.
+- **Una RPC más para `anon`.** `mobile_app_requirements` se suma a la lista cerrada de funciones `security definer` que ejecuta `anon` (suites 00 y 18). Es pública a propósito: una versión bloqueada puede no tener sesión. Solo acepta `ios` o `android` y devuelve dos ajustes `mobile.*` de esa plataforma. `anon` sigue sin permisos sobre `platform_settings` (suite 95). En AWS pasa por los límites de WAF.
 - **Solo el admin con segundo factor la cambia**, por `admin_set_platform_setting`, con auditoría. Una versión mínima equivocada deja a todos fuera de la app: la pantalla del admin lo advierte y "Quitar" lo deshace.
 - **El botón solo abre tiendas.** El enlace se valida en Postgres, en la web y en la app: https y `apps.apple.com`, `testflight.apple.com`, `play.google.com` o `expo.dev`. Una cuenta de admin robada no puede mandar a los operadores a otro sitio.
 - **No es una barrera de seguridad.** La versión la dice la propia app, así que quien la modifique se la salta. La autorización sigue en Postgres. Si la consulta falla, la app abre.

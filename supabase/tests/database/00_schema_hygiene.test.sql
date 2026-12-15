@@ -57,7 +57,7 @@ select is_empty(
 -- the two public share-link views (G7, D23) take a 256-bit token, answer a
 -- sanitized JSON and fail the same way for an unknown, expired or revoked
 -- token (37_share_links). mobile_app_requirements (AWS17) answers the minimum
--- version of the app and its store link, nothing else (94_mobile_min_version).
+-- version of the app and its store link, nothing else (95_mobile_min_version).
 -- Anything else must stay closed to anon.
 select set_eq(
   $$

@@ -20,6 +20,7 @@ import {
   CORS_HEADERS,
   handleCfdiUpload,
   json,
+  MAX_STEP_BYTES,
   readLimitedBody,
   type UploadDependencies,
 } from '../_shared/cfdi-upload.ts';
@@ -40,9 +41,10 @@ export async function handleIssueClientCfdi(
       return json({ error: 'unauthorized' }, 401);
     }
     // A step of the direct upload to S3 (AWS14) is an upload, not an issue.
-    if (await isUploadStep(request)) {
+    const step = await uploadStepOf(request);
+    if (step) {
       if (!provider.acceptsUploads) return json({ error: 'uploads_disabled' }, 409);
-      return handleCfdiUpload(request, deps, UPLOAD_OPTIONS(provider.name));
+      return handleCfdiUpload(step, deps, UPLOAD_OPTIONS(provider.name));
     }
     // Only `manual` exists until a PAC is chosen: issuing is off and the
     // admin uploads the CFDI. A real adapter is wired here, behind the same
@@ -63,15 +65,20 @@ const UPLOAD_OPTIONS = (provider: string) => ({
   adminOnly: true,
 });
 
-/** Whether a JSON body is a direct-upload step; the request's body stays unread. */
-async function isUploadStep(request: Request): Promise<boolean> {
-  const bytes = await readLimitedBody(request.clone(), 4096).catch(() => null);
-  let body: unknown = null;
+/**
+ * The request again when its JSON body is a direct-upload step, else null.
+ * The body is read once, never past MAX_STEP_BYTES (a clone would hang: its
+ * cancel waits for the other branch, which nobody reads).
+ */
+async function uploadStepOf(request: Request): Promise<Request | null> {
+  const bytes = await readLimitedBody(request, MAX_STEP_BYTES).catch(() => null);
+  if (!bytes) return null;
+  let step: unknown;
   try {
-    body = bytes ? JSON.parse(new TextDecoder().decode(bytes)) : null;
+    step = (JSON.parse(new TextDecoder().decode(bytes)) as { step?: unknown } | null)?.step;
   } catch {
-    body = null;
+    return null;
   }
-  const step = (body as { step?: unknown } | null)?.step;
-  return step === 'sign' || step === 'submit';
+  if (step !== 'sign' && step !== 'submit') return null;
+  return new Request(request.url, { method: 'POST', headers: request.headers, body: bytes });
 }

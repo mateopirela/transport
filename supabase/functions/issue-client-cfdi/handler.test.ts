@@ -166,7 +166,6 @@ Deno.test('a direct-upload step (AWS14) is the admin upload to S3, not an issue'
     head: () => Promise.resolve(null),
     read: () => Promise.resolve(null),
     confirm: () => Promise.resolve(),
-    release: () => Promise.resolve(),
   };
   const response = await handleIssueClientCfdi(
     new Request('http://functions.test/issue-client-cfdi', {
@@ -195,4 +194,21 @@ Deno.test('a direct-upload step (AWS14) is the admin upload to S3, not an issue'
   );
   assert.equal(refused.status, 404);
   assert.equal(signed.length, 2);
+});
+
+Deno.test('an oversized JSON body without a length is answered, not left hanging', async () => {
+  const { deps, urls } = setup({ STORAGE_BACKEND: 'aws' });
+  const body = new ReadableStream<Uint8Array>({
+    pull: (controller) => controller.enqueue(new Uint8Array(3000)),
+  });
+  const response = await handleIssueClientCfdi(
+    new Request('http://functions.test/issue-client-cfdi', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer admin-jwt', 'Content-Type': 'application/json' },
+      body,
+    }),
+    deps,
+  );
+  assert.equal(response.status, 409);
+  assert.equal(urls.length, 0);
 });

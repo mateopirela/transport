@@ -415,7 +415,7 @@ Lo que agregó AWS14 (documentos compartidos, CFDI y limpieza, [release.md §7.1
 - Dos negaciones explícitas valen para toda URL de subida que firmen estos roles: sin `If-None-Match` o sin la etiqueta `transport-upload=pending`, S3 la rechaza.
 - `submit` no confía en las rutas que manda el cliente: tienen que ser del viaje y la dirección de la petición, con nombre uuid, y el objeto tiene que llevar el id de quien llama en `owner` (va en la firma del `PUT`). El archivo de otro usuario responde 404. Tamaño y contenido se leen de S3; lo que el cliente declaró en `sign` no cuenta.
 - La URL de `sign` no revisa todavía el viaje: un usuario con sesión puede subir hasta 20 pares de archivos por minuto que nadie puede leer y que se borran solos. La factura no se registra sin `check_freight_invoice_service` y `record_freight_invoice_service`, que sí revisan el viaje y el rol.
-- Una factura registrada no se pierde por la limpieza: la etiqueta se quita antes de crear la fila, y solo vuelve si la base rechazó el archivo. Si la respuesta de la base se pierde, el archivo se queda. Repetir un `submit` ya registrado responde 409 y no toca los archivos.
+- La limpieza no borra una factura registrada: `submit` quita la etiqueta antes de crear la fila y nunca la vuelve a poner, porque otro `submit` de los mismos archivos pudo registrarla. Si la base rechaza la factura en ese último paso, los archivos se quedan en S3 y nadie los puede leer. El firmador solo la vuelve a poner cuando la base rechazó un archivo que no tenía fila.
 
 ## Acceso con Cognito (AWS7)
 

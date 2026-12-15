@@ -39,9 +39,10 @@
 //       for steps 3 and 4. Only then they are confirmed (the pending tag is
 //       removed), get their storage.objects row
 //       (storage_register_object_service) and record_freight_invoice_service
-//       runs. If the database refuses, the files go back to pending and the
-//       bucket's lifecycle rule deletes them; a file uploaded and never
-//       submitted is deleted the same way.
+//       runs. A submit that stopped halfway can be repeated; one already
+//       recorded answers with its invoice. A file uploaded and never
+//       submitted, or refused by a rule, keeps the pending tag and the
+//       bucket's lifecycle rule deletes it.
 //
 // Paths, tokens, URLs, RFCs and user ids never reach the logs.
 import {
@@ -249,7 +250,7 @@ export interface UploadOptions {
 export const DIRECT_UPLOAD_SECONDS = 300;
 
 /** Largest JSON body of a direct-upload step (S3, AWS14). */
-const MAX_STEP_BYTES = 4096;
+export const MAX_STEP_BYTES = 4096;
 
 const CONTENT_TYPES = { xml: 'application/xml', pdf: 'application/pdf' } as const;
 
@@ -266,6 +267,8 @@ interface Context {
   log: Logger;
   userId: string;
   trip: string;
+  dataUrl: string;
+  serviceHeaders: Record<string, string>;
   rpc: (name: string, args: Record<string, unknown>) => Promise<Response>;
 }
 
@@ -579,6 +582,10 @@ async function submitUpload(
   const xml = await readUploaded(ctx, files, step.xmlPath, 'xml');
   const pdf = await readUploaded(ctx, files, step.pdfPath, 'pdf');
   if (!xml || !pdf) return json({ error: 'not_found' }, 404);
+  if (xml.stored) {
+    const done = await recordedInvoice(ctx, step.xmlPath);
+    if (done) return done;
+  }
   const assessed = await assess(ctx, { xml: xml.value, pdf: pdf.value });
   if (assessed instanceof Response) return assessed;
 
@@ -587,14 +594,6 @@ async function submitUpload(
   // The tag first: once a file has its row it must never be deleted by the
   // lifecycle rule. Removing the tag twice (a retried submit) is harmless.
   for (const [path] of kept) await files.confirm(objectKeyOf('invoices', path));
-  const registered: string[] = [];
-  const release = async () => {
-    for (const path of registered) {
-      await files.release(objectKeyOf('invoices', path)).catch(() => {
-        ctx.log.warn('could not release an invoice file');
-      });
-    }
-  };
   for (const [path, stored] of kept) {
     const response = await ctx.rpc('storage_register_object_service', {
       p_bucket: 'invoices',
@@ -605,23 +604,41 @@ async function submitUpload(
       p_etag: stored.etag,
     });
     const outcome: unknown = response.ok ? await response.json().catch(() => null) : null;
-    if (outcome === 'registered') {
-      registered.push(path);
-      continue;
+    // 'exists': an earlier submit got this far and stopped. This one resumes.
+    if (outcome !== 'registered' && outcome !== 'exists') {
+      ctx.log.error('storage_register_object_service failed', { status: response.status });
+      return json({ error: 'upstream_error' }, 502);
     }
-    // 'exists': an earlier submit of these files already registered them (a
-    // retry after a lost answer). They belong to that attempt: never released.
-    if (outcome === 'exists') {
-      await release();
-      return json({ error: 'already_submitted' }, 409);
-    }
-    ctx.log.error('storage_register_object_service failed', { status: response.status });
-    await release();
+  }
+  // If the database refuses now, the files stay: the pending tag never goes
+  // back on, because another submit of the same files may have recorded them.
+  // Nobody can read a file that no invoice points to.
+  return record(ctx, assessed, step.xmlPath, assessed.pdf ? step.pdfPath : null, () =>
+    Promise.resolve(),
+  );
+}
+
+/**
+ * The invoice already recorded with this XML, as the answer of a `submit`
+ * (its first answer was lost); null when there is none. Only called for a
+ * file the caller uploaded.
+ */
+async function recordedInvoice(ctx: Context, xmlPath: string): Promise<Response | null> {
+  const response = await ctx.deps.fetch(
+    `${ctx.dataUrl}/rest/v1/freight_invoices?select=id,validation&xml_path=eq.${encodeURIComponent(xmlPath)}`,
+    { method: 'GET', headers: ctx.serviceHeaders },
+  );
+  const rows: unknown = response.ok ? await response.json().catch(() => null) : null;
+  if (!Array.isArray(rows)) {
+    ctx.log.error('freight_invoices lookup failed', { status: response.status });
     return json({ error: 'upstream_error' }, 502);
   }
-  // The database refused: the files go back to pending and the lifecycle
-  // rule removes them (their rows point to nothing anybody can read).
-  return record(ctx, assessed, step.xmlPath, assessed.pdf ? step.pdfPath : null, release);
+  const row = rows[0] as { id?: unknown; validation?: unknown } | undefined;
+  if (!row) return null;
+  return json({
+    invoiceId: row.id,
+    validation: row.validation === 'validated' ? 'validated' : 'unvalidated',
+  });
 }
 
 /** The direct upload to S3 (AWS14): `sign` or `submit`. */
@@ -706,6 +723,8 @@ export async function handleCfdiUpload(
       log,
       userId,
       trip: direct.trip,
+      dataUrl: supabaseUrl,
+      serviceHeaders: serviceHeaders(serviceKey),
       rpc: (name, args) =>
         deps.fetch(`${supabaseUrl}/rest/v1/rpc/${name}`, {
           method: 'POST',

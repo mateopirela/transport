@@ -17,7 +17,6 @@ import {
   presignGet,
   presignPut,
   readObject,
-  releaseObject,
   uploadHeaders,
 } from '../storage-signer/aws.ts';
 
@@ -31,7 +30,6 @@ export function s3ObjectStore(s3: S3Client, bucket: string): ObjectStore {
     head: (key) => headObject(s3, bucket, key),
     read: (key, maxBytes) => readObject(s3, bucket, key, maxBytes),
     confirm: (key) => confirmObject(s3, bucket, key),
-    release: (key) => releaseObject(s3, bucket, key),
   };
 }
 

@@ -247,7 +247,6 @@ describe('createLambdaHandler', () => {
       head: vi.fn(),
       read: vi.fn(),
       confirm: vi.fn(),
-      release: vi.fn(),
     };
     const seen: unknown[] = [];
     const handler: EdgeHandler = (_request, deps) => {

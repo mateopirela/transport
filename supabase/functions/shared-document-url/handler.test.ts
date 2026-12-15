@@ -224,7 +224,6 @@ function fakeFiles(stored: boolean) {
     presignPut: () => Promise.reject(new Error('not used')),
     read: () => Promise.reject(new Error('not used')),
     confirm: () => Promise.reject(new Error('not used')),
-    release: () => Promise.reject(new Error('not used')),
   };
   return { files, seen };
 }

@@ -5,7 +5,7 @@ import {
   type S3Client,
 } from '@aws-sdk/client-s3';
 import { describe, expect, it, vi } from 'vitest';
-import { createS3Client } from '../storage-signer/aws.ts';
+import { createS3Client, releaseObject } from '../storage-signer/aws.ts';
 import { objectStoreFromEnv, s3ObjectStore } from './files.ts';
 
 /** An S3 client whose requests are answered by `answer` (no network). */
@@ -51,7 +51,8 @@ describe('S3 store of the Edge Functions (AWS14)', () => {
     const { s3, sent } = fakeS3(() => ({}));
     const store = s3ObjectStore(s3, 'files');
     await store.confirm('invoices/a.xml');
-    await store.release('invoices/a.xml');
+    // Only the storage signer puts it back (a file its bucket refused).
+    await releaseObject(s3, 'files', 'invoices/a.xml');
     expect(sent[0]).toBeInstanceOf(DeleteObjectTaggingCommand);
     expect((sent[0] as DeleteObjectTaggingCommand).input).toEqual({
       Bucket: 'files',

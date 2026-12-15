@@ -50,8 +50,6 @@ export interface ObjectStore {
   read(key: string, maxBytes: number): Promise<Uint8Array<ArrayBuffer> | null>;
   /** Removes the pending tag: the lifecycle rule keeps the object. */
   confirm(key: string): Promise<void>;
-  /** Puts the pending tag back: the lifecycle rule removes the object. */
-  release(key: string): Promise<void>;
 }
 
 /** Whether STORAGE_BACKEND asks for S3 (`aws`, any case). Anything else is Supabase Storage. */

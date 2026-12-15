@@ -53,12 +53,6 @@ function memoryStore() {
       if (object) object.pending = false;
       return Promise.resolve();
     },
-    release: (key) => {
-      events.push(`release ${key}`);
-      const object = objects.get(key);
-      if (object) object.pending = true;
-      return Promise.resolve();
-    },
   };
   /** What a client's PUT to a signed URL leaves in S3. */
   const put = (path: string, bytes: Uint8Array<ArrayBuffer>, contentType: string, owner = USER) =>
@@ -73,7 +67,9 @@ function memoryStore() {
   return { store, objects, signed, events, put };
 }
 
-function setup(options: { check?: Answer; record?: Answer; register?: Answer } = {}) {
+function setup(
+  options: { check?: Answer; record?: Answer; register?: Answer; recorded?: Answer } = {},
+) {
   const calls: { url: string; body: unknown }[] = [];
   const lines: string[] = [];
   const s3 = memoryStore();
@@ -100,6 +96,7 @@ function setup(options: { check?: Answer; record?: Answer; register?: Answer } =
       if (url.endsWith('/rpc/storage_register_object_service')) {
         return (options.register ?? (() => ok('registered')))();
       }
+      if (url.includes('/rest/v1/freight_invoices?')) return (options.recorded ?? (() => ok([])))();
       if (url.endsWith('/rpc/record_freight_invoice_service')) {
         return (options.record ?? (() => ok({ invoiceId: INVOICE, validation: 'validated' })))();
       }
@@ -257,34 +254,47 @@ Deno.test('submit: a broken rule leaves the files pending and records nothing', 
   );
 });
 
-Deno.test('submit: if the database refuses the invoice, the files go back to pending', async () => {
-  const { deps, s3 } = setup({
-    record: () => ok({ code: '23505', details: 'uuid_taken' }, 409),
-  });
+const submitXml = { step: 'submit', tripId: TRIP, xmlPath: XML_PATH };
+
+Deno.test(
+  'submit: if the database refuses the invoice, the files never go back to pending',
+  async () => {
+    // Another submit of the same files may have recorded them.
+    const { deps, s3 } = setup({ record: () => ok({ code: '23505', details: 'uuid_taken' }, 409) });
+    s3.put(XML_PATH, XML, 'application/xml');
+    const response = await handleValidateCarrierCfdi(step(submitXml), deps);
+    assert.equal(response.status, 422);
+    assert.deepEqual((await response.json()).failures, ['uuid_taken']);
+    assert.equal(s3.objects.get(`invoices/${XML_PATH}`)?.pending, false);
+  },
+);
+
+Deno.test('submit: resumes an attempt that registered its files and stopped', async () => {
+  const { deps, s3 } = setup({ register: () => ok('exists') });
   s3.put(XML_PATH, XML, 'application/xml');
-  const response = await handleValidateCarrierCfdi(
-    step({ step: 'submit', tripId: TRIP, xmlPath: XML_PATH }),
-    deps,
-  );
-  assert.equal(response.status, 422);
-  assert.deepEqual((await response.json()).failures, ['uuid_taken']);
-  assert.equal(s3.objects.get(`invoices/${XML_PATH}`)?.pending, true);
-  assert.deepEqual(s3.events, [`confirm invoices/${XML_PATH}`, `release invoices/${XML_PATH}`]);
+  const response = await handleValidateCarrierCfdi(step(submitXml), deps);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { invoiceId: INVOICE, validation: 'validated' });
 });
 
-Deno.test('submit: files an earlier submit registered are never released', async () => {
-  const { deps, s3, calls } = setup({ register: () => ok('exists') });
+Deno.test('submit: repeated after it was recorded, answers with the same invoice', async () => {
+  const { deps, s3, calls } = setup({
+    recorded: () => ok([{ id: INVOICE, validation: 'validated' }]),
+  });
   s3.put(XML_PATH, XML, 'application/xml');
-  const response = await handleValidateCarrierCfdi(
-    step({ step: 'submit', tripId: TRIP, xmlPath: XML_PATH }),
-    deps,
-  );
-  assert.equal(response.status, 409);
-  assert.equal(s3.objects.get(`invoices/${XML_PATH}`)?.pending, false);
+  const response = await handleValidateCarrierCfdi(step(submitXml), deps);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { invoiceId: INVOICE, validation: 'validated' });
   assert.equal(
-    calls.some((c) => c.url.endsWith('record_freight_invoice_service')),
+    calls.some((c) => c.url.includes('/rpc/check_') || c.url.includes('/rpc/record_')),
     false,
   );
+  // Not for someone else's file, and never a guess when the lookup fails.
+  s3.put(XML_PATH, XML, 'application/xml', OTHER);
+  assert.equal((await handleValidateCarrierCfdi(step(submitXml), deps)).status, 404);
+  const failing = setup({ recorded: () => ok({ code: '42501' }, 403) });
+  failing.s3.put(XML_PATH, XML, 'application/xml');
+  assert.equal((await handleValidateCarrierCfdi(step(submitXml), failing.deps)).status, 502);
 });
 
 Deno.test('submit: when the record call throws, the files stay confirmed', async () => {

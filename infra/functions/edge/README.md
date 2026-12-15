@@ -50,6 +50,12 @@ Esto solo dice quién llama. El rol, el segundo factor (`is_admin()` lee `aal` d
 
 Prueba en staging (`smoke.sh`, en cada Deploy AWS): con una sesión real de `smoke-a` corre la revisión con la configuración de la Lambda desplegada. Mientras el secreto del API de datos no tenga `"DATA_BACKEND": "aws"`, las cuatro funciones responden `not_configured` y el paso deja un aviso; cuando lo tenga, también las llama por CloudFront con esa sesión.
 
+## Cuentas de operadores invitados (AWS22)
+
+`redeem-invitation` es la única que crea cuentas. Con `"DATA_BACKEND": "aws"`, `runtime.ts` le pasa `invitedAccounts` (`cognito-accounts.ts`, la API de administración de Cognito) y el handler sigue `supabase/functions/redeem-invitation/cognito-redeem.ts` en lugar de llamar a Supabase Auth. Sin `COGNITO_USER_POOL_ID` responde `not_configured`.
+
+CDK le da esa variable y cinco acciones sobre el grupo de usuarios (`INVITED_ACCOUNT_ACTIONS` en `functions-stack.ts`) por el campo `managesInvitedAccounts` de `catalog.ts`. El orden de los pasos y qué pasa cuando uno falla está en [seguridad.md](../../../docs/seguridad.md#invitaciones-con-cognito-aws22).
+
 ## pg_cron con `aws_lambda`
 
 La migración `20261216000000_lambda_cron_invocations.sql` cambia las dos tareas que llamaban Edge Functions (`invoke_notification_dispatcher` e `invoke_sat_list_imports`). Primero preguntan a `invoke_function_lambda`:
@@ -79,6 +85,8 @@ Una prueba revisa que cada carpeta de `supabase/functions` esté en `EDGE_FUNCTI
 | `catalog.ts`                          | Qué funciones corren en Lambda, su tipo, memoria, tiempo límite y nombres de su secreto                                                          |
 | `cognito-caller.ts`                   | Quién llama, desde una sesión de Cognito (AWS21; pruebas con llaves desechables en `cognito-caller.test.ts`)                                     |
 | `smoke.sh`, `smoke-caller.ts`         | Prueba de humo en staging con una sesión real (AWS21)                                                                                            |
+| `cognito-accounts.ts`                 | Las cuentas de operadores invitados en Cognito, para `redeem-invitation` (AWS22)                                                                 |
+| `invited-operator.ts`                 | La marca con la que _Pre sign-up_ reconoce a un operador invitado                                                                                |
 | `lambda.ts`, `entries/*.ts`           | La entrada de cada Lambda: importa el `handler.ts` de Supabase y lo pasa a `runtime.ts`                                                          |
 | `globals.d.ts`                        | El tipo `TextDecoder`, que Deno declara y `@types/node` no                                                                                       |
 | `infra/src/stacks/functions-stack.ts` | Stack `TransportFunctions`                                                                                                                       |
@@ -110,8 +118,8 @@ CloudFormation escribe el valor inicial de cada secreto. Si en un PR cambia la p
 
 ## Pendiente (seguimiento)
 
-- ~~**El rol de servicio contra PostgREST en AWS.**~~ Hecho en AWS13: con `"DATA_BACKEND": "aws"` en el secreto del API de datos, `runtime.ts` llama a `DATA_URL` con un token `service_role` firmado en KMS (`infra/functions/service-token/`, [release.md §7.13](../../../docs/release.md#713-credencial-de-servicio-para-postgrest-aws13)) en lugar de la llave de servicio. Los handlers que llamaban a `/auth/v1/user` aceptan la sesión de Cognito desde AWS21. Falta que `redeem-invitation` cree usuarios en Cognito.
-- ~~**Los clientes siguen llamando a Supabase.**~~ Hecho en AWS15: con `DATA_BACKEND=aws` la web y la app llaman a `<DATA_URL>/functions/v1/<nombre>`. `redeem-invitation` en la web sigue en el cliente de Supabase del navegador (es parte del registro, que sigue en Supabase Auth).
+- ~~**El rol de servicio contra PostgREST en AWS.**~~ Hecho en AWS13: con `"DATA_BACKEND": "aws"` en el secreto del API de datos, `runtime.ts` llama a `DATA_URL` con un token `service_role` firmado en KMS (`infra/functions/service-token/`, [release.md §7.13](../../../docs/release.md#713-credencial-de-servicio-para-postgrest-aws13)) en lugar de la llave de servicio. Los handlers que llamaban a `/auth/v1/user` aceptan la sesión de Cognito desde AWS21. `redeem-invitation` crea las cuentas en Cognito desde AWS22.
+- ~~**Los clientes siguen llamando a Supabase.**~~ Hecho en AWS15: con `DATA_BACKEND=aws` la web y la app llaman a `<DATA_URL>/functions/v1/<nombre>`. La web llama a `redeem-invitation` directo desde el navegador, sin sesión (AWS22).
 - ~~**Archivos de `documents` e `invoices`.**~~ Hecho en AWS14: con `"STORAGE_BACKEND": "aws"` en el secreto del API de datos, `shared-document-url` y las de CFDI usan S3 (`files.ts`, [release.md §7.15](../../../docs/release.md#715-documentos-facturas-y-cfdi-en-s3-aws14)).
 - **Sentry.** `_shared/sentry.ts` usa el SDK de Deno; en Lambda los errores solo van a CloudWatch.
 - ~~**Tamaño de los CFDI.**~~ Hecho en AWS14: con los archivos en S3, el XML y el PDF van con URL firmada y no pasan por Lambda (6 MB por petición).

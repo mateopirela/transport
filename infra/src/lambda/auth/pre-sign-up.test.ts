@@ -125,6 +125,11 @@ describe('pre sign-up', () => {
     }
   });
 
+  it('nor as a username with another email attribute (AWS22)', async () => {
+    const signUp = { ...event('ana@example.com'), userName: '528110000013@tel.transport.invalid' };
+    await expect(handlerWith(users([]))(signUp)).rejects.toThrow(SIGN_UP_UNAVAILABLE);
+  });
+
   it('never logs the email', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     await expect(handlerWith(users([], 503))(event('ana@example.com'))).rejects.toThrow();

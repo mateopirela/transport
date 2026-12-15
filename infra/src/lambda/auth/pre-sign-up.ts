@@ -78,7 +78,9 @@ export function createPreSignUpHandler(deps: PreSignUpDeps) {
 
     const email = (event.request.userAttributes.email ?? event.userName).trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+$/u.test(email)) throw new Error(SIGN_UP_UNAVAILABLE);
-    if (selfSignUp && isPhoneAuthEmail(email)) throw new Error(SIGN_UP_UNAVAILABLE);
+    if (selfSignUp && [email, event.userName.trim()].some(isPhoneAuthEmail)) {
+      throw new Error(SIGN_UP_UNAVAILABLE);
+    }
 
     let config: SupabaseAuthConfig | null;
     try {

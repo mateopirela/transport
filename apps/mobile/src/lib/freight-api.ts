@@ -11,6 +11,7 @@ import {
   parseQuickPayBlocker,
   quickPayErrorText,
   toCents,
+  uploadCfdiDirect,
   type Database,
   type FreightInvoiceFailure,
   type FreightInvoiceValidation,
@@ -191,7 +192,9 @@ export async function uploadCarrierCfdi(
   client: Supabase,
   tripId: string,
   files: { xml: PickedInvoiceFile; pdf: PickedInvoiceFile | null },
+  direct: DirectCfdiUpload | null = null,
 ): Promise<CfdiUploadResult> {
+  if (direct) return uploadCarrierCfdiThroughS3(client, tripId, files, direct);
   const body = new FormData();
   body.append('tripId', tripId);
   // React Native's FormData takes { uri, name, type } for a file.
@@ -208,6 +211,60 @@ export async function uploadCarrierCfdi(
     return { ok: false, errors: freightInvoiceUploadErrors(response?.status ?? null, answer) };
   }
   return { ok: true, validation: data?.validation === 'validated' ? 'validated' : 'unvalidated' };
+}
+
+/** With files on AWS (AWS14): how to read a picked file and PUT it to S3. */
+export interface DirectCfdiUpload {
+  readFile(uri: string): Promise<ArrayBuffer>;
+  fetch?: typeof fetch;
+}
+
+/** The status and JSON body of a failed function call (supabase-js FunctionsHttpError). */
+async function failureOf(error: unknown): Promise<{ status: number | null; body: unknown }> {
+  const context = (error as { context?: unknown }).context;
+  const response = context instanceof Response ? context : null;
+  const body: unknown = response ? await response.json().catch(() => null) : null;
+  return { status: response?.status ?? null, body };
+}
+
+/**
+ * The carrier's CFDI with files on AWS (AWS14): the XML and the PDF go
+ * straight to S3 with the URLs validate-carrier-cfdi signs, so no file goes
+ * through Lambda (6 MB request limit); then the function validates them.
+ */
+async function uploadCarrierCfdiThroughS3(
+  client: Supabase,
+  tripId: string,
+  files: { xml: PickedInvoiceFile; pdf: PickedInvoiceFile | null },
+  direct: DirectCfdiUpload,
+): Promise<CfdiUploadResult> {
+  const put = direct.fetch ?? globalThis.fetch.bind(globalThis);
+  const xml = await direct.readFile(files.xml.uri);
+  const pdf = files.pdf ? await direct.readFile(files.pdf.uri) : null;
+  const result = await uploadCfdiDirect<ArrayBuffer>(
+    {
+      async call(body) {
+        const { data, error } = await client.functions.invoke<unknown>(
+          FREIGHT_INVOICE_FUNCTIONS.carrier_to_fulmis,
+          { body },
+        );
+        if (!error) return { ok: true, status: 200, body: data };
+        return { ok: false, ...(await failureOf(error)) };
+      },
+      async put(url, headers, file) {
+        return (await put(url, { method: 'PUT', headers, body: file })).ok;
+      },
+    },
+    tripId,
+    {
+      xml: { size: xml.byteLength, file: xml },
+      pdf: pdf ? { size: pdf.byteLength, file: pdf } : null,
+    },
+  );
+  if (!result.ok) {
+    return { ok: false, errors: freightInvoiceUploadErrors(result.status, result.body) };
+  }
+  return { ok: true, validation: result.validation };
 }
 
 export type CfdiPick =

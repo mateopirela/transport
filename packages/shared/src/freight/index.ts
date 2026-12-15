@@ -389,4 +389,5 @@ export function freightAdminErrorText(error: FreightRpcError): string {
 
 export * from './cfdi';
 export * from './invoices';
+export * from './cfdi-direct-upload';
 export * from './quick-pay';

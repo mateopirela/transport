@@ -20,6 +20,7 @@ import {
   type FulmisFiscalData,
 } from '@transport/shared';
 import * as DocumentPicker from 'expo-document-picker';
+import { File as LocalFile } from 'expo-file-system';
 import { Stack } from 'expo-router';
 import { useRef, useState, type RefObject } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -50,6 +51,7 @@ import {
   type CarrierInvoice,
   type CollectionRow,
 } from '../../lib/freight-api';
+import { filesOnAws } from '../../lib/file-storage';
 import type { Supabase } from '../../lib/supabase';
 import { useCarrier, useCarrierData, type CarrierContext } from '../../lib/use-carrier';
 import { spacing } from '../../theme';
@@ -135,7 +137,13 @@ function CfdiCell({
     }
     setPending(true);
     try {
-      const result = await uploadCarrierCfdi(client, tripId, files);
+      // AWS14: with files in S3 they go straight there, not through the function.
+      const result = await uploadCarrierCfdi(
+        client,
+        tripId,
+        files,
+        filesOnAws ? { readFile: (uri) => new LocalFile(uri).arrayBuffer() } : null,
+      );
       if (!result.ok) {
         setErrors(result.errors);
         return;

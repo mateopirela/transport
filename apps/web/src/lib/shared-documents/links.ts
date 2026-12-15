@@ -30,3 +30,32 @@ export function signedDocumentUrl(supabaseUrl: string, signedPath: unknown): str
     return null;
   }
 }
+
+/** A presigned GET of the files bucket (virtual-hosted, regional endpoint of S3). */
+const S3_HOST = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]\.s3\.[a-z0-9-]+\.amazonaws\.com$/u;
+
+/**
+ * The URL to redirect to from the answer of `shared-document-url`: the
+ * Supabase signed path (`signedPath`) or, with files in S3 (AWS14), the
+ * presigned S3 URL (`signedUrl`). An S3 URL is accepted only over https, on
+ * an S3 host, inside the `documents` folder and signed; anything else is
+ * refused, so the redirect never goes anywhere else.
+ */
+export function sharedDocumentRedirect(
+  supabaseUrl: string,
+  answer: { signedPath?: unknown; signedUrl?: unknown } | null | undefined,
+): string | null {
+  if (answer?.signedUrl === undefined) return signedDocumentUrl(supabaseUrl, answer?.signedPath);
+  if (typeof answer.signedUrl !== 'string') return null;
+  try {
+    const url = new URL(answer.signedUrl);
+    if (url.protocol !== 'https:' || url.username || url.password || url.hash || url.port) {
+      return null;
+    }
+    if (!S3_HOST.test(url.hostname) || !url.pathname.startsWith('/documents/')) return null;
+    if (url.pathname.includes('/../') || !url.searchParams.get('X-Amz-Signature')) return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
+}

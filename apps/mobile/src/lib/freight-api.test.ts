@@ -149,6 +149,62 @@ describe('uploadCarrierCfdi', () => {
   });
 });
 
+describe('uploadCarrierCfdi with files on AWS (AWS14)', () => {
+  const files = {
+    xml: { uri: 'file:///a.xml', name: 'a.xml', type: 'application/xml' },
+    pdf: { uri: 'file:///a.pdf', name: 'a.pdf', type: 'application/pdf' },
+  };
+  const signed = (kind: string) => ({
+    path: `trip-1/carrier_to_fulmis/x.${kind}`,
+    url: `https://files.s3.us-east-1.amazonaws.com/invoices/x.${kind}?X-Amz-Signature=s`,
+    headers: { 'Content-Type': `application/${kind}` },
+  });
+
+  it('reads the files, PUTs them to S3 and submits the paths', async () => {
+    const invoke = vi
+      .fn()
+      .mockResolvedValueOnce({ data: { xml: signed('xml'), pdf: signed('pdf') }, error: null })
+      .mockResolvedValueOnce({ data: { validation: 'unvalidated' }, error: null });
+    const client = { functions: { invoke } } as unknown as Supabase;
+    const put = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
+    const readFile = vi.fn(async (uri: string) => new TextEncoder().encode(uri).buffer);
+    expect(
+      await uploadCarrierCfdi(client, 'trip-1', files, {
+        readFile,
+        fetch: put as unknown as typeof fetch,
+      }),
+    ).toEqual({ ok: true, validation: 'unvalidated' });
+    expect(invoke.mock.calls.map(([name, options]) => [name, options.body])).toEqual([
+      ['validate-carrier-cfdi', { step: 'sign', tripId: 'trip-1', xmlSize: 13, pdfSize: 13 }],
+      [
+        'validate-carrier-cfdi',
+        {
+          step: 'submit',
+          tripId: 'trip-1',
+          xmlPath: signed('xml').path,
+          pdfPath: signed('pdf').path,
+        },
+      ],
+    ]);
+    expect(put).toHaveBeenCalledTimes(2);
+    expect(put.mock.calls[0]?.[1]).toMatchObject({ method: 'PUT', headers: signed('xml').headers });
+  });
+
+  it('tells the rules of a refused step', async () => {
+    const context = new Response(
+      JSON.stringify({ error: 'invalid_cfdi', failures: ['receiver_mismatch'] }),
+      { status: 422 },
+    );
+    const invoke = vi.fn().mockResolvedValue({ data: null, error: { context } });
+    const client = { functions: { invoke } } as unknown as Supabase;
+    expect(
+      await uploadCarrierCfdi(client, 'trip-1', files, {
+        readFile: async () => new ArrayBuffer(4),
+      }),
+    ).toEqual({ ok: false, errors: [freightInvoiceFailureLabels.receiver_mismatch] });
+  });
+});
+
 describe('loadCarrierInvoices', () => {
   it('reads the carrier direction only, by trip', async () => {
     const filters: [string, string][] = [];

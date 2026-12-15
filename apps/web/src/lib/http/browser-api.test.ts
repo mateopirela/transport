@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { isSameOriginJson, MAX_BODY_BYTES, readSmallJson } from './browser-api';
 
@@ -51,5 +51,45 @@ describe('readSmallJson', () => {
     expect(await read('{"a":1}')).toEqual({ a: 1 });
     expect(await read('{')).toBeNull();
     expect(await read(JSON.stringify('x'.repeat(MAX_BODY_BYTES)))).toBeNull();
+  });
+
+  it('stops reading a body without Content-Length at the limit', async () => {
+    let chunks = 0;
+    const cancel = vi.fn();
+    const body = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          chunks += 1;
+          controller.enqueue(new Uint8Array(1024));
+        },
+        cancel,
+      },
+      { highWaterMark: 0 },
+    );
+    const request = new Request('https://w.test', {
+      method: 'POST',
+      body,
+      duplex: 'half',
+    } as RequestInit);
+    expect(await readSmallJson(request)).toBeNull();
+    expect(chunks).toBe(MAX_BODY_BYTES / 1024 + 1);
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it('joins a character split between two chunks', async () => {
+    const bytes = new TextEncoder().encode('{"a":"ñ"}');
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(bytes.slice(0, 7));
+        controller.enqueue(bytes.slice(7));
+        controller.close();
+      },
+    });
+    const request = new Request('https://w.test', {
+      method: 'POST',
+      body,
+      duplex: 'half',
+    } as RequestInit);
+    expect(await readSmallJson(request)).toEqual({ a: 'ñ' });
   });
 });

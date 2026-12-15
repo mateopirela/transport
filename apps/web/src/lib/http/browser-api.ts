@@ -37,13 +37,30 @@ export function isSameOriginJson(headers: Headers): boolean {
   }
 }
 
-/** The JSON body, or null when it is not JSON or is larger than MAX_BODY_BYTES. */
+/**
+ * The JSON body, or null when it is not JSON or is larger than
+ * MAX_BODY_BYTES. The read stops at the limit, so a body without
+ * Content-Length is never held whole.
+ */
 export async function readSmallJson(request: Request): Promise<unknown> {
   if (Number(request.headers.get('content-length') ?? '0') > MAX_BODY_BYTES) return null;
-  const text = await request.text();
-  if (new TextEncoder().encode(text).byteLength > MAX_BODY_BYTES) return null;
+  const reader = request.body?.getReader();
+  if (!reader) return null;
+  const decoder = new TextDecoder();
+  let text = '';
+  let size = 0;
+  for (;;) {
+    const { done, value } = (await reader.read()) as ReadableStreamReadResult<Uint8Array>;
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_BODY_BYTES) {
+      await reader.cancel().catch(() => undefined);
+      return null;
+    }
+    text += decoder.decode(value, { stream: true });
+  }
   try {
-    return JSON.parse(text) as unknown;
+    return JSON.parse(text + decoder.decode()) as unknown;
   } catch {
     return null;
   }

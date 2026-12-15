@@ -28,6 +28,8 @@ En una sola transacción: desactiva los triggers de usuario de las tablas que co
 
 En staging, la misma transacción vuelve a poner las dos cuentas de la prueba de humo de PostgREST (`infra/postgres/smoke/fixtures.sql`): sin eso, un Deploy AWS que corre mientras se carga una copia prueba un API sin ellas y falla (pasó el 2026-12-14).
 
+Fuera de producción, la misma transacción borra `push_tokens`: son los teléfonos de usuarios reales, y `dispatch-notifications` manda un push a cada token que encuentra (Expo no pide llave). En producción se conservan. Los correos no tienen esta protección: mientras staging tenga datos reales, su secreto de `dispatch-notifications` no debe llevar `EMAIL_PROVIDER_API_KEY`.
+
 Dos cosas quedan fuera de esa transacción a propósito:
 
 - Los valores de las secuencias (`setval` de `data.sql`) se aplican después del `commit`, porque PostgreSQL no deshace un `setval`: una carga que falla deja las secuencias como estaban.

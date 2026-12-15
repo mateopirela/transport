@@ -123,6 +123,10 @@ grep '^SELECT pg_catalog.setval(' "$work/data.sql" > "$work/sequences.sql" || tr
 # (RESUME_CRON=1, runbook §4), so no job changes the copied data first.
 resume_cron=on
 [ "$STAGE" = "production" ] && resume_cron=off
+# Only production keeps the push tokens of the copy (restore.sql): anywhere
+# else its notifications would reach the phones of real users.
+keep_push_tokens=off
+[ "$STAGE" = "production" ] && keep_push_tokens=on
 # SMOKE_FIXTURES=1 (run-restore-task.sh, staging only) puts the PostgREST
 # smoke test accounts back in the same transaction (restore.sql).
 smoke_fixtures=off
@@ -134,10 +138,12 @@ if [ "${SMOKE_FIXTURES:-0}" = "1" ]; then
   smoke_fixtures=on
 fi
 
-(cd "$work" && psql -X -q -v ON_ERROR_STOP=1 -v resume_cron="$resume_cron" -v smoke_fixtures="$smoke_fixtures" -f "$here/restore.sql")
+(cd "$work" && psql -X -q -v ON_ERROR_STOP=1 -v resume_cron="$resume_cron" -v smoke_fixtures="$smoke_fixtures" \
+  -v keep_push_tokens="$keep_push_tokens" -f "$here/restore.sql")
 psql -X -q -v ON_ERROR_STOP=1 -1 -f "$work/sequences.sql" >/dev/null
 
 psql -X -q -v ON_ERROR_STOP=1 -c 'analyze'
+[ "$keep_push_tokens" = "off" ] && echo "Push tokens in $STAGE after the copy: $(psql -X -At -c 'select count(*) from public.push_tokens') (the copy deletes them)"
 echo "Restored. Rows per table:"
 sort "$work/counts.tsv" | awk -F'\t' '$2 > 0 { printf "  %-45s %s\n", $1, $2 }'
 echo "After: $(psql -X -At -c 'select count(*) from auth.users') accounts, $(psql -X -At -c 'select count(*) from storage.objects') files in $STAGE"

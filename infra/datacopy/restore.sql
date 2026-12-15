@@ -109,6 +109,16 @@ begin
 end;
 $$;
 
+-- Everywhere but production: no push token survives the copy. The tokens of
+-- the source belong to the phones of real users, and dispatch-notifications
+-- sends to every token it finds (Expo asks for no key), so a rehearsal with
+-- real data would notify them. Same transaction as the load and as turning
+-- pg_cron back on: no job ever sees them.
+\if :keep_push_tokens
+\else
+delete from public.push_tokens;
+\endif
+
 -- Staging only (SMOKE_FIXTURES=1): the two accounts of the PostgREST smoke
 -- test of deploy-aws.yml (infra/postgres/smoke/fixtures.sql), added back
 -- in this same transaction, with the triggers on (they create the

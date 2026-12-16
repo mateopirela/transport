@@ -209,6 +209,8 @@ export function nextRetryAt(pending: readonly QueuedPhoto[]): string | null {
 /** The local file of a queued photo is gone (app data cleared): it can never be uploaded. */
 export class MissingPhotoFileError extends Error {}
 
+const STORAGE_EXPIRED_SESSION = 'InvalidJWT';
+
 /** The fields we read from Storage errors. */
 interface StorageErrorFields {
   code?: unknown;
@@ -242,11 +244,13 @@ export function isRetryableUploadError(error: unknown): boolean {
   if (error instanceof MissingPhotoFileError) return false;
   if (typeof error !== 'object' || error === null) return true;
   const fields = error as StorageErrorFields;
+  const status = httpStatus(fields);
+  if (status === 401 || status === 408 || status === 429 || (status ?? 0) >= 500) return true;
+  // Storage says an expired session with its own code: it refreshes and goes later.
+  if (fields.code === STORAGE_EXPIRED_SESSION) return true;
   // PostgREST (add_trip_evidence): same rule as the status queue.
   if (typeof fields.code === 'string' && fields.code !== '') return isRetryableError(error);
-  const status = httpStatus(fields);
-  if (status === null) return true;
-  return status === 401 || status === 408 || status === 429 || status >= 500;
+  return status === null;
 }
 
 export interface PhotoFlushResult {

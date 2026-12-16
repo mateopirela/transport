@@ -39,6 +39,10 @@ export const mobileAuthCopy = {
   signUpBack: authCopy.signUp.back,
   signUpAction: authCopy.signUp.submit,
   goToSignUp: 'Soy transportista: crear cuenta',
+  /** D49: until the app has its own steps, the link opens the web's. */
+  forgotPassword: authCopy.signIn.forgotPassword,
+  forgotPasswordByPhone:
+    'Si entras con tu teléfono, pide a tu Gerente o Coordinador un enlace para elegir otra contraseña.',
   /** The way in for people whose company already uses Transport (D43). */
   invitationQuestion: authCopy.invitationEntry.question,
   invitationLink: authCopy.invitationEntry.link,

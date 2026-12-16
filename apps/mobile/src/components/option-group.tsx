@@ -25,7 +25,7 @@ export function OptionGroup<T extends string>({
   error?: string | undefined;
 }) {
   return (
-    <>
+    <View style={styles.choice}>
       <GroupLabel>{label}</GroupLabel>
       <View accessibilityRole="radiogroup" accessibilityLabel={label}>
         <Group>
@@ -49,11 +49,16 @@ export function OptionGroup<T extends string>({
       ) : hint ? (
         <Footnote>{hint}</Footnote>
       ) : null}
-    </>
+    </View>
   );
 }
 
-/** The error lines up with the Footnote it takes the place of. */
 const styles = StyleSheet.create({
+  /**
+   * The label and the hint pull a little towards the rows (negative margins),
+   * so they need the gap of the Screen: inside a plain View they went under them (X9).
+   */
+  choice: { gap: spacing.md },
+  /** The error lines up with the Footnote it takes the place of. */
   error: { paddingHorizontal: spacing.md, marginTop: -spacing.xs },
 });

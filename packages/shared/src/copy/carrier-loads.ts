@@ -47,7 +47,6 @@ export const carrierLoadsCopy = {
     emptyLegUnknown: 'Sin unidad compatible para calcular los km en vacío.',
     loadedLeg: (km: string) => `${km} con carga (estimado)`,
     openMaps: 'Abrir en mapas',
-    mapPlaceholder: 'Vista esquemática de la ruta',
     pickupWindow: 'Ventana de recolección',
     deliveryWindow: 'Ventana de entrega',
     window: (from: string, to: string) => `${from} – ${to}`,

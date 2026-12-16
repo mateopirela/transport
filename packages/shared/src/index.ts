@@ -44,6 +44,7 @@ export * from './realtime';
 export * from './rfc';
 export * from './roads';
 export * from './roads/assigned';
+export { simplifyPath } from './roads/flexible-polyline';
 export * from './roads/route-path';
 export * from './roads/toll-differences';
 export * from './maps/provider';

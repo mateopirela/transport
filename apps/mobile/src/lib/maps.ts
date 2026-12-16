@@ -7,6 +7,7 @@
 import {
   assignedRoadPath,
   assignedRoutePoints,
+  simplifyPath,
   type AssignedRoute,
   type LatLng,
 } from '@transport/shared';
@@ -20,7 +21,7 @@ export interface MapKeys {
 /**
  * `google`: the Google Maps SDK. `default`: the phone's own maps (Apple Maps
  * on iOS), which need no key. `null`: no real map in this build; the screen
- * keeps its schematic view.
+ * draws the route on the schematic map (components/trip-map.tsx).
  */
 export type MapProvider = 'google' | 'default' | null;
 
@@ -80,6 +81,22 @@ export function routeLine(
     if (!last || !same(last, point)) line.push({ lat: point.lat, lng: point.lng });
   }
   return line;
+}
+
+/** Strokes finer than this share of the line's span are not seen on the schematic map. */
+const SKETCH_DETAIL = 1 / 300;
+
+/**
+ * A line with the detail the schematic map can show (X9). A road trace brings
+ * up to thousands of points and that map draws a view per stroke: at its size
+ * a few dozen look the same. Both ends always stay.
+ */
+export function sketchLine(line: readonly LatLng[]): LatLng[] {
+  const shown = line.filter(valid);
+  if (shown.length < 3) return shown;
+  const span = (values: number[]) => Math.max(...values) - Math.min(...values);
+  const size = Math.max(span(shown.map((p) => p.lat)), span(shown.map((p) => p.lng)));
+  return simplifyPath(shown, size * SKETCH_DETAIL);
 }
 
 export interface MapRegion {

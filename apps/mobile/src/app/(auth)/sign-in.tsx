@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 
 import { CheckEmail } from '../../components/check-email';
+import { ForgotPassword } from '../../components/forgot-password';
 import { InvitationEntry } from '../../components/invitation-entry';
 import { KeyboardBottomBar } from '../../components/keyboard-bar';
 import { BrandBlock, Button, FieldCell, Group, Notice, Screen } from '../../components/ui';
@@ -13,8 +14,8 @@ import { useSession } from '../../providers/session';
  * Sign-in with "Correo o teléfono" (G2): a phone-only operator types their
  * phone. The brand opens it on its Night block; the two fields in one group
  * and "Entrar" as the only primary, fixed at the bottom over the keyboard;
- * the password can be shown (D42). Under the fields, the way in with an
- * invitation (D43) and the way to sign up stay quiet. With Cognito (AWS12),
+ * the password can be shown (D42). Under the fields, the way to a new
+ * password (D49), the way in with an invitation (D43) and the way to sign up stay quiet. With Cognito (AWS12),
  * an account that never typed its email code gets a new one and the code
  * form opens here, so closing the app after signing up never strands it.
  */
@@ -88,6 +89,7 @@ export default function SignIn() {
             onSubmitEditing={submit}
           />
         </Group>
+        <ForgotPassword />
         <InvitationEntry />
         <Button
           label={copy.goToSignUp}

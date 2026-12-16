@@ -24,10 +24,10 @@ interface Stop extends LatLng {
 
 /**
  * The route of a load, as a group: the real map with the trace of the
- * assigned route when the build has one (T3, D31-E1; components/route-map),
+ * assigned route (T3, D31-E1; components/route-map; without streets in an
+ * Android build without its Google Maps key, X9),
  * and under it where the unit is free (when known), the pickup and the
- * delivery on a line of stops, with the empty and loaded km. Without a map
- * (an Android build without its Google Maps key) the stops alone, as before.
+ * delivery on a line of stops, with the empty and loaded km.
  * "Abrir en Google Maps" opens the navigation through the intermediate
  * points of the assigned corridor (`route`); without a corridor, "Abrir en
  * mapas" opens it from end to end. Neither needs a key.
@@ -51,10 +51,8 @@ export function RoutePreview({
   return (
     <>
       <Group>
-        {hasMap ? (
-          <RouteMap line={routeLine(pickup, delivery, route)} start={emptyLeg?.start} />
-        ) : null}
-        <View accessibilityLabel={hasMap ? undefined : copy.mapPlaceholder} style={styles.box}>
+        <RouteMap line={routeLine(pickup, delivery, route)} start={emptyLeg?.start} />
+        <View style={styles.box}>
           {emptyLeg ? (
             <>
               <StopRow color={colors.textDim} label={emptyLeg.start.city} />
@@ -81,7 +79,8 @@ export function RoutePreview({
       {route ? (
         <Footnote>{`${roadsCopy.truck.unchecked} ${roadsCopy.map.navigationNotForTrucks}`}</Footnote>
       ) : null}
-      {hasMap ? <Footnote>{roadsCopy.map.straightLines}</Footnote> : null}
+      {hasMap ? null : <Footnote>{roadsCopy.map.withoutStreets}</Footnote>}
+      <Footnote>{roadsCopy.map.straightLines}</Footnote>
     </>
   );
 }

@@ -1,7 +1,7 @@
 import type { AssignedRouteSegment } from '@transport/shared';
 import { describe, expect, it } from 'vitest';
 
-import { mapKeysFrom, mapProviderFor, regionFor, routeLine } from './maps';
+import { mapKeysFrom, mapProviderFor, regionFor, routeLine, sketchLine } from './maps';
 
 const MTY = { lat: 25.6866, lng: -100.3161 };
 const SALTILLO = { lat: 25.4383, lng: -100.9737 };
@@ -102,5 +102,29 @@ describe('regionFor', () => {
   it('has no region without a valid point', () => {
     expect(regionFor([])).toBeNull();
     expect(regionFor([{ lat: Number.NaN, lng: 0 }])).toBeNull();
+  });
+});
+
+describe('the detail of the schematic map (X9)', () => {
+  it('keeps the shape of a road trace with a few dozen points', () => {
+    const road = Array.from({ length: 5_000 }, (_, i) => ({
+      lat: 20 + i / 1_000,
+      lng: -100 + Math.sin(i / 400) + Math.sin(i) * 0.001,
+    }));
+    const line = sketchLine(road);
+    expect(line.length).toBeGreaterThan(10);
+    expect(line.length).toBeLessThan(120);
+    expect(line[0]).toEqual(road[0]);
+    expect(line.at(-1)).toEqual(road.at(-1));
+  });
+
+  it('keeps the points that bend the line and drops the ones that do not', () => {
+    const middle = { lat: (MTY.lat + SALTILLO.lat) / 2, lng: (MTY.lng + SALTILLO.lng) / 2 };
+    expect(sketchLine([MTY, middle, SALTILLO, GDL])).toEqual([MTY, SALTILLO, GDL]);
+  });
+
+  it('leaves out what is not a coordinate, and a short line as it is', () => {
+    expect(sketchLine([MTY, { lat: Number.NaN, lng: 0 }, GDL])).toEqual([MTY, GDL]);
+    expect(sketchLine([])).toEqual([]);
   });
 });

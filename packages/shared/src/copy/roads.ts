@@ -139,10 +139,11 @@ export const roadsCopy = {
     /** Opens the navigation with the points of the corridor (directionsUrl). */
     openGoogleMaps: 'Abrir en Google Maps',
     openGoogleMapsHint: 'La navegación pasa por los puntos de la ruta asignada.',
-    /** No key in this build: the list of segments stands in for the map. */
+    /** No key on the web: the diagram stands in for the map. */
     unavailable: 'El mapa no está disponible en este momento.',
-    unavailableHint:
-      'La ruta asignada está abajo, tramo por tramo. También puedes abrirla en Google Maps.',
+    unavailableHint: 'Puedes abrir la ruta asignada en Google Maps.',
+    /** X9, the app without a map (Android without its key): the route drawn alone. */
+    withoutStreets: 'Este mapa muestra el trazo de la ruta, sin calles.',
     /** The key works but the road could not be traced: the points are joined by straight lines. */
     straightLines: 'Trazo aproximado: une los puntos de la ruta con líneas rectas.',
     /** Waze takes only a destination: it does not follow the corridor. */

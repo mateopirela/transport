@@ -59,6 +59,7 @@ import {
   TextCell,
 } from '../../../components/ui';
 import { tripBackhaul, type TripBackhaul } from '../../../lib/backhaul-api';
+import { routeLine } from '../../../lib/maps';
 import { loadCarrierTrip, type CarrierTripDetail } from '../../../lib/carrier-trips-api';
 import { tripEndEstimate } from '../../../lib/dwell-api';
 import { nextStep, stepDetails } from '../../../lib/next-step';
@@ -166,6 +167,8 @@ function TripBody({
   const [barHeight, setBarHeight] = useState(0);
   const { trip } = detail;
   const l = trip.load;
+  const pickup = { lat: l.origin_lat, lng: l.origin_lng };
+  const delivery = { lat: l.destination_lat, lng: l.destination_lng };
   const onRoad = isTripActive(trip.status);
   const cancelled = trip.status === 'cancelled';
   const assignment = useTripAssignment({
@@ -226,8 +229,12 @@ function TripBody({
               trips={[
                 {
                   key: trip.id,
-                  origin: { lat: l.origin_lat, lng: l.origin_lng },
-                  destination: { lat: l.destination_lat, lng: l.destination_lng },
+                  origin: pickup,
+                  destination: delivery,
+                  route:
+                    detail.route && isRouteAvailable(detail.route)
+                      ? routeLine(pickup, delivery, detail.route)
+                      : undefined,
                   trail: detail.trail,
                   position,
                 },
@@ -285,8 +292,8 @@ function TripBody({
         {detail.route && !cancelled ? (
           <AssignedRouteSection
             route={detail.route}
-            pickup={{ lat: l.origin_lat, lng: l.origin_lng }}
-            delivery={{ lat: l.destination_lat, lng: l.destination_lng }}
+            pickup={pickup}
+            delivery={delivery}
             viewer="staff"
             started={trip.status !== 'assigned'}
           />

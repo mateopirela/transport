@@ -6,7 +6,7 @@ import {
   type AssignedRouteSegment,
 } from '@transport/shared';
 import { act, createRef, type ReactElement } from 'react';
-import { Linking } from 'react-native';
+import { Linking, Platform } from 'react-native';
 import { create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -427,5 +427,49 @@ describe('a route without a corridor (X8, D31-E4)', () => {
     act(() => box().props.onPress());
     await act(async () => renderer?.update(sheet(version('b'))));
     expect(box().props.accessibilityState).toEqual({ checked: false });
+  });
+});
+
+describe('on an Android without a Google Maps key (X9)', () => {
+  const stubbed = Platform as { OS: string };
+  beforeAll(() => {
+    stubbed.OS = 'android';
+  });
+  afterAll(() => {
+    stubbed.OS = 'ios';
+  });
+
+  /** The schematic map once the phone laid it out. */
+  async function sketch(shown: AssignedRoute) {
+    const root = await render(
+      <AssignedRouteSection route={shown} pickup={MTY} delivery={GDL} viewer="operator" />,
+    );
+    const box = root.find((n) => is(n, 'View') && n.props.accessibilityLabel === map.label);
+    act(() => box.props.onLayout({ nativeEvent: { layout: { width: 360 } } }));
+    const strokes = box.findAll(
+      (n) =>
+        is(n, 'View') &&
+        [n.props.style].flat().some((s: { transform?: unknown } | null) => s?.transform),
+    );
+    return { root, strokes };
+  }
+  const map = roadsCopy.map;
+
+  it('draws the road trace without streets, and says so', async () => {
+    const { root, strokes } = await sketch(hereRoute);
+    expect(root.findAll((n) => is(n, 'MapView'))).toHaveLength(0);
+    // Four points: three strokes, not one straight line from end to end.
+    expect(strokes).toHaveLength(3);
+    const shown = texts(root);
+    expect(shown).toEqual(expect.arrayContaining([map.origin, map.destination]));
+    expect(shown).toContain(map.withoutStreets);
+    expect(shown).not.toContain(map.straightLines);
+    expect(shown.some((text) => text.includes(map.unavailable))).toBe(false);
+  });
+
+  it('joins the points of the corridor while there is no road trace, and says it is approximate', async () => {
+    const { root, strokes } = await sketch(route);
+    expect(strokes).toHaveLength(3);
+    expect(texts(root)).toContain(map.straightLines);
   });
 });

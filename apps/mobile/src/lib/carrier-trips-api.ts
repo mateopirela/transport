@@ -25,6 +25,7 @@ import type { PickedFile } from './document-upload';
 import { listOperators, listVehicles, loadCompanyContext, ownerDocumentIssue } from './fleet-api';
 import { unitLabel } from './loads-api';
 import type { Supabase } from './supabase';
+import { isDuplicateUpload } from './evidence-queue';
 import { fileStorage } from './file-storage';
 
 // Data access of the carrier's trips screens (B20). Everything goes through
@@ -575,15 +576,20 @@ const TRIP_DOCUMENTS_BUCKET = 'trip-documents';
  */
 export async function uploadTripDocument(
   client: Supabase,
-  input: { tripId: string; kind: TripDocumentKind; file: PickedFile },
+  input: { tripId: string; kind: TripDocumentKind; file: PickedFile; fileId?: string | undefined },
 ): Promise<void> {
   const { tripId, kind, file } = input;
-  const path = tripDocumentStoragePath({ tripId, fileId: randomUUID(), mimeType: file.mimeType });
+  const path = tripDocumentStoragePath({
+    tripId,
+    // The same one again after a lost answer (X9): add_trip_document returns the document it has.
+    fileId: input.fileId ?? randomUUID(),
+    mimeType: file.mimeType,
+  });
   const bytes = await new LocalFile(file.uri).arrayBuffer();
   const upload = await fileStorage(client)
     .from(TRIP_DOCUMENTS_BUCKET)
     .upload(path, bytes, { contentType: file.mimeType, upsert: false });
-  if (upload.error) throw upload.error;
+  if (upload.error && !isDuplicateUpload(upload.error)) throw upload.error;
   const { error } = await client.rpc('add_trip_document', {
     p_trip_id: tripId,
     p_kind: kind,

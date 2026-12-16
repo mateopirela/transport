@@ -16,6 +16,7 @@ import {
   type DocumentOwnerType,
   type DocumentQrKind,
 } from '@transport/shared';
+import { randomUUID } from 'expo-crypto';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { z } from 'zod';
 
@@ -84,7 +85,12 @@ interface QrTarget {
 }
 
 /** What a photo of these documents is for, kept while the picker is open (X9). */
-const pickDetails = z.object({ requirementId: z.string(), expiresOn: z.string().nullable() });
+const pickDetails = z.object({
+  requirementId: z.string(),
+  expiresOn: z.string().nullable(),
+  /** Names the file, so sending it again never makes a second document. */
+  fileId: z.uuid(),
+});
 type PickDetails = z.output<typeof pickDetails>;
 const pickOwner = (owner: { type: DocumentOwnerType; id: string }) =>
   `document:${owner.type}:${owner.id}`;
@@ -157,6 +163,7 @@ export function DocumentList({
         requirementId: details.requirementId,
         file: picked.file,
         expiresOn: details.expiresOn ?? undefined,
+        fileId: details.fileId,
       });
     } catch (e) {
       setProblem(fleetErrorMessage(e, fleetErrorCopy.uploadFailed));
@@ -358,11 +365,13 @@ function UploadActions({
     }
     setBusy(source);
     try {
+      const fileId = randomUUID();
       const picked = await pickDocument(source, {
         owner: pickOwner(owner),
         details: {
           requirementId: target.requirementId,
           expiresOn: expiry.data ?? null,
+          fileId,
         } satisfies PickDetails,
       });
       if (picked.status === 'denied') setError(copy.cameraDenied);
@@ -375,6 +384,7 @@ function UploadActions({
         requirementId: target.requirementId,
         file: picked.file,
         expiresOn: expiry.data,
+        fileId,
       });
       await onUploaded(documentId);
     } catch (e) {

@@ -12,6 +12,7 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 
 import { FAKE_PHOTO_SIZE, fakePhotoBase64, isFakeCameraEnabled } from './e2e-camera';
+import { isDuplicateUpload } from './evidence-queue';
 import { photoResize } from './fleet-forms';
 import type { Supabase } from './supabase';
 import { fileStorage } from './file-storage';
@@ -40,6 +41,7 @@ export type PickOutcome =
   | { status: 'invalid'; issue: DocumentFileIssue };
 
 const PHOTO_QUALITY = 0.7;
+const UNIQUE_VIOLATION = '23505';
 
 // Development builds only (F14): the iOS simulator has no camera, so with
 // EXPO_PUBLIC_E2E_FAKE_CAMERA=1 the camera returns a fixed photo (the
@@ -165,7 +167,8 @@ export function resumeDocument<T>(
  * Uploads the file under `{company}/{owner_type}/{owner}/{uuid}.{ext}` and
  * registers it with submit_document. `expiresOn` is a calendar day; the
  * document stays valid until the end of that day in Mexico City. Returns the
- * id of the document.
+ * id of the document. With the same `fileId` it is safe to repeat after a lost
+ * answer (X9): the path is unique, so the document is never sent twice.
  */
 export async function uploadDocument(
   client: Supabase,
@@ -176,6 +179,7 @@ export async function uploadDocument(
     requirementId: string;
     file: PickedFile;
     expiresOn: string | undefined;
+    fileId?: string | undefined;
   },
 ): Promise<string> {
   const { companyId, ownerType, ownerId, requirementId, file, expiresOn } = input;
@@ -183,14 +187,14 @@ export async function uploadDocument(
     companyId,
     ownerType,
     ownerId,
-    fileId: randomUUID(),
+    fileId: input.fileId ?? randomUUID(),
     mimeType: file.mimeType,
   });
   const bytes = await new LocalFile(file.uri).arrayBuffer();
   const upload = await fileStorage(client)
     .from('documents')
     .upload(path, bytes, { contentType: file.mimeType, upsert: false });
-  if (upload.error) throw upload.error;
+  if (upload.error && !isDuplicateUpload(upload.error)) throw upload.error;
 
   const { data, error } = await client.rpc('submit_document', {
     p_requirement_id: requirementId,
@@ -200,6 +204,10 @@ export async function uploadDocument(
     ...(file.name ? { p_file_name: file.name } : {}),
     ...(expiresOn ? { p_expires_at: endOfDayInMexicoCity(expiresOn) } : {}),
   });
-  if (error) throw error;
-  return data;
+  if (!error) return data;
+  if (error.code !== UNIQUE_VIOLATION) throw error;
+  // An earlier attempt registered this very file and its answer was lost.
+  const sent = await client.from('documents').select('id').eq('storage_path', path).maybeSingle();
+  if (sent.error || !sent.data) throw error;
+  return sent.data.id;
 }

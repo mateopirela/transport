@@ -79,10 +79,12 @@ export default withSentry(RootLayout);
  */
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   const [retrying, setRetrying] = useState(false);
-  const { box } = useTheme();
+  const { theme, box } = useTheme();
   useEffect(() => reportError(error, { boundary: 'root' }), [error]);
   return (
     <SafeAreaProvider>
+      {/* This screen takes the place of the root, and of its status bar. */}
+      <StatusBar style={theme === 'dark' ? 'light' : 'dark'} />
       <SafeAreaView style={[box.page, styles.message]}>
         <Notice tone="danger" title={errorBoundaryCopy.title}>
           {errorBoundaryCopy.body}

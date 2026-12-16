@@ -216,12 +216,15 @@ interface StorageErrorFields {
   statusCode?: unknown;
 }
 
+/**
+ * The status of a Storage error. Supabase answers almost every one with HTTP
+ * 400 and says the real one in the body (`statusCode`), so that one goes first (X9).
+ */
 function httpStatus(error: StorageErrorFields): number | null {
-  if (typeof error.status === 'number') return error.status;
   if (typeof error.statusCode === 'string' && /^\d{3}$/u.test(error.statusCode)) {
     return Number(error.statusCode);
   }
-  return null;
+  return typeof error.status === 'number' ? error.status : null;
 }
 
 /** Whether an upload failed because the file is already in the bucket (an earlier attempt landed). */

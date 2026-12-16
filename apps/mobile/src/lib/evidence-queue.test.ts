@@ -157,6 +157,9 @@ describe('retries', () => {
       true,
     );
     expect(isDuplicateUpload({ status: 409 })).toBe(true);
+    // As Supabase sends it: HTTP 400 with the real status in the body.
+    expect(isDuplicateUpload({ status: 400, statusCode: '409' })).toBe(true);
+    expect(isDuplicateUpload({ status: 400, statusCode: '403' })).toBe(false);
     expect(isDuplicateUpload({ status: 403 })).toBe(false);
     expect(isDuplicateUpload(null)).toBe(false);
   });

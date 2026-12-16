@@ -25,6 +25,7 @@ const uploadDocument = vi.hoisted(() => vi.fn());
 const resumeDocument = vi.hoisted(() => vi.fn());
 let role: UserRole = 'manager';
 
+vi.mock('expo-crypto', () => ({ randomUUID: () => 'file-1' }));
 vi.mock('expo-device', () => ({
   get isDevice() {
     return native.isDevice;
@@ -166,7 +167,7 @@ describe('a document whose photo was taken while Android ended the app (X9)', ()
     const answers: unknown[] = [];
     resumeDocument.mockImplementation(
       async (_owner: string, _details: unknown, use: (...args: unknown[]) => Promise<unknown>) => {
-        const details = { requirementId: 'req-ine', expiresOn: null };
+        const details = { requirementId: 'req-ine', expiresOn: null, fileId: 'file-1' };
         answers.push(await use({ status: 'picked', file: photo }, details));
       },
     );
@@ -183,6 +184,7 @@ describe('a document whose photo was taken while Android ended the app (X9)', ()
       ownerId: 'c1',
       requirementId: 'req-ine',
       file: photo,
+      fileId: 'file-1',
     });
     expect(texts(root)).toContain(fleetCopy.documents.uploaded);
     expect(onChanged).toHaveBeenCalledTimes(1);

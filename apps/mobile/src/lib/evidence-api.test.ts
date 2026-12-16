@@ -20,6 +20,10 @@ vi.mock('./document-upload', () => ({
   fakeCameraAsset: vi.fn(),
 }));
 vi.mock('./location', () => ({ currentPosition: vi.fn() }));
+vi.mock('./pending-pick', () => ({
+  withPendingPick: (_owner: string, _details: unknown, open: () => unknown) => open(),
+  recoverPick: vi.fn(),
+}));
 
 import * as ImagePicker from 'expo-image-picker';
 

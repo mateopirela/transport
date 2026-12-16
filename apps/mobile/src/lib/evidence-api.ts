@@ -1,7 +1,9 @@
-import { toHex, type EvidenceStage } from '@transport/shared';
+import { EVIDENCE_STAGES, toHex, type EvidenceStage } from '@transport/shared';
 import { CryptoDigestAlgorithm, digest, randomUUID } from 'expo-crypto';
 import { Directory, File as LocalFile, Paths } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
+
+import { z } from 'zod';
 
 import { compressPhoto, fakeCamera, fakeCameraAsset } from './document-upload';
 import {
@@ -12,6 +14,7 @@ import {
   type QueuedPhoto,
 } from './evidence-queue';
 import { currentPosition, type PositionResult } from './location';
+import { recoverPick, withPendingPick } from './pending-pick';
 import type { Supabase } from './supabase';
 import { fileStorage } from './file-storage';
 
@@ -72,14 +75,27 @@ export type ChatPhotoOutcome =
  * evidence (the stand-in camera in E2E builds), compressed to a JPEG in the
  * cache. Never throws.
  */
-export async function takeChatPhoto(): Promise<ChatPhotoOutcome> {
+export async function takeChatPhoto(conversationId: string): Promise<ChatPhotoOutcome> {
   try {
     const permission = await ImagePicker.requestCameraPermissionsAsync();
     if (!permission.granted) return { status: 'denied' };
-    const asset = await takeCameraPhoto();
+    const asset = await withPendingPick(chatOwner(conversationId), null, takeCameraPhoto);
     if (!asset) return { status: 'cancelled' };
     const compressed = await compressPhoto(asset);
     return { status: 'captured', uri: compressed.uri };
+  } catch {
+    return { status: 'failed' };
+  }
+}
+
+const chatOwner = (conversationId: string) => `chat:${conversationId}`;
+
+/** The chat photo taken when Android ended the app with the camera open (X9), or null. */
+export async function recoverChatPhoto(conversationId: string): Promise<ChatPhotoOutcome | null> {
+  const pick = await recoverPick(chatOwner(conversationId), z.null());
+  if (!pick) return null;
+  try {
+    return { status: 'captured', uri: (await compressPhoto(pick.asset)).uri };
   } catch {
     return { status: 'failed' };
   }
@@ -115,21 +131,73 @@ export async function capturePhoto(input: {
     if (!before.ok) return { status: 'no_location', reason: before.reason };
   }
   let asset: ImagePicker.ImagePickerAsset | undefined;
+  const details: CaptureDetails = {
+    stage: input.stage,
+    incidentId: input.incidentId,
+    incidentKey: input.incidentKey ?? null,
+    position: before?.ok ? before.position : null,
+  };
   try {
-    asset = await takeCameraPhoto();
+    asset = await withPendingPick(pendingOwner(input.tripId), details, takeCameraPhoto);
   } catch {
     // No camera on the device (or it failed to open): say so, never hang.
     return { status: 'failed' };
   }
   if (!asset) return { status: 'cancelled' };
-  const capturedAt = new Date().toISOString();
+  return keepPhoto(input.tripId, details, asset, new Date().toISOString());
+}
 
+/** What a photo is for, written down while the camera is open (pending-pick.ts). */
+const captureDetails = z.object({
+  stage: z.enum(EVIDENCE_STAGES),
+  incidentId: z.uuid().nullable(),
+  incidentKey: z.uuid().nullable(),
+  /** Where the phone was before the camera opened, when the photo asks for it (D59). */
+  position: z
+    .object({ lat: z.number(), lng: z.number(), accuracyM: z.number().nullable() })
+    .nullable(),
+});
+type CaptureDetails = z.output<typeof captureDetails>;
+
+const pendingOwner = (tripId: string) => `evidence:${tripId}`;
+
+/**
+ * The photo of a trip taken when Android ended the app with the camera open
+ * (X9), ready for the queue, with the incident it belongs to; null when there
+ * is none. Its time is when the file was written, not when the app came back.
+ */
+export async function recoverPhoto(tripId: string): Promise<CaptureOutcome | null> {
+  const pick = await recoverPick(pendingOwner(tripId), captureDetails);
+  if (!pick) return null;
+  return keepPhoto(tripId, pick.details, pick.asset, writtenAt(pick.asset.uri, pick.openedAt));
+}
+
+/** When a file was written, as long as it is after `openedAt`; else now. */
+function writtenAt(uri: string, openedAt: string): string {
+  const now = Date.now();
+  let written: number | null | undefined;
+  try {
+    written = new LocalFile(uri).modificationTime;
+  } catch {
+    written = null;
+  }
+  const valid = typeof written === 'number' && written >= Date.parse(openedAt) && written <= now;
+  return new Date(valid && written ? written : now).toISOString();
+}
+
+/** Compresses, hashes and keeps a photo in the app's folder, as the queue takes it. */
+async function keepPhoto(
+  tripId: string,
+  { stage, incidentId, incidentKey, position }: CaptureDetails,
+  asset: ImagePicker.ImagePickerAsset,
+  capturedAt: string,
+): Promise<CaptureOutcome> {
   try {
     // Location is optional for any other photo: never blocks the evidence.
     const [compressed, located] = await Promise.all([
       compressPhoto(asset),
       // The place was just read for the photo of the load: no second wait.
-      before ?? currentPosition({ ask: false }),
+      position ? { ok: true as const, position } : currentPosition({ ask: false }),
     ]);
     const id = randomUUID().toLowerCase();
     const fileName = `${id}.jpg`;
@@ -141,10 +209,10 @@ export async function capturePhoto(input: {
       status: 'captured',
       photo: {
         id,
-        tripId: input.tripId,
-        stage: input.stage,
-        incidentId: input.incidentId,
-        incidentKey: input.incidentKey ?? null,
+        tripId,
+        stage,
+        incidentId,
+        incidentKey,
         fileName,
         sha256,
         capturedAt,

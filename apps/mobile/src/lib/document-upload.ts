@@ -15,6 +15,8 @@ import { FAKE_PHOTO_SIZE, fakePhotoBase64, isFakeCameraEnabled } from './e2e-cam
 import { photoResize } from './fleet-forms';
 import type { Supabase } from './supabase';
 import { fileStorage } from './file-storage';
+import { recoverPick, withPendingPick } from './pending-pick';
+import type { z } from 'zod';
 
 // Picking, compressing and uploading a document from the phone (B18). Photos
 // are resized and re-encoded as JPEG (this also turns HEIC into JPEG); PDFs
@@ -75,6 +77,7 @@ export async function compressPhoto(asset: ImagePicker.ImagePickerAsset): Promis
 async function pickPhoto(
   source: 'camera' | 'selfie' | 'library',
   check: FileCheck,
+  purpose: PickPurpose,
 ): Promise<PickOutcome> {
   const camera = source !== 'library';
   if (camera && fakeCamera) return checked(await compressPhoto(fakeCameraAsset()), check);
@@ -87,9 +90,9 @@ async function pickPhoto(
     quality: 1,
     ...(source === 'selfie' ? { cameraType: ImagePicker.CameraType.front } : {}),
   };
-  const result = camera
-    ? await ImagePicker.launchCameraAsync(options)
-    : await ImagePicker.launchImageLibraryAsync(options);
+  const result = await withPendingPick(purpose.owner, purpose.details, () =>
+    camera ? ImagePicker.launchCameraAsync(options) : ImagePicker.launchImageLibraryAsync(options),
+  );
   const asset = result.canceled ? undefined : result.assets[0];
   if (!asset) return { status: 'cancelled' };
   return checked(await compressPhoto(asset), check);
@@ -113,6 +116,12 @@ async function pickPdf(check: FileCheck): Promise<PickOutcome> {
   );
 }
 
+/** Who asks for a photo and what for, kept while the picker is open (pending-pick.ts). */
+export interface PickPurpose {
+  owner: string;
+  details: unknown;
+}
+
 /** Size and type rules of the bucket the file goes to (documentFileIssue by default). */
 export type FileCheck = (file: { size: number; type: string }) => DocumentFileIssue | null;
 
@@ -123,13 +132,29 @@ function checked(file: PickedFile, check: FileCheck): PickOutcome {
 
 /**
  * Lets the user pick a photo or a PDF and checks it with `check` (the
- * `documents` bucket rules unless another bucket's are given).
+ * `documents` bucket rules unless another bucket's are given). `purpose`
+ * brings a photo back if Android ends the app meanwhile (recoverDocument).
  */
 export function pickDocument(
   source: PickSource,
+  purpose: PickPurpose,
   check: FileCheck = documentFileIssue,
 ): Promise<PickOutcome> {
-  return source === 'pdf' ? pickPdf(check) : pickPhoto(source, check);
+  return source === 'pdf' ? pickPdf(check) : pickPhoto(source, check, purpose);
+}
+
+/**
+ * The photo picked for `owner` when Android ended the app with the camera or
+ * the gallery open (X9), with what it was for; null when there is none.
+ */
+export async function recoverDocument<T>(
+  owner: string,
+  details: z.ZodType<T>,
+  check: FileCheck = documentFileIssue,
+): Promise<{ picked: PickOutcome; details: T } | null> {
+  const pick = await recoverPick(owner, details);
+  if (!pick) return null;
+  return { picked: checked(await compressPhoto(pick.asset), check), details: pick.details };
 }
 
 /**

@@ -3,6 +3,7 @@ import {
   carrierTripsCopy,
   formatDateTime,
   tripDocumentFileIssue,
+  TRIP_DOCUMENT_KINDS,
   tripDocumentKindLabels,
   toOptions,
   type CargoInsuranceState,
@@ -11,11 +12,17 @@ import {
   type TripStatus,
 } from '@transport/shared';
 import * as Linking from 'expo-linking';
-import { useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
+import { z } from 'zod';
 
 import { carrierTripErrorMessage } from '../lib/carrier-trip-errors';
 import { tripDocumentUrl, uploadTripDocument, type TripDocument } from '../lib/carrier-trips-api';
-import { pickDocument, type PickOutcome, type PickSource } from '../lib/document-upload';
+import {
+  pickDocument,
+  recoverDocument,
+  type PickOutcome,
+  type PickSource,
+} from '../lib/document-upload';
 import type { Supabase } from '../lib/supabase';
 import { ChoiceCell } from './choice-cell';
 import type { IconName } from './icons';
@@ -23,6 +30,10 @@ import { TripChecklist } from './trip-checklist';
 import { Cell, Footnote, Group, groupInset, Notice, SectionHeader, TextCell } from './ui';
 
 const copy = carrierTripsCopy.documents;
+
+/** Who asks for a photo while the picker is open (X9, lib/pending-pick.ts). */
+const pickDetails = z.object({ kind: z.enum(TRIP_DOCUMENT_KINDS) });
+const pickOwner = (tripId: string) => `trip-document:${tripId}`;
 
 const SOURCES: { source: PickSource; label: string; icon: IconName }[] = [
   { source: 'pdf', label: copy.uploadPdf, icon: 'document' },
@@ -68,11 +79,20 @@ export function TripDocumentsSection({
     let picked: PickOutcome;
     try {
       // The trip-documents bucket rules (15 MB, PDF or image), not the company documents' ones.
-      picked = await pickDocument(source, tripDocumentFileIssue);
+      picked = await pickDocument(
+        source,
+        { owner: pickOwner(tripId), details: { kind } },
+        tripDocumentFileIssue,
+      );
     } catch {
       setMessage({ tone: 'danger', text: copy.pickFailed });
       return;
     }
+    await send(picked, kind);
+  }
+
+  /** Sends what was picked as a document of `kind`, or says why not. */
+  async function send(picked: PickOutcome, kind: TripDocumentKind) {
     if (picked.status === 'cancelled') return;
     if (picked.status === 'denied') {
       setMessage({ tone: 'danger', text: copy.cameraDenied });
@@ -93,6 +113,15 @@ export function TripDocumentsSection({
       setBusy(false);
     }
   }
+
+  // X9: Android may have ended the app while the camera or the gallery was open.
+  const onRecovered = useEffectEvent(send);
+  useEffect(() => {
+    recoverDocument(pickOwner(tripId), pickDetails, tripDocumentFileIssue).then(
+      (found) => found && onRecovered(found.picked, found.details.kind),
+      () => setMessage({ tone: 'danger', text: copy.pickFailed }),
+    );
+  }, [tripId]);
 
   async function open(document: TripDocument) {
     try {

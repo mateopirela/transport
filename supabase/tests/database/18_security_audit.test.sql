@@ -351,6 +351,8 @@ select set_eq(
     -- T5: the trip-route-path function stores the road trace.
     'store_trip_route_path_service',
     'get_route_path_service', 'put_route_path_service',
+    -- X13: the points of a load's road, after request_load_route_path said yes (98_load_road_preview).
+    'load_route_points_service',
     -- W1 (D58): the import-sat-lists Edge Function loads the lists of the SAT.
     'begin_sat_list_import_service', 'add_sat_list_rows_service', 'finish_sat_list_import_service',
     -- G6's shared-document-url Edge Function.

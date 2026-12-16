@@ -139,7 +139,7 @@ Se agregó el 2026-12-15, a petición de Mateo. Hasta entonces solo tenían ruta
 - **Obligatoria:** lo decide `trip_route_mandatory` (con corredor, siempre; sin corredor, cuando hay trazo por carretera). La usan la confirmación, la salida y la detección de desvíos.
 - **Quién pide el trazo:** la pantalla del viaje de quien asigna, en cuanto asigna, y después la del operador, el Gerente o el Coordinador al abrir el viaje. Solo se pide antes de la salida.
 - **App publicada:** una fila sin trazo se lee en las builds anteriores como "sin ruta"; con trazo trae un tramo de punta a punta y la confirman como cualquier otra.
-- **Fuera de alcance:** vista previa de la ruta antes de asignar y rellenar los viajes ya asignados.
+- **Fuera de alcance:** vista previa de la ruta antes de asignar (llegó con X13) y rellenar los viajes ya asignados.
 
 #### X9 · Corregir la app en Android
 
@@ -187,6 +187,15 @@ Se agregó el 2026-12-16, al repetir todas las pruebas sobre `main` con X9 ya in
 | 3 | Hueco bajo la franja "Sin conexión" | El margen de la barra de estado se aplicaba dos veces | El contenido bajo la franja tiene sus propios márgenes |
 
 El perfil guardado solo decide qué pantallas abrir. Lo que se lee y se escribe lo sigue decidiendo Postgres. Un rechazo del servidor nunca usa el perfil guardado, y una versión nueva de los términos lo invalida.
+
+#### X13 🔒 · Ruta de la carga por carretera (D31-E5)
+
+Se agregó el 2026-12-16. Con el mapa de calles de Amazon en producción, Mateo abrió una carga Monterrey → Guadalajara y vio una línea recta que cruzaba la ciudad.
+
+- **Servidor:** `trip-route-path` acepta también `{ loadId }`. `request_load_route_path` corre con los permisos de quien llama (lee la carga o recibe `42501`), `load_route_points_service` da los puntos y el camión, y la función contesta el trazo con kilómetros y casetas. No se guarda nada en la carga.
+- **Costo:** una petición a Amazon la primera vez. Después sale de `route_path_cache` durante 30 días, también para otra carga con los mismos puntos y el mismo tipo de unidad y peso.
+- **Web:** `LoadRouteMap` en el detalle de la carga del transportista y del cliente. Ningún mapa con calles une puntos con rectas: las posiciones del viaje son puntos sueltos. El dibujo sin calles conserva su línea punteada.
+- **App:** `requestLoadRoad`, `LoadRoad` y `roadsCopy.preview` están en `packages/shared`; falta usarlos en su detalle de la carga.
 
 ---
 

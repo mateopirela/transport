@@ -80,6 +80,15 @@ export const loadsCopy = {
     pickPlaces: 'Elige el origen y el destino para ver la ruta.',
     estimate: (distance: string) => `Distancia estimada por carretera: ${distance}`,
     estimateHint: 'Aproximada, a partir de la distancia en línea recta.',
+    /** The controls of the street map (Amazon Location). */
+    controls: {
+      zoomIn: 'Acercar',
+      zoomOut: 'Alejar',
+      attribution: 'Ver créditos del mapa',
+      zoomMac: 'Usa ⌘ y la rueda para acercar el mapa',
+      zoomWindows: 'Usa Ctrl y la rueda para acercar el mapa',
+      moveTouch: 'Usa dos dedos para mover el mapa',
+    },
   },
   detail: {
     back: 'Volver a mis cargas',

@@ -5,23 +5,26 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { mapColors } from '@/lib/map-colors';
 import type { MapSurface } from '@/lib/maps/surface';
-import { routeTraceKey, type RouteTrace } from '@/lib/route-trace';
+import { routeTraceKey } from '@/lib/route-trace';
+
+/** `road`: drawn. `none`: there is no road to draw, so nothing is (X13). */
+export type DrawnRoute = 'road' | 'none';
 
 /**
- * Draws the assigned route (D31-E1) on the map: the road trace stored with
- * the trip when the server drew it (`road`, T5: Amazon Location, HERE or
- * Google Routes); else the road through its points when the provider traces
- * it in the browser (Google's Directions), or the points joined by straight
- * lines.
- * Returns how it was drawn (`null` until it is), so the screen can say when
- * the trace is only approximate. The line is redrawn only when the points
- * change, not on every render of the map's owner.
+ * Draws a route on the map, only ever by road: the trace of the server
+ * (`road`, T5: Amazon Location, HERE or Google Routes), else the one through
+ * its points when the provider traces it in the browser (Google's
+ * Directions). Without either nothing is drawn: straight lines over the
+ * streets look like roads that do not exist.
+ * Returns whether it was drawn (`null` until it is known), so the screen can
+ * say it. The line is redrawn only when the points change, not on every
+ * render of the map's owner.
  */
 export function useRouteTrace(
   surface: MapSurface | null,
   points: readonly LatLng[] | null | undefined,
   { fit = false, road = null }: { fit?: boolean; road?: readonly LatLng[] | null } = {},
-): RouteTrace['kind'] | null {
+): DrawnRoute | null {
   const stored = road && road.length > 1 ? road : null;
   const source = stored ?? points;
   const key = source && source.length > 1 ? `${stored ? 'road:' : ''}${routeTraceKey(source)}` : '';
@@ -39,21 +42,21 @@ export function useRouteTrace(
         : [],
     [key],
   );
-  const [drawn, setDrawn] = useState<{ key: string; kind: RouteTrace['kind'] } | null>(null);
+  const [drawn, setDrawn] = useState<{ key: string; kind: DrawnRoute } | null>(null);
 
   useEffect(() => {
     if (!surface || stable.length < 2) return;
     let cancelled = false;
     let remove: (() => void) | null = null;
     const byRoad = key.startsWith('road:');
-    const pending: Promise<RouteTrace> = byRoad
-      ? Promise.resolve({ path: stable, kind: 'road' })
-      : surface.traceRoute(stable);
-    void pending.then((trace) => {
+    const pending = byRoad ? Promise.resolve(stable) : surface.traceRoute(stable);
+    void pending.then((path) => {
       if (cancelled) return;
-      remove = surface.addLine(trace.path, { color: mapColors.route, opacity: 0.9 });
-      if (fit) surface.fitBounds(trace.path);
-      setDrawn({ key, kind: trace.kind });
+      if (path) {
+        remove = surface.addLine(path, { color: mapColors.route });
+        if (fit) surface.fitBounds(path);
+      }
+      setDrawn({ key, kind: path ? 'road' : 'none' });
     });
     return () => {
       cancelled = true;

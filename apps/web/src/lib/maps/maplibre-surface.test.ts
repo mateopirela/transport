@@ -13,7 +13,6 @@ interface FakeMarker {
   removed: boolean;
   element: {
     title: string;
-    src?: string;
     attributes: Record<string, string>;
     setAttribute: (k: string, v: string) => void;
   };
@@ -149,6 +148,7 @@ const { createMapLibreSurface } = await import('./maplibre-surface');
 
 // No DOM in these tests either: the one element the surface creates.
 interface FakeElement {
+  getContext: () => null;
   title: string;
   attributes: Record<string, string>;
   setAttribute: (k: string, v: string) => void;
@@ -156,19 +156,20 @@ interface FakeElement {
   remove: () => void;
 }
 const inside: FakeElement[] = [];
-vi.stubGlobal('document', {
-  createElement: (): FakeElement => {
-    const attributes: Record<string, string> = {};
-    const element: FakeElement = {
-      title: '',
-      attributes,
-      setAttribute: (k, v) => void (attributes[k] = v),
-      style: {},
-      remove: () => void inside.splice(inside.indexOf(element), 1),
-    };
-    return element;
-  },
+const createElement = vi.fn((_tag: string): FakeElement => {
+  const attributes: Record<string, string> = {};
+  const element: FakeElement = {
+    title: '',
+    attributes,
+    setAttribute: (k, v) => void (attributes[k] = v),
+    style: {},
+    getContext: () => null,
+    remove: () => void inside.splice(inside.indexOf(element), 1),
+  };
+  return element;
 });
+vi.stubGlobal('document', { createElement });
+vi.stubGlobal('window', { devicePixelRatio: 2 });
 const container = {
   append: (element: FakeElement) => void inside.push(element),
 } as unknown as HTMLElement;
@@ -273,8 +274,8 @@ describe('createMapLibreSurface (AWS2)', () => {
     const marker = state.markers[0];
     expect(marker?.at).toEqual([GDL.lng, GDL.lat]);
     expect(marker?.element.title).toBe('Guadalajara');
-    // An image: what darkens a page does not repaint it (X13).
-    expect(marker?.element.src).toMatch(/^data:image\/svg\+xml,/u);
+    // A canvas: the browser's automatic dark mode does not repaint it (X13).
+    expect(createElement).toHaveBeenLastCalledWith('canvas');
     expect(marker?.element.attributes['aria-label']).toBe('Guadalajara');
     removeMarker();
     expect(marker?.removed).toBe(true);

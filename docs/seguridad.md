@@ -336,6 +336,16 @@ Migración `20261223000000_route_for_every_trip.sql`. No hay tablas, roles ni po
 - **Nada nuevo después de salir.** El trazo se pide y se guarda solo antes de la salida; `store_trip_route_path_service` lo revisa con el viaje bloqueado. Así ningún camión en camino recibe una ruta que su operador no confirmó.
 - **Qué sale al proveedor:** los puntos de recolección y entrega y el perfil del camión, como en W5.
 
+### Ruta de una carga sin viaje (X13, D31-E5)
+
+Migración `20261225000000_load_road_preview.sql`. No hay tablas, políticas ni roles nuevos.
+
+- **Quién puede pedirla:** quien ya lee la carga. `request_load_route_path` es `security invoker`, así que lo deciden las políticas de `loads` (y `client_loads` para la carga de plataforma del cliente); los demás reciben `42501`, igual que con una carga que no existe. `anon` no la ejecuta.
+- **`load_route_points_service`** es solo del service role. La función la llama después de ese permiso, y al cliente solo le contesta el trazo, los kilómetros y las casetas.
+- **Preferencias de carretera:** el corredor usa las de la empresa de quien pregunta, que sale de su sesión y no del cuerpo de la petición.
+- **Límite:** el mismo de los viajes, 20 llamadas por minuto y usuario.
+- **Qué sale al proveedor:** los puntos y el perfil del camión, como en W5.
+
 ## SMS con AWS End User Messaging (AWS3, D60)
 
 Proveedor `aws` de la Edge Function `send-sms` y stack `TransportSms` ([sms-stack.ts](../infra/src/stacks/sms-stack.ts)). No hay tablas, roles ni RPC nuevas. Producción no cambia mientras `SEND_SMS_PROVIDER` no sea `aws`.

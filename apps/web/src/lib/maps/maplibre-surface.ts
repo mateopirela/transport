@@ -3,18 +3,19 @@
 // weights and restrictions). Loaded only when NEXT_PUBLIC_MAPS_PROVIDER=aws
 // (a dynamic import of this module), so the bundle of Google's users does not
 // grow.
-import { amazonStyleUrl, type LatLng } from '@transport/shared';
+import { amazonStyleUrl, loadsCopy, type LatLng } from '@transport/shared';
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 
 import { mapColors } from '@/lib/map-colors';
 
-import { pinImage } from './pin';
+import { pinCanvas } from './pin';
 import { amazonRequest } from './referrer';
 import type { MapSurface, MapSurfaceOptions } from './surface';
 
 /** Mexico, before anything is fitted. */
 const MEXICO: LatLng = { lat: 23.6, lng: -102.5 };
+const controls = loadsCopy.map.controls;
 const lngLat = (p: LatLng): [number, number] => [p.lng, p.lat];
 
 /** Resolves when the style has loaded; rejects when it fails first (a wrong key, no network). */
@@ -53,6 +54,14 @@ export async function createMapLibreSurface(
     zoom: options.center ? (options.zoom ?? 9) : 4,
     cooperativeGestures: true,
     attributionControl: { compact: true },
+    locale: {
+      'AttributionControl.ToggleAttribution': controls.attribution,
+      'CooperativeGesturesHandler.MacHelpText': controls.zoomMac,
+      'CooperativeGesturesHandler.MobileHelpText': controls.moveTouch,
+      'CooperativeGesturesHandler.WindowsHelpText': controls.zoomWindows,
+      'NavigationControl.ZoomIn': controls.zoomIn,
+      'NavigationControl.ZoomOut': controls.zoomOut,
+    },
     transformRequest: amazonRequest,
   });
   try {
@@ -83,7 +92,7 @@ export async function createMapLibreSurface(
   };
   return {
     addMarker(point, { title, highlight = false } = {}) {
-      const marker = new maplibregl.Marker({ element: pinImage(highlight), anchor: 'bottom' })
+      const marker = new maplibregl.Marker({ element: pinCanvas(highlight), anchor: 'bottom' })
         .setLngLat(lngLat(point))
         .addTo(map);
       if (title) {

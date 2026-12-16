@@ -30,7 +30,8 @@ const cfdiStep = z.discriminatedUnion('step', [
 const functionRequest = z.discriminatedUnion('name', [
   z.strictObject({
     name: z.literal('trip-route-path'),
-    body: z.strictObject({ tripId: uuidField }),
+    // A trip's road, or the one of a load without a trip (X13).
+    body: z.union([z.strictObject({ tripId: uuidField }), z.strictObject({ loadId: uuidField })]),
   }),
   z.strictObject({
     name: z.enum([

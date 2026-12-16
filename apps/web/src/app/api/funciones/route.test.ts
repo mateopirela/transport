@@ -73,6 +73,9 @@ describe('POST /api/funciones', () => {
       { name: 'storage-signer', body: { action: 'download' } },
       { name: '../../rest/v1/profiles', body: { tripId: TRIP } },
       { name: 'trip-route-path', body: { tripId: 'x' } },
+      { name: 'trip-route-path', body: { loadId: 'x' } },
+      { name: 'trip-route-path', body: { tripId: TRIP, loadId: TRIP } },
+      { name: 'trip-route-path', body: {} },
       { name: 'trip-route-path', body: { tripId: TRIP, userId: FILE } },
       {
         name: 'validate-carrier-cfdi',

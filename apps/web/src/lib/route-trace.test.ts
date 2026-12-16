@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { routeTraceKey, straightTrace, traceRoute, traceWaypoints } from './route-trace';
+import { routeTraceKey, traceRoute, traceWaypoints } from './route-trace';
 
 const point = (i: number) => ({ lat: 20 + i, lng: -100 - i });
 const points = (n: number, offset = 0) => Array.from({ length: n }, (_, i) => point(i + offset));
@@ -59,10 +59,10 @@ describe('routeTraceKey', () => {
 });
 
 describe('traceRoute', () => {
-  it('joins the points by straight lines when there is nothing to ask', async () => {
+  it('has no road when there is nothing to ask', async () => {
     const { importLibrary } = stubGoogle(() => Promise.reject(new Error('unused')));
-    expect(await traceRoute([point(0)])).toEqual(straightTrace([point(0)]));
-    expect((await traceRoute([])).kind).toBe('straight');
+    expect(await traceRoute([point(0)])).toBeNull();
+    expect(await traceRoute([])).toBeNull();
     expect(importLibrary).not.toHaveBeenCalled();
   });
 
@@ -75,7 +75,7 @@ describe('traceRoute', () => {
 
     const trace = await traceRoute(route);
 
-    expect(trace).toEqual({ kind: 'road', path: road });
+    expect(trace).toEqual(road);
     expect(calls).toHaveBeenCalledTimes(1);
     const [request] = calls.mock.calls[0] ?? [];
     expect(request?.origin).toEqual(route[0]);
@@ -96,7 +96,7 @@ describe('traceRoute', () => {
     const [first, second] = await Promise.all([traceRoute(route), traceRoute([...route])]);
     const third = await traceRoute(route);
 
-    expect(first.kind).toBe('road');
+    expect(first).toHaveLength(3);
     expect(second).toBe(first);
     expect(third).toBe(first);
     expect(calls).toHaveBeenCalledTimes(1);
@@ -105,25 +105,25 @@ describe('traceRoute', () => {
     expect(calls).toHaveBeenCalledTimes(2);
   });
 
-  it('falls back to straight lines when Directions refuses, and asks again the next time', async () => {
+  it('has none when Directions refuses, and asks again the next time', async () => {
     const route = points(3, 300);
     const denied = stubGoogle(() => Promise.reject(new Error('REQUEST_DENIED')));
 
-    expect(await traceRoute(route)).toEqual(straightTrace(route));
+    expect(await traceRoute(route)).toBeNull();
     expect(denied.calls).toHaveBeenCalledTimes(1);
 
     // A failure is not kept: once the API answers, the road is drawn.
     const allowed = stubGoogle(() =>
       Promise.resolve({ routes: [{ overview_path: route.map(latLng) }] }),
     );
-    expect((await traceRoute(route)).kind).toBe('road');
+    expect(await traceRoute(route)).toEqual(route);
     expect(allowed.calls).toHaveBeenCalledTimes(1);
   });
 
-  it('falls back when the library does not load or the answer has no path', async () => {
+  it('has none when the library does not load or the answer has no path', async () => {
     const empty = points(3, 400);
     stubGoogle(() => Promise.resolve({ routes: [] }));
-    expect(await traceRoute(empty)).toEqual(straightTrace(empty));
+    expect(await traceRoute(empty)).toBeNull();
 
     const missing = points(3, 410);
     vi.stubGlobal('google', {
@@ -132,6 +132,6 @@ describe('traceRoute', () => {
         TravelMode: { DRIVING: 'DRIVING' },
       },
     });
-    expect(await traceRoute(missing)).toEqual(straightTrace(missing));
+    expect(await traceRoute(missing)).toBeNull();
   });
 });

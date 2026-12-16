@@ -11,12 +11,13 @@ import { useMapSurface } from '@/lib/maps/use-map-surface';
 const c = clientTripsCopy.map;
 
 /**
- * Trip map: origin, destination, the unit's trail and its last point. The
+ * Trip map: origin, destination, the positions of the unit and its last point. The
  * page re-renders with new points while the trip is active (polling), so this
  * only redraws the overlays and keeps the user's zoom after the first fit.
  * With the trip's assigned route (T2, D31-E1; the carrier's screen) its trace
- * by road is drawn under the trail: where the truck must go, next to where it
- * went. Without a key of the maps provider, or if the map fails, the
+ * by road is drawn under them: where the truck must go, next to where it
+ * went. Neither the positions nor the ends are joined by straight lines over
+ * the streets (X13); without a road the screen says so. Without a key of the maps provider, or if the map fails, the
  * diagram placeholder is shown.
  */
 export function TripMap({
@@ -48,7 +49,7 @@ export function TripMap({
       surface.addMarker(point, { title: point.label }),
     );
     if (trail.length > 1) {
-      cleanup.push(surface.addLine(trail, { color: mapColors.trail }));
+      cleanup.push(surface.addDots(trail, { color: mapColors.trail }));
     }
     const last = trail.at(-1);
     if (last) cleanup.push(surface.addMarker(last, { title: c.lastPoint, highlight: true }));
@@ -84,8 +85,8 @@ export function TripMap({
           />
         )}
       </div>
-      {showMap && traced === 'straight' && (
-        <p className="px-1 text-footnote text-text-dim">{roadsCopy.map.straightLines}</p>
+      {showMap && (route ? traced === 'none' : true) && (
+        <p className="px-1 text-footnote text-text-dim">{roadsCopy.map.noRoad}</p>
       )}
     </div>
   );

@@ -3,15 +3,15 @@ import {
   carrierLoadsCopy,
   carrierWebCopy,
   chatCopy,
-  defaultAxleCount,
   dwellCopy,
   formatDistance,
   isRouteAvailable,
+  loadAxleCount,
   roadsCopy,
   suggestLoadRoad,
   unitLabel,
+  unitTypeLabels,
   uuidField,
-  vehicleAxles,
 } from '@transport/shared';
 import type { Metadata } from 'next';
 import { CarrierLoadBadges } from '@/components/carrier/brokered-badge';
@@ -21,6 +21,7 @@ import { RECOMMENDED_UNIT_PARAM } from '@/components/carrier/recommendation-card
 import { AssignedRouteSection } from '@/components/carrier/assigned-route';
 import { SuggestedRoute } from '@/components/carrier/suggested-route';
 import { ChatPanel } from '@/components/chat/chat-panel';
+import { LoadRouteMap } from '@/components/loads/load-route-map';
 import { RouteMap } from '@/components/loads/route-map';
 import { BackLink, PageSection } from '@/components/page-section';
 import { RealtimeRefresh } from '@/components/realtime/realtime-refresh';
@@ -95,8 +96,6 @@ export default async function CarrierLoadPage({
   // proposed by default; an availability estimate just informs the distance.
   const defaultUnit = legs.find((leg) => leg.source === 'matching')?.vehicleId ?? null;
   const labels = new Map(carrierUnits.map((u) => [u.id, unitLabel(u)]));
-  // H4: the suggested road for the unit that leads (its axles pick the toll class).
-  const roadUnit = carrierUnits.find((u) => u.id === (best?.vehicleId ?? preferred));
   const [chat, trip, roadContext, pickupDwell] = await Promise.all([
     negotiation?.conversationId
       ? getChat(supabase, negotiation.conversationId, companyId)
@@ -108,7 +107,9 @@ export default async function CarrierLoadPage({
     // H5: the typical waiting and loading time at its pickup, at that hour.
     loadPickupDwell(supabase, load),
   ]);
-  const roadAxles = roadUnit ? vehicleAxles(roadUnit) : defaultAxleCount('tractor', null);
+  // H4, X13: the suggested road, for the kind of unit the load asks for (its axles
+  // pick the toll class), the same the map's road is drawn for.
+  const roadAxles = loadAxleCount(load.unit_type);
   const road = suggestLoadRoad(roadContext, load, roadAxles);
   const tripId = trip?.tripId ?? null;
   // D31-E1: one route on the map and in the list. Before the trip is
@@ -164,17 +165,28 @@ export default async function CarrierLoadPage({
         }
       >
         <PageSection title={c.route}>
-          <RouteMap
-            origin={{ lat: load.origin_lat, lng: load.origin_lng, label: load.origin_city }}
-            destination={{
-              lat: load.destination_lat,
-              lng: load.destination_lng,
-              label: load.destination_city,
-            }}
-            roadFactor={serverRoadFactor()}
-            route={assigned ? mapRouteOf(assigned, pickup, delivery) : null}
-            routePending={assigned !== null && !isRouteAvailable(assigned)}
-          />
+          {routeSource === 'catalog' && load.status !== 'cancelled' ? (
+            // X13: no trip to follow yet, so the road is the load's own.
+            <LoadRouteMap
+              loadId={load.id}
+              unitType={load.unit_type}
+              weightKg={load.weight_kg}
+              hazmat={load.special_requirements.includes('hazmat_permit')}
+              origin={{ ...pickup, label: load.origin_city }}
+              destination={{ ...delivery, label: load.destination_city }}
+              roadFactor={serverRoadFactor()}
+              route={assigned ? mapRouteOf(assigned, pickup, delivery) : null}
+              navigation
+            />
+          ) : (
+            <RouteMap
+              origin={{ ...pickup, label: load.origin_city }}
+              destination={{ ...delivery, label: load.destination_city }}
+              roadFactor={serverRoadFactor()}
+              route={assigned ? mapRouteOf(assigned, pickup, delivery) : null}
+              routePending={assigned !== null && !isRouteAvailable(assigned)}
+            />
+          )}
           <p className="text-subhead text-text-dim">
             {best
               ? c.emptyLeg(
@@ -189,7 +201,7 @@ export default async function CarrierLoadPage({
         {routeSource === 'catalog' ? (
           <SuggestedRoute
             road={road}
-            estimateFor={roadsCopy.estimateFor(roadUnit ? unitLabel(roadUnit) : null, roadAxles)}
+            estimateFor={roadsCopy.estimateForLoad(unitTypeLabels[load.unit_type], roadAxles)}
             pickupDwell={pickupDwell}
           />
         ) : (

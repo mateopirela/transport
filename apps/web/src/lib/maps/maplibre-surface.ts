@@ -3,18 +3,19 @@
 // weights and restrictions). Loaded only when NEXT_PUBLIC_MAPS_PROVIDER=aws
 // (a dynamic import of this module), so the bundle of Google's users does not
 // grow.
-import { amazonStyleUrl, type LatLng } from '@transport/shared';
+import { amazonStyleUrl, loadsCopy, type LatLng } from '@transport/shared';
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 
 import { mapColors } from '@/lib/map-colors';
-import { straightTrace } from '@/lib/route-trace';
 
+import { pinCanvas } from './pin';
 import { amazonRequest } from './referrer';
 import type { MapSurface, MapSurfaceOptions } from './surface';
 
 /** Mexico, before anything is fitted. */
 const MEXICO: LatLng = { lat: 23.6, lng: -102.5 };
+const controls = loadsCopy.map.controls;
 const lngLat = (p: LatLng): [number, number] => [p.lng, p.lat];
 
 /** Resolves when the style has loaded; rejects when it fails first (a wrong key, no network). */
@@ -53,6 +54,14 @@ export async function createMapLibreSurface(
     zoom: options.center ? (options.zoom ?? 9) : 4,
     cooperativeGestures: true,
     attributionControl: { compact: true },
+    locale: {
+      'AttributionControl.ToggleAttribution': controls.attribution,
+      'CooperativeGesturesHandler.MacHelpText': controls.zoomMac,
+      'CooperativeGesturesHandler.MobileHelpText': controls.moveTouch,
+      'CooperativeGesturesHandler.WindowsHelpText': controls.zoomWindows,
+      'NavigationControl.ZoomIn': controls.zoomIn,
+      'NavigationControl.ZoomOut': controls.zoomOut,
+    },
     transformRequest: amazonRequest,
   });
   try {
@@ -66,10 +75,24 @@ export async function createMapLibreSurface(
   if (options.crosshair) map.getCanvas().style.cursor = 'crosshair';
 
   let removed = false;
-  let lines = 0;
+  let layers = 0;
+  const addSource = (
+    geometry:
+      | { type: 'LineString'; coordinates: [number, number][] }
+      | { type: 'MultiPoint'; coordinates: [number, number][] },
+  ) => {
+    const id = `transport-${(layers += 1)}`;
+    map.addSource(id, { type: 'geojson', data: { type: 'Feature', properties: {}, geometry } });
+    return id;
+  };
+  const remove = (source: string, ...ids: string[]) => {
+    if (removed) return;
+    for (const id of ids) if (map.getLayer(id)) map.removeLayer(id);
+    if (map.getSource(source)) map.removeSource(source);
+  };
   return {
     addMarker(point, { title, highlight = false } = {}) {
-      const marker = new maplibregl.Marker({ color: highlight ? mapColors.pin : mapColors.trail })
+      const marker = new maplibregl.Marker({ element: pinCanvas(highlight), anchor: 'bottom' })
         .setLngLat(lngLat(point))
         .addTo(map);
       if (title) {
@@ -81,27 +104,39 @@ export async function createMapLibreSurface(
       };
     },
     addLine(path, { color, opacity = 1 }) {
-      const id = `transport-line-${(lines += 1)}`;
-      map.addSource(id, {
-        type: 'geojson',
-        data: {
-          type: 'Feature',
-          properties: {},
-          geometry: { type: 'LineString', coordinates: path.map(lngLat) },
-        },
+      const id = addSource({ type: 'LineString', coordinates: path.map(lngLat) });
+      const layout = { 'line-join': 'round', 'line-cap': 'round' } as const;
+      // A light edge, so the road stands out from the truck layer's own lines.
+      map.addLayer({
+        id: `${id}-halo`,
+        type: 'line',
+        source: id,
+        layout,
+        paint: { 'line-color': mapColors.halo, 'line-width': 8 },
       });
       map.addLayer({
         id,
         type: 'line',
         source: id,
-        layout: { 'line-join': 'round', 'line-cap': 'round' },
-        paint: { 'line-color': color, 'line-width': 4, 'line-opacity': opacity },
+        layout,
+        paint: { 'line-color': color, 'line-width': 5, 'line-opacity': opacity },
       });
-      return () => {
-        if (removed) return;
-        if (map.getLayer(id)) map.removeLayer(id);
-        if (map.getSource(id)) map.removeSource(id);
-      };
+      return () => remove(id, id, `${id}-halo`);
+    },
+    addDots(points, { color }) {
+      const id = addSource({ type: 'MultiPoint', coordinates: points.map(lngLat) });
+      map.addLayer({
+        id,
+        type: 'circle',
+        source: id,
+        paint: {
+          'circle-color': color,
+          'circle-radius': 4,
+          'circle-stroke-color': mapColors.halo,
+          'circle-stroke-width': 1.5,
+        },
+      });
+      return () => remove(id, id);
     },
     fitBounds(points) {
       const [first, ...rest] = points;
@@ -122,8 +157,8 @@ export async function createMapLibreSurface(
       };
     },
     // The road is traced on the server (trip-route-path); the browser key
-    // has no routes (least privilege), so here the points are joined.
-    traceRoute: (points) => Promise.resolve(straightTrace(points)),
+    // has no routes (least privilege).
+    traceRoute: () => Promise.resolve(null),
     destroy() {
       removed = true;
       map.remove();

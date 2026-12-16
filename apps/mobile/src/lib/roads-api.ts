@@ -1,5 +1,6 @@
 import {
   createRoadSuggester,
+  isRouteAvailable,
   parseAssignedRoute,
   parseRoadCatalog,
   ROAD_PREFERENCE_SELECT,
@@ -128,4 +129,28 @@ export async function setRoadPreference(
     ...(preference ? { p_preference: preference } : {}),
   });
   if (error) throw error;
+}
+
+/**
+ * The road of the company's trip of a load, once it has one (D31-E5): the
+ * load shows that one and not the estimate for the load. Null while there is
+ * no trip or its road is not drawn, and when it cannot be read.
+ */
+export async function loadRoadOfTrip(
+  client: Supabase,
+  companyId: string,
+  loadId: string,
+): Promise<AssignedRoute | null> {
+  try {
+    const { data, error } = await client
+      .from('trips')
+      .select('id')
+      .eq('load_id', loadId)
+      .eq('carrier_company_id', companyId)
+      .maybeSingle();
+    const route = error || !data ? null : await loadTripRoute(client, data.id);
+    return route && isRouteAvailable(route) ? route : null;
+  } catch {
+    return null;
+  }
 }

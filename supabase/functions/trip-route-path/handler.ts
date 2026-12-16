@@ -3,6 +3,8 @@
 // stores it.
 //
 //   POST { tripId } with the user's JWT → { source: 'road' | 'approximate' | 'unchanged' }
+//   POST { loadId } with the user's JWT → { source: 'road', provider, polyline,
+//     distanceM, tollsCents, at } | { source: 'unavailable' } (X13, below)
 //
 // 1. The user comes from the JWT (../_shared/caller.ts), never from the body.
 // 2. Rate limit: 20 calls a minute per user (consume_rate_limit).
@@ -47,12 +49,19 @@ import {
   parseDistanceM,
   type RoutePathProvider,
 } from '../../../packages/shared/src/roads/route-path.ts';
+import { haversineKm } from '../../../packages/shared/src/geo.ts';
 import { truckProfile, truckProfileKey } from '../../../packages/shared/src/roads/truck.ts';
 import { callerIdOf, type VerifyCaller } from '../_shared/caller.ts';
 import { AMAZON_MAX_WAYPOINTS, fetchAmazonRoute } from './amazon.ts';
 import { fetchHereRoute, parseTripTruck } from './here.ts';
 
 type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
+
+// A load that has no trip yet (X13, D31-E5) has nothing to store: its road is
+// answered. request_load_route_path, with the user's JWT, refuses whoever
+// cannot read the load (404); load_route_points_service (service role) gives
+// the points and the truck the load asks for; then the same providers, in the
+// same order and with the same cache, so a load opened again costs nothing.
 
 export interface Dependencies {
   env: (name: string) => string | undefined;
@@ -101,10 +110,17 @@ function serviceHeaders(key: string): Record<string, string> {
     : { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' };
 }
 
-function parseTripId(body: unknown): string | null {
+/** What the road is asked for: a trip, or a load before it has one. */
+type Subject = { kind: 'trip' | 'load'; id: string };
+
+function parseSubject(body: unknown): Subject | null {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) return null;
-  const { tripId } = body as Record<string, unknown>;
-  return typeof tripId === 'string' && UUID.test(tripId) ? tripId.toLowerCase() : null;
+  const { tripId, loadId } = body as Record<string, unknown>;
+  // One or the other, never both.
+  if ((tripId === undefined) === (loadId === undefined)) return null;
+  const id = tripId ?? loadId;
+  if (typeof id !== 'string' || !UUID.test(id)) return null;
+  return { kind: tripId === undefined ? 'load' : 'trip', id: id.toLowerCase() };
 }
 
 const isPoint = (value: unknown): value is Point => {
@@ -241,6 +257,163 @@ function userRpc(
   });
 }
 
+type ServiceRpc = (name: string, args: Record<string, unknown>) => Promise<Response>;
+
+interface DrawContext {
+  service: ServiceRpc;
+  deps: Dependencies;
+  log: Logger;
+}
+
+/**
+ * The providers to ask for the road through the points, in order: each one
+ * answers its trace (from the cache when it is there) or null.
+ */
+function roadDrawers(
+  points: readonly Point[],
+  tripTruck: unknown,
+  { service, deps, log, google }: DrawContext & { google: boolean },
+): (() => Promise<Trace | null>)[] {
+  // Returns null when the provider has no trace to give.
+  const traced = async (
+    provider: Trace['provider'],
+    drawnBy: string,
+    draw: () => Promise<Pick<Trace, 'polyline' | 'tollsCents' | 'distanceM'> | null>,
+  ): Promise<Trace | null> => {
+    const key = await routePathKey(drawnBy, points);
+    // A cache that fails (an error answer or no connection) costs a call
+    // to the provider, nothing else.
+    try {
+      const cached = await service('get_route_path_service', { p_key: key });
+      if (cached.ok) {
+        const trace = cachedTrace(await cached.json().catch(() => null), provider);
+        if (trace) return trace;
+      } else {
+        log.warn('route path cache read failed', { status: cached.status });
+      }
+    } catch (error) {
+      log.warn('route path cache read failed', { error });
+    }
+    const drawn = await draw();
+    if (!drawn) return null;
+    // Never in the way of storing the trip's trace.
+    try {
+      const put = await service('put_route_path_service', {
+        p_key: key,
+        p_polyline: drawn.polyline,
+        p_provider: provider,
+        p_tolls_cents: drawn.tollsCents,
+        p_distance_m: drawn.distanceM,
+      });
+      if (!put.ok) log.warn('route path cache write failed', { status: put.status });
+    } catch (error) {
+      log.warn('route path cache write failed', { error });
+    }
+    return { ...drawn, provider, at: new Date().toISOString() };
+  };
+
+  const origin = points[0];
+  const destination = points.at(-1);
+  const truck = parseTripTruck(tripTruck);
+  const drawers: (() => Promise<Trace | null>)[] = [];
+  if (truck && origin && destination) {
+    const profile = truckProfile(truck);
+    // Amazon Location only when the environment chose it (AWS2); first, then HERE.
+    if (parseMapsProvider(deps.env('MAPS_PROVIDER')) === 'aws') {
+      const awsKey = deps.env('AWS_LOCATION_API_KEY');
+      const region = awsLocationRegion(deps.env('AWS_LOCATION_REGION'));
+      drawers.push(() =>
+        traced('aws', `aws:${truckProfileKey(profile)}`, async () =>
+          awsKey
+            ? fetchAmazonRoute(
+                { origin, destination, vias: intermediates(points, AMAZON_MAX_WAYPOINTS) },
+                profile,
+                { apiKey: awsKey, region, fetch: deps.fetch, log },
+              )
+            : null,
+        ),
+      );
+    }
+    const apiKey = deps.env('HERE_API_KEY');
+    drawers.push(() =>
+      traced('here', `here:${truckProfileKey(profile)}`, async () =>
+        apiKey
+          ? fetchHereRoute({ origin, destination, vias: intermediates(points) }, profile, {
+              apiKey,
+              fetch: deps.fetch,
+              log,
+            })
+          : null,
+      ),
+    );
+  }
+  if (google) {
+    const apiKey = deps.env('GOOGLE_ROUTES_API_KEY');
+    drawers.push(() =>
+      traced('google', 'google', async () => {
+        if (!apiKey) return null;
+        const route = await fetchGoogleRoute(points, {
+          apiKey,
+          fetch: deps.fetch,
+          log,
+        }).catch((error: unknown) => {
+          log.warn('routes request failed', { error });
+          return null;
+        });
+        return route ? { ...route, tollsCents: null } : null;
+      }),
+    );
+  }
+  return drawers;
+}
+
+/** How far from the load's own ends a road may start and end (as store_trip_route_path_service). */
+const MAX_END_KM = 25;
+
+/** The road of a load without a trip: answered, never stored with it. */
+async function loadRoad(
+  loadId: string,
+  companyId: string | null,
+  context: DrawContext,
+): Promise<Response> {
+  const { service, log } = context;
+  const planned = await service('load_route_points_service', {
+    p_load_id: loadId,
+    p_carrier_company_id: companyId,
+  });
+  if (!planned.ok) {
+    log.error('load_route_points_service failed', { status: planned.status });
+    return json({ error: 'upstream_error' }, 502);
+  }
+  const rows = (await planned.json()) as unknown;
+  const row = Array.isArray(rows) ? (rows[0] as Record<string, unknown> | undefined) : undefined;
+  const points = Array.isArray(row?.points) ? row.points.filter(isPoint) : [];
+  const origin = points[0];
+  const destination = points.at(-1);
+  if (!row || !origin || !destination || points.length < 2) return json({ source: 'unavailable' });
+
+  for (const draw of roadDrawers(points, row.truck, { ...context, google: true })) {
+    const trace = await draw();
+    if (!trace) continue;
+    const line = decodePolyline(trace.polyline) ?? [];
+    const [start, end] = [line[0], line.at(-1)];
+    if (
+      !start ||
+      !end ||
+      haversineKm(start, origin) > MAX_END_KM ||
+      haversineKm(end, destination) > MAX_END_KM
+    ) {
+      log.warn('a provider answered a trace that does not fit the route', {
+        provider: trace.provider,
+      });
+      continue;
+    }
+    const { provider, polyline, distanceM, tollsCents, at } = trace;
+    return json({ source: 'road', provider, polyline, distanceM, tollsCents, at });
+  }
+  return json({ source: 'unavailable' });
+}
+
 export async function handleTripRoutePath(request: Request, deps: Dependencies): Promise<Response> {
   const log = deps.log ?? createLogger({ service: 'trip-route-path' });
   if (request.method === 'OPTIONS')
@@ -255,13 +428,13 @@ export async function handleTripRoutePath(request: Request, deps: Dependencies):
   const serviceKey = deps.env('SUPABASE_SERVICE_ROLE_KEY');
   if (!supabaseUrl || !anonKey || !serviceKey) return json({ error: 'not_configured' }, 500);
 
-  let tripId: string | null = null;
+  let subject: Subject | null = null;
   try {
-    tripId = parseTripId(await request.json());
+    subject = parseSubject(await request.json());
   } catch {
     // Invalid JSON: same answer as an invalid body.
   }
-  if (!tripId) return json({ error: 'invalid_request' }, 400);
+  if (!subject) return json({ error: 'invalid_request' }, 400);
 
   try {
     const userId = await callerIdOf(supabaseUrl, anonKey, authorization, deps);
@@ -292,6 +465,37 @@ export async function handleTripRoutePath(request: Request, deps: Dependencies):
       return json({ error: 'rate_limited' }, 429, { 'Retry-After': String(retryAfter) });
     }
 
+    const service: ServiceRpc = (name, args) =>
+      deps.fetch(`${supabaseUrl}/rest/v1/rpc/${name}`, {
+        method: 'POST',
+        headers: serviceHeaders(serviceKey),
+        body: JSON.stringify(args),
+      });
+
+    if (subject.kind === 'load') {
+      const allowed = await userRpc(
+        supabaseUrl,
+        anonKey,
+        authorization,
+        deps.fetch,
+        'request_load_route_path',
+        { p_load_id: subject.id },
+      );
+      if (!allowed.ok) {
+        const error = (await allowed.json().catch(() => ({}))) as { code?: string };
+        if (error.code === '42501') return json({ error: 'not_found' }, 404);
+        log.error('request_load_route_path failed', { status: allowed.status, code: error.code });
+        return json({ error: 'upstream_error' }, 502);
+      }
+      const companyId: unknown = await allowed.json();
+      return await loadRoad(subject.id, typeof companyId === 'string' ? companyId : null, {
+        service,
+        deps,
+        log,
+      });
+    }
+    const tripId = subject.id;
+
     const requested = await userRpc(
       supabaseUrl,
       anonKey,
@@ -318,104 +522,9 @@ export async function handleTripRoutePath(request: Request, deps: Dependencies):
       return json({ error: 'upstream_error' }, 502);
     }
 
-    const service = (name: string, args: Record<string, unknown>) =>
-      deps.fetch(`${supabaseUrl}/rest/v1/rpc/${name}`, {
-        method: 'POST',
-        headers: serviceHeaders(serviceKey),
-        body: JSON.stringify(args),
-      });
-    // Returns null when the provider has no trace to give.
-    const traced = async (
-      provider: Trace['provider'],
-      drawnBy: string,
-      draw: () => Promise<Pick<Trace, 'polyline' | 'tollsCents' | 'distanceM'> | null>,
-    ): Promise<Trace | null> => {
-      const key = await routePathKey(drawnBy, points);
-      // A cache that fails (an error answer or no connection) costs a call
-      // to the provider, nothing else.
-      try {
-        const cached = await service('get_route_path_service', { p_key: key });
-        if (cached.ok) {
-          const trace = cachedTrace(await cached.json().catch(() => null), provider);
-          if (trace) return trace;
-        } else {
-          log.warn('route path cache read failed', { status: cached.status });
-        }
-      } catch (error) {
-        log.warn('route path cache read failed', { error });
-      }
-      const drawn = await draw();
-      if (!drawn) return null;
-      // Never in the way of storing the trip's trace.
-      try {
-        const put = await service('put_route_path_service', {
-          p_key: key,
-          p_polyline: drawn.polyline,
-          p_provider: provider,
-          p_tolls_cents: drawn.tollsCents,
-          p_distance_m: drawn.distanceM,
-        });
-        if (!put.ok) log.warn('route path cache write failed', { status: put.status });
-      } catch (error) {
-        log.warn('route path cache write failed', { error });
-      }
-      return { ...drawn, provider, at: new Date().toISOString() };
-    };
-
-    const origin = points[0];
-    const destination = points.at(-1);
-    const truck = parseTripTruck(row.truck);
-    const drawers: (() => Promise<Trace | null>)[] = [];
-    if (truck && origin && destination) {
-      const profile = truckProfile(truck);
-      // Amazon Location only when the environment chose it (AWS2); first, then HERE.
-      if (parseMapsProvider(deps.env('MAPS_PROVIDER')) === 'aws') {
-        const awsKey = deps.env('AWS_LOCATION_API_KEY');
-        const region = awsLocationRegion(deps.env('AWS_LOCATION_REGION'));
-        drawers.push(() =>
-          traced('aws', `aws:${truckProfileKey(profile)}`, async () =>
-            awsKey
-              ? fetchAmazonRoute(
-                  { origin, destination, vias: intermediates(points, AMAZON_MAX_WAYPOINTS) },
-                  profile,
-                  { apiKey: awsKey, region, fetch: deps.fetch, log },
-                )
-              : null,
-          ),
-        );
-      }
-      const apiKey = deps.env('HERE_API_KEY');
-      drawers.push(() =>
-        traced('here', `here:${truckProfileKey(profile)}`, async () =>
-          apiKey
-            ? fetchHereRoute({ origin, destination, vias: intermediates(points) }, profile, {
-                apiKey,
-                fetch: deps.fetch,
-                log,
-              })
-            : null,
-        ),
-      );
-    }
     // A trace of Google is only asked for again in case a truck's replaces it.
     const hasGoogle = row.provider === 'google';
-    if (!hasGoogle) {
-      const apiKey = deps.env('GOOGLE_ROUTES_API_KEY');
-      drawers.push(() =>
-        traced('google', 'google', async () => {
-          if (!apiKey) return null;
-          const route = await fetchGoogleRoute(points, {
-            apiKey,
-            fetch: deps.fetch,
-            log,
-          }).catch((error: unknown) => {
-            log.warn('routes request failed', { error });
-            return null;
-          });
-          return route ? { ...route, tollsCents: null } : null;
-        }),
-      );
-    }
+    const drawers = roadDrawers(points, row.truck, { service, deps, log, google: !hasGoogle });
 
     for (const draw of drawers) {
       const trace = await draw();

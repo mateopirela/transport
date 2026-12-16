@@ -139,7 +139,7 @@ Se agregó el 2026-12-15, a petición de Mateo. Hasta entonces solo tenían ruta
 - **Obligatoria:** lo decide `trip_route_mandatory` (con corredor, siempre; sin corredor, cuando hay trazo por carretera). La usan la confirmación, la salida y la detección de desvíos.
 - **Quién pide el trazo:** la pantalla del viaje de quien asigna, en cuanto asigna, y después la del operador, el Gerente o el Coordinador al abrir el viaje. Solo se pide antes de la salida.
 - **App publicada:** una fila sin trazo se lee en las builds anteriores como "sin ruta"; con trazo trae un tramo de punta a punta y la confirman como cualquier otra.
-- **Fuera de alcance:** vista previa de la ruta antes de asignar y rellenar los viajes ya asignados.
+- **Fuera de alcance:** vista previa de la ruta antes de asignar (llegó con X13) y rellenar los viajes ya asignados.
 
 #### X9 · Corregir la app en Android
 
@@ -201,6 +201,15 @@ Se agregó el 2026-12-16, a petición de Mateo ("el mapa con calles lo necesitam
 - **iPhone sigue con Apple Maps:** su build no enlaza MapLibre y su JavaScript no lo carga.
 - **Teselas, medidas en el emulador (Monterrey → Guadalajara):** 3 por mapa en la página, 6 en un viaje en curso (tiene dos mapas), 5 al abrir la pantalla completa y unas 39 más al acercarse hasta una calle. Amazon no manda tiempo de caché, así que se piden otra vez cada vez que se abre el mapa. A 0.04 USD por cada 1,000, abrir 1,000 viajes en curso cuesta 0.24 USD, 0.44 USD si en todos se abre la pantalla completa y 2 USD si además en todos se llega hasta una calle.
 - **Tamaño:** el APK para arm64 crece 12.4 MB (de 61.2 a 73.5), y el JavaScript, 0.1 MB.
+
+#### X13 🔒 · Ruta de la carga por carretera (D31-E5)
+
+Se agregó el 2026-12-16. Con el mapa de calles de Amazon en producción, Mateo abrió una carga Monterrey → Guadalajara y vio una línea recta que cruzaba la ciudad.
+
+- **Servidor:** `trip-route-path` acepta también `{ loadId }`. `request_load_route_path` corre con los permisos de quien llama (lee la carga o recibe `42501`), `load_route_points_service` da los puntos y el camión, y la función contesta el trazo con kilómetros y casetas. No se guarda nada en la carga.
+- **Costo:** una petición a Amazon la primera vez. Después sale de `route_path_cache` durante 30 días, también para otra carga con los mismos puntos y el mismo tipo de unidad y peso.
+- **Web:** `LoadRouteMap` en el detalle de la carga del transportista y del cliente. Ningún mapa con calles une puntos con rectas: las posiciones del viaje son puntos sueltos. El dibujo sin calles conserva su línea punteada.
+- **App:** su detalle de la carga usa lo mismo desde X11. Si el viaje ya tiene su trazo, muestra ese.
 
 ---
 

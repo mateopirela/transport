@@ -5427,6 +5427,32 @@ export interface Database {
         }[];
       };
       load_route_data: { Args: { p_load_id: string }; Returns: Json };
+      load_route_plan: {
+        Args: {
+          p_carrier_company_id: string;
+          p_load_id: string;
+          p_toll_class: Database['public']['Enums']['toll_vehicle_class'];
+        };
+        Returns: {
+          corridor_code: string;
+          corridor_id: string;
+          corridor_name: string;
+          distance_km: number;
+          reversed: boolean;
+          segments: Json;
+          toll_class: Database['public']['Enums']['toll_vehicle_class'];
+          tolls_cents: number;
+          tolls_missing: boolean;
+        }[];
+      };
+      load_route_points_service: {
+        Args: { p_carrier_company_id?: string; p_load_id: string };
+        Returns: {
+          points: Json;
+          truck: Json;
+        }[];
+      };
+      load_route_truck: { Args: { p_load_id: string }; Returns: Json };
       lock_company_approved: { Args: { p_company_id: string }; Returns: boolean };
       lock_offer_for_response: {
         Args: { p_by: string; p_offer_id: string };
@@ -5823,6 +5849,7 @@ export interface Database {
         Args: Record<PropertyKey, never>;
         Returns: Database['public']['Enums']['verification_status'];
       };
+      request_load_route_path: { Args: { p_load_id: string }; Returns: string };
       request_quick_pay: { Args: { p_fee_bps: number; p_trip_id: string }; Returns: Json };
       request_trip_route_path: {
         Args: { p_trip_id: string };

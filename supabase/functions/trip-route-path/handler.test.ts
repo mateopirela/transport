@@ -138,6 +138,8 @@ function setup(options: {
   store?: Answer;
   cacheGet?: Answer;
   cachePut?: Answer;
+  loadRequest?: Answer;
+  loadPoints?: Answer;
 }) {
   const calls: Call[] = [];
   const lines: string[] = [];
@@ -161,6 +163,10 @@ function setup(options: {
           (() => ok([{ assigned_at: ASSIGNED_AT, points: POINTS, truck: TRUCK, provider: null }]))
         )();
       }
+      if (url.endsWith('/rpc/request_load_route_path'))
+        return (options.loadRequest ?? (() => ok(null)))();
+      if (url.endsWith('/rpc/load_route_points_service'))
+        return (options.loadPoints ?? (() => ok([{ points: POINTS, truck: TRUCK }])))();
       if (url.startsWith(HERE_ROUTES_URL)) return (options.here ?? (() => ok(hereBody())))();
       if (url.startsWith(AMAZON_URL)) return (options.amazon ?? (() => ok(amazonBody())))();
       if (url === GOOGLE_ROUTES_URL) {
@@ -978,4 +984,103 @@ Deno.test('the metres of HERE: sections add up, and one without them leaves none
   };
   assert.equal(metres(1_000, 2_500), 3_500);
   assert.equal(metres(1_000, undefined), null);
+});
+
+// ---------------------------------------------------------------------------
+// The road of a load without a trip (X13, D31-E5)
+// ---------------------------------------------------------------------------
+const LOAD = 'c3400000-0000-4000-8000-000000000001';
+const COMPANY = 'd3400000-0000-4000-8000-000000000001';
+const called = (calls: readonly Call[], rpc: string) => calls.find((c) => c.url.endsWith(rpc));
+
+Deno.test('a load gets its road answered, and nothing is stored', async () => {
+  const { deps, calls, lines } = setup({ env: AWS_ENV, loadRequest: () => ok(COMPANY) });
+  const response = await handleTripRoutePath(post({ loadId: LOAD.toUpperCase() }), deps);
+  assert.equal(response.status, 200);
+  const { at, ...road } = (await response.json()) as Record<string, unknown>;
+  assert.deepEqual(road, {
+    source: 'road',
+    provider: 'aws',
+    polyline: AMAZON_ROAD,
+    distanceM: 800_000,
+    tollsCents: 234_560,
+  });
+  assert.match(String(at), /^\d{4}-\d{2}-\d{2}T/u);
+  const asked = called(calls, '/rpc/request_load_route_path');
+  assert.deepEqual(bodyOf(asked), { p_load_id: LOAD });
+  assert.equal(headersOf(asked).Authorization, 'Bearer user-jwt', 'the user is who may or may not');
+  const points = called(calls, '/rpc/load_route_points_service');
+  assert.deepEqual(bodyOf(points), { p_load_id: LOAD, p_carrier_company_id: COMPANY });
+  assert.equal(headersOf(points).Authorization, 'Bearer service-key');
+  assert.equal(storeCall(calls), undefined);
+  assert.equal(called(calls, '/rpc/request_trip_route_path'), undefined);
+  assert.equal(calls.filter((c) => c.url.startsWith(AMAZON_URL)).length, 1, 'one paid request');
+  assert.ok(called(calls, '/rpc/put_route_path_service'), 'kept for the next time');
+  assert.ok(!lines.join('\n').includes('aws-key'));
+});
+
+Deno.test('opened again it comes from the cache: no provider is asked', async () => {
+  const cached = {
+    polyline: AMAZON_ROAD,
+    provider: 'aws',
+    tollsCents: 100,
+    distanceM: 700_000,
+    fetchedAt: ASSIGNED_AT,
+  };
+  const { deps, calls } = setup({ env: AWS_ENV, cacheGet: () => ok(cached) });
+  const response = await handleTripRoutePath(post({ loadId: LOAD }), deps);
+  assert.deepEqual(await response.json(), {
+    source: 'road',
+    provider: 'aws',
+    polyline: AMAZON_ROAD,
+    distanceM: 700_000,
+    tollsCents: 100,
+    at: ASSIGNED_AT,
+  });
+  assert.ok(!calls.some((c) => /amazonaws|hereapi|googleapis/u.test(c.url)));
+});
+
+Deno.test('a load the user cannot read is a 404, and its points are never asked', async () => {
+  const { deps, calls } = setup({
+    env: AWS_ENV,
+    loadRequest: () => ok({ code: '42501', message: 'load not found' }, 403),
+  });
+  const response = await handleTripRoutePath(post({ loadId: LOAD }), deps);
+  assert.equal(response.status, 404);
+  assert.equal(called(calls, '/rpc/load_route_points_service'), undefined);
+});
+
+Deno.test('a load counts for the same rate limit', async () => {
+  const { deps, calls } = setup({ rateLimit: () => ok(9) });
+  const response = await handleTripRoutePath(post({ loadId: LOAD }), deps);
+  assert.equal(response.status, 429);
+  assert.equal(called(calls, '/rpc/request_load_route_path'), undefined);
+});
+
+Deno.test('without a road for the load it says so, never a straight line', async () => {
+  const far = encodePolyline([
+    { lat: 19.4, lng: -99.1 },
+    { lat: 20.6597, lng: -103.3496 },
+  ]);
+  for (const options of [
+    { env: { GOOGLE_ROUTES_API_KEY: undefined } },
+    { loadPoints: () => ok([]) },
+    { loadPoints: () => ok([{ points: [POINTS[0]], truck: TRUCK }]) },
+    // A road that starts somewhere else.
+    { routes: () => ok({ routes: [{ polyline: { encodedPolyline: far } }] }) },
+  ]) {
+    const { deps } = setup(options);
+    const response = await handleTripRoutePath(post({ loadId: LOAD }), deps);
+    assert.deepEqual(await response.json(), { source: 'unavailable' });
+  }
+  const { deps } = setup({ loadPoints: () => ok({}, 500) });
+  assert.equal((await handleTripRoutePath(post({ loadId: LOAD }), deps)).status, 502);
+});
+
+Deno.test('a trip or a load, one at a time', async () => {
+  for (const body of [{}, { tripId: TRIP, loadId: LOAD }, { loadId: 'x' }, { loadId: 7 }]) {
+    const { deps, calls } = setup({});
+    assert.equal((await handleTripRoutePath(post(body), deps)).status, 400);
+    assert.equal(calls.length, 0);
+  }
 });

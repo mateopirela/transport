@@ -144,7 +144,9 @@ export const roadsCopy = {
     unavailableHint: 'Puedes abrir la ruta asignada en Google Maps.',
     /** X9, the app without a map (Android without its key, or without connection, X11): the route drawn alone. */
     withoutStreets: 'Este mapa muestra el trazo de la ruta, sin calles.',
-    /** The key works but the road could not be traced: the points are joined by straight lines. */
+    /** A street map without a road to draw (X13): its points are never joined by straight lines. */
+    noRoad: 'Todavía no hay un trazo por carretera. El mapa solo marca los puntos.',
+    /** The app's drawing without streets: the points are joined by straight lines. */
     straightLines: 'Trazo aproximado: une los puntos de la ruta con líneas rectas.',
     /** Waze takes only a destination: it does not follow the corridor. */
     openWaze: 'Abrir en Waze',

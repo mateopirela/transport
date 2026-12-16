@@ -186,20 +186,19 @@ describe('the Android map with streets (X11)', () => {
   const drawn = (shapes: ReturnType<typeof mapShapes>) =>
     shapes?.data.features.map((f) => [f.properties.shape, f.properties.color, f.properties.number]);
 
-  it('draws the lines first and then the ends and the numbered position of each trip', () => {
+  it('draws the road first and then the positions, the ends and the numbered last position', () => {
     const shapes = mapShapes(
       [
-        { ...trip, start: SALTILLO, route: [MTY, SLP, GDL], trail: [MTY, SALTILLO] },
+        { ...trip, start: SALTILLO, route: [MTY, SLP, GDL], byRoad: true, trail: [MTY, SALTILLO] },
         { ...trip, key: 'b', position: SLP },
       ],
       ink,
       false,
     );
     expect(drawn(shapes)).toEqual([
-      ['empty', 'dim', undefined],
       ['line', 'dim', undefined],
-      ['line', 'accent', undefined],
-      ['line', 'dim', undefined],
+      ['trail', 'accent', undefined],
+      ['trail', 'accent', undefined],
       ['dot', 'dim', undefined],
       ['dot', 'accent', undefined],
       ['dot', 'info', undefined],
@@ -208,15 +207,27 @@ describe('the Android map with streets (X11)', () => {
       ['dot', 'text', '2'],
     ]);
     // Longitude first, as GeoJSON takes it.
-    expect(shapes?.data.features[1]?.geometry.coordinates).toEqual([
+    expect(shapes?.data.features[0]?.geometry.coordinates).toEqual([
       [MTY.lng, MTY.lat],
       [SLP.lng, SLP.lat],
       [GDL.lng, GDL.lat],
     ]);
   });
 
-  it('makes the route the main line when it is the subject', () => {
-    expect(drawn(mapShapes([trip], ink, true))?.[0]).toEqual(['line', 'accent', undefined]);
+  it('never joins points with a straight line: without a road there is no line (D31-E5)', () => {
+    for (const route of [undefined, [MTY, GDL], [MTY, SLP, GDL]]) {
+      const shapes = mapShapes(
+        [{ ...trip, start: SALTILLO, route, trail: [MTY, SALTILLO, SLP] }],
+        ink,
+        true,
+      );
+      expect(shapes?.data.features.every((f) => f.geometry.type === 'Point')).toBe(true);
+    }
+  });
+
+  it('makes the road the main line when it is the subject', () => {
+    const shapes = mapShapes([{ ...trip, route: [MTY, SLP, GDL], byRoad: true }], ink, true);
+    expect(drawn(shapes)?.[0]).toEqual(['line', 'accent', undefined]);
   });
 
   it('frames every point, and a single place with a least span', () => {
@@ -232,7 +243,7 @@ describe('the Android map with streets (X11)', () => {
 
   it('leaves out impossible points, and draws nothing without any', () => {
     const nowhere = { lat: Number.NaN, lng: 0 };
-    expect(drawn(mapShapes([{ ...trip, position: nowhere }], ink, true))).toHaveLength(3);
+    expect(drawn(mapShapes([{ ...trip, position: nowhere }], ink, true))).toHaveLength(2);
     expect(mapShapes([{ ...trip, origin: nowhere, destination: nowhere }], ink, true)).toBeNull();
     expect(mapShapes([], ink, true)).toBeNull();
   });

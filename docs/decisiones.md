@@ -168,7 +168,7 @@ Lo que quedó pendiente de la reunión con JP del 2026-12-03; Mateo pidió const
 
 | # | Decisión o enmienda | Estado |
 |---|---|---|
-| D31-E5 | **Mapa con calles en Android.** La app de Android dibuja con MapLibre y los mapas de Amazon Location, el mismo servicio que calcula la ruta (opción B de X9 en [plan-ajustes.md](plan-ajustes.md)). Su llave solo sirve para dibujar y solo para la app. Sin llave, sin conexión o si Amazon la rechaza, queda el trazo sin calles. iPhone sigue con Apple Maps. Bloque X11 | Confirmada (Mateo): "el mapa con calles lo necesitamos ya" |
+| D31-E6 | **Mapa con calles en Android.** La app de Android dibuja con MapLibre y los mapas de Amazon Location, el mismo servicio que calcula la ruta (opción B de X9 en [plan-ajustes.md](plan-ajustes.md)). Su llave solo sirve para dibujar y solo para la app. Sin llave, sin conexión o si Amazon la rechaza, queda el trazo sin calles. iPhone sigue con Apple Maps. Bloque X11 | Confirmada (Mateo): "el mapa con calles lo necesitamos ya" |
 
 ## D16 · Documentos por perfil (lista de JP)
 

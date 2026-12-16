@@ -13,14 +13,13 @@ import {
 } from '../lib/maps';
 import { lookOf, shape, spacing, useTheme, type Look } from '../theme';
 import { TripMap } from './trip-map';
+import { Footnote } from './ui';
 
 const copy = roadsCopy.map;
 
 const HEIGHT = 220;
 const LEGEND_DOT = spacing.sm;
 const ROUTE_WIDTH = 4;
-const EMPTY_LEG_WIDTH = 2;
-const EMPTY_LEG_DASH = [spacing.sm, spacing.sm];
 
 /**
  * The provider this build draws its maps with (lib/maps.ts): Google's SDK
@@ -33,8 +32,9 @@ export function mapProvider(): MapProvider {
 }
 
 /**
- * Whether to say that the map has no streets. Amazon's says it as it goes
- * (`onStreets` of RouteMap): without connection it draws the route alone.
+ * Whether the map is drawn without streets, for MapNote. Amazon's says it as
+ * it goes (`onStreets` of RouteMap and TripMap): without connection it draws
+ * the route alone.
  */
 export function useWithoutStreets(): [boolean, (shown: boolean) => void] {
   const [without, setWithout] = useState(mapProvider() === null);
@@ -42,13 +42,38 @@ export function useWithoutStreets(): [boolean, (shown: boolean) => void] {
   return [without, onStreets];
 }
 
+/**
+ * What to say under a map of what it does not show: its streets or the road.
+ * The map with streets marks the points alone without a road; the drawing
+ * without them joins the points, and says that its line is approximate.
+ */
+export function MapNote({
+  withoutStreets,
+  byRoad,
+  noRoad = copy.noRoad,
+}: {
+  withoutStreets: boolean;
+  byRoad: boolean;
+  /** Why there is no road, when the screen knows more. */
+  noRoad?: string;
+}) {
+  if (!withoutStreets) return byRoad ? null : <Footnote>{noRoad}</Footnote>;
+  return (
+    <>
+      <Footnote>{copy.withoutStreets}</Footnote>
+      {byRoad ? null : <Footnote>{copy.straightLines}</Footnote>}
+    </>
+  );
+}
+
 const toCoordinate = (p: LatLng) => ({ latitude: p.lat, longitude: p.lng });
 
 /**
- * The real map of a route (T3, D31-E1): the line from the pickup to the
- * delivery through the points of the assigned route (`line`, see routeLine),
- * its two ends marked and named in the legend, and, for a load, where the
- * unit is free (`start`) joined to the pickup with a dashed line. It is an
+ * The real map of a route (T3, D31-E1): its road from the pickup to the
+ * delivery (`line`, see routeLine), its two ends marked and named in the
+ * legend, and, for a load, where the unit is free (`start`). Without the road
+ * (`byRoad`) it marks the points and never joins them over the streets
+ * (D31-E5). It is an
  * overview, not a navigator: it does not pan or zoom inside the page (the
  * page scrolls over it) and "Abrir en Google Maps" opens the navigation.
  * On Android with Amazon's key (X11), and without a provider (X9), TripMap
@@ -57,11 +82,14 @@ const toCoordinate = (p: LatLng) => ({ latitude: p.lat, longitude: p.lng });
  */
 export function RouteMap({
   line,
+  byRoad,
   start,
   onStreets,
 }: {
   /** The route to draw, pickup first and delivery last (at least two points). */
   line: readonly LatLng[];
+  /** Whether `line` is the road itself (routeIsByRoad): over streets, only then it is drawn. */
+  byRoad: boolean;
   /** Where the unit is free before the pickup, with its city. */
   start?: (LatLng & { city: string }) | null | undefined;
   /** See TripMap; only Amazon's map and the one without streets call it. */
@@ -80,7 +108,7 @@ export function RouteMap({
         label={copy.label}
         emphasizeRoute
         onStreets={onStreets}
-        trips={[{ key: 'route', origin, destination, route: line, start, position: null }]}
+        trips={[{ key: 'route', origin, destination, route: line, byRoad, start, position: null }]}
       />
     );
   }
@@ -103,12 +131,6 @@ export function RouteMap({
       >
         {start ? (
           <>
-            <Polyline
-              coordinates={[toCoordinate(start), toCoordinate(origin)]}
-              strokeColor={colors.textDim}
-              strokeWidth={EMPTY_LEG_WIDTH}
-              lineDashPattern={EMPTY_LEG_DASH}
-            />
             <Marker
               coordinate={toCoordinate(start)}
               title={start.city}
@@ -117,11 +139,13 @@ export function RouteMap({
             />
           </>
         ) : null}
-        <Polyline
-          coordinates={line.map(toCoordinate)}
-          strokeColor={colors.accent}
-          strokeWidth={ROUTE_WIDTH}
-        />
+        {byRoad ? (
+          <Polyline
+            coordinates={line.map(toCoordinate)}
+            strokeColor={colors.accent}
+            strokeWidth={ROUTE_WIDTH}
+          />
+        ) : null}
         <Marker
           coordinate={toCoordinate(origin)}
           title={copy.origin}

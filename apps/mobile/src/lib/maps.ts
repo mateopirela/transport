@@ -189,6 +189,8 @@ export interface MapTrip {
   trail?: readonly LatLng[];
   /** The line of its route (routeLine), drawn instead of a straight stroke between the ends. */
   route?: readonly LatLng[] | undefined;
+  /** Whether `route` is the road itself (routeIsByRoad): over streets, only then it is drawn. */
+  byRoad?: boolean;
   /** Where the unit is free before the pickup, joined to it (a load's route only). */
   start?: LatLng | null | undefined;
 }
@@ -206,12 +208,13 @@ export const MAP_LINE_WIDTH = 2;
 export const MAP_ROUTE_WIDTH = 4;
 const STOP_RADIUS = 6;
 const POSITION_RADIUS = 11;
+const TRAIL_RADIUS = 3;
 /** Room around the shapes of the map with streets: the pins, and the legend at the bottom. */
 export const MAP_PADDING = { top: 24, left: 24, right: 24, bottom: 48 };
 
 interface ShapeProperties {
   /** Also what tells our features from the map's own. */
-  shape: 'line' | 'empty' | 'dot';
+  shape: 'line' | 'trail' | 'dot';
   color: string;
   width?: number;
   radius?: number;
@@ -233,9 +236,11 @@ export interface MapShapes {
 }
 
 /**
- * What the map with streets draws over them (X11), the same as the schematic
- * one: the line of each trip, its trail, its ends and its last position with
- * its number in the list. Null without a valid point.
+ * What the map with streets draws over them (X11): the road of each trip, the
+ * positions it sent, its ends and its last position with its number in the
+ * list. Only a real road is a line (D31-E5): points joined by straight
+ * strokes, as the schematic map does, cross the streets where no road exists.
+ * Null without a valid point.
  */
 export function mapShapes(
   trips: readonly MapTrip[],
@@ -245,15 +250,19 @@ export function mapShapes(
   const lines: ShapeFeature[] = [];
   const dots: ShapeFeature[] = [];
   const all: LatLng[] = [];
-  const line = (
-    points: readonly LatLng[],
-    properties: Pick<ShapeProperties, 'shape' | 'color' | 'width'>,
-  ) => {
+  const road = (points: readonly LatLng[]) => {
     const shown = points.filter(valid);
     if (shown.length < 2) return;
     all.push(...shown);
-    const coordinates = shown.map((p) => [p.lng, p.lat]);
-    lines.push({ type: 'Feature', properties, geometry: { type: 'LineString', coordinates } });
+    lines.push({
+      type: 'Feature',
+      properties: {
+        shape: 'line',
+        color: emphasizeRoute ? ink.accent : ink.textDim,
+        width: emphasizeRoute ? MAP_ROUTE_WIDTH : MAP_LINE_WIDTH,
+      },
+      geometry: { type: 'LineString', coordinates: shown.map((p) => [p.lng, p.lat]) },
+    });
   };
   const dot = (at: LatLng | null | undefined, color: string, number?: string) => {
     if (!at || !valid(at)) return;
@@ -271,15 +280,16 @@ export function mapShapes(
     });
   };
   trips.forEach((t, i) => {
-    if (t.start) {
-      line([t.start, t.origin], { shape: 'empty', color: ink.textDim, width: MAP_LINE_WIDTH });
+    if (t.byRoad) road(t.route ?? []);
+    for (const at of t.trail ?? []) {
+      if (!valid(at)) continue;
+      all.push(at);
+      dots.push({
+        type: 'Feature',
+        properties: { shape: 'trail', color: ink.accent, outline: ink.bg, radius: TRAIL_RADIUS },
+        geometry: { type: 'Point', coordinates: [at.lng, at.lat] },
+      });
     }
-    line(t.route && t.route.length > 1 ? t.route : [t.origin, t.destination], {
-      shape: 'line',
-      color: emphasizeRoute ? ink.accent : ink.textDim,
-      width: emphasizeRoute ? MAP_ROUTE_WIDTH : MAP_LINE_WIDTH,
-    });
-    line(t.trail ?? [], { shape: 'line', color: ink.accent, width: MAP_ROUTE_WIDTH });
     dot(t.start, ink.textDim);
     dot(t.origin, ink.accent);
     dot(t.destination, ink.info);

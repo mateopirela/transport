@@ -79,16 +79,6 @@ function AndroidStreetMap({ shapes, interactive, onStreets }: StreetMapProps) {
         <Camera bounds={interactive ? opened : shapes.bounds} padding={MAP_PADDING} duration={0} />
         <GeoJSONSource id="trips" data={shapes.data}>
           <Layer
-            id="trips-empty-leg"
-            type="line"
-            filter={['==', ['get', 'shape'], 'empty']}
-            paint={{
-              'line-color': ['get', 'color'],
-              'line-width': ['get', 'width'],
-              'line-dasharray': [2, 2],
-            }}
-          />
-          <Layer
             id="trips-lines"
             type="line"
             filter={['==', ['get', 'shape'], 'line']}
@@ -98,12 +88,12 @@ function AndroidStreetMap({ shapes, interactive, onStreets }: StreetMapProps) {
           <Layer
             id="trips-dots"
             type="circle"
-            filter={['==', ['get', 'shape'], 'dot']}
+            filter={['!=', ['get', 'shape'], 'line']}
             paint={{
               'circle-color': ['get', 'color'],
               'circle-radius': ['get', 'radius'],
               'circle-stroke-color': ['get', 'outline'],
-              'circle-stroke-width': 2,
+              'circle-stroke-width': ['case', ['==', ['get', 'shape'], 'dot'], 2, 1],
             }}
           />
           <Layer

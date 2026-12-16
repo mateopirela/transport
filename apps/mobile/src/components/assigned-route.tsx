@@ -19,7 +19,7 @@ import { Linking, Text } from 'react-native';
 import { routeIsByRoad, routeLine } from '../lib/maps';
 import { isRetryableError } from '../lib/trip-queue';
 import { useTheme } from '../theme';
-import { RouteMap, useWithoutStreets } from './route-map';
+import { MapNote, RouteMap, useWithoutStreets } from './route-map';
 import { Sheet, type SheetHandle } from './sheet';
 import { StatusRow } from './status-row';
 import { Button, Cell, Checkbox, ErrorText, Footnote, Group, Notice, SectionHeader } from './ui';
@@ -140,6 +140,7 @@ export function AssignedRouteSection({
     );
   }
   const line = routeLine(pickup, delivery, route);
+  const byRoad = routeIsByRoad(route);
   const status = acknowledgementLine(route, viewer);
   const truck = isTruckRoute(route);
   const tolls = truck ? route.path?.tolls : null;
@@ -149,7 +150,7 @@ export function AssignedRouteSection({
       <SectionHeader title={copy.section} />
       {truck ? null : <Notice tone="warning">{copy.truck.unchecked}</Notice>}
       <Group>
-        <RouteMap line={line} onStreets={onStreets} />
+        <RouteMap line={line} byRoad={byRoad} onStreets={onStreets} />
         <StatusRow
           strong
           title={route.corridor.name}
@@ -188,8 +189,7 @@ export function AssignedRouteSection({
         <WazeCell delivery={delivery} />
       </Group>
       <Footnote>{copy.map.navigationNotForTrucks}</Footnote>
-      {withoutStreets ? <Footnote>{copy.map.withoutStreets}</Footnote> : null}
-      {!routeIsByRoad(route) ? <Footnote>{copy.map.straightLines}</Footnote> : null}
+      <MapNote withoutStreets={withoutStreets} byRoad={byRoad} />
       {status ? <Footnote>{status}</Footnote> : null}
     </>
   );

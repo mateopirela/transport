@@ -9,10 +9,10 @@ import {
 import * as Linking from 'expo-linking';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { routeLine } from '../lib/maps';
+import { routeIsByRoad, routeLine } from '../lib/maps';
 import { lookOf, shape, spacing, useTheme, type Look } from '../theme';
 import { routeDirectionsUrl, WazeCell } from './assigned-route';
-import { RouteMap, useWithoutStreets } from './route-map';
+import { MapNote, RouteMap, useWithoutStreets } from './route-map';
 import { Cell, Footnote, Group } from './ui';
 
 const copy = carrierLoadsCopy.detail;
@@ -48,11 +48,13 @@ export function RoutePreview({
   const styles = STYLES[theme];
   const loadedKm = estimateRoadKm(pickup, delivery);
   const [withoutStreets, onStreets] = useWithoutStreets();
+  const byRoad = routeIsByRoad(route);
   return (
     <>
       <Group>
         <RouteMap
           line={routeLine(pickup, delivery, route)}
+          byRoad={byRoad}
           start={emptyLeg?.start}
           onStreets={onStreets}
         />
@@ -83,8 +85,7 @@ export function RoutePreview({
       {route ? (
         <Footnote>{`${roadsCopy.truck.unchecked} ${roadsCopy.map.navigationNotForTrucks}`}</Footnote>
       ) : null}
-      {withoutStreets ? <Footnote>{roadsCopy.map.withoutStreets}</Footnote> : null}
-      <Footnote>{roadsCopy.map.straightLines}</Footnote>
+      <MapNote withoutStreets={withoutStreets} byRoad={byRoad} />
     </>
   );
 }

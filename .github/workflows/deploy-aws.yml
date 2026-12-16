@@ -7,6 +7,13 @@ name: Deploy AWS
 # Production users stay on Supabase and Vercel until the cutover (D60): this
 # workflow does not touch them.
 #
+# AWS30 (2026-12-16): the cutover is on hold, so every run deploys only what
+# production on Supabase uses from AWS (NEEDED_STACKS: the truck routes of
+# Amazon Location and the SMS), plus the network and the functions without
+# their interface endpoints, which are what they cost (`-c idle=true`). The
+# database and PostgREST were deleted to stop paying for them and come back
+# only with a manual run and `stacks = all` (docs/runbook-corte-aws.md §11).
+#
 # Credentials: GitHub OIDC only, no long-lived keys. The job assumes the
 # environment's role (vars.AWS_DEPLOY_ROLE_ARN, created by
 # infra/bootstrap/account-baseline.yaml), which trusts only this repository
@@ -23,6 +30,12 @@ on:
         type: choice
         options: [staging, production]
         default: staging
+      stacks:
+        description: 'needed: only what production uses (maps and SMS). all: the whole platform, which costs about USD 100 to 160 a month per account even without use'
+        required: true
+        type: choice
+        options: [needed, all]
+        default: needed
 
 permissions:
   id-token: write
@@ -30,6 +43,9 @@ permissions:
 
 env:
   TURBO_TELEMETRY_DISABLED: 1
+  # A push never brings the whole platform back, only a manual run.
+  ALL_STACKS: ${{ github.event_name == 'workflow_dispatch' && inputs.stacks == 'all' }}
+  NEEDED_STACKS: TransportLocation TransportSms TransportNetwork TransportFunctions
 
 jobs:
   deploy:
@@ -115,6 +131,7 @@ jobs:
       # sandbox SES only delivers to verified addresses and sign-up and
       # recovery would stop for everyone else.
       - name: Check SES for the Cognito emails
+        if: env.ALL_STACKS == 'true'
         run: |
           domain=$(printf '%s' "$SES_DOMAIN" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')
           domain=${domain%.}
@@ -177,11 +194,21 @@ jobs:
               ;;
           esac
 
+      # AWS30: without a manual run of everything, only these.
+      - name: Deploy only what production uses
+        if: env.ALL_STACKS != 'true'
+        working-directory: infra
+        run: |
+          read -ra stacks <<< "$NEEDED_STACKS"
+          pnpm exec cdk deploy "${stacks[@]}" --exclusively --require-approval never --strict \
+            --progress events -c stage="$STAGE" -c idle=true
+
       # The database (and the network it needs) first: the migrations must
       # run before PostgREST (AWS8) starts, because they give its login role
       # (authenticator) the password it connects with, and PostgREST exits on
       # a refused password instead of retrying.
       - name: Deploy the database stack
+        if: env.ALL_STACKS == 'true'
         working-directory: infra
         run: |
           pnpm exec cdk deploy TransportDatabase --require-approval never --strict \
@@ -193,11 +220,13 @@ jobs:
       # pending files are applied; a failure fails the deployment. In staging
       # the task also adds the two accounts of the PostgREST smoke test.
       - name: Apply database migrations
+        if: env.ALL_STACKS == 'true'
         env:
           SMOKE_FIXTURES: ${{ (github.event_name == 'push' || inputs.environment == 'staging') && '1' || '0' }}
         run: bash infra/postgres/run-migration-task.sh
 
       - name: Deploy every stack
+        if: env.ALL_STACKS == 'true'
         working-directory: infra
         run: |
           pnpm exec cdk deploy --all --require-approval never --strict \
@@ -207,7 +236,7 @@ jobs:
       # AWS19: while Cognito does not use SES yet, the DNS records to publish
       # go to the job summary (they are also the outputs of TransportEmail).
       - name: Show the DNS records of the SES domain
-        if: env.SES_DOMAIN_CONTEXT != '' && env.SES_READY != 'true'
+        if: env.ALL_STACKS == 'true' && env.SES_DOMAIN_CONTEXT != '' && env.SES_READY != 'true'
         run: |
           {
             echo "## DNS records for $SES_DOMAIN_CONTEXT (SES, docs/release.md §7.14)"
@@ -225,6 +254,7 @@ jobs:
       # pause), so it reloads its schema cache only when it starts. A new
       # deployment of the service picks up the migrations just applied.
       - name: Restart PostgREST
+        if: env.ALL_STACKS == 'true'
         run: |
           read -r cluster service < <(aws cloudformation describe-stacks --stack-name TransportApi \
             --query "[Stacks[0].Outputs[?OutputKey=='ClusterName'].OutputValue | [0], Stacks[0].Outputs[?OutputKey=='ServiceName'].OutputValue | [0]]" \
@@ -236,19 +266,19 @@ jobs:
       # AWS8: two Cognito test users against the deployed API (RLS, anon,
       # ID token, broken signature, path and HTTPS). Staging only.
       - name: Smoke test PostgREST
-        if: env.STAGE == 'staging'
+        if: env.ALL_STACKS == 'true' && env.STAGE == 'staging'
         run: bash infra/postgrest/smoke.sh
 
       # AWS14: a file in S3 from end to end with a Cognito test user: signed
       # upload, PUT, confirm and read, and what must be refused. Staging only.
       - name: Smoke test files in S3
-        if: env.STAGE == 'staging'
+        if: env.ALL_STACKS == 'true' && env.STAGE == 'staging'
         run: bash infra/functions/storage-signer/smoke.sh
 
       # AWS21: the functions that act for a user accept a real Cognito session
       # and refuse everything else. Staging only.
       - name: Smoke test the functions with a Cognito session
-        if: env.STAGE == 'staging'
+        if: env.ALL_STACKS == 'true' && env.STAGE == 'staging'
         run: bash infra/functions/edge/smoke.sh
 
   # AWS4 and AWS16 (docs/plan-aws.md §8, docs/release.md §7.5): the web app on
@@ -264,6 +294,8 @@ jobs:
   web:
     name: web on Amplify (${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'staging' }})
     needs: deploy
+    # AWS30: without its backend there is no web to deploy.
+    if: github.event_name == 'workflow_dispatch' && inputs.stacks == 'all'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'staging' }}

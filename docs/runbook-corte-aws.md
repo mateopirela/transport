@@ -8,6 +8,8 @@ Herramientas:
 - [infra/datacopy/](../infra/datacopy/README.md): los scripts de la copia (solo lectura sobre Supabase).
 - [deploy-aws.yml](../.github/workflows/deploy-aws.yml): despliega la infraestructura; a producción solo con ejecución manual.
 
+> **En pausa desde el 2026-12-16 (AWS30).** Mateo decidió que producción sigue en Supabase y Vercel y que de AWS solo quede lo necesario. La base, PostgREST, la red privada y el firewall de las dos cuentas se apagaron. Antes de retomar el corte hay que encender todo (§11) y repetir el ensayo completo (§3).
+
 ## 0. Antes de agendar: lo que falta
 
 **El código está listo; el corte todavía no se puede agendar** (AWS23, 2026-12-15). El ensayo con la seed pasó completo, 20 de 20 pruebas (§10). Lo que falta son los pasos de Mateo de esta tabla. Ninguno pide cambiar código.
@@ -382,3 +384,20 @@ Se llena con cada corrida de §3.1 (fecha, commit, duración de la copia, result
 | 2026-12-15 | `f15267e` (AWS24 a AWS27) | **Datos reales** (`source = supabase`), 4 min: 19 cuentas y 4 archivos, 0 tokens de push y 7 de 7 tareas de pg_cron activas. La seed se volvió a copiar a los 49 minutos, porque se cortó la conexión desde la que se lanzaba | No aplica | [49628201027](https://github.com/mateopirela/transport/actions/runs/49628201027) |
 | 2026-12-15 | `f15267e` | Bien: 18 cuentas y 2 archivos | **20 de 20**, con la ruta para camión de Amazon Location | [49638337375](https://github.com/mateopirela/transport/actions/runs/49638337375) |
 | 2026-12-15 | `97b9f54` (X8) | Bien | **20 de 20**, con la ruta obligatoria para todos los viajes | [49720970060](https://github.com/mateopirela/transport/actions/runs/49720970060) |
+
+## 11. AWS en reposo y cómo volver a encenderlo (AWS30)
+
+**Qué queda encendido en las dos cuentas.** Amazon Location (las rutas de producción lo usan con `MAPS_PROVIDER=aws`) y los SMS de End User Messaging. También siguen, sin costo fijo o con uno de centavos: la red sin sus endpoints de interfaz, las Lambdas, Cognito, los buckets, AppSync, los secretos y las apps de Amplify, cuya web ya no tiene servidor de datos.
+
+**Qué se borró.** `TransportApi` (PostgREST en Fargate, balanceador, CloudFront y WAF), `TransportDataCopy` y `TransportDatabase` (Aurora), y los endpoints de interfaz de `TransportNetwork` y `TransportFunctions`.
+
+**Copias de las bases**, en RDS → Snapshots de cada cuenta: `transport-production-before-idle-20261216` (sin datos de usuarios: nunca recibió la copia) y `transport-staging-before-idle-20261216` (la seed de demo).
+
+**Qué hace Deploy AWS ahora.** Cada push a `main`, y cada corrida manual con `stacks = needed`, despliega solo los stacks de `NEEDED_STACKS` con `-c idle=true`. `infra/src/idle.test.ts` revisa que ninguno cobre por hora.
+
+**Para encender todo en una cuenta:**
+
+1. Actions → Deploy AWS → Run workflow → el entorno, con `stacks = all`. Los pushes a `main` siguientes quitarían otra vez los endpoints de staging: si va a quedar encendido, cambiar antes `ALL_STACKS` en un PR.
+2. La base nace vacía, con las migraciones. No hace falta restaurar el snapshot: los datos salen de Supabase (§3.2 y §4) o de la seed (§3.1).
+3. La dirección del API cambia, porque CloudFront es nuevo. Las builds de la app que apuntan a AWS dejan de servir: sacar otras con Mobile release.
+4. Correr el ensayo de §3.1. Este regreso **no se ha probado**: si un stack conserva un valor viejo del API o de la base, o falla porque un recurso ya existe, revisarlo antes de seguir.

@@ -284,6 +284,8 @@ La migración a AWS ([plan-aws.md](plan-aws.md)) se prepara en paralelo. Producc
 
 En los PR, CI corre el job `infra (cdk synth)`: las pruebas y `cdk synth --strict` de staging y producción, sin credenciales de AWS. El job `db-aws` aplica la capa de compatibilidad y las migraciones a un PostgreSQL sin Supabase y corre toda la suite pgTAP ([infra/postgres/README.md](../infra/postgres/README.md)).
 
+**Desde el 2026-12-16 AWS está en reposo (AWS30).** Los despliegues mantienen solo los mapas y los SMS; la base, PostgREST y la web se despliegan únicamente a mano con `stacks = all` ([runbook §11](runbook-corte-aws.md)).
+
 ### 7.2 El paquete `infra/`
 
 CDK v2 en TypeScript (`@transport/infra`). Comandos:

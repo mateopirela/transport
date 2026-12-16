@@ -1,7 +1,18 @@
 import type { AssignedRouteSegment } from '@transport/shared';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { mapKeysFrom, mapProviderFor, regionFor, routeLine, sketchLine } from './maps';
+import { ANDROID_APP } from '../../../../infra/src/android-app';
+import {
+  AMAZON_MAPS,
+  amazonMapKey,
+  amazonMapStyle,
+  mapKeysFrom,
+  mapProviderFor,
+  mapShapes,
+  regionFor,
+  routeLine,
+  sketchLine,
+} from './maps';
 
 const MTY = { lat: 25.6866, lng: -100.3161 };
 const SALTILLO = { lat: 25.4383, lng: -100.9737 };
@@ -41,8 +52,14 @@ describe('the provider of the real map (T3, D31-E1)', () => {
     expect(mapProviderFor('android', { ios: true, android: false })).toBeNull();
   });
 
+  it('draws with Amazon Location on an Android with its key, before Google (X11)', () => {
+    expect(mapProviderFor('android', { ios: false, android: false }, 'k')).toBe('amazon');
+    expect(mapProviderFor('android', { ios: false, android: true }, 'k')).toBe('amazon');
+    expect(mapProviderFor('ios', { ios: false, android: false }, 'k')).toBe('default');
+  });
+
   it('has no map anywhere else', () => {
-    expect(mapProviderFor('web', { ios: true, android: true })).toBeNull();
+    expect(mapProviderFor('web', { ios: true, android: true }, 'k')).toBeNull();
   });
 
   it('reads which keys the build has, and takes anything odd as none', () => {
@@ -126,5 +143,97 @@ describe('the detail of the schematic map (X9)', () => {
   it('leaves out what is not a coordinate, and a short line as it is', () => {
     expect(sketchLine([MTY, { lat: Number.NaN, lng: 0 }, GDL])).toEqual([MTY, GDL]);
     expect(sketchLine([])).toEqual([]);
+  });
+});
+
+describe('the Android map with streets (X11)', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('has a key only with its own variable, whatever the backend', () => {
+    vi.stubEnv('EXPO_PUBLIC_MAPS_PROVIDER', 'aws');
+    vi.stubEnv('EXPO_PUBLIC_AWS_LOCATION_API_KEY_ANDROID', ' ');
+    expect(amazonMapKey()).toBeNull();
+    vi.stubEnv('EXPO_PUBLIC_MAPS_PROVIDER', 'google');
+    vi.stubEnv('EXPO_PUBLIC_AWS_LOCATION_API_KEY_ANDROID', ' k ');
+    expect(amazonMapKey()).toBe('k');
+  });
+
+  it('asks for the style of the theme, with the key', () => {
+    vi.stubEnv('EXPO_PUBLIC_AWS_LOCATION_API_KEY_ANDROID', 'k');
+    const style = new URL(amazonMapStyle('dark'));
+    expect(style.searchParams.get('color-scheme')).toBe('Dark');
+    expect(style.searchParams.get('key')).toBe('k');
+  });
+
+  it('names the app as the key expects it, to the maps host only', () => {
+    expect(AMAZON_MAPS.headers).toEqual({
+      'X-Android-Package': ANDROID_APP.package,
+      'X-Android-Cert': ANDROID_APP.certificateFingerprint,
+    });
+    const match = new RegExp(AMAZON_MAPS.match, 'u');
+    expect(amazonMapStyle('light')).toMatch(match);
+    const host = 'maps.geo.us-east-1.amazonaws.com';
+    for (const path of ['tiles/vector.basemap/5/6/13', 'glyphs/x/0-255.pbf']) {
+      expect(`https://${host}/v2/${path}`).toMatch(match);
+    }
+    for (const other of [`http://${host}/`, `https://x.test/?u=https://${host}/`]) {
+      expect(other).not.toMatch(match);
+    }
+  });
+
+  const ink = { accent: 'accent', info: 'info', text: 'text', textDim: 'dim', bg: 'bg' };
+  const trip = { key: 'a', origin: MTY, destination: GDL, position: null };
+  const drawn = (shapes: ReturnType<typeof mapShapes>) =>
+    shapes?.data.features.map((f) => [f.properties.shape, f.properties.color, f.properties.number]);
+
+  it('draws the lines first and then the ends and the numbered position of each trip', () => {
+    const shapes = mapShapes(
+      [
+        { ...trip, start: SALTILLO, route: [MTY, SLP, GDL], trail: [MTY, SALTILLO] },
+        { ...trip, key: 'b', position: SLP },
+      ],
+      ink,
+      false,
+    );
+    expect(drawn(shapes)).toEqual([
+      ['empty', 'dim', undefined],
+      ['line', 'dim', undefined],
+      ['line', 'accent', undefined],
+      ['line', 'dim', undefined],
+      ['dot', 'dim', undefined],
+      ['dot', 'accent', undefined],
+      ['dot', 'info', undefined],
+      ['dot', 'accent', undefined],
+      ['dot', 'info', undefined],
+      ['dot', 'text', '2'],
+    ]);
+    // Longitude first, as GeoJSON takes it.
+    expect(shapes?.data.features[1]?.geometry.coordinates).toEqual([
+      [MTY.lng, MTY.lat],
+      [SLP.lng, SLP.lat],
+      [GDL.lng, GDL.lat],
+    ]);
+  });
+
+  it('makes the route the main line when it is the subject', () => {
+    expect(drawn(mapShapes([trip], ink, true))?.[0]).toEqual(['line', 'accent', undefined]);
+  });
+
+  it('frames every point, and a single place with a least span', () => {
+    const bounds = mapShapes([trip], ink, true)?.bounds ?? [];
+    for (const [i, edge] of [GDL.lng, GDL.lat, MTY.lng, MTY.lat].entries()) {
+      expect(bounds[i]).toBeCloseTo(edge, 6);
+    }
+    const [west, south, east, north] = mapShapes([{ ...trip, destination: MTY }], ink, true)
+      ?.bounds ?? [0, 0, 0, 0];
+    expect(east - west).toBeCloseTo(0.05, 6);
+    expect(north - south).toBeCloseTo(0.05, 6);
+  });
+
+  it('leaves out impossible points, and draws nothing without any', () => {
+    const nowhere = { lat: Number.NaN, lng: 0 };
+    expect(drawn(mapShapes([{ ...trip, position: nowhere }], ink, true))).toHaveLength(3);
+    expect(mapShapes([{ ...trip, origin: nowhere, destination: nowhere }], ink, true)).toBeNull();
+    expect(mapShapes([], ink, true)).toBeNull();
   });
 });

@@ -341,7 +341,7 @@ Lo que dejaron pendiente los PR #146 a #159, agrupado. "Corte" quiere decir que 
 | --- | --- |
 | Crear en EAS las credenciales de iOS (interactivo; el keystore de Android ya existe) y poner `EXPO_PUBLIC_SITE_URL` (release.md §7.16) | Mateo |
 | Subir `version` de la app antes de la build de producción del corte | Quien haga la build |
-| Mapa real en Android con Amazon Location (hoy, sin Google, la ruta esquemática). Necesita un módulo nativo de mapas y una llave restringida a la app | Seguimiento |
+| ~~Mapa real en Android con Amazon Location~~ | Hecho en X11 ([release.md §7.6](release.md)) |
 
 ### De AWS15
 

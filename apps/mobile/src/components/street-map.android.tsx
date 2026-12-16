@@ -27,30 +27,41 @@ const NOT_OURS = ['!', ['has', 'shape']] as ['!', ['has', string]];
 
 /**
  * MapLibre with the streets of Amazon Location (X11) and the shapes of the
- * trips on top. An overview: it takes no touch, so the page scrolls over it.
- * A refused key still gets the style and draws an empty map without an error,
- * so after each complete drawing it looks for something of the map itself.
+ * trips on top. A refused key still gets the style and draws an empty map
+ * without an error, so after a complete drawing it looks for something of the
+ * map itself, until it finds it: a person may later move to an empty place.
  */
-function AndroidStreetMap({ shapes, onStreets }: StreetMapProps) {
+function AndroidStreetMap({ shapes, interactive, onStreets }: StreetMapProps) {
   const { theme } = useTheme();
   const map = useRef<MapRef>(null);
+  const seenIn = useRef<typeof theme | null>(null);
   const look = () => {
+    if (seenIn.current === theme) return;
     map.current
       ?.queryRenderedFeatures({ filter: NOT_OURS })
-      .then((found) => onStreets(found.length > 0))
+      .then((found) => {
+        if (found.length === 0) return;
+        seenIn.current = theme;
+        onStreets(true);
+      })
       // The map left the screen while it was asked.
       .catch(() => undefined);
   };
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+    // TripMap says what the map shows; MapLibre would read its own words in English.
+    <View
+      style={StyleSheet.absoluteFill}
+      pointerEvents={interactive ? 'auto' : 'none'}
+      importantForAccessibility="no-hide-descendants"
+    >
       <Map
         ref={map}
         style={StyleSheet.absoluteFill}
         mapStyle={amazonMapStyle(theme)}
         // A texture respects the rounded corners of the group and scrolls with it.
         androidView="texture"
-        dragPan={false}
-        touchZoom={false}
+        dragPan={interactive}
+        touchZoom={interactive}
         touchRotate={false}
         touchPitch={false}
         compass={false}
@@ -58,7 +69,10 @@ function AndroidStreetMap({ shapes, onStreets }: StreetMapProps) {
         // Always written in full over the map (TripMap), not behind a button.
         attribution={false}
         onDidFinishRenderingMapFully={look}
-        onDidFailLoadingMap={() => onStreets(false)}
+        onDidFailLoadingMap={() => {
+          seenIn.current = null;
+          onStreets(false);
+        }}
       >
         <Camera bounds={shapes.bounds} padding={MAP_PADDING} duration={0} />
         <GeoJSONSource id="trips" data={shapes.data}>

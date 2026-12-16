@@ -5,7 +5,9 @@ import type { MapShapes } from '../lib/maps';
 export interface StreetMapProps {
   /** What to draw over the streets (lib/maps.ts, mapShapes). */
   shapes: MapShapes;
-  /** Whether the streets are on screen, each time the map finishes a drawing. */
+  /** Moves and zooms with the fingers; in a page it does not, so the page scrolls over it. */
+  interactive: boolean;
+  /** True once the streets are drawn, and false if the map cannot load. */
   onStreets: (shown: boolean) => void;
 }
 

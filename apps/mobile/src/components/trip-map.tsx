@@ -1,6 +1,7 @@
 import { carrierTripsCopy, projectToBox, type LatLng } from '@transport/shared';
 import { useEffect, useMemo, useState } from 'react';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
   AMAZON_MAPS_ATTRIBUTION,
@@ -11,8 +12,10 @@ import {
   sketchLine,
   type MapTrip,
 } from '../lib/maps';
-import { lookOf, shape, spacing, useTheme, type Look } from '../theme';
+import { iconSize, lookOf, shape, spacing, useTheme, type Look } from '../theme';
+import { Icon } from './icons';
 import { StreetMap } from './street-map';
+import { Button } from './ui';
 
 const copy = carrierTripsCopy.monitor;
 
@@ -28,6 +31,7 @@ const LEGEND_DOT = spacing.sm;
 /** How long the streets may take before the screen says the map has none. */
 const STREETS_WAIT_MS = 10_000;
 const ATTRIBUTION_SLOP = spacing.md;
+const CLOSE_ROOM = { padding: spacing.md };
 
 /**
  * Map of trips on the road: origin, destination, the trail and the last
@@ -36,6 +40,8 @@ const ATTRIBUTION_SLOP = spacing.md;
  * draws them over the streets (X11, components/street-map). The schematic map
  * covers it until the streets are drawn, and stays without a key, without
  * connection or when the map refuses the key: it needs nothing from outside.
+ * With streets, a tap opens the map over the whole screen, where it moves and
+ * zooms down to each street: a long trip in the page only shows its cities.
  * Coordinates are projected into the box with one shared scale, north up, with
  * the legend on a solid tag under the drawing. It is also what RouteMap shows
  * without a map of the phone (X9), with the route as the main line
@@ -54,9 +60,45 @@ export function TripMap({
   /** Whether the streets are shown; false only once they fail or take too long. */
   onStreets?: (shown: boolean) => void;
 }) {
+  const { box } = useTheme();
+  const insets = useSafeAreaInsets();
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
+  const map = { trips, label, emphasizeRoute };
+  return (
+    <>
+      <MapCanvas {...map} onStreets={onStreets} onOpen={() => setOpen(true)} />
+      <Modal visible={open} animationType="slide" onRequestClose={close}>
+        <View style={[box.page, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+          <MapCanvas {...map} full />
+          <View style={CLOSE_ROOM}>
+            <Button label={copy.collapse} variant="secondary" onPress={close} />
+          </View>
+        </View>
+      </Modal>
+    </>
+  );
+}
+
+/** One map: in the page, where it lets the page scroll, or `full` screen, where it moves. */
+function MapCanvas({
+  trips,
+  label,
+  emphasizeRoute,
+  full = false,
+  onStreets,
+  onOpen,
+}: {
+  trips: readonly MapTrip[];
+  label: string | undefined;
+  emphasizeRoute: boolean;
+  full?: boolean;
+  onStreets?: ((shown: boolean) => void) | undefined;
+  onOpen?: () => void;
+}) {
   const { theme, colors } = useTheme();
   const styles = STYLES[theme];
-  const [width, setWidth] = useState(0);
+  const [size, setSize] = useState({ width: 0, height: 0 });
   // The theme the streets were drawn in: another one is another map to wait for.
   const [drawnIn, setDrawnIn] = useState<typeof theme | null>(null);
   const shapes = useMemo(
@@ -65,8 +107,8 @@ export function TripMap({
   );
   const streets = shapes !== null && drawnIn === theme;
   const drawn = useMemo(
-    () => (width > 0 && !streets ? layoutTrips(trips, width) : []),
-    [trips, width, streets],
+    () => (size.width > 0 && !streets ? layoutTrips(trips, size) : []),
+    [trips, size, streets],
   );
   const hasPosition = trips.some((t) => t.position);
 
@@ -80,15 +122,20 @@ export function TripMap({
   }, [streets, onStreets]);
 
   return (
-    <View style={styles.box}>
+    <View style={full ? styles.full : styles.box}>
       {StreetMap && shapes ? (
-        <StreetMap shapes={shapes} onStreets={(shown) => setDrawnIn(shown ? theme : null)} />
+        <StreetMap
+          shapes={shapes}
+          interactive={full}
+          onStreets={(shown) => setDrawnIn(shown ? theme : null)}
+        />
       ) : null}
       <View
         accessible
         accessibilityLabel={label ?? (streets ? copy.withStreets : copy.placeholder)}
+        pointerEvents="none"
         style={[StyleSheet.absoluteFill, streets ? null : styles.sketch]}
-        onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+        onLayout={(e) => setSize(e.nativeEvent.layout)}
       >
         {drawn.map((t, index) => (
           <View key={t.key} style={StyleSheet.absoluteFill} pointerEvents="none">
@@ -118,6 +165,18 @@ export function TripMap({
           {hasPosition ? <LegendDot color={colors.text} label={copy.lastPosition} /> : null}
         </View>
       </View>
+      {streets && onOpen ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={copy.expand}
+          style={StyleSheet.absoluteFill}
+          onPress={onOpen}
+        >
+          <View style={styles.expand}>
+            <Icon name="expand" size={iconSize.cell} color={colors.text} />
+          </View>
+        </Pressable>
+      ) : null}
       {streets ? (
         <Pressable
           accessibilityRole="link"
@@ -138,7 +197,10 @@ interface Point {
 }
 
 /** Every trip projected into the box over the legend, all with one scale. */
-function layoutTrips(trips: readonly MapTrip[], width: number) {
+function layoutTrips(
+  trips: readonly MapTrip[],
+  { width, height }: { width: number; height: number },
+) {
   const points: LatLng[] = [];
   // Where each list of points starts and ends once they are all projected together.
   const add = (list: readonly LatLng[]) => {
@@ -155,7 +217,7 @@ function layoutTrips(trips: readonly MapTrip[], width: number) {
   }));
   const projected = projectToBox(points, {
     width,
-    height: HEIGHT - LEGEND_ROOM,
+    height: height - LEGEND_ROOM,
     padding: PADDING,
   });
   const at = ([from, to]: readonly [number, number]): Point[] => projected.slice(from, to);
@@ -270,6 +332,17 @@ function LegendDot({ color, label }: { color: string; label: string }) {
 function makeStyles({ colors, type }: Look) {
   return StyleSheet.create({
     box: { height: HEIGHT, backgroundColor: colors.surfaceHigh, overflow: 'hidden' },
+    full: { flex: 1, backgroundColor: colors.surfaceHigh, overflow: 'hidden' },
+    expand: {
+      position: 'absolute',
+      right: spacing.sm,
+      bottom: spacing.sm,
+      padding: spacing.xs,
+      borderRadius: shape.tag,
+      backgroundColor: colors.cell,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.separator,
+    },
     sketch: { backgroundColor: colors.surfaceHigh },
     dot: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
     dotLabel: { ...type.caption, fontFamily: type.headline.fontFamily, color: colors.bg },

@@ -445,7 +445,7 @@ describe('on an Android without a Google Maps key (X9)', () => {
       <AssignedRouteSection route={shown} pickup={MTY} delivery={GDL} viewer="operator" />,
     );
     const box = root.find((n) => is(n, 'View') && n.props.accessibilityLabel === map.label);
-    act(() => box.props.onLayout({ nativeEvent: { layout: { width: 360 } } }));
+    act(() => box.props.onLayout({ nativeEvent: { layout: { width: 360, height: 220 } } }));
     const strokes = box.findAll(
       (n) =>
         is(n, 'View') &&

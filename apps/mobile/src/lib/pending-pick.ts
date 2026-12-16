@@ -1,3 +1,5 @@
+import { Directory, File as LocalFile, Paths } from 'expo-file-system';
+import { ImageManipulator } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { Platform } from 'react-native';
 import { z } from 'zod';
@@ -5,13 +7,16 @@ import { z } from 'zod';
 import { tripQueueStorage } from './secure-store';
 
 // Android may end the app while the camera or the gallery is open, to free
-// memory (X9). The photo is not lost: expo-image-picker keeps it for
-// getPendingResultAsync once the app starts again. What was lost is what the
-// photo was for, so it is written down before the picker opens, and the
-// screen that asked for it picks it up when it shows again. iOS keeps the app
-// alive: there nothing is written.
+// memory (X9). The photo is not lost: expo-image-picker hands it over once the
+// app starts again (getPendingResultAsync) when Android closed the app in
+// order, and when it just ended the process the camera still left the photo in
+// the folder of the picker. What the photo was for is lost, so it is written
+// down before the picker opens, and the screen that asked for it picks it up
+// when it shows again. iOS keeps the app alive: there nothing is written.
 
 const KEY = 'transport.pending_pick';
+/** Where expo-image-picker asks the camera to write, inside the cache. */
+const PICKER_FOLDER = 'ImagePicker';
 /** An older one is dropped: nobody expects that photo to appear any more. */
 const MAX_AGE_MS = 60 * 60 * 1000;
 
@@ -48,6 +53,24 @@ export async function withPendingPick<T>(
 }
 
 /**
+ * The photo the camera wrote since `openedAt`, or null. A camera that was
+ * closed without a photo leaves an empty file.
+ */
+async function cameraFile(openedAt: number): Promise<ImagePicker.ImagePickerAsset | null> {
+  const folder = new Directory(Paths.cache, PICKER_FOLDER);
+  if (!folder.exists) return null;
+  const writtenAt = (file: LocalFile) => file.modificationTime ?? 0;
+  const [photo] = folder
+    .list()
+    .filter((entry) => entry instanceof LocalFile)
+    .filter((file) => (file.size ?? 0) > 0 && writtenAt(file) >= openedAt)
+    .sort((a, b) => writtenAt(b) - writtenAt(a));
+  if (!photo) return null;
+  const { width, height } = await ImageManipulator.manipulate(photo.uri).renderAsync();
+  return { uri: photo.uri, width, height, type: 'image', mimeType: 'image/jpeg' };
+}
+
+/**
  * The photo of `owner` that was taken when Android ended the app, or null.
  * Each one is handed over once. Never throws.
  */
@@ -70,7 +93,8 @@ export async function recoverPick<T>(
     const known = details.safeParse(pick.data.details);
     if (!known.success) return null;
     const result = await ImagePicker.getPendingResultAsync();
-    const asset = result && 'assets' in result && !result.canceled ? result.assets[0] : undefined;
+    const handed = result && 'assets' in result && !result.canceled ? result.assets[0] : undefined;
+    const asset = handed ?? (await cameraFile(Date.parse(pick.data.openedAt)));
     return asset ? { asset, openedAt: pick.data.openedAt, details: known.data } : null;
   } catch {
     return null;

@@ -141,6 +141,39 @@ Se agregó el 2026-12-15, a petición de Mateo. Hasta entonces solo tenían ruta
 - **App publicada:** una fila sin trazo se lee en las builds anteriores como "sin ruta"; con trazo trae un tramo de punta a punta y la confirman como cualquier otra.
 - **Fuera de alcance:** vista previa de la ruta antes de asignar y rellenar los viajes ya asignados.
 
+#### X9 · Corregir la app en Android
+
+Se agregó el 2026-12-16, a petición de Mateo ("manda otro agente que haga un plan y corrija los problemas en android"), después de revisar el APK 0.2.0 en un emulador con Android 15.
+
+| # | Problema | Causa confirmada | Arreglo |
+|---|---|---|---|
+| 1 | El viaje no dibuja la ruta: "El mapa no está disponible en este momento" | `mapProviderFor` no devuelve mapa en Android sin la llave de Google Maps, y ninguna build la lleva | Se dibuja el trazo que ya manda el servidor (`trip_routes.path_polyline`) con su origen y su destino, sin calles y sin llave. La pantalla dice que no tiene calles. También en el detalle de la carga y en el mapa del viaje en curso |
+| 2 | Ese texto promete la ruta "tramo por tramo" y no hay lista | Una ruta sin corredor del catálogo (X8) no tiene tramos | El texto ya no aparece en la app; en la web dice solo que se puede abrir en Google Maps |
+| 3 | En Viajes, una nota interna sobre "la clave de Google Maps" | Era la descripción del mapa para el lector de pantalla (TalkBack); no se ve, pero se oye | Describe lo que muestra el mapa. Además, la leyenda ya no tapa el destino |
+| 4 | El inicio de sesión no ofrece recuperar la contraseña | No es a propósito: D49 lo pide y S3 de [plan-acceso.md](plan-acceso.md) no se construyó | "¿Olvidaste tu contraseña?" abre `/recuperar` de la web, que funciona con Supabase y con Cognito, y la pantalla le dice a quien entra con teléfono que pida un enlace. Los pasos dentro de la app siguen siendo de S3 |
+| 5 | "¿Qué vas a registrar?" sale cortado | La etiqueta y la nota usan márgenes negativos que cuentan con el espacio entre elementos de la pantalla; en el registro están dentro de una vista sin ese espacio. También pasaba en iPhone | `OptionGroup` lleva su propio espacio |
+| 6 | El aviso de ubicación seguía después de dar el permiso | No le pasa a una persona. Al darlo en Ajustes y volver, el aviso se quita sin reiniciar la app, igual que al darlo desde la app. Con `adb` la app nunca sale de la pantalla y no recibe el cambio | Ninguno |
+| 7 | El GPS del viaje casi no registra posiciones | La precisión _Balanced_ de `expo-location` usa el GPS en iPhone, pero en Android solo Wi-Fi y torres celulares. En el emulador, Google Play Services no encendió el GPS y no llegó ningún punto de la ruta. Además, al reabrir la app, Android seguía con las opciones viejas y pedía posición cada 2 o 3 segundos en lugar de cada minuto | En Android se pide precisión alta, y cada vez que se abre la app se vuelven a entregar las opciones. Sigue siendo un punto por minuto. Gasta más batería que antes, sin medir |
+| 8 | Se pierde la foto si Android cierra la app con la cámara abierta | Pasa en teléfonos con poca memoria. La cámara deja la foto en el caché de la app, pero la app ya no sabía para qué era | La app anota para qué era la foto y la recupera al abrir otra vez el viaje, los documentos o el chat |
+| 9 | En Android no llegan notificaciones push | La app no lleva `google-services.json`, y [Expo lo pide](https://docs.expo.dev/push-notifications/fcm-credentials/) para registrar el teléfono en Firebase. El registro falla sin avisar y la app sigue | La configuración ya lee el archivo de `GOOGLE_SERVICES_JSON`. Falta el proyecto de Firebase, que crea Mateo ([release.md §3.4](release.md)) |
+
+**Mapa con calles en Android: opciones.** Precios leídos el 2026-12-16 en las páginas oficiales.
+
+| | A. Google Maps SDK | B. MapLibre con mapas de Amazon Location |
+|---|---|---|
+| Qué necesita de Mateo | Una cuenta de facturación de Google Cloud y la llave de [release.md §3.7](release.md), con las huellas SHA-1 | Una llave de Amazon Location solo para mapas, limitada al paquete y a la huella SHA-1 de la app |
+| Qué falta construir | Nada: el código ya está. Build nueva con la llave | Cambiar el mapa de Android a `@maplibre/maplibre-react-native` (pide React Native 0.80 o posterior y no corre en Expo Go). Build nueva |
+| Costo | [Sin cargo y sin tope](https://developers.google.com/maps/billing-and-pricing/pricing) (SKU _Maps SDK_), mientras no se use un _map ID_ | [0.04 USD por cada 1,000 teselas](https://aws.amazon.com/location/pricing/) en us-east-1; estilo, letras e iconos no se cobran. Si un mapa pide 20 teselas (supuesto, sin medir), 1,000 mapas cuestan 0.80 USD |
+| Condición | Los [términos de AWS, 82.5.b](https://aws.amazon.com/service-terms/), prohíben poner una ruta de HERE sobre el mapa de otro proveedor. HERE es uno de los proveedores de Amazon Location | El mapa y la ruta salen del mismo servicio |
+
+**Recomendación: B.** A no cuesta, pero la ruta para camión (D31-E3) sale de Amazon Location o de HERE, y con esa condición no se podría dibujar sobre Google. Para usar A habría que pedir la ruta a Google, que no calcula para camión. B cuesta centavos con el uso del piloto. Mientras Mateo decide, queda el trazo sin calles, que no cuesta y no usa el mapa de nadie.
+
+**Qué necesita de Mateo:**
+
+1. Elegir A o B.
+2. Revisar la misma condición en lo que ya existe: la app de iPhone dibuja la ruta sobre Apple Maps y la web sobre Google Maps cuando usa su llave. Si el trazo viene de HERE o de Amazon Location con datos de HERE, aplica también ahí. La cláusula 82.4.a además limita a 30 días guardar resultados de rutas, y `trip_routes` los guarda sin fecha de salida.
+3. Crear el proyecto de Firebase para las notificaciones de Android y cargar sus dos archivos en EAS ([release.md §3.4](release.md)). Después hace falta una build nueva.
+
 ---
 
 ## 3. Mapa especializado en transporte (pendiente de investigar)

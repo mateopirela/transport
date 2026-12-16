@@ -5,6 +5,31 @@ const saved = vi.hoisted(() => new Map<string, string>());
 const platform = vi.hoisted(() => ({ OS: 'android' }));
 vi.mock('react-native', () => ({ Platform: platform }));
 vi.mock('expo-image-picker', () => ({ getPendingResultAsync: vi.fn() }));
+const files = vi.hoisted(() => [] as { uri: string; size: number; modificationTime: number }[]);
+vi.mock('expo-file-system', () => {
+  class File {
+    constructor(readonly entry: (typeof files)[number]) {}
+    get uri() {
+      return this.entry.uri;
+    }
+    get size() {
+      return this.entry.size;
+    }
+    get modificationTime() {
+      return this.entry.modificationTime;
+    }
+  }
+  class Directory {
+    exists = true;
+    list = () => files.map((entry) => new File(entry));
+  }
+  return { File, Directory, Paths: { cache: 'cache' } };
+});
+vi.mock('expo-image-manipulator', () => ({
+  ImageManipulator: {
+    manipulate: () => ({ renderAsync: async () => ({ width: 4000, height: 3000 }) }),
+  },
+}));
 vi.mock('./secure-store', () => ({
   tripQueueStorage: {
     getItem: async (key: string) => saved.get(key) ?? null,
@@ -30,6 +55,7 @@ async function endedWhileOpen(owner = 'evidence:1') {
 describe('a photo taken while Android ended the app (X9)', () => {
   beforeEach(() => {
     saved.clear();
+    files.length = 0;
     platform.OS = 'android';
     vi.useRealTimers();
     vi.mocked(ImagePicker.getPendingResultAsync).mockReset();
@@ -44,6 +70,27 @@ describe('a photo taken while Android ended the app (X9)', () => {
     const pick = await recoverPick('evidence:1', details);
     expect(pick?.asset).toEqual(asset);
     expect(pick?.details).toEqual({ stage: 'pickup' });
+    expect(await recoverPick('evidence:1', details)).toBeNull();
+  });
+
+  it('is the one the camera left in the cache when the process just ended', async () => {
+    vi.mocked(ImagePicker.getPendingResultAsync).mockResolvedValue(null);
+    const before = Date.now() - 60_000;
+    await endedWhileOpen();
+    const after = Date.now() + 1_000;
+    files.push(
+      { uri: 'file:///old.jpeg', size: 10, modificationTime: before },
+      { uri: 'file:///empty.jpeg', size: 0, modificationTime: after + 1 },
+      { uri: 'file:///photo.jpeg', size: 10, modificationTime: after },
+    );
+    const pick = await recoverPick('evidence:1', details);
+    expect(pick?.asset).toMatchObject({ uri: 'file:///photo.jpeg', width: 4000, height: 3000 });
+  });
+
+  it('is nothing when the camera closed without a photo', async () => {
+    vi.mocked(ImagePicker.getPendingResultAsync).mockResolvedValue(null);
+    await endedWhileOpen();
+    files.push({ uri: 'file:///empty.jpeg', size: 0, modificationTime: Date.now() + 1_000 });
     expect(await recoverPick('evidence:1', details)).toBeNull();
   });
 

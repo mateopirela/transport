@@ -16,13 +16,22 @@ import {
   type DocumentOwnerType,
   type DocumentQrKind,
 } from '@transport/shared';
-import { useRef, useState } from 'react';
+import { randomUUID } from 'expo-crypto';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { z } from 'zod';
 
-import { pickDocument, uploadDocument, type PickSource } from '../lib/document-upload';
+import {
+  pickDocument,
+  resumeDocument,
+  uploadDocument,
+  type PickOutcome,
+  type PickSource,
+} from '../lib/document-upload';
 import { ownerProgress, type CompanyContext } from '../lib/fleet-api';
 import { fleetErrorMessage } from '../lib/fleet-errors';
 import { validateForm } from '../lib/forms';
 import type { Supabase } from '../lib/supabase';
+import { isRetryableError } from '../lib/trip-queue';
 import { useSession } from '../providers/session';
 import type { IconName } from './icons';
 import { IneQrScanner } from './ine-qr-scanner';
@@ -75,6 +84,17 @@ interface QrTarget {
   kind: DocumentQrKind;
 }
 
+/** What a photo of these documents is for, kept while the picker is open (X9). */
+const pickDetails = z.object({
+  requirementId: z.string(),
+  expiresOn: z.string().nullable(),
+  /** Names the file, so sending it again never makes a second document. */
+  fileId: z.uuid(),
+});
+type PickDetails = z.output<typeof pickDetails>;
+const pickOwner = (owner: { type: DocumentOwnerType; id: string }) =>
+  `document:${owner.type}:${owner.id}`;
+
 /** What the app says about each QR. */
 const QR_COPY = {
   ine: {
@@ -126,7 +146,38 @@ export function DocumentList({
     null,
   );
   const [notice, setNotice] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
   const { session, profile } = useSession();
+
+  // X9: Android may have ended the app while the camera or the gallery was
+  // open. The photo chosen then is sent when its list shows again, and once
+  // more the next time if there was no connection.
+  const onRecovered = useEffectEvent(async (picked: PickOutcome, details: PickDetails) => {
+    if (picked.status === 'invalid') setProblem(documentFileIssueMessages[picked.issue]);
+    if (picked.status !== 'picked') return true;
+    try {
+      await uploadDocument(client, {
+        companyId: context.company.id,
+        ownerType: owner.type,
+        ownerId: owner.id,
+        requirementId: details.requirementId,
+        file: picked.file,
+        expiresOn: details.expiresOn ?? undefined,
+        fileId: details.fileId,
+      });
+    } catch (e) {
+      setProblem(fleetErrorMessage(e, fleetErrorCopy.uploadFailed));
+      return !isRetryableError(e);
+    }
+    setNotice(copy.uploaded);
+    await onChanged().catch(() => undefined);
+    return true;
+  });
+  const pendingOwner = readOnly ? null : pickOwner(owner);
+  useEffect(() => {
+    if (pendingOwner) void resumeDocument(pendingOwner, pickDetails, onRecovered);
+  }, [pendingOwner]);
+
   const progress = ownerProgress(context, owner).filter(
     ({ requirement }) => !codes || codes(requirement.code),
   );
@@ -147,6 +198,7 @@ export function DocumentList({
   return (
     <>
       {notice ? <Notice>{notice}</Notice> : null}
+      {problem ? <Notice tone="danger">{problem}</Notice> : null}
       <Group>
         {progress.map(({ requirement, document, state }) => {
           const uploadable = !readOnly && state !== 'pending_review';
@@ -184,6 +236,7 @@ export function DocumentList({
                 uploadable
                   ? () => {
                       setNotice(null);
+                      setProblem(null);
                       setTarget({
                         requirementId: requirement.id,
                         name: requirement.name,
@@ -312,7 +365,15 @@ function UploadActions({
     }
     setBusy(source);
     try {
-      const picked = await pickDocument(source);
+      const fileId = randomUUID();
+      const picked = await pickDocument(source, {
+        owner: pickOwner(owner),
+        details: {
+          requirementId: target.requirementId,
+          expiresOn: expiry.data ?? null,
+          fileId,
+        } satisfies PickDetails,
+      });
       if (picked.status === 'denied') setError(copy.cameraDenied);
       if (picked.status === 'invalid') setError(documentFileIssueMessages[picked.issue]);
       if (picked.status !== 'picked') return;
@@ -323,6 +384,7 @@ function UploadActions({
         requirementId: target.requirementId,
         file: picked.file,
         expiresOn: expiry.data,
+        fileId,
       });
       await onUploaded(documentId);
     } catch (e) {

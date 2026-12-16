@@ -1,5 +1,6 @@
-import { mobileAuthCopy, palette, shape, type Theme } from '@transport/shared';
+import { mobileAuthCopy, palette, shape, spacing, type Theme } from '@transport/shared';
 import { act, type ReactElement } from 'react';
+import { Linking } from 'react-native';
 import { create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -129,11 +130,50 @@ describe.each<Theme>(['light', 'dark'])('sign-in (%s)', (theme) => {
   });
 });
 
+describe('the way to a new password (X9, D49)', () => {
+  const signIn = () =>
+    render(
+      <ThemeProvider>
+        <SignIn />
+      </ThemeProvider>,
+    );
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('opens the recovery of the web, and tells the operator with a phone whom to ask', async () => {
+    const open = vi.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    vi.stubEnv('EXPO_PUBLIC_SITE_URL', 'https://transport.test');
+    const root = await signIn();
+    const link = byRole(root, 'button').find((n) =>
+      texts(n).includes(mobileAuthCopy.forgotPassword),
+    );
+    act(() => link?.props.onPress());
+    expect(open).toHaveBeenCalledWith('https://transport.test/recuperar');
+    expect(texts(root)).toContain(mobileAuthCopy.forgotPasswordByPhone);
+    open.mockRestore();
+  });
+
+  it('has no link without the address of the web', async () => {
+    vi.stubEnv('EXPO_PUBLIC_SITE_URL', '');
+    const shown = texts(await signIn());
+    expect(shown).not.toContain(mobileAuthCopy.forgotPassword);
+    expect(shown).toContain(mobileAuthCopy.forgotPasswordByPhone);
+  });
+});
+
 describe('OptionGroup', () => {
   const options = [
     { value: 'carrier', label: 'Transportista (empresa)' },
     { value: 'owner_operator', label: 'Hombre camión' },
   ] as const;
+
+  it('keeps its own gap, so its rows never cover the label (X9)', async () => {
+    const root = await render(
+      <OptionGroup label="Tipo" options={options} value="carrier" onChange={vi.fn()} hint="Nota" />,
+    );
+    const group = byType(root, 'View')[0] as ReactTestInstance;
+    expect(texts(group)).toEqual(expect.arrayContaining(['Tipo', 'Nota']));
+    expect(styleOf(group).gap).toBe(spacing.md);
+  });
 
   it('is a radio group of rows, the chosen one checked', async () => {
     const onChange = vi.fn();

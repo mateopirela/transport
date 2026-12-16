@@ -5,6 +5,7 @@ import MapView, { Marker, Polyline, PROVIDER_DEFAULT, PROVIDER_GOOGLE } from 're
 
 import { mapKeysFrom, mapProviderFor, regionFor, type MapProvider } from '../lib/maps';
 import { lookOf, shape, spacing, useTheme, type Look } from '../theme';
+import { TripMap } from './trip-map';
 
 const copy = roadsCopy.map;
 
@@ -17,7 +18,7 @@ const EMPTY_LEG_DASH = [spacing.sm, spacing.sm];
 /**
  * The provider this build draws its maps with (lib/maps.ts): Google's SDK
  * with its key, Apple's maps on an iPhone without one, and none on an Android
- * without one, where the screen keeps its schematic view.
+ * without one, where RouteMap draws the route without streets.
  */
 export function mapProvider(): MapProvider {
   return mapProviderFor(Platform.OS, mapKeysFrom(Constants.expoConfig?.extra));
@@ -32,8 +33,9 @@ const toCoordinate = (p: LatLng) => ({ latitude: p.lat, longitude: p.lng });
  * unit is free (`start`) joined to the pickup with a dashed line. It is an
  * overview, not a navigator: it does not pan or zoom inside the page (the
  * page scrolls over it) and "Abrir en Google Maps" opens the navigation.
- * Nothing without a provider or without points: the caller shows its
- * schematic view instead. It reaches the edges of the group it sits in.
+ * Without a provider (X9) the same line is drawn on the schematic map, which
+ * needs no key; mapNote says so under the group. Nothing without points. It
+ * reaches the edges of the group it sits in.
  */
 export function RouteMap({
   line,
@@ -50,7 +52,16 @@ export function RouteMap({
   const origin = line[0];
   const destination = line.at(-1);
   const region = regionFor(start ? [start, ...line] : line);
-  if (!provider || !origin || !destination || line.length < 2 || !region) return null;
+  if (!origin || !destination || line.length < 2 || !region) return null;
+  if (!provider) {
+    return (
+      <TripMap
+        label={copy.label}
+        emphasizeRoute
+        trips={[{ key: 'route', origin, destination, route: line, start, position: null }]}
+      />
+    );
+  }
   return (
     <View style={styles.box}>
       <MapView

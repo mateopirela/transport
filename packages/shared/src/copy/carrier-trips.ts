@@ -38,8 +38,8 @@ export const carrierTripsCopy = {
   monitor: {
     title: 'Viajes en el mapa',
     help: 'Última ubicación de cada unidad en camino.',
-    placeholder:
-      'Mapa esquemático: muestra origen, destino y última ubicación. El mapa con calles llegará con la clave de Google Maps.',
+    /** What a screen reader says of the drawing. */
+    placeholder: 'Mapa sin calles con el origen, el destino y la última ubicación de cada viaje.',
     origin: 'Origen',
     destination: 'Destino',
     lastPosition: 'Última ubicación',

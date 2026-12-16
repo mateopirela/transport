@@ -22,17 +22,7 @@ import { useTheme } from '../theme';
 import { mapProvider, RouteMap } from './route-map';
 import { Sheet, type SheetHandle } from './sheet';
 import { StatusRow } from './status-row';
-import {
-  Button,
-  Cell,
-  Checkbox,
-  ErrorText,
-  Footnote,
-  Group,
-  Notice,
-  SectionHeader,
-  TextCell,
-} from './ui';
+import { Button, Cell, Checkbox, ErrorText, Footnote, Group, Notice, SectionHeader } from './ui';
 
 const copy = roadsCopy;
 const local = appAdjustmentsCopy.route;
@@ -113,7 +103,7 @@ export function WazeCell({ delivery }: { delivery: LatLng }) {
 
 /**
  * "Ruta asignada" of a trip (T3, D31-E1): the real map with the trace of the
- * route (the schematic list alone when the build has no map), the corridor
+ * route (drawn without streets when the build has no map, X9), the corridor
  * with its kilometres and how many segments charge tolls, each segment with
  * "Cuota" or "Libre", "Abrir en Google Maps" with the points of the corridor
  * and "Abrir en Waze". It says whether the trace is for the truck (W5). It is
@@ -159,11 +149,7 @@ export function AssignedRouteSection({
       <SectionHeader title={copy.section} />
       {truck ? null : <Notice tone="warning">{copy.truck.unchecked}</Notice>}
       <Group>
-        {hasMap ? (
-          <RouteMap line={line} />
-        ) : (
-          <TextCell tone="dim">{`${copy.map.unavailable} ${copy.map.unavailableHint}`}</TextCell>
-        )}
+        <RouteMap line={line} />
         <StatusRow
           strong
           title={route.corridor.name}
@@ -202,7 +188,8 @@ export function AssignedRouteSection({
         <WazeCell delivery={delivery} />
       </Group>
       <Footnote>{copy.map.navigationNotForTrucks}</Footnote>
-      {hasMap && !routeIsByRoad(route) ? <Footnote>{copy.map.straightLines}</Footnote> : null}
+      {hasMap ? null : <Footnote>{copy.map.withoutStreets}</Footnote>}
+      {!routeIsByRoad(route) ? <Footnote>{copy.map.straightLines}</Footnote> : null}
       {status ? <Footnote>{status}</Footnote> : null}
     </>
   );

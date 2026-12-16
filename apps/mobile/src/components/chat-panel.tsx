@@ -13,7 +13,7 @@ import {
 } from '@transport/shared';
 import { randomUUID } from 'expo-crypto';
 import { useIsFocused } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
 
 import {
@@ -25,7 +25,7 @@ import {
   watchMessages,
   type OutgoingAttachment,
 } from '../lib/chat-api';
-import { takeChatPhoto } from '../lib/evidence-api';
+import { resumeChatPhoto, takeChatPhoto, type ChatPhotoOutcome } from '../lib/evidence-api';
 import { currentPosition } from '../lib/location';
 import type { Supabase } from '../lib/supabase';
 import { useSession } from '../providers/session';
@@ -194,28 +194,48 @@ export function ChatPanel({
         await deliverReport('photo', pending);
         return;
       }
-      const photo = await takeChatPhoto();
-      if (photo.status === 'cancelled') return;
-      if (photo.status !== 'captured') {
-        setProblem(
-          photo.status === 'denied'
-            ? internalChatCopy.errors.cameraDenied
-            : internalChatCopy.errors.photo,
-        );
-        return;
-      }
-      let attachment: OutgoingAttachment;
-      try {
-        attachment = await uploadChatPhoto(client, conversationId, photo.uri);
-      } catch {
-        setProblem(internalChatCopy.errors.photo);
-        return;
-      }
-      await deliverReport('photo', { id: randomUUID(), body: null, attachments: [attachment] });
+      const messageId = randomUUID();
+      await deliverPhoto(await takeChatPhoto(conversationId, messageId), messageId);
     } finally {
       setBusy(null);
     }
   }
+
+  /** Uploads a photo and sends its message, or says why not; true once it was sent. */
+  async function deliverPhoto(photo: ChatPhotoOutcome, messageId: string): Promise<boolean> {
+    if (photo.status === 'cancelled') return false;
+    if (photo.status !== 'captured') {
+      setProblem(
+        photo.status === 'denied'
+          ? internalChatCopy.errors.cameraDenied
+          : internalChatCopy.errors.photo,
+      );
+      return false;
+    }
+    let attachment: OutgoingAttachment;
+    try {
+      attachment = await uploadChatPhoto(client, conversationId, photo.uri);
+    } catch {
+      setProblem(internalChatCopy.errors.photo);
+      return false;
+    }
+    await deliverReport('photo', { id: messageId, body: null, attachments: [attachment] });
+    return pendingReports.current.photo === null;
+  }
+
+  // X9: Android may have ended the app while the camera was open: the photo
+  // taken then goes out when the chat shows again.
+  const onRecovered = useEffectEvent(async (photo: ChatPhotoOutcome, messageId: string) => {
+    setBusy('photo');
+    try {
+      return await deliverPhoto(photo, messageId);
+    } finally {
+      setBusy(null);
+    }
+  });
+  useEffect(() => {
+    void resumeChatPhoto(conversationId, onRecovered);
+  }, [conversationId]);
 
   async function sendLocation() {
     if (busy) return;

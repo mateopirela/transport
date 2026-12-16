@@ -3,6 +3,7 @@ import {
   carrierTripsCopy,
   formatDateTime,
   tripDocumentFileIssue,
+  TRIP_DOCUMENT_KINDS,
   tripDocumentKindLabels,
   toOptions,
   type CargoInsuranceState,
@@ -10,19 +11,33 @@ import {
   type TripDocumentKind,
   type TripStatus,
 } from '@transport/shared';
+import { randomUUID } from 'expo-crypto';
 import * as Linking from 'expo-linking';
-import { useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
+import { z } from 'zod';
 
 import { carrierTripErrorMessage } from '../lib/carrier-trip-errors';
 import { tripDocumentUrl, uploadTripDocument, type TripDocument } from '../lib/carrier-trips-api';
-import { pickDocument, type PickOutcome, type PickSource } from '../lib/document-upload';
+import {
+  pickDocument,
+  resumeDocument,
+  type PickOutcome,
+  type PickSource,
+} from '../lib/document-upload';
 import type { Supabase } from '../lib/supabase';
+import { isRetryableError } from '../lib/trip-queue';
 import { ChoiceCell } from './choice-cell';
 import type { IconName } from './icons';
 import { TripChecklist } from './trip-checklist';
 import { Cell, Footnote, Group, groupInset, Notice, SectionHeader, TextCell } from './ui';
 
 const copy = carrierTripsCopy.documents;
+
+/** Who asks for a photo while the picker is open (X9, lib/pending-pick.ts). */
+/** `fileId` names the file, so sending it again never makes a second document. */
+const pickDetails = z.object({ kind: z.enum(TRIP_DOCUMENT_KINDS), fileId: z.uuid() });
+type PickDetails = z.output<typeof pickDetails>;
+const pickOwner = (tripId: string) => `trip-document:${tripId}`;
 
 const SOURCES: { source: PickSource; label: string; icon: IconName }[] = [
   { source: 'pdf', label: copy.uploadPdf, icon: 'document' },
@@ -66,33 +81,51 @@ export function TripDocumentsSection({
     if (!kind) return;
     setMessage(null);
     let picked: PickOutcome;
+    const details: PickDetails = { kind, fileId: randomUUID() };
     try {
       // The trip-documents bucket rules (15 MB, PDF or image), not the company documents' ones.
-      picked = await pickDocument(source, tripDocumentFileIssue);
+      picked = await pickDocument(
+        source,
+        { owner: pickOwner(tripId), details },
+        tripDocumentFileIssue,
+      );
     } catch {
       setMessage({ tone: 'danger', text: copy.pickFailed });
       return;
     }
-    if (picked.status === 'cancelled') return;
+    await send(picked, details);
+  }
+
+  /** Sends what was picked as a trip document, or says why not; false when it may go later. */
+  async function send(picked: PickOutcome, { kind, fileId }: PickDetails): Promise<boolean> {
+    if (picked.status === 'cancelled') return true;
     if (picked.status === 'denied') {
       setMessage({ tone: 'danger', text: copy.cameraDenied });
-      return;
+      return true;
     }
     if (picked.status === 'invalid') {
       setMessage({ tone: 'danger', text: copy.fileIssues[picked.issue] });
-      return;
+      return true;
     }
     setBusy(true);
     try {
-      await uploadTripDocument(client, { tripId, kind, file: picked.file });
-      setMessage({ tone: 'info', text: copy.uploaded });
-      await onChanged();
+      await uploadTripDocument(client, { tripId, kind, file: picked.file, fileId });
     } catch (e) {
       setMessage({ tone: 'danger', text: carrierTripErrorMessage(e) });
-    } finally {
       setBusy(false);
+      return !isRetryableError(e);
     }
+    setMessage({ tone: 'info', text: copy.uploaded });
+    await onChanged().catch(() => undefined);
+    setBusy(false);
+    return true;
   }
+
+  // X9: Android may have ended the app while the camera or the gallery was open.
+  const onRecovered = useEffectEvent(send);
+  useEffect(() => {
+    void resumeDocument(pickOwner(tripId), pickDetails, onRecovered, tripDocumentFileIssue);
+  }, [tripId]);
 
   async function open(document: TripDocument) {
     try {

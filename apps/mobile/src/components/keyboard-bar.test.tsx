@@ -1,5 +1,5 @@
 import { act } from 'react';
-import { Keyboard } from 'react-native';
+import { Keyboard, Platform } from 'react-native';
 import { create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -52,5 +52,35 @@ describe('KeyboardBottomBar', () => {
     act(() => renderer?.unmount());
     renderer = undefined;
     expect(removed.sort()).toEqual(['keyboardWillHide', 'keyboardWillShow']);
+  });
+
+  it('rises above the keyboard on Android, whose window stays as tall (X9)', async () => {
+    const stubbed = Platform as { OS: string };
+    stubbed.OS = 'android';
+    try {
+      const listeners = new Map<string, Listener>();
+      vi.spyOn(Keyboard, 'addListener').mockImplementation(((name: string, listener: Listener) => {
+        listeners.set(name, listener);
+        return { remove: () => undefined };
+      }) as never);
+      const made = await act(async () =>
+        create(<KeyboardBottomBar action={{ label: 'Entrar', onPress: () => undefined }} />),
+      );
+      renderer = made;
+      const bottom = () =>
+        (
+          [
+            made.root.find((n) => String(n.type) === 'View' && n.props.pointerEvents === 'box-none')
+              .props.style,
+          ].flat(Infinity) as { bottom?: number }[]
+        ).at(-1);
+      // Android reports the height without the bottom inset: nothing more to take off.
+      act(() => listeners.get('keyboardDidShow')?.({ endCoordinates: { height: 300 } }));
+      expect(bottom()).toEqual({ bottom: 300 });
+      act(() => listeners.get('keyboardDidHide')?.({ endCoordinates: { height: 0 } }));
+      expect(bottom()).toEqual({ bottom: 0 });
+    } finally {
+      stubbed.OS = 'ios';
+    }
   });
 });

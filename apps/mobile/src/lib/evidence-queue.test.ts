@@ -143,6 +143,14 @@ describe('retries', () => {
     expect(isRetryableUploadError({ code: '08006', message: 'connection failure' })).toBe(true);
     // add_trip_evidence over its rate limit (F12).
     expect(isRetryableUploadError({ code: 'PT429', message: 'rate limit exceeded' })).toBe(true);
+    // Supabase Storage: HTTP 400, with the real status or its own code in the body (X9).
+    expect(isRetryableUploadError({ status: 400, statusCode: '503', code: 'SlowDown' })).toBe(true);
+    expect(isRetryableUploadError({ status: 400, statusCode: '400', code: 'InvalidJWT' })).toBe(
+      true,
+    );
+    expect(isRetryableUploadError({ status: 400, statusCode: '403', code: 'AccessDenied' })).toBe(
+      false,
+    );
     // Bucket policy (trip no longer the operator's), file too large, bad type.
     expect(isRetryableUploadError({ status: 403, statusCode: '403' })).toBe(false);
     expect(isRetryableUploadError({ statusCode: '413' })).toBe(false);
@@ -157,6 +165,9 @@ describe('retries', () => {
       true,
     );
     expect(isDuplicateUpload({ status: 409 })).toBe(true);
+    // As Supabase sends it: HTTP 400 with the real status in the body.
+    expect(isDuplicateUpload({ status: 400, statusCode: '409' })).toBe(true);
+    expect(isDuplicateUpload({ status: 400, statusCode: '403' })).toBe(false);
     expect(isDuplicateUpload({ status: 403 })).toBe(false);
     expect(isDuplicateUpload(null)).toBe(false);
   });

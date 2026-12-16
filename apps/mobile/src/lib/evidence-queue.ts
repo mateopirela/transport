@@ -209,6 +209,8 @@ export function nextRetryAt(pending: readonly QueuedPhoto[]): string | null {
 /** The local file of a queued photo is gone (app data cleared): it can never be uploaded. */
 export class MissingPhotoFileError extends Error {}
 
+const STORAGE_EXPIRED_SESSION = 'InvalidJWT';
+
 /** The fields we read from Storage errors. */
 interface StorageErrorFields {
   code?: unknown;
@@ -216,12 +218,15 @@ interface StorageErrorFields {
   statusCode?: unknown;
 }
 
+/**
+ * The status of a Storage error. Supabase answers almost every one with HTTP
+ * 400 and says the real one in the body (`statusCode`), so that one goes first (X9).
+ */
 function httpStatus(error: StorageErrorFields): number | null {
-  if (typeof error.status === 'number') return error.status;
   if (typeof error.statusCode === 'string' && /^\d{3}$/u.test(error.statusCode)) {
     return Number(error.statusCode);
   }
-  return null;
+  return typeof error.status === 'number' ? error.status : null;
 }
 
 /** Whether an upload failed because the file is already in the bucket (an earlier attempt landed). */
@@ -239,11 +244,13 @@ export function isRetryableUploadError(error: unknown): boolean {
   if (error instanceof MissingPhotoFileError) return false;
   if (typeof error !== 'object' || error === null) return true;
   const fields = error as StorageErrorFields;
+  const status = httpStatus(fields);
+  if (status === 401 || status === 408 || status === 429 || (status ?? 0) >= 500) return true;
+  // Storage says an expired session with its own code: it refreshes and goes later.
+  if (fields.code === STORAGE_EXPIRED_SESSION) return true;
   // PostgREST (add_trip_evidence): same rule as the status queue.
   if (typeof fields.code === 'string' && fields.code !== '') return isRetryableError(error);
-  const status = httpStatus(fields);
-  if (status === null) return true;
-  return status === 401 || status === 408 || status === 429 || status >= 500;
+  return status === null;
 }
 
 export interface PhotoFlushResult {

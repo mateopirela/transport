@@ -23,7 +23,6 @@ import {
   ActivityIndicator,
   Animated,
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -145,12 +144,12 @@ export function Screen({
       style={kit.page}
       edges={belowHeader ? ['left', 'right'] : ['top', 'left', 'right']}
     >
-      {/* The page shrinks above the keyboard (iOS; Android resizes the window), so a field
-          scrolled to the middle of the screen is never under it; with a bar riding on the
+      {/* The page shrinks above the keyboard (Android does not resize an app drawn edge to
+          edge, X9), so a field scrolled to the middle of the screen is never under it; with a bar riding on the
           keyboard, above the part of the bar that shows over it. */}
       <KeyboardAvoidingView
         style={kit.page}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior="padding"
         keyboardVerticalOffset={barOverKeyboard ? barAboveKeyboard(bottom, insets.bottom) : 0}
       >
         <ScrollView

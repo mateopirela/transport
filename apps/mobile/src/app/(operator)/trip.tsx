@@ -36,7 +36,15 @@ import {
 } from '@transport/shared';
 import { randomUUID } from 'expo-crypto';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { Linking, StyleSheet, Text, View, type ScrollView } from 'react-native';
 
 import {
@@ -92,7 +100,7 @@ import {
   SectionHeader,
 } from '../../components/ui';
 import { nextStep, stepDetails } from '../../lib/next-step';
-import { capturePhoto, photoUri } from '../../lib/evidence-api';
+import { capturePhoto, photoUri, resumePhoto, type CaptureOutcome } from '../../lib/evidence-api';
 import {
   incidentPhotoCount,
   isLoadPhotoNext,
@@ -603,34 +611,51 @@ function TripView({
         // D59: the photo of the load carries where it was taken.
         needsLocation: stage !== 'incident' && isLoadPhotoNext(stage, counts[stage]),
       });
-      if (outcome.status === 'cancelled') return;
-      if (outcome.status === 'denied') {
-        show({ tone: 'danger', text: evidenceCopy.cameraDenied, settings: true });
-        return;
-      }
-      if (outcome.status === 'no_location') {
-        show(
-          outcome.reason === 'denied'
-            ? { tone: 'danger', text: appLoadPhotoCopy.locationDenied, settings: true }
-            : { tone: 'danger', text: appLoadPhotoCopy.locationUnavailable },
-        );
-        return;
-      }
-      if (outcome.status === 'failed') {
-        show({ tone: 'danger', text: evidenceCopy.captureFailed });
-        return;
-      }
-      const saved = await enqueuePhoto(outcome.photo);
-      show(
-        saved
-          ? { tone: 'info', text: evidenceCopy.saved }
-          : { tone: 'warning', text: copy.saveFailed },
-      );
-      if (supabase) void flushEvidenceQueue(supabase, { force: true });
+      await finishPhoto(outcome, show);
     } finally {
       setBusy(null);
     }
   }
+
+  /** Queues a photo, or says why there is none. */
+  async function finishPhoto(outcome: CaptureOutcome, show: (message: Message | null) => void) {
+    if (outcome.status === 'cancelled') return;
+    if (outcome.status === 'denied') {
+      show({ tone: 'danger', text: evidenceCopy.cameraDenied, settings: true });
+      return;
+    }
+    if (outcome.status === 'no_location') {
+      show(
+        outcome.reason === 'denied'
+          ? { tone: 'danger', text: appLoadPhotoCopy.locationDenied, settings: true }
+          : { tone: 'danger', text: appLoadPhotoCopy.locationUnavailable },
+      );
+      return;
+    }
+    if (outcome.status === 'failed') {
+      show({ tone: 'danger', text: evidenceCopy.captureFailed });
+      return;
+    }
+    const saved = await enqueuePhoto(outcome.photo);
+    show(
+      saved
+        ? { tone: 'info', text: evidenceCopy.saved }
+        : { tone: 'warning', text: copy.saveFailed },
+    );
+    if (supabase) void flushEvidenceQueue(supabase, { force: true });
+  }
+
+  // X9: Android may have ended the app while the camera was open; the photo
+  // taken then joins the queue as if the app had never closed.
+  const onRecovered = useEffectEvent(async (outcome: CaptureOutcome) => {
+    const ofIncident = outcome.status === 'captured' && outcome.photo.stage === 'incident';
+    await finishPhoto(outcome, ofIncident ? setIncidentMessage : setPhotoMessage);
+    // From the queue on, its own retries take over.
+    return outcome.status === 'captured';
+  });
+  useEffect(() => {
+    void resumePhoto(trip.id, onRecovered);
+  }, [trip.id]);
 
   /** Asks in a sheet before a status step; the step runs once the operator confirms. */
   function askStep(

@@ -77,7 +77,12 @@ En `production`: _Deployment branches and tags_ limitado a `main` y `v*`, **sin*
 2. Variables de EAS (expo.dev → Environment variables) en `preview` (staging) y `production`: `EXPO_PUBLIC_SUPABASE_URL` (https), `EXPO_PUBLIC_SUPABASE_ANON_KEY`, `EXPO_PUBLIC_EAS_PROJECT_ID`, `EXPO_PUBLIC_SITE_URL`, `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY_IOS`, `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY_ANDROID` ([3.7](#37-google-maps-llaves-apis-y-restricciones-t4-d31-e1)), `EXPO_PUBLIC_SENTRY_DSN`, `APP_BUNDLE_ID` y, como secretos, `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`.
 3. Apple Developer: crear el App ID con el bundle id, la app en App Store Connect (su id va a `ASC_APP_ID`) y una API key de App Store Connect; cargar certificados y la key con `npx eas-cli credentials` (una vez, en modo interactivo).
 4. Google Play Console: crear la app, subir **a mano** el primer AAB (Google lo exige) y una cuenta de servicio con acceso a la API; cargar su JSON con `npx eas-cli credentials`. El envío usa la pista `internal` con estado `draft`; cuando la app ya tenga una versión publicada en esa pista, cambiar `releaseStatus` a `completed` en `apps/mobile/eas.json`.
-5. Fichas y justificación de ubicación: [tiendas.md](tiendas.md).
+5. Push en Android (X9): sin este paso, ningún teléfono Android recibe notificaciones. En [Firebase](https://console.firebase.google.com/), crear un proyecto y una app de Android con el paquete `mx.transport.app` (o el de `APP_BUNDLE_ID`). Salen dos archivos:
+   - `google-services.json` (Configuración del proyecto → Tus apps): en EAS, como variable de tipo **archivo** `GOOGLE_SERVICES_JSON`, en `preview` y `production`. `app.config.ts` la lee al construir.
+   - La llave de la cuenta de servicio (Configuración del proyecto → Cuentas de servicio → Generar nueva clave privada): es secreta. Cargarla con `npx eas-cli credentials` → Android → _Google Service Account_ → _Push Notifications (FCM V1)_. No va en el repo ni en una variable.
+   
+   Después, una build nueva. Comprobación, en un teléfono real: entrar a la app, aceptar las notificaciones y asignar un viaje a ese operador.
+6. Fichas y justificación de ubicación: [tiendas.md](tiendas.md).
 
 ### 3.5 iOS 27: ciclo de vida con escenas (F11)
 

@@ -16,6 +16,7 @@ import withIosSceneLifecycle from './plugins/with-ios-scene-lifecycle.ts';
 // so the app builds without accounts; EAS and push need EXPO_PUBLIC_EAS_PROJECT_ID.
 const easProjectId = process.env.EXPO_PUBLIC_EAS_PROJECT_ID || undefined;
 const bundleId = process.env.APP_BUNDLE_ID || 'mx.transport.app';
+const googleServicesFile = process.env.GOOGLE_SERVICES_JSON?.trim() || undefined;
 
 // Sentry (B25): the SDK reports only with EXPO_PUBLIC_SENTRY_DSN (src/lib/sentry.ts).
 // Its config plugin uploads source maps and debug symbols in native builds, so
@@ -49,7 +50,7 @@ const siteHost = (() => {
 // keys of the Google Maps SDKs are read from the environment and compiled
 // into the native app by the plugin; nothing is created here. Without the
 // iOS key the map uses the phone's own provider (Apple Maps); without the
-// Android key the app keeps its schematic view (src/lib/maps.ts). Changing
+// Android key the app draws the route without streets (src/lib/maps.ts). Changing
 // them needs a new native build. With EXPO_PUBLIC_MAPS_PROVIDER=aws (AWS17,
 // D60: Amazon Location replaces Google) no Google key is compiled in: the
 // road trace comes from the server, drawn on Apple Maps on iOS and in the
@@ -86,6 +87,9 @@ export default ({ config }: ConfigContext): ExpoConfig =>
     },
     android: {
       package: bundleId,
+      // Firebase's file (X9): Android gets no push token without it. EAS gives
+      // the path of a file variable; a build without it works, with no push.
+      ...(googleServicesFile ? { googleServicesFile } : {}),
       adaptiveIcon: {
         backgroundColor: palette.light.brandBg,
         foregroundImage: './assets/android-icon-foreground.png',

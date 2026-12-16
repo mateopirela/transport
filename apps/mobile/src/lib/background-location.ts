@@ -10,6 +10,7 @@ import {
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { useEffect, useState } from 'react';
+import { Platform } from 'react-native';
 
 import { flushPoints, toRpcPoints } from './location-queue';
 import {
@@ -44,9 +45,11 @@ export const trackingConfig = trackingConfigFromEnv({
 const MAX_BATCHES_PER_FLUSH = 10;
 
 const TASK_OPTIONS: Location.LocationTaskOptions = {
-  // ~100 m from Wi-Fi and cell towers, GPS only when needed: enough for a
-  // truck on the road and much cheaper than "High" (battery).
-  accuracy: Location.Accuracy.Balanced,
+  // iOS: ~100 m, with the GPS only when it is needed, which is enough for a
+  // truck on the road. On Android the same level places the phone by Wi-Fi and
+  // cell towers and leaves the GPS off: on a road without them there is no
+  // fix, or one too imprecise to keep (X9). There the GPS has to be asked for.
+  accuracy: Platform.OS === 'android' ? Location.Accuracy.High : Location.Accuracy.Balanced,
   // Android: at most one fix per interval. Both: nothing while parked.
   timeInterval: trackingConfig.intervalMs,
   distanceInterval: Math.min(100, trackingConfig.distanceM),
@@ -193,6 +196,10 @@ export type StartResult = 'started' | 'needs_permission' | 'unavailable' | 'supe
 // no stop was requested since it was called.
 let stopCount = 0;
 
+// The OS keeps the options a task was started with, also across an update of
+// the app: the first start of each run hands it the ones of this version.
+let optionsApplied = false;
+
 /** Starts (or keeps) tracking `tripId` for `userId`. Call it only after trackingDecision says so. */
 export function startTripTracking(userId: string, tripId: string): Promise<StartResult> {
   const requestedAfter = stopCount;
@@ -204,9 +211,10 @@ export function startTripTracking(userId: string, tripId: string): Promise<Start
     const current = await readTrackingState();
     const same = current?.userId === userId && current.tripId === tripId;
     await writeTrackingState({ userId, tripId, last: same ? current.last : null });
-    if (same && (await isTaskRunning())) return 'started';
+    if (same && optionsApplied && (await isTaskRunning())) return 'started';
     try {
       await Location.startLocationUpdatesAsync(LOCATION_TASK, TASK_OPTIONS);
+      optionsApplied = true;
       return 'started';
     } catch (error) {
       await writeTrackingState(null);

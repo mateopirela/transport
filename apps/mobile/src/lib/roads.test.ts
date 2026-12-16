@@ -2,7 +2,7 @@
 // preference RPC.
 import { describe, expect, it, vi } from 'vitest';
 
-import { loadRoadContext, roadSuggesterFor, setRoadPreference } from './roads-api';
+import { loadRoadContext, loadRoadOfTrip, roadSuggesterFor, setRoadPreference } from './roads-api';
 import type { Supabase } from './supabase';
 
 function query(result: { data: unknown; error: unknown }) {
@@ -69,4 +69,31 @@ describe('roads-api', () => {
       code: '42501',
     });
   });
+
+  it.each([
+    ['no trip', null, false],
+    ['a trip waiting for its truck', 'pending_assignment', false],
+    ['a trip cancelled without a road', 'cancelled', false],
+    ['an assigned trip still without its road', 'assigned', true],
+    ['a trip on its way without a road', 'in_transit', true],
+  ])(
+    'says whether the estimate still applies to a load with %s',
+    async (_label, status, assigned) => {
+      const answers: Record<string, unknown> = {
+        trips: status ? { id: 't1', status } : null,
+        trip_routes: null,
+      };
+      const client = {
+        from: (table: string) => {
+          const chain = {
+            select: () => chain,
+            eq: () => chain,
+            maybeSingle: () => Promise.resolve({ data: answers[table], error: null }),
+          };
+          return chain;
+        },
+      } as unknown as Supabase;
+      await expect(loadRoadOfTrip(client, 'c1', 'l1')).resolves.toEqual({ assigned, route: null });
+    },
+  );
 });

@@ -109,7 +109,7 @@ export function RoutePreview({
   const { theme, colors } = useTheme();
   const styles = STYLES[theme];
   const road = useLoadRoad(estimate, pickup, delivery);
-  const loadedKm = road?.distanceKm ?? estimateRoadKm(pickup, delivery);
+  const loadedKm = road?.distanceKm ?? route?.distanceKm ?? estimateRoadKm(pickup, delivery);
   const [withoutStreets, onStreets] = useWithoutStreets();
   const byRoad = road ? true : routeIsByRoad(route);
   const forTruck = road ? isTruckPathProvider(road.provider) : route && isTruckRoute(route);

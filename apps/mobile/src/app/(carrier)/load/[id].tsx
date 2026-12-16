@@ -9,7 +9,6 @@ import {
   specialRequirementLabels,
   suggestLoadRoad,
   unitTypeLabels,
-  type AssignedRoute,
   type DwellEstimate,
   type RoadContext,
 } from '@transport/shared';
@@ -47,7 +46,7 @@ import {
   type LoadNegotiation,
 } from '../../../lib/loads-api';
 import { loadPickupDwell } from '../../../lib/dwell-api';
-import { loadRoadContext, loadRoadOfTrip } from '../../../lib/roads-api';
+import { loadRoadContext, loadRoadOfTrip, type LoadTripRoad } from '../../../lib/roads-api';
 import { useCarrierData, type CarrierContext } from '../../../lib/use-carrier';
 import { spacing, useTheme } from '../../../theme';
 
@@ -150,8 +149,7 @@ function LoadBody({
   units: readonly CarrierUnit[];
   legs: readonly EmptyLeg[];
   roads: RoadContext;
-  /** The road of its trip, once assigned. */
-  tripRoad: AssignedRoute | null;
+  tripRoad: LoadTripRoad;
   pickupDwell: DwellEstimate | null;
   offerSource: 'recommendation' | 'search';
   reload: () => Promise<void>;
@@ -175,8 +173,10 @@ function LoadBody({
   const road = suggestLoadRoad(roads, l, roadAxles);
   // D31-E1: the route of its trip, or the one it will be assigned, for the map and the navigation.
   const assigned =
-    tripRoad ??
-    (road.source === 'none' ? null : assignedRouteFromSuggestion(road, roads.corridors));
+    tripRoad.route ??
+    (tripRoad.assigned || road.source === 'none'
+      ? null
+      : assignedRouteFromSuggestion(road, roads.corridors));
 
   return (
     <>
@@ -217,7 +217,7 @@ function LoadBody({
           emptyLeg={best ? { km: best.emptyKm, start: best.start } : null}
           route={assigned}
           estimate={
-            tripRoad || l.status === 'cancelled'
+            tripRoad.assigned || l.status === 'cancelled'
               ? null
               : {
                   client: carrier.client,

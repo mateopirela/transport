@@ -131,26 +131,39 @@ export async function setRoadPreference(
   if (error) throw error;
 }
 
+/** What the company's trip of a load says of its route. */
+export interface LoadTripRoad {
+  /** A truck and an operator were assigned: the load's estimate no longer applies. */
+  assigned: boolean;
+  /** The road stored with the trip; null while it is not drawn. */
+  route: AssignedRoute | null;
+}
+
 /**
- * The road of the company's trip of a load, once it has one (D31-E5): the
- * load shows that one and not the estimate for the load. Null while there is
- * no trip or its road is not drawn, and when it cannot be read.
+ * The route of the company's trip of a load (D31-E5): once assigned, the load
+ * shows the trip's and never the estimate for the load, also while its road is
+ * not drawn. A trip still without a truck, or cancelled before it had a road,
+ * counts as none (as loadRouteSource of the web), and so does one that cannot
+ * be read.
  */
 export async function loadRoadOfTrip(
   client: Supabase,
   companyId: string,
   loadId: string,
-): Promise<AssignedRoute | null> {
+): Promise<LoadTripRoad> {
   try {
     const { data, error } = await client
       .from('trips')
-      .select('id')
+      .select('id, status')
       .eq('load_id', loadId)
       .eq('carrier_company_id', companyId)
       .maybeSingle();
-    const route = error || !data ? null : await loadTripRoute(client, data.id);
-    return route && isRouteAvailable(route) ? route : null;
+    if (error || !data) return { assigned: false, route: null };
+    const stored = await loadTripRoute(client, data.id);
+    const route = stored && isRouteAvailable(stored) ? stored : null;
+    const waiting = data.status === 'pending_assignment' || data.status === 'cancelled';
+    return { assigned: route !== null || !waiting, route };
   } catch {
-    return null;
+    return { assigned: false, route: null };
   }
 }

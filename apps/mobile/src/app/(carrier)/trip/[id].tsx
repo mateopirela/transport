@@ -19,6 +19,7 @@ import {
   type AssignedRoute,
   type TripChatTab,
   type TripEndEstimate,
+  roadsCopy,
 } from '@transport/shared';
 import * as Linking from 'expo-linking';
 import { Stack, useLocalSearchParams } from 'expo-router';
@@ -59,7 +60,7 @@ import {
   TextCell,
 } from '../../../components/ui';
 import { tripBackhaul, type TripBackhaul } from '../../../lib/backhaul-api';
-import { routeLine } from '../../../lib/maps';
+import { routeIsByRoad, routeLine } from '../../../lib/maps';
 import { loadCarrierTrip, type CarrierTripDetail } from '../../../lib/carrier-trips-api';
 import { tripEndEstimate } from '../../../lib/dwell-api';
 import { nextStep, stepDetails } from '../../../lib/next-step';
@@ -156,6 +157,8 @@ function TripBody({
   const internalHidden =
     detail.internalConversationId === null ||
     hidesInternalChat({ isOwnerOperator, staffCount: detail.staffCount });
+  // The map with streets marks the points alone without a road, and the screen says so.
+  const [streets, setStreets] = useState(false);
   const [chatTab, setChatTab] = useState<TripChatTab>(initialChat);
   // A notification of the internal chat opened over this screen: its tab.
   const [requested, setRequested] = useState(initialChat);
@@ -226,6 +229,7 @@ function TripBody({
         {onRoad ? (
           <Group>
             <TripMap
+              onStreets={setStreets}
               trips={[
                 {
                   key: trip.id,
@@ -235,6 +239,7 @@ function TripBody({
                     detail.route && isRouteAvailable(detail.route)
                       ? routeLine(pickup, delivery, detail.route)
                       : undefined,
+                  byRoad: routeIsByRoad(detail.route),
                   trail: detail.trail,
                   position,
                 },
@@ -251,6 +256,9 @@ function TripBody({
               />
             ) : null}
           </Group>
+        ) : null}
+        {onRoad && streets && !routeIsByRoad(detail.route) ? (
+          <Footnote>{roadsCopy.map.noRoad}</Footnote>
         ) : null}
 
         {detail.backhaul ? (

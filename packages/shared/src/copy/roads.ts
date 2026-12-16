@@ -142,7 +142,7 @@ export const roadsCopy = {
     /** No key on the web: the diagram stands in for the map. */
     unavailable: 'El mapa no está disponible en este momento.',
     unavailableHint: 'Puedes abrir la ruta asignada en Google Maps.',
-    /** X9, the app without a map (Android without its key): the route drawn alone. */
+    /** X9, the app without a map (Android without its key, or without connection, X11): the route drawn alone. */
     withoutStreets: 'Este mapa muestra el trazo de la ruta, sin calles.',
     /** A street map without a road to draw (X13): its points are never joined by straight lines. */
     noRoad: 'Todavía no hay un trazo por carretera. El mapa solo marca los puntos.',

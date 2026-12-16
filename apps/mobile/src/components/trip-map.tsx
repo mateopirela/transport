@@ -1,9 +1,21 @@
 import { carrierTripsCopy, projectToBox, type LatLng } from '@transport/shared';
-import { useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { sketchLine } from '../lib/maps';
-import { lookOf, shape, spacing, useTheme, type Look } from '../theme';
+import {
+  AMAZON_MAPS_SOURCES_URL,
+  amazonMapKey,
+  MAP_LINE_WIDTH as LINE_WIDTH,
+  MAP_ROUTE_WIDTH as ROUTE_WIDTH,
+  mapShapes,
+  sketchLine,
+  type MapTrip,
+} from '../lib/maps';
+import { iconSize, lookOf, shape, spacing, useTheme, type Look } from '../theme';
+import { Icon } from './icons';
+import { StreetMap } from './street-map';
+import { Button } from './ui';
 
 const copy = carrierTripsCopy.monitor;
 
@@ -11,85 +23,170 @@ const HEIGHT = 220;
 const PADDING = spacing.lg;
 /** The strip of the legend, at the bottom: nothing is drawn under it. */
 const LEGEND_ROOM = spacing.lg + spacing.sm;
-const LINE_WIDTH = 2;
-const ROUTE_WIDTH = 4;
 /** Dots of the stops, of the trail's ends and of the last position (numbered). */
 const STOP_DOT = spacing.sm + 2;
 const POSITION_DOT = spacing.lg - 2;
 const LEGEND_DOT = spacing.sm;
 
-export interface MapTrip {
-  key: string;
-  origin: LatLng;
-  destination: LatLng;
-  /** Last GPS point, if any. */
-  position: LatLng | null;
-  /** Earlier GPS points, oldest first (detail screen only). */
-  trail?: readonly LatLng[];
-  /** The line of its route (routeLine), drawn instead of a straight stroke between the ends. */
-  route?: readonly LatLng[] | undefined;
-  /** Where the unit is free before the pickup, joined to it (a load's route only). */
-  start?: LatLng | null | undefined;
-}
+/** How long the streets may take before the screen says the map has none. */
+const STREETS_WAIT_MS = 10_000;
+const ATTRIBUTION_SLOP = spacing.md;
+const CLOSE_ROOM = { padding: spacing.md };
 
 /**
- * Schematic map of trips on the road: origin, destination, the trail and the
- * last position of each, numbered as in the list below it, and the trace of
- * its route when the caller has it. It needs no Maps SDK key: coordinates are
- * projected into the box with one shared scale, north up, with the legend on
- * a solid tag under the drawing. It is also what RouteMap shows in a build
- * without a map (X9), with the route as the main line (`emphasizeRoute`). It
- * reaches the edges of the group it sits in (§1.7), which rounds and outlines it.
+ * Map of trips on the road: origin, destination, the trail and the last
+ * position of each, numbered as in the list below it, and the trace of its
+ * route when the caller has it. An Android build with its Amazon Location key
+ * draws them over the streets (X11, components/street-map). The schematic map
+ * covers it until the streets are drawn, and stays without a key, without
+ * connection or when the map refuses the key: it needs nothing from outside.
+ * With streets, a tap opens the map over the whole screen, where it moves and
+ * zooms down to each street: a long trip in the page only shows its cities.
+ * Coordinates are projected into the box with one shared scale, north up, with
+ * the legend on a solid tag under the drawing. It is also what RouteMap shows
+ * without a map of the phone (X9), with the route as the main line
+ * (`emphasizeRoute`). It reaches the edges of the group it sits in (§1.7),
+ * which rounds and outlines it.
  */
 export function TripMap({
   trips,
-  label = copy.placeholder,
+  label,
   emphasizeRoute = false,
+  onStreets,
 }: {
   trips: readonly MapTrip[];
   label?: string;
   emphasizeRoute?: boolean;
+  /** Whether the streets are shown; false only once they fail or take too long. */
+  onStreets?: (shown: boolean) => void;
+}) {
+  const { box } = useTheme();
+  const insets = useSafeAreaInsets();
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
+  const map = { trips, label, emphasizeRoute };
+  return (
+    <>
+      <MapCanvas {...map} onStreets={onStreets} onOpen={() => setOpen(true)} />
+      <Modal visible={open} animationType="slide" onRequestClose={close}>
+        <View style={[box.page, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+          <MapCanvas {...map} full />
+          <View style={CLOSE_ROOM}>
+            <Button label={copy.collapse} variant="secondary" onPress={close} />
+          </View>
+        </View>
+      </Modal>
+    </>
+  );
+}
+
+/** One map: in the page, where it lets the page scroll, or `full` screen, where it moves. */
+function MapCanvas({
+  trips,
+  label,
+  emphasizeRoute,
+  full = false,
+  onStreets,
+  onOpen,
+}: {
+  trips: readonly MapTrip[];
+  label: string | undefined;
+  emphasizeRoute: boolean;
+  full?: boolean;
+  onStreets?: ((shown: boolean) => void) | undefined;
+  onOpen?: () => void;
 }) {
   const { theme, colors } = useTheme();
   const styles = STYLES[theme];
-  const [width, setWidth] = useState(0);
-  const drawn = useMemo(() => (width > 0 ? layoutTrips(trips, width) : []), [trips, width]);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  // The theme the streets were drawn in: another one is another map to wait for.
+  const [drawnIn, setDrawnIn] = useState<typeof theme | null>(null);
+  const shapes = useMemo(
+    () => (StreetMap && amazonMapKey() ? mapShapes(trips, colors, emphasizeRoute) : null),
+    [trips, colors, emphasizeRoute],
+  );
+  const streets = shapes !== null && drawnIn === theme;
+  const drawn = useMemo(
+    () => (size.width > 0 && !streets ? layoutTrips(trips, size) : []),
+    [trips, size, streets],
+  );
   const hasPosition = trips.some((t) => t.position);
 
+  useEffect(() => {
+    if (streets) {
+      onStreets?.(true);
+      return;
+    }
+    const wait = setTimeout(() => onStreets?.(false), STREETS_WAIT_MS);
+    return () => clearTimeout(wait);
+  }, [streets, onStreets]);
+
   return (
-    <View
-      accessible
-      accessibilityLabel={label}
-      style={styles.box}
-      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
-    >
-      {drawn.map((t, index) => (
-        <View key={t.key} style={StyleSheet.absoluteFill} pointerEvents="none">
-          {t.start ? <Line points={[t.start, t.origin]} color={colors.textDim} /> : null}
-          <Line
-            points={t.route}
-            color={emphasizeRoute ? colors.accent : colors.textDim}
-            width={emphasizeRoute ? ROUTE_WIDTH : LINE_WIDTH}
-          />
-          <Line points={t.trail} color={colors.accent} />
-          {t.start ? <Dot at={t.start} color={colors.textDim} size={STOP_DOT} /> : null}
-          <Dot at={t.origin} color={colors.accent} size={STOP_DOT} />
-          <Dot at={t.destination} color={colors.info} size={STOP_DOT} />
-          {t.position ? (
-            <Dot
-              at={t.position}
-              color={colors.text}
-              size={POSITION_DOT}
-              label={String(index + 1)}
+    <View style={full ? styles.full : styles.box}>
+      {StreetMap && shapes ? (
+        <StreetMap
+          shapes={shapes}
+          interactive={full}
+          onStreets={(shown) => setDrawnIn(shown ? theme : null)}
+        />
+      ) : null}
+      <View
+        accessible
+        accessibilityLabel={label ?? (streets ? copy.withStreets : copy.placeholder)}
+        pointerEvents="none"
+        style={[StyleSheet.absoluteFill, streets ? null : styles.sketch]}
+        onLayout={(e) => setSize(e.nativeEvent.layout)}
+      >
+        {drawn.map((t, index) => (
+          <View key={t.key} style={StyleSheet.absoluteFill} pointerEvents="none">
+            {t.start ? <Line points={[t.start, t.origin]} color={colors.textDim} /> : null}
+            <Line
+              points={t.route}
+              color={emphasizeRoute ? colors.accent : colors.textDim}
+              width={emphasizeRoute ? ROUTE_WIDTH : LINE_WIDTH}
             />
-          ) : null}
+            <Line points={t.trail} color={colors.accent} />
+            {t.start ? <Dot at={t.start} color={colors.textDim} size={STOP_DOT} /> : null}
+            <Dot at={t.origin} color={colors.accent} size={STOP_DOT} />
+            <Dot at={t.destination} color={colors.info} size={STOP_DOT} />
+            {t.position ? (
+              <Dot
+                at={t.position}
+                color={colors.text}
+                size={POSITION_DOT}
+                label={String(index + 1)}
+              />
+            ) : null}
+          </View>
+        ))}
+        <View style={styles.legend}>
+          <LegendDot color={colors.accent} label={copy.origin} />
+          <LegendDot color={colors.info} label={copy.destination} />
+          {hasPosition ? <LegendDot color={colors.text} label={copy.lastPosition} /> : null}
         </View>
-      ))}
-      <View style={styles.legend}>
-        <LegendDot color={colors.accent} label={copy.origin} />
-        <LegendDot color={colors.info} label={copy.destination} />
-        {hasPosition ? <LegendDot color={colors.text} label={copy.lastPosition} /> : null}
       </View>
+      {streets && onOpen ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={copy.expand}
+          style={StyleSheet.absoluteFill}
+          onPress={onOpen}
+        >
+          <View style={styles.expand}>
+            <Icon name="expand" size={iconSize.cell} color={colors.text} />
+          </View>
+        </Pressable>
+      ) : null}
+      {streets ? (
+        <Pressable
+          accessibilityRole="link"
+          hitSlop={ATTRIBUTION_SLOP}
+          style={styles.attribution}
+          onPress={() => void Linking.openURL(AMAZON_MAPS_SOURCES_URL)}
+        >
+          <Text style={styles.legendText}>{copy.attribution}</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -100,7 +197,10 @@ interface Point {
 }
 
 /** Every trip projected into the box over the legend, all with one scale. */
-function layoutTrips(trips: readonly MapTrip[], width: number) {
+function layoutTrips(
+  trips: readonly MapTrip[],
+  { width, height }: { width: number; height: number },
+) {
   const points: LatLng[] = [];
   // Where each list of points starts and ends once they are all projected together.
   const add = (list: readonly LatLng[]) => {
@@ -117,7 +217,7 @@ function layoutTrips(trips: readonly MapTrip[], width: number) {
   }));
   const projected = projectToBox(points, {
     width,
-    height: HEIGHT - LEGEND_ROOM,
+    height: height - LEGEND_ROOM,
     padding: PADDING,
   });
   const at = ([from, to]: readonly [number, number]): Point[] => projected.slice(from, to);
@@ -232,6 +332,18 @@ function LegendDot({ color, label }: { color: string; label: string }) {
 function makeStyles({ colors, type }: Look) {
   return StyleSheet.create({
     box: { height: HEIGHT, backgroundColor: colors.surfaceHigh, overflow: 'hidden' },
+    full: { flex: 1, backgroundColor: colors.surfaceHigh, overflow: 'hidden' },
+    expand: {
+      position: 'absolute',
+      right: spacing.sm,
+      bottom: spacing.sm,
+      padding: spacing.xs,
+      borderRadius: shape.tag,
+      backgroundColor: colors.cell,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.separator,
+    },
+    sketch: { backgroundColor: colors.surfaceHigh },
     dot: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
     dotLabel: { ...type.caption, fontFamily: type.headline.fontFamily, color: colors.bg },
     segment: { position: 'absolute' },
@@ -251,6 +363,13 @@ function makeStyles({ colors, type }: Look) {
     legendItem: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
     legendDot: { width: LEGEND_DOT, height: LEGEND_DOT, borderRadius: LEGEND_DOT / 2 },
     legendText: type.caption,
+    attribution: {
+      position: 'absolute',
+      right: 0,
+      top: 0,
+      paddingHorizontal: spacing.sm,
+      backgroundColor: colors.cell,
+    },
   });
 }
 

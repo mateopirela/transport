@@ -19,6 +19,7 @@ const GLYPHS = {
   trips: 'map-outline',
   more: 'menu-outline',
   navigate: 'navigate-outline',
+  expand: 'expand-outline',
   locate: 'locate-outline',
   location: 'location-outline',
   route: 'git-commit-outline',

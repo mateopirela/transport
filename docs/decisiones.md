@@ -165,6 +165,12 @@ Lo que quedó pendiente de la reunión con JP del 2026-12-03; Mateo pidió const
 | D31-E4 | **Todos los viajes tienen ruta obligatoria.** Si un corredor del catálogo cubre el origen y el destino, manda ese, igual que antes. Si no hay corredor, la ruta va de la recolección a la entrega por la carretera que dibuje el proveedor (Amazon Location, HERE o Google), con los kilómetros y las casetas que él calcule. Es obligatoria desde que tiene ese trazo: el operador la confirma antes de salir y hay alerta de desvío. Mientras no lo tiene (sin llave o con el proveedor caído), las pantallas dicen que la ruta todavía no está disponible, la salida no se bloquea y no hay alertas. Si el viaje sale sin trazo, se queda sin ruta. La confirmación vale para un solo trazo: otro operador, otro camión, otra dirección u otro trazo la borran. Los viajes ya asignados no cambian. Bloque X8 | Confirmada (Mateo): "esto debería ser general, para todas las rutas"; cuándo se borra la confirmación, propuesta |
 | D31-E5 | **La carga muestra su ruta por carretera antes de tener viaje.** El detalle de la carga pide al servidor la ruta por carretera, en modo camión, para el tipo de unidad y el peso que pide la carga: por los puntos del corredor si el catálogo cubre el recorrido y, si no, de la recolección a la entrega. La pantalla dice que los kilómetros y las casetas son estimados. Al asignar, el viaje tiene su propia ruta y esa es la que manda; el cliente, que no ve la ruta del viaje (D31-E1), sigue viendo la estimada. Sobre un mapa con calles nunca se unen puntos con líneas rectas: sin trazo, solo se marcan los puntos y la pantalla lo dice. Bloque X13 | Confirmada (Mateo, 2026-12-16); que el cliente siga viendo la estimada después de asignar, propuesta |
 
+## Enmiendas del 2026-12-16
+
+| # | Decisión o enmienda | Estado |
+|---|---|---|
+| D31-E6 | **Mapa con calles en Android.** La app de Android dibuja con MapLibre y los mapas de Amazon Location, el mismo servicio que calcula la ruta (opción B de X9 en [plan-ajustes.md](plan-ajustes.md)). Su llave solo sirve para dibujar y solo para la app. Sin llave, sin conexión o si Amazon la rechaza, queda el trazo sin calles. iPhone sigue con Apple Maps. Bloque X11 | Confirmada (Mateo): "el mapa con calles lo necesitamos ya" |
+
 ## D16 · Documentos por perfil (lista de JP)
 
 | Perfil | Datos del registro | Documentos |

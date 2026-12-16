@@ -168,11 +168,11 @@ Se agregó el 2026-12-16, a petición de Mateo ("manda otro agente que haga un p
 | Costo | [Sin cargo y sin tope](https://developers.google.com/maps/billing-and-pricing/pricing) (SKU _Maps SDK_), mientras no se use un _map ID_ | [0.04 USD por cada 1,000 teselas](https://aws.amazon.com/location/pricing/) en us-east-1; estilo, letras e iconos no se cobran. Si un mapa pide 20 teselas (supuesto, sin medir), 1,000 mapas cuestan 0.80 USD |
 | Condición | Los [términos de AWS, 82.5.b](https://aws.amazon.com/service-terms/), prohíben poner una ruta de HERE sobre el mapa de otro proveedor. HERE es uno de los proveedores de Amazon Location | El mapa y la ruta salen del mismo servicio |
 
-**Recomendación: B.** A no cuesta, pero la ruta para camión (D31-E3) sale de Amazon Location o de HERE, y con esa condición no se podría dibujar sobre Google. Para usar A habría que pedir la ruta a Google, que no calcula para camión. B cuesta centavos con el uso del piloto. Mientras Mateo decide, queda el trazo sin calles, que no cuesta y no usa el mapa de nadie.
+**Recomendación: B.** A no cuesta, pero la ruta para camión (D31-E3) sale de Amazon Location o de HERE, y con esa condición no se podría dibujar sobre Google. Para usar A habría que pedir la ruta a Google, que no calcula para camión. B cuesta centavos con el uso del piloto. Mateo eligió B el 2026-12-16 (D31-E6) y se construyó en X11.
 
 **Qué necesita de Mateo:**
 
-1. Elegir A o B.
+1. ~~Elegir A o B.~~ B (X11).
 2. Revisar la misma condición en lo que ya existe: la app de iPhone dibuja la ruta sobre Apple Maps y la web sobre Google Maps cuando usa su llave. Si el trazo viene de HERE o de Amazon Location con datos de HERE, aplica también ahí. La cláusula 82.4.a además limita a 30 días guardar resultados de rutas, y `trip_routes` los guarda sin fecha de salida.
 3. Crear el proyecto de Firebase para las notificaciones de Android y cargar sus dos archivos en EAS ([release.md §3.4](release.md)). Después hace falta una build nueva.
 
@@ -188,6 +188,20 @@ Se agregó el 2026-12-16, al repetir todas las pruebas sobre `main` con X9 ya in
 
 El perfil guardado solo decide qué pantallas abrir. Lo que se lee y se escribe lo sigue decidiendo Postgres. Un rechazo del servidor nunca usa el perfil guardado, y una versión nueva de los términos lo invalida.
 
+#### X11 · Mapa con calles en Android
+
+Se agregó el 2026-12-16, a petición de Mateo ("el mapa con calles lo necesitamos ya"). Es la opción B de X9 (D31-E6).
+
+- **Mapa:** `@maplibre/maplibre-react-native` 11.5.2 con el estilo Standard de Amazon Location, claro u oscuro según la app. Está en la ruta asignada, el detalle de la carga, Viajes, el viaje en curso y liberar unidad.
+- **Dentro de la página** el mapa no se mueve y la página se desplaza por encima. En una ruta de 700 km solo se alcanzan a ver las ciudades. Al tocarlo se abre en pantalla completa, donde se ven las carreteras y se puede acercar hasta las calles.
+- **Solo carreteras reales:** sobre las calles la app nunca une puntos con rectas (D31-E5). Sin trazo por carretera marca los puntos y lo dice. Las posiciones del camión son puntos sueltos. En iPhone, el mapa de Apple sigue la misma regla.
+- **Respaldo:** el trazo sin calles tapa el mapa hasta que hay calles dibujadas. Amazon entrega el estilo aunque la llave sea mala, así que la app no confía en que el estilo cargó: busca algo del mapa ya dibujado.
+- **Llave:** `transport-<stage>-android`, solo `geo-maps:GetTile` y solo para la app ([release.md §7.6](release.md)).
+- **Variable propia:** `EXPO_PUBLIC_AWS_LOCATION_API_KEY_ANDROID`. No depende de `EXPO_PUBLIC_MAPS_PROVIDER`, que en producción sigue en `google`.
+- **iPhone sigue con Apple Maps:** su build no enlaza MapLibre y su JavaScript no lo carga.
+- **Teselas, medidas en el emulador (Monterrey → Guadalajara):** 3 por mapa en la página, 6 en un viaje en curso (tiene dos mapas), 5 al abrir la pantalla completa y unas 39 más al acercarse hasta una calle. Amazon no manda tiempo de caché, así que se piden otra vez cada vez que se abre el mapa. A 0.04 USD por cada 1,000, abrir 1,000 viajes en curso cuesta 0.24 USD, 0.44 USD si en todos se abre la pantalla completa y 2 USD si además en todos se llega hasta una calle.
+- **Tamaño:** el APK para arm64 crece 12.4 MB (de 61.2 a 73.5), y el JavaScript, 0.1 MB.
+
 #### X13 🔒 · Ruta de la carga por carretera (D31-E5)
 
 Se agregó el 2026-12-16. Con el mapa de calles de Amazon en producción, Mateo abrió una carga Monterrey → Guadalajara y vio una línea recta que cruzaba la ciudad.
@@ -195,7 +209,7 @@ Se agregó el 2026-12-16. Con el mapa de calles de Amazon en producción, Mateo 
 - **Servidor:** `trip-route-path` acepta también `{ loadId }`. `request_load_route_path` corre con los permisos de quien llama (lee la carga o recibe `42501`), `load_route_points_service` da los puntos y el camión, y la función contesta el trazo con kilómetros y casetas. No se guarda nada en la carga.
 - **Costo:** una petición a Amazon la primera vez. Después sale de `route_path_cache` durante 30 días, también para otra carga con los mismos puntos y el mismo tipo de unidad y peso.
 - **Web:** `LoadRouteMap` en el detalle de la carga del transportista y del cliente. Ningún mapa con calles une puntos con rectas: las posiciones del viaje son puntos sueltos. El dibujo sin calles conserva su línea punteada.
-- **App:** `requestLoadRoad`, `LoadRoad` y `roadsCopy.preview` están en `packages/shared`; falta usarlos en su detalle de la carga.
+- **App:** su detalle de la carga usa lo mismo desde X11. Si el viaje ya tiene su trazo, muestra ese.
 
 ---
 

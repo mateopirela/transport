@@ -44,6 +44,11 @@ describe('Amazon Location URLs', () => {
     ).toBe(false);
   });
 
+  it('asks for the dark style when the app is dark', () => {
+    const url = new URL(amazonStyleUrl('us-east-1', 'k', { scheme: 'dark' }));
+    expect(url.searchParams.get('color-scheme')).toBe('Dark');
+  });
+
   it('builds the places and routes endpoints of the region', () => {
     expect(amazonPlacesBase('us-east-1')).toBe('https://places.geo.us-east-1.amazonaws.com/v2');
     expect(amazonRoutesUrl('us-east-1')).toBe(

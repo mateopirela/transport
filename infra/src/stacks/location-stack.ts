@@ -1,6 +1,7 @@
 import { CfnOutput, Stack, type StackProps } from 'aws-cdk-lib';
 import * as location from 'aws-cdk-lib/aws-location';
 import type { Construct } from 'constructs';
+import { ANDROID_APP } from '../android-app.js';
 import type { Stage, StageConfig } from '../config.js';
 import { AMPLIFY_WEB_ORIGINS } from '../web-origins.js';
 import type { StackFactory } from './types.js';
@@ -13,12 +14,13 @@ import type { StackFactory } from './types.js';
 // The keys are created here; their values never are in the repo nor in an
 // output. `docs/release.md` §7.6 says how to read them (DescribeKey) and
 // where each one goes: the web key in the hosting's environment
-// (NEXT_PUBLIC_AWS_LOCATION_API_KEY) and the server key in the secrets of the
-// Edge Function `trip-route-path` (AWS_LOCATION_API_KEY).
+// (NEXT_PUBLIC_AWS_LOCATION_API_KEY), the server key in the secrets of the
+// Edge Function `trip-route-path` (AWS_LOCATION_API_KEY) and the Android key
+// in EAS (EXPO_PUBLIC_AWS_LOCATION_API_KEY_ANDROID, X11).
 //
-// The app has no key: it draws with react-native-maps (its own provider),
-// its trace comes from the server (trip_routes.path_polyline) and it has no
-// place search. A key compiled into the binary would only be exposure.
+// The Android key only draws map tiles: the route comes from the server
+// (trip_routes.path_polyline) and the app has no place search. The iPhone app
+// draws on Apple's maps and has no key.
 
 /**
  * Where the web key may be used from (HTTP Referer, at most 5): the web on
@@ -44,6 +46,9 @@ export const WEB_KEY_ACTIONS = [
 /** The server only asks for the truck's route (CalculateRoutes). */
 export const SERVER_KEY_ACTIONS = ['geo-routes:CalculateRoutes'] as const;
 
+/** The Android app only draws the map (X11). */
+export const ANDROID_KEY_ACTIONS = ['geo-maps:GetTile'] as const;
+
 export interface LocationStackProps extends StackProps {
   readonly config: StageConfig;
 }
@@ -52,6 +57,7 @@ export interface LocationStackProps extends StackProps {
 export class LocationStack extends Stack {
   readonly webKey: location.CfnAPIKey;
   readonly serverKey: location.CfnAPIKey;
+  readonly androidKey: location.CfnAPIKey;
 
   constructor(scope: Construct, id: string, props: LocationStackProps) {
     super(scope, id, props);
@@ -89,9 +95,27 @@ export class LocationStack extends Stack {
       },
     });
 
+    // Amazon Location compares the app with the headers X-Android-Package and
+    // X-Android-Cert that the client itself sends: it keeps the key from being
+    // used as is elsewhere, and whoever copies the headers too gets map tiles
+    // and nothing else.
+    this.androidKey = new location.CfnAPIKey(this, 'AndroidKey', {
+      keyName: `transport-${config.stage}-android`,
+      description: 'Transport Android app: map tiles only (X11)',
+      noExpiry: true,
+      forceUpdate: true,
+      forceDelete: true,
+      restrictions: {
+        allowActions: [...ANDROID_KEY_ACTIONS],
+        allowResources: [provider('geo-maps')],
+        allowAndroidApps: [ANDROID_APP],
+      },
+    });
+
     // Names only: the values are read with DescribeKey (docs/release.md §7.6).
     new CfnOutput(this, 'WebKeyName', { value: this.webKey.keyName });
     new CfnOutput(this, 'ServerKeyName', { value: this.serverKey.keyName });
+    new CfnOutput(this, 'AndroidKeyName', { value: this.androidKey.keyName });
   }
 }
 

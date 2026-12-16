@@ -172,21 +172,35 @@ describe('AssignedRouteSection', () => {
     expect(shown).toContain(roadsCopy.map.openGoogleMaps);
   });
 
-  it('draws the route on the map from the pickup to the delivery through its points', async () => {
+  it('draws the road on the map of the phone, with its ends named', async () => {
+    const points = [MTY, SALTILLO, SLP, GDL];
     const root = await render(
-      <AssignedRouteSection route={route} pickup={MTY} delivery={GDL} viewer="staff" />,
+      <AssignedRouteSection
+        route={{ ...route, path: { source: 'road', provider: 'here', points, tolls: null } }}
+        pickup={MTY}
+        delivery={GDL}
+        viewer="staff"
+      />,
     );
     const map = root.find((n) => is(n, 'MapView'));
     expect(map.props.accessibilityLabel).toBe(roadsCopy.map.label);
-    const line = root.find((n) => is(n, 'Polyline'));
-    expect(line.props.coordinates).toEqual(
-      [MTY, SALTILLO, SLP, GDL].map((p) => ({ latitude: p.lat, longitude: p.lng })),
+    expect(root.find((n) => is(n, 'Polyline')).props.coordinates).toEqual(
+      points.map((p) => ({ latitude: p.lat, longitude: p.lng })),
     );
     // The ends are named, not only coloured.
     expect(texts(root)).toEqual(
       expect.arrayContaining([roadsCopy.map.origin, roadsCopy.map.destination]),
     );
-    expect(texts(root)).toContain(roadsCopy.map.straightLines);
+    expect(texts(root)).not.toContain(roadsCopy.map.noRoad);
+  });
+
+  it('marks only the ends while there is no road, and says so (D31-E5)', async () => {
+    const root = await render(
+      <AssignedRouteSection route={route} pickup={MTY} delivery={GDL} viewer="staff" />,
+    );
+    expect(root.findAll((n) => is(n, 'Polyline'))).toHaveLength(0);
+    expect(root.findAll((n) => is(n, 'Marker'))).toHaveLength(2);
+    expect(texts(root)).toContain(roadsCopy.map.noRoad);
   });
 });
 
@@ -445,7 +459,7 @@ describe('on an Android without a Google Maps key (X9)', () => {
       <AssignedRouteSection route={shown} pickup={MTY} delivery={GDL} viewer="operator" />,
     );
     const box = root.find((n) => is(n, 'View') && n.props.accessibilityLabel === map.label);
-    act(() => box.props.onLayout({ nativeEvent: { layout: { width: 360 } } }));
+    act(() => box.props.onLayout({ nativeEvent: { layout: { width: 360, height: 220 } } }));
     const strokes = box.findAll(
       (n) =>
         is(n, 'View') &&

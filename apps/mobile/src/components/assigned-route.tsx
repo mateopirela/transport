@@ -19,7 +19,7 @@ import { Linking, Text } from 'react-native';
 import { routeIsByRoad, routeLine } from '../lib/maps';
 import { isRetryableError } from '../lib/trip-queue';
 import { useTheme } from '../theme';
-import { mapProvider, RouteMap } from './route-map';
+import { MapNote, RouteMap, useWithoutStreets } from './route-map';
 import { Sheet, type SheetHandle } from './sheet';
 import { StatusRow } from './status-row';
 import { Button, Cell, Checkbox, ErrorText, Footnote, Group, Notice, SectionHeader } from './ui';
@@ -103,7 +103,7 @@ export function WazeCell({ delivery }: { delivery: LatLng }) {
 
 /**
  * "Ruta asignada" of a trip (T3, D31-E1): the real map with the trace of the
- * route (drawn without streets when the build has no map, X9), the corridor
+ * route (drawn without streets when there is no map, X9), the corridor
  * with its kilometres and how many segments charge tolls, each segment with
  * "Cuota" or "Libre", "Abrir en Google Maps" with the points of the corridor
  * and "Abrir en Waze". It says whether the trace is for the truck (W5). It is
@@ -125,6 +125,7 @@ export function AssignedRouteSection({
   /** The trip already left: a road that was not drawn by then never will be. */
   started?: boolean;
 }) {
+  const [withoutStreets, onStreets] = useWithoutStreets();
   if (!isRouteAvailable(route)) {
     return (
       <>
@@ -139,7 +140,7 @@ export function AssignedRouteSection({
     );
   }
   const line = routeLine(pickup, delivery, route);
-  const hasMap = mapProvider() !== null;
+  const byRoad = routeIsByRoad(route);
   const status = acknowledgementLine(route, viewer);
   const truck = isTruckRoute(route);
   const tolls = truck ? route.path?.tolls : null;
@@ -149,7 +150,7 @@ export function AssignedRouteSection({
       <SectionHeader title={copy.section} />
       {truck ? null : <Notice tone="warning">{copy.truck.unchecked}</Notice>}
       <Group>
-        <RouteMap line={line} />
+        <RouteMap line={line} byRoad={byRoad} onStreets={onStreets} />
         <StatusRow
           strong
           title={route.corridor.name}
@@ -188,8 +189,7 @@ export function AssignedRouteSection({
         <WazeCell delivery={delivery} />
       </Group>
       <Footnote>{copy.map.navigationNotForTrucks}</Footnote>
-      {hasMap ? null : <Footnote>{copy.map.withoutStreets}</Footnote>}
-      {!routeIsByRoad(route) ? <Footnote>{copy.map.straightLines}</Footnote> : null}
+      <MapNote withoutStreets={withoutStreets} byRoad={byRoad} />
       {status ? <Footnote>{status}</Footnote> : null}
     </>
   );

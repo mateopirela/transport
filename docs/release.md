@@ -120,7 +120,7 @@ El código **no crea** llaves ni proyectos: las lee del entorno y, si falta una,
 | Llave (variable) | Dónde se guarda | APIs que hay que activar | Restricción de aplicación | Sin la llave |
 | --- | --- | --- | --- | --- |
 | Web: `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | Vercel, _Production_ (y _Preview_ con la de staging) | **Maps JavaScript API**, **Places API (New)** y **Directions API** | _Sitios web_ (referentes HTTP): `https://<dominio>/*` y la URL de producción de Vercel | Diagrama en lugar del mapa; ciudades predefinidas en lugar del autocompletado |
-| Android: `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY_ANDROID` | EAS, entornos `production` y `preview` | **Maps SDK for Android** | _Apps para Android_: paquete `mx.transport.app` (o el de `APP_BUNDLE_ID`) con sus huellas SHA-1 | La vista esquemática de la ruta |
+| Android: `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY_ANDROID` | EAS, entornos `production` y `preview` | **Maps SDK for Android** | _Apps para Android_: paquete `mx.transport.app` (o el de `APP_BUNDLE_ID`) con sus huellas SHA-1 | No hace falta: Android usa el mapa de Amazon Location (§7.6, X11). Sin ninguna de las dos, la vista esquemática de la ruta |
 | iOS: `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY_IOS` | EAS, entornos `production` y `preview` | **Maps SDK for iOS** | _Apps para iOS_: bundle id `mx.transport.app` (o el de `APP_BUNDLE_ID`) | Apple Maps, con el mismo trazo |
 | Servidor: `GOOGLE_ROUTES_API_KEY` | Supabase → Edge Functions → Secrets | **Routes API** | Ninguna de aplicación (las Edge Functions no tienen IP fija); solo la de API | Distancia en línea recta por `ROAD_DISTANCE_FACTOR` |
 
@@ -422,12 +422,13 @@ Sin ellas la web se despliega igual y muestra su aviso de "sin configurar" (nadi
 
 ### 7.6 Amazon Location (AWS2)
 
-El stack `TransportLocation` ([location-stack.ts](../infra/src/stacks/location-stack.ts)) crea dos llaves de API de Amazon Location por cuenta. No crea mapas, índices ni calculadoras: Amazon Location v2 no los necesita. Producción sigue con Google y HERE mientras `MAPS_PROVIDER` no diga `aws`.
+El stack `TransportLocation` ([location-stack.ts](../infra/src/stacks/location-stack.ts)) crea tres llaves de API de Amazon Location por cuenta. No crea mapas, índices ni calculadoras: Amazon Location v2 no los necesita. Producción sigue con Google y HERE mientras `MAPS_PROVIDER` no diga `aws`.
 
 | Llave | Acciones | Restricción | Dónde va |
 | --- | --- | --- | --- |
 | `transport-<stage>-web` | `geo-maps:GetTile`, `geo-places:Autocomplete`, `geo-places:GetPlace` | Referer: en staging `localhost:3020` y `127.0.0.1:3020`; en producción `transport-five-delta.vercel.app`; en las dos, la web de Amplify de la cuenta (AWS16) | `NEXT_PUBLIC_AWS_LOCATION_API_KEY` de la web (Vercel o Amplify), con `NEXT_PUBLIC_MAPS_PROVIDER=aws` |
 | `transport-<stage>-server` | `geo-routes:CalculateRoutes` | Ninguna de origen: nunca sale del servidor | Secreto `AWS_LOCATION_API_KEY` de las Edge Functions, con `MAPS_PROVIDER=aws` |
+| `transport-<stage>-android` (X11) | `geo-maps:GetTile` | App de Android: paquete `mx.transport.app` y la huella SHA-1 del certificado de EAS ([android-app.ts](../infra/src/android-app.ts)) | `EXPO_PUBLIC_AWS_LOCATION_API_KEY_ANDROID` en EAS |
 
 Pasos de Mateo para probarlo en staging (después del despliegue de este bloque):
 
@@ -436,6 +437,23 @@ Pasos de Mateo para probarlo en staging (después del despliegue de este bloque)
 3. Web local o de staging: `NEXT_PUBLIC_MAPS_PROVIDER=aws` y `NEXT_PUBLIC_AWS_LOCATION_API_KEY=<llave web>`. Se compilan en el build: hay que volver a construir.
 4. Edge Functions del proyecto de Supabase de staging: secretos `MAPS_PROVIDER=aws` y `AWS_LOCATION_API_KEY=<llave de servidor>`. No hace falta volver a desplegar.
 5. Comprobar: el detalle de una carga sin viaje dibuja su ruta por carretera con kilómetros y casetas (D31-E5); el formulario de carga sugiere direcciones mientras se escribe; los mapas dibujan con el estilo de Amazon (con la capa de camión); un viaje asignado Monterrey ↔ Guadalajara dice "Ruta para camión" y, si Amazon da casetas para ese corredor (**por verificar**), "Casetas según Amazon Location". Si no, los registros de `trip-route-path` dicen por qué (el estado HTTP o el código del aviso) y el viaje usa HERE o Google.
+
+**Mapa con calles en Android (X11).** La app dibuja con MapLibre cuando la build trae `EXPO_PUBLIC_AWS_LOCATION_API_KEY_ANDROID`, con cualquier backend y sin mirar `EXPO_PUBLIC_MAPS_PROVIDER`. `eas-env.ts` no escribe esta variable ni la borra. Sin ella, la app dibuja la ruta sin calles. Pasos, una vez por cuenta:
+
+1. Desplegar `TransportLocation`. Staging sale solo con el merge a `main`. Producción: Actions → Deploy AWS → Run workflow → `production`, `stacks = needed`.
+2. Comprobar la restricción. Los códigos esperados son 200 con los encabezados y 403 sin ellos. La llave se queda en la variable de la terminal:
+
+   ```sh
+   KEY=$(aws location describe-key --key-name transport-production-android --region us-east-1 --profile <perfil> --query Key --output text)
+   TILE=https://maps.geo.us-east-1.amazonaws.com/v2/tiles/vector.basemap/5/6/13
+   curl -s -o /dev/null -w '%{http_code}\n' "$TILE?key=$KEY" -H 'X-Android-Package: mx.transport.app' -H 'X-Android-Cert: F9:EC:89:1C:CF:48:BE:7D:1A:84:6F:9D:A7:A1:9D:4E:9A:83:86:C9'
+   curl -s -o /dev/null -w '%{http_code}\n' "$TILE?key=$KEY"
+   ```
+
+3. Desde `apps/mobile`, en la misma terminal: `npx eas-cli@24.14.0 env:create production --name EXPO_PUBLIC_AWS_LOCATION_API_KEY_ANDROID --value "$KEY" --visibility sensitive --non-interactive`. Para `preview`, lo mismo con la llave `transport-staging-android`.
+4. Sacar una build nueva de Android. La llave se compila en la app.
+
+Los encabezados los manda la propia app, así que quien los copie junto con la llave puede pedir teselas con cargo a la cuenta, y nada más. Si cambia el certificado de firma, hay que cambiar la huella en `infra/src/android-app.ts` y en `apps/mobile/src/lib/maps.ts`, desplegar y sacar otra build.
 
 Las direcciones de Amplify salen de `infra/src/web-origins.ts` (AWS16); otra se agrega a `WEB_REFERERS` en `location-stack.ts` (máximo 5 por llave). Si una llave se filtra: cambiar su `keyName` en el stack (crea otra), poner el valor nuevo donde va y hacer merge; el despliegue borra la vieja. Cuando las funciones pasen a Lambda (AWS9), la llave de servidor se guarda en Secrets Manager.
 
@@ -717,7 +735,7 @@ Variables que pone `aws` (públicas, visibles en EAS; las arma y valida [eas-env
 | `EXPO_PUBLIC_MAPS_PROVIDER` | `aws` |
 | `EXPO_PUBLIC_SITE_URL` | La web de ese entorno en Amplify (`https://transport.amplify.app` en producción). Con `supabase` en producción regresa a la de Vercel |
 
-Con `EXPO_PUBLIC_MAPS_PROVIDER=aws` la app no lleva las llaves de Google Maps, aunque estén en EAS: en iPhone el mapa es el de Apple y en Android se ve la ruta esquemática. El trazo por carretera sale del servidor (Amazon Location, AWS2).
+Con `EXPO_PUBLIC_MAPS_PROVIDER=aws` la app no lleva las llaves de Google Maps, aunque estén en EAS: en iPhone el mapa es el de Apple. El de Android lo decide su propia llave (§7.6, X11). El trazo por carretera sale del servidor (Amazon Location, AWS2).
 
 Con los datos en AWS la app ya no necesita `EXPO_PUBLIC_SUPABASE_URL` ni `EXPO_PUBLIC_SUPABASE_ANON_KEY`. Si están, tienen que estar las dos.
 

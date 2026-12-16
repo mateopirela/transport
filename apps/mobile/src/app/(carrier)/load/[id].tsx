@@ -3,14 +3,12 @@ import {
   brokeredCopy,
   cargoTypeLabels,
   carrierLoadsCopy,
-  defaultAxleCount,
   formatDateTime,
+  loadAxleCount,
   roadsCopy,
   specialRequirementLabels,
   suggestLoadRoad,
-  unitLabel,
   unitTypeLabels,
-  vehicleAxles,
   type DwellEstimate,
   type RoadContext,
 } from '@transport/shared';
@@ -48,7 +46,7 @@ import {
   type LoadNegotiation,
 } from '../../../lib/loads-api';
 import { loadPickupDwell } from '../../../lib/dwell-api';
-import { loadRoadContext } from '../../../lib/roads-api';
+import { loadRoadContext, loadRoadOfTrip, type LoadTripRoad } from '../../../lib/roads-api';
 import { useCarrierData, type CarrierContext } from '../../../lib/use-carrier';
 import { spacing, useTheme } from '../../../theme';
 
@@ -65,10 +63,11 @@ export default function LoadDetail() {
 
   const load = useCallback(
     async ({ client, companyId }: CarrierContext) => {
-      const [negotiation, units, roads] = await Promise.all([
+      const [negotiation, units, roads, tripRoad] = await Promise.all([
         loadWithNegotiation(client, companyId, id),
         listCarrierUnits(client, companyId),
         loadRoadContext(client),
+        loadRoadOfTrip(client, companyId, id),
       ]);
       // Compatible units nearest first; the unit it was recommended for leads.
       const l = negotiation?.load;
@@ -81,7 +80,7 @@ export default function LoadDetail() {
         negotiation ? Promise.resolve(null) : hiddenLoadConversationId(client, companyId, id),
       ]);
       legs.sort((a, b) => Number(b.vehicleId === vehicleId) - Number(a.vehicleId === vehicleId));
-      return { negotiation, units, legs, roads, pickupDwell, hiddenChatId };
+      return { negotiation, units, legs, roads, tripRoad, pickupDwell, hiddenChatId };
     },
     [id, vehicleId],
   );
@@ -125,6 +124,7 @@ export default function LoadDetail() {
         units={state.data.units}
         legs={state.data.legs}
         roads={state.data.roads}
+        tripRoad={state.data.tripRoad}
         pickupDwell={state.data.pickupDwell}
         offerSource={vehicleId ? 'recommendation' : 'search'}
         reload={reload}
@@ -139,6 +139,7 @@ function LoadBody({
   units,
   legs,
   roads,
+  tripRoad,
   pickupDwell,
   offerSource,
   reload,
@@ -148,6 +149,7 @@ function LoadBody({
   units: readonly CarrierUnit[];
   legs: readonly EmptyLeg[];
   roads: RoadContext;
+  tripRoad: LoadTripRoad;
   pickupDwell: DwellEstimate | null;
   offerSource: 'recommendation' | 'search';
   reload: () => Promise<void>;
@@ -165,13 +167,16 @@ function LoadBody({
     onChanged: reload,
   });
   const route = `${l.origin_city} → ${l.destination_city}`;
-  // H4: the suggested road for the unit that leads (its axles pick the toll class).
-  const roadUnit = units.find((u) => u.id === best?.vehicleId);
-  const roadAxles = roadUnit ? vehicleAxles(roadUnit) : defaultAxleCount('tractor', null);
+  // H4, X13: the suggested road, for the kind of unit the load asks for (its axles
+  // pick the toll class), the same the map's road is drawn for.
+  const roadAxles = loadAxleCount(l.unit_type);
   const road = suggestLoadRoad(roads, l, roadAxles);
-  // D31-E1: the route its trip will be assigned, for the map and the navigation.
+  // D31-E1: the route of its trip, or the one it will be assigned, for the map and the navigation.
   const assigned =
-    road.source === 'none' ? null : assignedRouteFromSuggestion(road, roads.corridors);
+    tripRoad.route ??
+    (tripRoad.assigned || road.source === 'none'
+      ? null
+      : assignedRouteFromSuggestion(road, roads.corridors));
 
   return (
     <>
@@ -211,6 +216,17 @@ function LoadBody({
           }}
           emptyLeg={best ? { km: best.emptyKm, start: best.start } : null}
           route={assigned}
+          estimate={
+            tripRoad.assigned || l.status === 'cancelled'
+              ? null
+              : {
+                  client: carrier.client,
+                  loadId: l.id,
+                  unitType: l.unit_type,
+                  weightKg: l.weight_kg,
+                  hazmat: l.special_requirements.includes('hazmat_permit'),
+                }
+          }
         />
         <Group>
           <DetailRow
@@ -244,7 +260,7 @@ function LoadBody({
 
         <SuggestedRoute
           road={road}
-          estimateFor={roadsCopy.estimateFor(roadUnit ? unitLabel(roadUnit) : null, roadAxles)}
+          estimateFor={roadsCopy.estimateForLoad(unitTypeLabels[l.unit_type], roadAxles)}
           pickupDwell={pickupDwell}
         />
 

@@ -4,7 +4,7 @@ import { Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
-  AMAZON_MAPS_ATTRIBUTION,
+  AMAZON_MAPS_SOURCES_URL,
   amazonMapKey,
   MAP_LINE_WIDTH as LINE_WIDTH,
   MAP_ROUTE_WIDTH as ROUTE_WIDTH,
@@ -182,9 +182,9 @@ function MapCanvas({
           accessibilityRole="link"
           hitSlop={ATTRIBUTION_SLOP}
           style={styles.attribution}
-          onPress={() => void Linking.openURL(AMAZON_MAPS_ATTRIBUTION.url)}
+          onPress={() => void Linking.openURL(AMAZON_MAPS_SOURCES_URL)}
         >
-          <Text style={styles.legendText}>{AMAZON_MAPS_ATTRIBUTION.text}</Text>
+          <Text style={styles.legendText}>{copy.attribution}</Text>
         </Pressable>
       ) : null}
     </View>

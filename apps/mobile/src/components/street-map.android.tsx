@@ -7,7 +7,7 @@ import {
   TransformRequestManager,
   type MapRef,
 } from '@maplibre/maplibre-react-native';
-import { memo, useRef, type ComponentType } from 'react';
+import { memo, useRef, useState, type ComponentType } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { AMAZON_MAPS, amazonMapStyle, MAP_PADDING } from '../lib/maps';
@@ -34,6 +34,8 @@ const NOT_OURS = ['!', ['has', 'shape']] as ['!', ['has', string]];
 function AndroidStreetMap({ shapes, interactive, onStreets }: StreetMapProps) {
   const { theme } = useTheme();
   const map = useRef<MapRef>(null);
+  // Full screen, the view is the person's: a new position does not move it.
+  const [opened] = useState(shapes.bounds);
   const seenIn = useRef<typeof theme | null>(null);
   const look = () => {
     if (seenIn.current === theme) return;
@@ -74,7 +76,7 @@ function AndroidStreetMap({ shapes, interactive, onStreets }: StreetMapProps) {
           onStreets(false);
         }}
       >
-        <Camera bounds={shapes.bounds} padding={MAP_PADDING} duration={0} />
+        <Camera bounds={interactive ? opened : shapes.bounds} padding={MAP_PADDING} duration={0} />
         <GeoJSONSource id="trips" data={shapes.data}>
           <Layer
             id="trips-empty-leg"

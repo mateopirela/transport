@@ -68,14 +68,9 @@ export const AMAZON_MAPS = {
   },
 } as const;
 
-/**
- * What Amazon Location asks to show on its maps: the attribution of its style
- * (AWS and HERE, whose data it draws), with the page that names every source.
- */
-export const AMAZON_MAPS_ATTRIBUTION = {
-  text: '© AWS, HERE',
-  url: 'https://docs.aws.amazon.com/location/latest/developerguide/data-attribution.html',
-} as const;
+/** The page that names every source of the map; its credit on screen opens it. */
+export const AMAZON_MAPS_SOURCES_URL =
+  'https://docs.aws.amazon.com/location/latest/developerguide/data-attribution.html';
 
 /** The style of the map with streets, in the theme of the app. */
 export function amazonMapStyle(scheme: 'light' | 'dark'): string {

@@ -3,7 +3,7 @@ import { act } from 'react';
 import { create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { AMAZON_MAPS_ATTRIBUTION, type MapTrip } from '../lib/maps';
+import type { MapTrip } from '../lib/maps';
 import type { StreetMapProps } from './street-map';
 import { TripMap } from './trip-map';
 
@@ -76,12 +76,15 @@ describe('the map of the trips (X11)', () => {
     const onStreets = vi.fn();
     const root = render(onStreets);
     expect(strokes(root).length).toBeGreaterThan(0);
-    expect(shown(root)).not.toContain(AMAZON_MAPS_ATTRIBUTION.text);
+    expect(shown(root)).not.toContain(carrierTripsCopy.monitor.attribution);
 
     act(() => streetMap(root)?.onStreets(true));
     expect(strokes(root)).toHaveLength(0);
     expect(shown(root)).toEqual(
-      expect.arrayContaining([AMAZON_MAPS_ATTRIBUTION.text, carrierTripsCopy.monitor.lastPosition]),
+      expect.arrayContaining([
+        carrierTripsCopy.monitor.attribution,
+        carrierTripsCopy.monitor.lastPosition,
+      ]),
     );
     expect(label(root)).toBe(carrierTripsCopy.monitor.withStreets);
     expect(onStreets.mock.calls).toEqual([[true]]);
@@ -93,7 +96,7 @@ describe('the map of the trips (X11)', () => {
     act(() => streetMap(root)?.onStreets(true));
     act(() => streetMap(root)?.onStreets(false));
     expect(strokes(root).length).toBeGreaterThan(0);
-    expect(shown(root)).not.toContain(AMAZON_MAPS_ATTRIBUTION.text);
+    expect(shown(root)).not.toContain(carrierTripsCopy.monitor.attribution);
   });
 
   it('opens over the whole screen, where the map moves, only with streets', () => {

@@ -144,7 +144,7 @@ export function Screen({
   // banner) has to be added, or that much of the page stays under the keyboard (X10).
   const frame = useSafeAreaFrame();
   const [pageHeight, setPageHeight] = useState<number | null>(null);
-  const overPage = pageHeight === null ? 0 : Math.max(frame.height - pageHeight, 0);
+  const overPage = pageHeight === null ? 0 : Math.max(frame.y + frame.height - pageHeight, 0);
   return (
     <SafeAreaView
       style={kit.page}

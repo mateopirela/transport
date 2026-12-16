@@ -11,6 +11,10 @@ import { isRetryableError } from './trip-queue';
 
 const KEY = 'transport.profile';
 
+/** How long the server may take before the saved profile opens the app. */
+const PATIENCE_MS = 8_000;
+const after = (ms: number) => new Promise<true>((resolve) => setTimeout(() => resolve(true), ms));
+
 const cached = z.object({
   userId: z.string(),
   /** A new version of the terms has to be accepted first, with a connection. */
@@ -50,13 +54,19 @@ export async function resolveProfile(
   load: () => Promise<ProfileAnswer>,
   storage: AsyncStorageLike,
 ): Promise<ProfileState> {
-  const answer = await load().catch((error: unknown) => ({ error }));
+  const pending = load().catch((error: unknown) => ({ error }));
+  const saved = () => savedProfile(userId, storage);
+  // A bad signal: the saved one opens the app; without one, there is only waiting.
+  const late = await Promise.race([pending.then(() => false), after(PATIENCE_MS)]);
+  const opened = late ? await saved() : null;
+  if (opened) return { userId, profile: opened, error: false, stale: true };
+  const answer = await pending;
   if ('profile' in answer) {
     const value = { userId, termsVersion: TERMS_VERSION, profile: answer.profile };
     await storage.setItem(KEY, JSON.stringify(value)).catch(() => undefined);
     return { userId, profile: answer.profile, error: false, stale: false };
   }
-  const profile = isRetryableError(answer.error) ? await savedProfile(userId, storage) : null;
+  const profile = isRetryableError(answer.error) ? await saved() : null;
   return { userId, profile, error: profile === null, stale: profile !== null };
 }
 

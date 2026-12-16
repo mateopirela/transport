@@ -100,6 +100,7 @@ import {
   SectionHeader,
 } from '../../components/ui';
 import { nextStep, stepDetails } from '../../lib/next-step';
+import { knownOffline, onReconnect } from '../../lib/connection';
 import { capturePhoto, photoUri, resumePhoto, type CaptureOutcome } from '../../lib/evidence-api';
 import {
   incidentPhotoCount,
@@ -287,6 +288,11 @@ export default function AssignedTripTab() {
   // Falls back to the last trip saved on the phone when there is no connection.
   const load = useCallback(async () => {
     if (!supabase || !userId) return new Promise<never>(() => undefined);
+    // X10: nothing to wait for without a connection.
+    if (await knownOffline()) {
+      const saved = await readTripSnapshot(userId);
+      if (saved !== undefined) return saved;
+    }
     const loadNumber = startTripLoad();
     let trip: OperatorTrip | null;
     try {
@@ -313,6 +319,9 @@ export default function AssignedTripTab() {
     return { id: loaded.id, status: effectiveStatus(loaded.status, actions, loaded.id) };
   }, [loaded, queue]);
   const tracking = useTripTracking(userId, trackedTrip);
+
+  // What was shown without a connection is read again once it is back (X10).
+  useEffect(() => onReconnect(() => void reload()), [reload]);
 
   // Reload once queued actions reach the server.
   useEffect(() => {

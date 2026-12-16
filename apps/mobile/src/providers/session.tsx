@@ -11,9 +11,10 @@ import {
   type ReactNode,
 } from 'react';
 
-import { isOffline } from '../lib/network';
 import { createAuthActions, type AuthActions } from '../lib/auth';
 import { cognitoSessions, createAuthBackend } from '../lib/auth-backend-select';
+import { knownOffline } from '../lib/connection';
+import { isOffline } from '../lib/network';
 import {
   PROFILE_SELECT,
   PROFILE_TERMS_FILTER,
@@ -47,6 +48,7 @@ const SessionContext = createContext<SessionContextValue | null>(null);
 
 /** The profile as the server has it, with whether the phone has to be confirmed (D15-E4). */
 async function readProfile(client: Supabase, userId: string): Promise<ProfileAnswer> {
+  if (await knownOffline()) throw new TypeError('no connection');
   const [{ data, error }, phone] = await Promise.all([
     client
       .from('profiles')
@@ -65,6 +67,9 @@ async function readProfile(client: Supabase, userId: string): Promise<ProfileAns
 /** Never rejects: without a profile, not even a saved one, it shows "problem" with a retry. */
 const loadProfile = (client: Supabase, userId: string): Promise<ProfileState> =>
   resolveProfile(userId, () => readProfile(client, userId), tripQueueStorage);
+
+/** How long Supabase may take to say who is signed in before the phone does. */
+const SESSION_PATIENCE_MS = 3_000;
 
 /** The server answered, without the account's profile: a refusal, not a lost connection. */
 const UNREADABLE = { code: 'profile_unreadable' };
@@ -111,6 +116,16 @@ export function SessionProvider({
     // Emits INITIAL_SESSION first, then every sign-in, refresh and sign-out.
     // No Supabase calls inside the callback (they would deadlock on the auth lock).
     let latest = 0;
+    // X10: with an expired session and no connection Supabase takes half a
+    // minute to answer: who was signed in is read from the phone meanwhile.
+    const openStored = () => {
+      if (latest > 0) return;
+      void storedSupabaseSession().then((stored) => {
+        if (latest === 0 && stored) setSession(stored);
+      });
+    };
+    void knownOffline().then((offline) => offline && openStored());
+    const timer = setTimeout(openStored, SESSION_PATIENCE_MS);
     const { data } = client.auth.onAuthStateChange((event, next) => {
       latest += 1;
       if (event === 'SIGNED_OUT') void forgetProfile(tripQueueStorage);
@@ -126,6 +141,7 @@ export function SessionProvider({
     });
     return () => {
       latest += 1;
+      clearTimeout(timer);
       data.subscription.unsubscribe();
     };
   }, [client]);

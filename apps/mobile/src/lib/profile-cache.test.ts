@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ProfileDetails } from './profile';
 import { forgetProfile, resolveProfile } from './profile-cache';
@@ -64,5 +64,28 @@ describe('the profile without a connection (X10)', () => {
     expect((await resolveProfile('u1', offline, storage)).error).toBe(true);
     saved.set('transport.profile', '{"userId":"u1","termsVersion":"old"}');
     expect((await resolveProfile('u1', offline, storage)).error).toBe(true);
+  });
+
+  it('opens the app when the server takes too long, only if there is one', async () => {
+    await resolveProfile('u1', answers, storage);
+    vi.useFakeTimers();
+    try {
+      const slow = () => new Promise<never>(() => undefined);
+      const opened = resolveProfile('u1', slow, storage);
+      await vi.advanceTimersByTimeAsync(8_000);
+      expect(await opened).toMatchObject({ profile, stale: true });
+
+      let answer: (value: { profile: ProfileDetails }) => void = () => undefined;
+      const first = resolveProfile(
+        'u2',
+        () => new Promise((resolve) => (answer = resolve)),
+        storage,
+      );
+      await vi.advanceTimersByTimeAsync(20_000);
+      answer({ profile });
+      expect(await first).toMatchObject({ profile, stale: false, error: false });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

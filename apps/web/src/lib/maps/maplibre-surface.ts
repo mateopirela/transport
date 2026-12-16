@@ -39,8 +39,15 @@ export async function createMapLibreSurface(
   region: string,
   options: MapSurfaceOptions,
 ): Promise<MapSurface> {
+  // Its own element: maplibre-gl.css makes the map's `position: relative`, and
+  // wins over the screens' `absolute inset-0` (Tailwind's utilities are in a
+  // layer), which left the map with no height (X12).
+  const element = document.createElement('div');
+  element.style.width = '100%';
+  element.style.height = '100%';
+  container.append(element);
   const map = new maplibregl.Map({
-    container,
+    container: element,
     style: amazonStyleUrl(region, key),
     center: lngLat(options.center ?? MEXICO),
     zoom: options.center ? (options.zoom ?? 9) : 4,
@@ -52,6 +59,7 @@ export async function createMapLibreSurface(
     await loaded(map);
   } catch (error) {
     map.remove();
+    element.remove();
     throw error;
   }
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
@@ -119,6 +127,7 @@ export async function createMapLibreSurface(
     destroy() {
       removed = true;
       map.remove();
+      element.remove();
     },
   };
 }

@@ -149,11 +149,29 @@ vi.mock('maplibre-gl', () => {
 
 const { createMapLibreSurface } = await import('./maplibre-surface');
 
-const container = {} as HTMLElement;
+// No DOM in these tests either: the one element the surface creates.
+interface FakeElement {
+  style: Record<string, string>;
+  remove: () => void;
+}
+const inside: FakeElement[] = [];
+vi.stubGlobal('document', {
+  createElement: (): FakeElement => {
+    const element: FakeElement = {
+      style: {},
+      remove: () => void inside.splice(inside.indexOf(element), 1),
+    };
+    return element;
+  },
+});
+const container = {
+  append: (element: FakeElement) => void inside.push(element),
+} as unknown as HTMLElement;
 const MTY = { lat: 25.6866, lng: -100.3161 };
 const GDL = { lat: 20.6597, lng: -103.3496 };
 
 beforeEach(() => {
+  inside.length = 0;
   state.maps.length = 0;
   state.markers.length = 0;
   state.failLoad = false;
@@ -176,6 +194,17 @@ describe('createMapLibreSurface (AWS2)', () => {
     });
   });
 
+  // MapLibre's CSS sets `position: relative` on the element it gets: on the
+  // screens' `absolute inset-0` container that left a map with no height.
+  it('fills the container from an element of its own, and takes it away (X12)', async () => {
+    const surface = await createMapLibreSurface(container, 'k', 'us-east-1', {});
+    expect(inside).toHaveLength(1);
+    expect(state.maps[0]?.options.container).toBe(inside[0]);
+    expect(inside[0]?.style).toEqual({ width: '100%', height: '100%' });
+    surface.destroy();
+    expect(inside).toEqual([]);
+  });
+
   it('centres on the given point and shows a crosshair when asked', async () => {
     await createMapLibreSurface(container, 'k', 'us-east-1', {
       center: MTY,
@@ -192,6 +221,7 @@ describe('createMapLibreSurface (AWS2)', () => {
     state.failLoad = true;
     await expect(createMapLibreSurface(container, 'k', 'us-east-1', {})).rejects.toThrow('401');
     expect(state.maps[0]?.removed).toBe(true);
+    expect(inside).toEqual([]);
   });
 
   it('adds and removes lines, markers and clicks', async () => {

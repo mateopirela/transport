@@ -5,7 +5,7 @@ import { Platform } from 'react-native';
 import { z } from 'zod';
 
 import { tripQueueStorage } from './secure-store';
-import { supabase } from './supabase';
+import { storedSupabaseSession, supabase } from './supabase';
 
 // Android may end the app while the camera or the gallery is open, to free
 // memory (X9). The photo is not lost: expo-image-picker hands it over once the
@@ -39,7 +39,7 @@ const stored = z.object({
 
 async function currentUserId(): Promise<string | null> {
   const session = await supabase?.auth.getSession();
-  return session?.data.session?.user.id ?? null;
+  return session?.data.session?.user.id ?? (await storedSupabaseSession())?.user.id ?? null;
 }
 
 export interface RecoveredPick<T> {

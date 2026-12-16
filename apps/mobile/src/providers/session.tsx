@@ -1,3 +1,4 @@
+import NetInfo from '@react-native-community/netinfo';
 import { parseAccountPhoneStatus } from '@transport/shared';
 import * as Linking from 'expo-linking';
 import {
@@ -6,25 +7,34 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
 
 import { createAuthActions, type AuthActions } from '../lib/auth';
 import { cognitoSessions, createAuthBackend } from '../lib/auth-backend-select';
+import { knownOffline } from '../lib/connection';
+import { isOffline } from '../lib/network';
 import {
   PROFILE_SELECT,
   PROFILE_TERMS_FILTER,
   toProfileDetails,
   type ProfileDetails,
 } from '../lib/profile';
+import {
+  forgetProfile,
+  resolveProfile,
+  type ProfileAnswer,
+  type ProfileState,
+} from '../lib/profile-cache';
 import { registerPushToken } from '../lib/push';
 import { createPushTokenSession } from '../lib/push-session';
 import { resolveArea, type Area, type SessionSnapshot } from '../lib/routing';
-import { pendingInvitation } from '../lib/secure-store';
+import { pendingInvitation, tripQueueStorage } from '../lib/secure-store';
 import { cognitoSessionSource, type AppSession } from '../lib/session-source';
 import { setSentryUser } from '../lib/sentry';
-import type { Supabase } from '../lib/supabase';
+import { storedSupabaseSession, type Supabase } from '../lib/supabase';
 
 interface SessionContextValue {
   area: Area;
@@ -37,35 +47,29 @@ interface SessionContextValue {
 
 const SessionContext = createContext<SessionContextValue | null>(null);
 
-interface ProfileState {
-  userId: string;
-  profile: ProfileDetails | null;
-  error: boolean;
+/** The profile as the server has it, with whether the phone has to be confirmed (D15-E4). */
+async function readProfile(client: Supabase, userId: string): Promise<ProfileAnswer> {
+  if (await knownOffline()) throw new TypeError('no connection');
+  const [{ data, error }, phone] = await Promise.all([
+    client
+      .from('profiles')
+      .select(PROFILE_SELECT)
+      .eq('id', userId)
+      .eq(...PROFILE_TERMS_FILTER)
+      .maybeSingle(),
+    client.rpc('account_phone_status'),
+  ]);
+  if (error ?? phone.error) return { error: error ?? phone.error };
+  const phoneStatus = parseAccountPhoneStatus(phone.data);
+  if (!data || !phoneStatus) return { error: UNREADABLE };
+  return { profile: toProfileDetails(data, phoneStatus) };
 }
 
-/** Never rejects: any failure shows the "problem" screen with a retry. */
-async function loadProfile(client: Supabase, userId: string): Promise<ProfileState> {
-  try {
-    const [{ data, error }, phone] = await Promise.all([
-      client
-        .from('profiles')
-        .select(PROFILE_SELECT)
-        .eq('id', userId)
-        .eq(...PROFILE_TERMS_FILTER)
-        .maybeSingle(),
-      // D15-E4: whether the phone has to be confirmed before anything else.
-      client.rpc('account_phone_status'),
-    ]);
-    const phoneStatus = phone.error ? null : parseAccountPhoneStatus(phone.data);
-    return {
-      userId,
-      profile: data && phoneStatus ? toProfileDetails(data, phoneStatus) : null,
-      error: Boolean(error) || !data || !phoneStatus,
-    };
-  } catch {
-    return { userId, profile: null, error: true };
-  }
-}
+/** How long Supabase may take to say who is signed in before the phone does. */
+const SESSION_PATIENCE_MS = 3_000;
+
+/** The server answered, without the account's profile: a refusal, not a lost connection. */
+const UNREADABLE = { code: 'profile_unreadable' };
 
 export function SessionProvider({
   client,
@@ -108,26 +112,72 @@ export function SessionProvider({
     if (cognitoSessions) return cognitoSessionSource(cognitoSessions)(setSession);
     // Emits INITIAL_SESSION first, then every sign-in, refresh and sign-out.
     // No Supabase calls inside the callback (they would deadlock on the auth lock).
-    const { data } = client.auth.onAuthStateChange((_event, next) => setSession(next));
-    return () => data.subscription.unsubscribe();
+    let latest = 0;
+    // X10: with an expired session and no connection Supabase takes half a
+    // minute to answer: who was signed in is read from the phone meanwhile.
+    const openStored = () => {
+      if (latest > 0) return;
+      void storedSupabaseSession().then((stored) => {
+        if (latest === 0 && stored) setSession(stored);
+      });
+    };
+    void knownOffline().then((offline) => offline && openStored());
+    const timer = setTimeout(openStored, SESSION_PATIENCE_MS);
+    const { data } = client.auth.onAuthStateChange((event, next) => {
+      latest += 1;
+      if (event === 'SIGNED_OUT') void forgetProfile(tripQueueStorage);
+      if (next || event !== 'INITIAL_SESSION') {
+        setSession(next);
+        return;
+      }
+      // X10: "no session" may only mean it expired and there is no connection.
+      const asked = latest;
+      void storedSupabaseSession().then((stored) => {
+        if (asked === latest) setSession(stored);
+      });
+    });
+    return () => {
+      latest += 1;
+      clearTimeout(timer);
+      data.subscription.unsubscribe();
+    };
   }, [client]);
 
   const userId = session?.user.id ?? null;
 
-  useEffect(() => {
+  // The last read asked for: an older one, or one of an account that left, is ignored (X10).
+  const lastRead = useRef(0);
+  const refreshProfile = useCallback(async () => {
     if (!userId) return;
-    let cancelled = false;
-    void loadProfile(client, userId).then((next) => {
-      if (!cancelled) setProfileState(next);
-    });
-    return () => {
-      cancelled = true;
+    lastRead.current += 1;
+    const read = lastRead.current;
+    const isCurrent = () => read === lastRead.current;
+    const show = (state: ProfileState) => {
+      if (isCurrent()) setProfileState(state);
     };
+    // Never rejects: without a profile, not even a saved one, it shows "problem" with a retry.
+    const load = () => readProfile(client, userId);
+    show(await resolveProfile(userId, load, tripQueueStorage, { onSaved: show, isCurrent }));
   }, [client, userId]);
 
-  const refreshProfile = useCallback(async () => {
-    if (userId) setProfileState(await loadProfile(client, userId));
-  }, [client, userId]);
+  useEffect(() => {
+    void refreshProfile();
+    return () => {
+      lastRead.current += 1;
+    };
+  }, [refreshProfile]);
+
+  // Back with a connection: what could not be read, or came from the phone, is read again (X10).
+  const waiting =
+    userId !== null &&
+    profileState?.userId === userId &&
+    (profileState.error || profileState.stale);
+  useEffect(() => {
+    if (!waiting) return;
+    return NetInfo.addEventListener((state) => {
+      if (!isOffline(state)) void refreshProfile();
+    });
+  }, [waiting, refreshProfile]);
 
   // Ignore a profile that belongs to a previous user (sign-out, account switch).
   const current = profileState && profileState.userId === userId ? profileState : null;
@@ -172,6 +222,7 @@ export function SessionProvider({
       async signOut() {
         await pushSession.end();
         await auth.signOut();
+        await forgetProfile(tripQueueStorage);
       },
     };
   }, [client, pushSession]);

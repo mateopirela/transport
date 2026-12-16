@@ -176,6 +176,18 @@ Se agregó el 2026-12-16, a petición de Mateo ("manda otro agente que haga un p
 2. Revisar la misma condición en lo que ya existe: la app de iPhone dibuja la ruta sobre Apple Maps y la web sobre Google Maps cuando usa su llave. Si el trazo viene de HERE o de Amazon Location con datos de HERE, aplica también ahí. La cláusula 82.4.a además limita a 30 días guardar resultados de rutas, y `trip_routes` los guarda sin fecha de salida.
 3. Crear el proyecto de Firebase para las notificaciones de Android y cargar sus dos archivos en EAS ([release.md §3.4](release.md)). Después hace falta una build nueva.
 
+#### X10 · Segunda revisión de la app en Android
+
+Se agregó el 2026-12-16, al repetir todas las pruebas sobre `main` con X9 ya integrado.
+
+| # | Problema | Causa confirmada | Arreglo |
+|---|---|---|---|
+| 1 | En las pantallas con encabezado (unidad, operador, viaje, carga, rutas), el teclado todavía tapaba el último campo | La pantalla se encogía según el alto del teclado sin contar el encabezado ni la franja "Sin conexión". En viaje, carga y rutas tampoco contaba la barra de abajo | `Screen` suma lo que tiene encima, y esas tres pantallas avisan que su barra sube con el teclado |
+| 2 | Al abrir la app sin señal, el operador no llegaba a su viaje | El viaje está guardado en el teléfono, pero la app pedía antes el perfil al servidor. Con la sesión vencida (una hora) Supabase además responde que no hay sesión | El último perfil queda cifrado en el teléfono y abre la app sin conexión, también con la sesión vencida. Al volver la señal se lee todo otra vez. Cerrar sesión lo borra |
+| 3 | Hueco bajo la franja "Sin conexión" | El margen de la barra de estado se aplicaba dos veces | El contenido bajo la franja tiene sus propios márgenes |
+
+El perfil guardado solo decide qué pantallas abrir. Lo que se lee y se escribe lo sigue decidiendo Postgres. Un rechazo del servidor nunca usa el perfil guardado, y una versión nueva de los términos lo invalida.
+
 ---
 
 ## 3. Mapa especializado en transporte (pendiente de investigar)

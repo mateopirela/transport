@@ -12,6 +12,8 @@ import { cognitoSessions } from './auth-backend-select';
 import { readMobileEnv } from './env';
 import { configureAwsRealtime } from './realtime';
 import { sessionStorage } from './secure-store';
+import type { AppSession } from './session-source';
+import { authStorageKey, readStoredSession } from './stored-session';
 
 export type Supabase = SupabaseClient<Database>;
 
@@ -43,6 +45,7 @@ function createSupabaseClient(): Supabase | null {
   return createClient<Database>(url, anonKey, {
     auth: {
       storage: sessionStorage,
+      storageKey: authStorageKey(url),
       persistSession: true,
       autoRefreshToken: true,
       // Deep links are handled explicitly (app/auth/callback.tsx), PKCE only.
@@ -78,6 +81,15 @@ function createSupabase(): Supabase | null {
     return null;
   }
   return createSupabaseClient();
+}
+
+/**
+ * The Supabase session kept on the phone, also when it expired and there is
+ * no connection to refresh it (X10); null when nobody is signed in.
+ */
+export async function storedSupabaseSession(): Promise<AppSession | null> {
+  if (!envResult.ok || !envResult.env.supabase) return null;
+  return readStoredSession(sessionStorage, authStorageKey(envResult.env.supabase.url));
 }
 
 /** Null when the public configuration is missing (the app shows a notice). */

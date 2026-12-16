@@ -32,6 +32,7 @@ vi.mock('expo-image-manipulator', () => ({
 }));
 const account = vi.hoisted(() => ({ id: 'user-1' }));
 vi.mock('./supabase', () => ({
+  storedSupabaseSession: async () => null,
   supabase: {
     auth: { getSession: async () => ({ data: { session: { user: { id: account.id } } } }) },
   },

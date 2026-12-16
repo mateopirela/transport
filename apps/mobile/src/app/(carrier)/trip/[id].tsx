@@ -198,7 +198,7 @@ function TripBody({
 
   return (
     <>
-      <Screen belowHeader bottom={action ? barHeight : 0}>
+      <Screen belowHeader bottom={action ? barHeight : 0} barOverKeyboard>
         <TripHeading
           eyebrow={folio ? supportCopy.folio(folio) : copy.title}
           title={route}

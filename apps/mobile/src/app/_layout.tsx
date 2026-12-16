@@ -51,21 +51,24 @@ function ThemedRoot() {
       <StatusBar style={theme === 'dark' ? 'light' : 'dark'} />
       <View style={box.page}>
         <OfflineBanner />
-        {supabase && envResult.ok ? (
-          <VersionGate client={supabase}>
-            <SessionProvider client={supabase} easProjectId={envResult.env.easProjectId}>
-              <BottomSheetModalProvider>
-                <GuardedStack />
-              </BottomSheetModalProvider>
-            </SessionProvider>
-          </VersionGate>
-        ) : (
-          <SafeAreaView style={styles.message}>
-            <Notice tone="danger" title={mobileSystemCopy.missingConfigTitle}>
-              {mobileSystemCopy.missingConfigBody}
-            </Notice>
-          </SafeAreaView>
-        )}
+        {/* Its own insets: under the banner there is no status bar left to clear (X10). */}
+        <SafeAreaProvider>
+          {supabase && envResult.ok ? (
+            <VersionGate client={supabase}>
+              <SessionProvider client={supabase} easProjectId={envResult.env.easProjectId}>
+                <BottomSheetModalProvider>
+                  <GuardedStack />
+                </BottomSheetModalProvider>
+              </SessionProvider>
+            </VersionGate>
+          ) : (
+            <SafeAreaView style={styles.message}>
+              <Notice tone="danger" title={mobileSystemCopy.missingConfigTitle}>
+                {mobileSystemCopy.missingConfigBody}
+              </Notice>
+            </SafeAreaView>
+          )}
+        </SafeAreaProvider>
       </View>
     </SafeAreaProvider>
   );

@@ -36,7 +36,7 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaFrame, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
   barAboveKeyboard,
@@ -139,9 +139,16 @@ export function Screen({
   const insets = useSafeAreaInsets();
   const clearance = useTabBarClearance();
   const extra = Math.max(clearance, bottom);
+  // KeyboardAvoidingView counts from its parent, the keyboard from the top of
+  // the phone: what lies over the page (the navigation header, the offline
+  // banner) has to be added, or that much of the page stays under the keyboard (X10).
+  const frame = useSafeAreaFrame();
+  const [pageHeight, setPageHeight] = useState<number | null>(null);
+  const overPage = pageHeight === null ? 0 : Math.max(frame.y + frame.height - pageHeight, 0);
   return (
     <SafeAreaView
       style={kit.page}
+      onLayout={(event) => setPageHeight(event.nativeEvent.layout.height)}
       edges={belowHeader ? ['left', 'right'] : ['top', 'left', 'right']}
     >
       {/* The page shrinks above the keyboard (Android does not resize an app drawn edge to
@@ -150,7 +157,9 @@ export function Screen({
       <KeyboardAvoidingView
         style={kit.page}
         behavior="padding"
-        keyboardVerticalOffset={barOverKeyboard ? barAboveKeyboard(bottom, insets.bottom) : 0}
+        keyboardVerticalOffset={
+          overPage + (barOverKeyboard ? barAboveKeyboard(bottom, insets.bottom) : 0)
+        }
       >
         <ScrollView
           ref={scrollRef}

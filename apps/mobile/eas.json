@@ -28,6 +28,11 @@
       "autoIncrement": true,
       "environment": "production",
       "env": { "EXPO_PUBLIC_SENTRY_ENVIRONMENT": "production" }
+    },
+    "production-apk": {
+      "extends": "production",
+      "distribution": "internal",
+      "android": { "buildType": "apk" }
     }
   },
   "submit": {

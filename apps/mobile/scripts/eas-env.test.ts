@@ -8,11 +8,13 @@ import { describe, expect, it } from 'vitest';
 
 import { resolveMobileAuth } from '../src/lib/auth-config';
 import { readMobileEnv } from '../src/lib/env';
-import { easEnv, toEnvFile } from './eas-env';
+import { AMPLIFY_WEB_ORIGINS } from '../../../infra/src/web-origins';
+import { easEnv, SITE_URLS, toEnvFile } from './eas-env';
 
 const EAS_PROJECT_ID = '00000000-0000-4000-8000-000000000000';
 const aws = {
   BACKEND: 'aws',
+  EAS_ENVIRONMENT: 'production',
   EAS_PROJECT_ID,
   COGNITO_REGION: 'us-east-1',
   COGNITO_CLIENT_ID: 'abcdefghij0123456789abcdef',
@@ -40,7 +42,7 @@ describe('easEnv (AWS17)', () => {
   });
 
   it('goes back to Supabase with the switches alone', () => {
-    const env = easEnv({ BACKEND: 'supabase', EAS_PROJECT_ID });
+    const env = easEnv({ BACKEND: 'supabase', EAS_ENVIRONMENT: 'production', EAS_PROJECT_ID });
     // The AWS values may still be in EAS from an earlier build.
     const merged: Record<string, string> = { ...easEnv(aws), ...env };
     expect(resolveMobileAuth(merged)).toEqual({ backend: 'supabase', problem: null });
@@ -54,6 +56,17 @@ describe('easEnv (AWS17)', () => {
       ).backend,
     ).toBe('supabase');
     expect(parseMapsProvider(merged.EXPO_PUBLIC_MAPS_PROVIDER)).toBe('google');
+  });
+
+  it('opens the links of the app in the web of its environment', () => {
+    const site = (EAS_ENVIRONMENT: string, BACKEND: string) =>
+      easEnv({ ...aws, EAS_ENVIRONMENT, BACKEND }).EXPO_PUBLIC_SITE_URL;
+    expect(site('production', 'aws')).toBe(AMPLIFY_WEB_ORIGINS.production);
+    expect(site('preview', 'aws')).toBe(AMPLIFY_WEB_ORIGINS.staging);
+    // The way back of the cutover leaves no link to the web on AWS.
+    expect(site('production', 'supabase')).toBe(SITE_URLS['production supabase']);
+    expect(site('preview', 'supabase')).toBeUndefined();
+    expect(() => site('production-apk', 'aws')).toThrow('EAS_ENVIRONMENT');
   });
 
   it('refuses a missing or odd value without repeating it', () => {

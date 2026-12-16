@@ -11,6 +11,7 @@ interface Profile {
   environment?: string;
   developmentClient?: boolean;
   env?: Record<string, string>;
+  android?: { buildType?: string };
   node?: string;
   pnpm?: string;
 }
@@ -30,6 +31,16 @@ describe('eas.json', () => {
     expect(production?.distribution).toBeUndefined();
     expect(production?.developmentClient).toBeUndefined();
     expect(production?.env?.EXPO_PUBLIC_SENTRY_ENVIRONMENT).toBe('production');
+  });
+
+  it('gives testers the production app as an APK, apart from the store build', () => {
+    const apk = eas.build['production-apk'];
+    expect(apk?.extends).toBe('production');
+    expect(apk?.distribution).toBe('internal');
+    expect(apk?.android?.buildType).toBe('apk');
+    expect(apk?.environment).toBeUndefined();
+    // Google Play takes an app bundle, EAS's default.
+    expect(eas.build.production?.android).toBeUndefined();
   });
 
   it('keeps preview builds internal and on staging', () => {

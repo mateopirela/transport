@@ -708,6 +708,7 @@ Variables que pone `aws` (públicas, visibles en EAS; las arma y valida [eas-env
 | `EXPO_PUBLIC_STORAGE_BACKEND` | `aws` |
 | `EXPO_PUBLIC_STORAGE_SIGNER_URL` | `<DATA_URL>/functions/v1/storage-signer` |
 | `EXPO_PUBLIC_MAPS_PROVIDER` | `aws` |
+| `EXPO_PUBLIC_SITE_URL` | La web de ese entorno en Amplify (`https://transport.amplify.app` en producción). Con `supabase` en producción regresa a la de Vercel |
 
 Con `EXPO_PUBLIC_MAPS_PROVIDER=aws` la app no lleva las llaves de Google Maps, aunque estén en EAS: en iPhone el mapa es el de Apple y en Android se ve la ruta esquemática. El trazo por carretera sale del servidor (Amazon Location, AWS2).
 
@@ -720,8 +721,6 @@ Lo que Mateo pone a mano, una vez por environment de EAS (`preview` y `productio
 ```sh
 export EXPO_PUBLIC_EAS_PROJECT_ID=<variable EAS_PROJECT_ID del repositorio>
 npx eas-cli@24.14.0 login
-# URL de la web en Amplify: enlaces a los términos, enlaces compartidos y /viaje/<token>.
-npx eas-cli@24.14.0 env:create preview --name EXPO_PUBLIC_SITE_URL --value https://<web de staging> --visibility plaintext --non-interactive
 # Opcional: Sentry. El DSN es público; el token es secreto.
 npx eas-cli@24.14.0 env:create preview --name EXPO_PUBLIC_SENTRY_DSN --value <dsn> --visibility plaintext --non-interactive
 npx eas-cli@24.14.0 env:create preview --name SENTRY_AUTH_TOKEN --visibility secret   # pide el valor
@@ -731,6 +730,8 @@ npx eas-cli@24.14.0 credentials --platform ios       # pide la cuenta de Apple D
 ```
 
 Build de staging sin tiendas: Actions → Mobile release → `profile = preview`, `platform = android`, `submit` desactivado, `backend = aws`, `wait` activado. El resultado del job es el de la build, y el log trae el enlace para instalar el APK. Solo corre desde `main` o un tag `v*`.
+
+APK de producción para testers, sin Google Play (AWS29): Actions → Mobile release → `profile = production-apk`, `platform = android`, `submit` desactivado, `backend = aws`, `wait` activado. Es la app de producción en un APK que se instala desde el enlace del log. Con `backend = aws` las variables de producción en EAS quedan apuntando a AWS: para sacar otra vez una build de Supabase hay que correrlo con `backend = supabase`.
 
 #### Versión mínima
 

@@ -175,7 +175,7 @@ function LoadBody({
 
   return (
     <>
-      <Screen belowHeader bottom={bar ? barHeight : 0}>
+      <Screen belowHeader bottom={bar ? barHeight : 0} barOverKeyboard>
         <View style={styles.head}>
           <Text accessibilityRole="header" style={type.title2}>
             {route}

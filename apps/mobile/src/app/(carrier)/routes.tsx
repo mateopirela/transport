@@ -106,7 +106,7 @@ export default function Routes() {
 
   return (
     <>
-      <Screen belowHeader bottom={barHeight}>
+      <Screen belowHeader bottom={barHeight} barOverKeyboard>
         <Stack.Screen options={{ title: copy.title }} />
         {error ? <Notice tone="danger">{error}</Notice> : null}
         {state.status === 'loading' ? (

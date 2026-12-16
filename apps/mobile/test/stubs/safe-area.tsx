@@ -9,6 +9,11 @@ export function useSafeAreaInsets() {
   return useContext(SafeAreaInsetsContext) ?? insets;
 }
 
+/** The whole phone, as the root provider measures it. */
+export function useSafeAreaFrame() {
+  return { x: 0, y: 0, width: 390, height: 844 };
+}
+
 export function SafeAreaView(props: Record<string, unknown> & { children?: ReactNode }) {
   return createElement('SafeAreaView', props);
 }

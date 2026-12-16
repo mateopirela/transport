@@ -32,6 +32,7 @@ import {
   Money,
   Notice,
   Pill,
+  Screen,
   Segmented,
   Steps,
 } from './ui';
@@ -81,6 +82,32 @@ const styleOf = (node: ReactTestInstance): Record<string, unknown> =>
   [node.props.style]
     .flat(Infinity)
     .reduce<Record<string, unknown>>((all, s) => (s ? { ...all, ...s } : all), {});
+
+describe('Screen', () => {
+  const page = (root: ReactTestInstance) => root.find((n) => String(n.type) === 'SafeAreaView');
+  const offset = (root: ReactTestInstance) =>
+    root.find((n) => String(n.type) === 'KeyboardAvoidingView').props.keyboardVerticalOffset;
+  const laidOut = (root: ReactTestInstance, height: number) =>
+    act(() => page(root).props.onLayout({ nativeEvent: { layout: { height } } }));
+
+  it('counts the header over it, so the keyboard never covers the end of a form (X10)', async () => {
+    const root = await render(<Screen belowHeader>{null}</Screen>);
+    // The stand-in phone is 844 high; the page starts under a header of 103.
+    laidOut(root, 844 - 103);
+    expect(offset(root)).toBe(103);
+  });
+
+  it('adds the part of the bar that shows over the keyboard', async () => {
+    const root = await render(
+      <Screen bottom={100} barOverKeyboard>
+        {null}
+      </Screen>,
+    );
+    laidOut(root, 844);
+    // The bar keeps the bottom inset (34) as padding, behind the keyboard.
+    expect(offset(root)).toBe(100 - 34);
+  });
+});
 
 describe('Cell', () => {
   it('has no chevron when it does not open anything', async () => {

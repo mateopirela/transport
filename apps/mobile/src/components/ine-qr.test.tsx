@@ -22,6 +22,7 @@ import { DocumentList } from './document-list';
 
 const native = vi.hoisted(() => ({ isDevice: true, granted: true }));
 const uploadDocument = vi.hoisted(() => vi.fn());
+const recoverDocument = vi.hoisted(() => vi.fn());
 let role: UserRole = 'manager';
 
 vi.mock('expo-device', () => ({
@@ -38,6 +39,7 @@ vi.mock('expo-camera', () => ({
 }));
 vi.mock('../lib/document-upload', () => ({
   pickDocument: async () => ({ status: 'picked', file: {} }),
+  recoverDocument,
   uploadDocument,
 }));
 vi.mock('../lib/fleet-api', async () => {
@@ -75,6 +77,8 @@ beforeEach(() => {
   rpc.mockResolvedValue({ error: null });
   uploadDocument.mockReset();
   uploadDocument.mockResolvedValue('doc-new');
+  recoverDocument.mockReset();
+  recoverDocument.mockResolvedValue(null);
   onChanged.mockClear();
 });
 afterEach(() => {
@@ -154,6 +158,26 @@ const press = (root: ReactTestInstance, label: string) =>
 const camera = (root: ReactTestInstance) => root.findAll((n) => String(n.type) === 'CameraView');
 const scan = (root: ReactTestInstance, data: string) =>
   act(async () => (camera(root)[0] as ReactTestInstance).props.onBarcodeScanned({ data }));
+
+describe('a document whose photo was taken while Android ended the app (X9)', () => {
+  it('is sent when its list shows again, for the document it was taken for', async () => {
+    recoverDocument.mockResolvedValue({
+      picked: { status: 'picked', file: { uri: 'file:///photo.jpg' } },
+      details: { requirementId: 'req-ine', expiresOn: null },
+    });
+    const root = await render([]);
+    expect(recoverDocument).toHaveBeenCalledWith('document:company:c1', expect.anything());
+    expect(uploadDocument).toHaveBeenCalledTimes(1);
+    expect(uploadDocument.mock.calls[0]?.[1]).toMatchObject({
+      ownerType: 'company',
+      ownerId: 'c1',
+      requirementId: 'req-ine',
+      file: { uri: 'file:///photo.jpg' },
+    });
+    expect(texts(root)).toContain(fleetCopy.documents.uploaded);
+    expect(onChanged).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe('the QR of the INE in the documents', () => {
   it('is offered right after sending an official id, and saved on that document', async () => {

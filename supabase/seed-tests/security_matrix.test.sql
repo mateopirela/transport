@@ -814,7 +814,9 @@ insert into tests.rpc_calls values
   ('admin_quick_pay_exposure', $$ (select count(*) from public.admin_quick_pay_exposure()) $$),
   -- Assigned route (T1, D31-E1): only the operator assigned to the trip confirms it.
   ('acknowledge_trip_route', $$ public.acknowledge_trip_route(tests.val('trip')) $$),
-  ('request_trip_route_path', $$ public.request_trip_route_path(tests.val('trip')) $$);
+  ('request_trip_route_path', $$ public.request_trip_route_path(tests.val('trip')) $$),
+  -- X13: the road of a load, for whoever reads the load.
+  ('request_load_route_path', $$ public.request_load_route_path(tests.val('draft_load')) $$);
 
 -- The seed's notifications, captured as the owner: the outsider cannot read
 -- them (notifications_select_own), so the call must get their ids from here.

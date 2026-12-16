@@ -21,6 +21,7 @@ import { Notice } from '@/components/auth-forms';
 import { ApproveQuoteButton, SendDraftButton } from '@/components/loads/brokered-quote';
 import { CancelLoadForm, PublishLoadButton } from '@/components/loads/load-actions';
 import { LoadStatusBadge } from '@/components/loads/load-status-badge';
+import { LoadRouteMap } from '@/components/loads/load-route-map';
 import { RouteMap } from '@/components/loads/route-map';
 import { OfferBoard } from '@/components/offers/offer-board';
 import { PageSection } from '@/components/page-section';
@@ -101,6 +102,12 @@ export default async function LoadDetailPage({
     // H5: how long trucks usually take at the shipper's own pickup and delivery.
     ownSiteDwells(supabase, load),
   ]);
+  const origin = { lat: load.origin_lat, lng: load.origin_lng, label: load.origin_city };
+  const destination = {
+    lat: load.destination_lat,
+    lng: load.destination_lng,
+    label: load.destination_city,
+  };
   const range = (start: string, end: string) =>
     c.window(formatDateTime(start), formatDateTime(end));
 
@@ -271,15 +278,18 @@ export default async function LoadDetailPage({
         </PageSection>
 
         <PageSection title={c.route}>
-          <RouteMap
-            origin={{ lat: load.origin_lat, lng: load.origin_lng, label: load.origin_city }}
-            destination={{
-              lat: load.destination_lat,
-              lng: load.destination_lng,
-              label: load.destination_city,
-            }}
-            roadFactor={serverRoadFactor()}
-          />
+          {load.status === 'cancelled' ? (
+            <RouteMap origin={origin} destination={destination} roadFactor={serverRoadFactor()} />
+          ) : (
+            // X13: an estimate also once there is a trip, whose own route is the carrier's (D31-E1).
+            <LoadRouteMap
+              loadId={load.id}
+              unitType={load.unit_type}
+              origin={origin}
+              destination={destination}
+              roadFactor={serverRoadFactor()}
+            />
+          )}
         </PageSection>
 
         <SiteDwellGroup pickup={siteDwells.pickup} delivery={siteDwells.delivery} />

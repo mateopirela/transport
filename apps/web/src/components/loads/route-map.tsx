@@ -7,10 +7,9 @@ import {
   roadsCopy,
   type LatLng,
 } from '@transport/shared';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 
 import { NavigationLinks, UncheckedRouteNotice } from '@/components/carrier/truck-route';
-import { mapColors } from '@/lib/map-colors';
 import { useMapSurface } from '@/lib/maps/use-map-surface';
 
 import { useRouteTrace } from './use-route-trace';
@@ -38,37 +37,50 @@ export interface MapRoute {
 }
 
 /**
- * Route preview: origin and destination on the map (Google's, or Amazon
- * Location's with NEXT_PUBLIC_MAPS_PROVIDER=aws). With an assigned
- * route (T2, D31-E1) the map draws its trace by road (the server's, or
- * Google's Directions through the ends of its segments; those points joined
- * by straight lines when neither is there), its kilometres from the catalog and the links to Google
- * Maps and Waze. Without one, a geodesic line and the estimated road distance
- * (haversine × factor). Without a key, or if Maps fails, a simple diagram
- * replaces the map.
+ * Route of a load: its two ends on the street map (Google's, or Amazon
+ * Location's with NEXT_PUBLIC_MAPS_PROVIDER=aws) and the road between them.
+ * The road is the server's (`route.road`), or Google's Directions through the
+ * points of the route; without one the map marks the ends and says so, and
+ * never joins them (X13). Under it, the kilometres and the links to Google
+ * Maps and Waze of a route, or the estimated distance (haversine × factor).
+ * Without a key, or if Maps fails, a simple diagram without streets replaces
+ * the map.
  */
 export function RouteMap({
   origin,
   destination,
   roadFactor,
   route = null,
+  road = null,
   routePending = false,
+  note,
+  children,
 }: {
   origin: RoutePoint | null;
   destination: RoutePoint | null;
   roadFactor: number;
   route?: MapRoute | null;
-  /** The trip has a route still without its road (X8): the ends alone, not joined. */
+  /** The road to draw when there is no route to give with it (LoadRouteMap). */
+  road?: readonly LatLng[] | null;
+  /** The trip has a route still without its road (X8): the diagram does not join the ends. */
   routePending?: boolean;
+  /**
+   * What to say of the missing road while there is none, instead of the usual
+   * line; null to say nothing. `loading` also keeps Google's Directions from
+   * being asked for what the server is about to answer.
+   */
+  note?: { text: string; loading: boolean } | null;
+  /** The figures of the road, in place of the distance (LoadRouteMap). */
+  children?: ReactNode;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const ready = origin !== null && destination !== null;
   const hasRoute = route !== null && route.points.length > 1;
   // One map per screen (each map load is billed), created once the route exists.
   const { surface, failed, configured } = useMapSurface(container, { enabled: ready });
-  const traced = useRouteTrace(surface, hasRoute ? route.points : null, {
+  const traced = useRouteTrace(surface, hasRoute && !note?.loading ? route.points : null, {
     fit: true,
-    road: hasRoute ? route.road : null,
+    road: road ?? (hasRoute ? route.road : null),
   });
 
   const [oLat, oLng, oLabel] = [origin?.lat, origin?.lng, origin?.label];
@@ -82,22 +94,19 @@ export function RouteMap({
       surface.addMarker(from, { title: oLabel }),
       surface.addMarker(to, { title: dLabel }),
     ];
-    // The assigned route draws its own trace (useRouteTrace).
-    if (!hasRoute && !routePending) {
-      cleanup.push(surface.addLine([from, to], { color: mapColors.route, geodesic: true }));
-    }
     surface.fitBounds([from, to]);
     return () => {
       for (const fn of cleanup) fn();
     };
-  }, [surface, oLat, oLng, oLabel, dLat, dLng, dLabel, hasRoute, routePending]);
+  }, [surface, oLat, oLng, oLabel, dLat, dLng, dLabel]);
 
   const showMap = configured && !failed && ready;
+  // With something to draw, once it is known that it was not; else always.
+  const noRoad = hasRoute || road ? traced === 'none' : true;
+  const missing = note ? note.text : noRoad && note !== null ? roadsCopy.map.noRoad : null;
   return (
     <div className="space-y-2">
-      <div
-        className={`relative overflow-hidden border bg-surface-high ${hasRoute ? 'h-80' : 'h-64'}`}
-      >
+      <div className="relative h-80 overflow-hidden border bg-surface-high">
         <div
           ref={container}
           className="absolute inset-0"
@@ -117,22 +126,27 @@ export function RouteMap({
           />
         )}
       </div>
+      {ready && missing && (showMap || note?.loading) && (
+        <p className="px-1 text-footnote text-text-dim" role="status">
+          {missing}
+        </p>
+      )}
+      {children && <div className="space-y-1 px-1">{children}</div>}
       {ready && hasRoute && (
         <div className="space-y-1 px-1">
-          <p className="text-subhead text-text tabular-nums">
-            {roadsCopy.distance(formatDistance(route.distanceKm))}
-          </p>
+          {!children && (
+            <p className="text-subhead text-text tabular-nums">
+              {roadsCopy.distance(formatDistance(route.distanceKm))}
+            </p>
+          )}
           <NavigationLinks directionsHref={route.directionsHref} wazeHref={route.wazeHref} />
           {!showMap && (
             <p className="text-footnote text-text-dim">{roadsCopy.map.unavailableHint}</p>
           )}
-          {showMap && traced === 'straight' && (
-            <p className="text-footnote text-text-dim">{roadsCopy.map.straightLines}</p>
-          )}
         </div>
       )}
       {ready && hasRoute && route.unchecked && <UncheckedRouteNotice />}
-      {ready && !hasRoute && (
+      {ready && !hasRoute && !children && (
         <p className="px-1 text-subhead text-text">
           {c.estimate(formatDistance(estimateRoadKm(origin, destination, roadFactor)))}{' '}
           <span className="text-text-dim">{c.estimateHint}</span>
@@ -143,7 +157,7 @@ export function RouteMap({
 }
 
 /**
- * Map placeholder: both points placed by their coordinates, joined by a
+ * Map placeholder, without streets: both points placed by their coordinates, joined by a
  * dashed line (through the points of the assigned route when given, D31-E1),
  * plus the unit's trail and last point when given (B15).
  */

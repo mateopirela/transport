@@ -1,18 +1,12 @@
 // The trace of an assigned route on a Google map (T2, D31-E1). The road
 // catalog keeps only the two ends of each segment, no geometry, so the road
 // itself is asked to Google's Directions with those ends as points the route
-// must pass through. When that API is not active for the key (or fails), the
-// points are joined by straight lines and the screen says so. Browser-only.
+// must pass through. When that API is not active for the key (or fails) there
+// is no road: nothing is drawn and the screen says so (X13). Browser-only.
 import type { LatLng } from '@transport/shared';
 
 /** The Directions service takes at most 25 waypoints between the two ends. */
 export const MAX_TRACE_WAYPOINTS = 25;
-
-export interface RouteTrace {
-  path: LatLng[];
-  /** `road`: follows the highway. `straight`: the points joined by straight lines. */
-  kind: 'road' | 'straight';
-}
 
 /** A stable key of the points, to trace a route once however often the screen re-renders. */
 export function routeTraceKey(points: readonly LatLng[]): string {
@@ -39,22 +33,17 @@ export function traceWaypoints(
   ).flatMap((index) => inner.slice(index, index + 1));
 }
 
-/** The points joined as they are: what is drawn when the road cannot be traced. */
-export function straightTrace(points: readonly LatLng[]): RouteTrace {
-  return { path: points.map((p) => ({ lat: p.lat, lng: p.lng })), kind: 'straight' };
-}
-
-const traces = new Map<string, Promise<RouteTrace>>();
+const traces = new Map<string, Promise<LatLng[] | null>>();
 
 /**
  * The road through `points` in order (Google Maps must be loaded). One
  * request per route and page: the result is kept by the route's key. Never
- * rejects: without the Directions API the straight trace comes back.
+ * rejects: without the Directions API the answer is null.
  */
-export function traceRoute(points: readonly LatLng[]): Promise<RouteTrace> {
+export function traceRoute(points: readonly LatLng[]): Promise<LatLng[] | null> {
   const [origin] = points;
   const destination = points.at(-1);
-  if (!origin || !destination || points.length < 2) return Promise.resolve(straightTrace(points));
+  if (!origin || !destination || points.length < 2) return Promise.resolve(null);
   const key = routeTraceKey(points);
   const cached = traces.get(key);
   if (cached) return cached;
@@ -70,15 +59,14 @@ export function traceRoute(points: readonly LatLng[]): Promise<RouteTrace> {
         region: 'MX',
       }),
     )
-    .then((result): RouteTrace => {
+    .then((result) => {
       const path = result.routes[0]?.overview_path ?? [];
-      if (path.length < 2) return straightTrace(points);
-      return { path: path.map((p) => ({ lat: p.lat(), lng: p.lng() })), kind: 'road' };
+      return path.length < 2 ? null : path.map((p) => ({ lat: p.lat(), lng: p.lng() }));
     })
     .catch(() => {
       // Not kept: a transient failure can be retried by the next screen.
       traces.delete(key);
-      return straightTrace(points);
+      return null;
     });
   traces.set(key, trace);
   return trace;

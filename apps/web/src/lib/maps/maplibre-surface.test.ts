@@ -9,11 +9,11 @@ const state = vi.hoisted(() => ({
 }));
 
 interface FakeMarker {
-  color?: string;
   at?: [number, number];
   removed: boolean;
   element: {
     title: string;
+    src?: string;
     attributes: Record<string, string>;
     setAttribute: (k: string, v: string) => void;
   };
@@ -105,12 +105,10 @@ vi.mock('maplibre-gl', () => {
   }
   class Marker {
     state: FakeMarker;
-    constructor({ color }: { color?: string }) {
-      const attributes: Record<string, string> = {};
+    constructor({ element }: { element: FakeMarker['element'] }) {
       this.state = {
-        color,
         removed: false,
-        element: { title: '', attributes, setAttribute: (k, v) => (attributes[k] = v) },
+        element,
       };
       state.markers.push(this.state);
     }
@@ -151,13 +149,20 @@ const { createMapLibreSurface } = await import('./maplibre-surface');
 
 // No DOM in these tests either: the one element the surface creates.
 interface FakeElement {
+  title: string;
+  attributes: Record<string, string>;
+  setAttribute: (k: string, v: string) => void;
   style: Record<string, string>;
   remove: () => void;
 }
 const inside: FakeElement[] = [];
 vi.stubGlobal('document', {
   createElement: (): FakeElement => {
+    const attributes: Record<string, string> = {};
     const element: FakeElement = {
+      title: '',
+      attributes,
+      setAttribute: (k, v) => void (attributes[k] = v),
       style: {},
       remove: () => void inside.splice(inside.indexOf(element), 1),
     };
@@ -242,16 +247,34 @@ describe('createMapLibreSurface (AWS2)', () => {
       }),
     ]);
     expect([...(map?.layers.values() ?? [])]).toEqual([
+      // A light edge under the road.
+      expect.objectContaining({ paint: { 'line-color': '#F0E8DA', 'line-width': 8 } }),
       expect.objectContaining({ paint: expect.objectContaining({ 'line-color': '#123456' }) }),
     ]);
     removeLine();
     expect(map?.sources.size).toBe(0);
     expect(map?.layers.size).toBe(0);
 
+    const removeDots = surface.addDots([MTY, GDL], { color: '#123456' });
+    expect([...(map?.layers.values() ?? [])]).toEqual([
+      expect.objectContaining({ type: 'circle' }),
+    ]);
+    expect([...(map?.sources.values() ?? [])]).toEqual([
+      expect.objectContaining({
+        data: expect.objectContaining({
+          geometry: expect.objectContaining({ type: 'MultiPoint' }),
+        }),
+      }),
+    ]);
+    removeDots();
+    expect(map?.layers.size).toBe(0);
+
     const removeMarker = surface.addMarker(GDL, { title: 'Guadalajara', highlight: true });
     const marker = state.markers[0];
     expect(marker?.at).toEqual([GDL.lng, GDL.lat]);
     expect(marker?.element.title).toBe('Guadalajara');
+    // An image: what darkens a page does not repaint it (X13).
+    expect(marker?.element.src).toMatch(/^data:image\/svg\+xml,/u);
     expect(marker?.element.attributes['aria-label']).toBe('Guadalajara');
     removeMarker();
     expect(marker?.removed).toBe(true);
@@ -264,7 +287,7 @@ describe('createMapLibreSurface (AWS2)', () => {
     expect(map?.handlers.get('click')).toEqual([]);
   });
 
-  it('fits every point with a margin and joins the points without a road service', async () => {
+  it('fits every point with a margin, and has no road of its own to join them with (X13)', async () => {
     const surface = await createMapLibreSurface(container, 'k', 'us-east-1', {});
     surface.fitBounds([MTY, GDL]);
     expect(state.maps[0]?.fitted).toEqual([
@@ -279,7 +302,7 @@ describe('createMapLibreSurface (AWS2)', () => {
         options: { padding: 48, maxZoom: 14, duration: 0 },
       },
     ]);
-    expect(await surface.traceRoute([MTY, GDL])).toEqual({ path: [MTY, GDL], kind: 'straight' });
+    expect(await surface.traceRoute([MTY, GDL])).toBeNull();
     surface.panTo(GDL);
     expect(state.maps[0]?.panned).toEqual([[GDL.lng, GDL.lat]]);
     expect(state.maps[0]?.controls).toEqual([{ options: { showCompass: false } }]);

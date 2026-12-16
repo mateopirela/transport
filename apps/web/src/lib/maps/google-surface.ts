@@ -41,16 +41,31 @@ export async function createGoogleSurface(
         marker.map = null;
       };
     },
-    addLine(path, { color, opacity, geodesic = false }) {
+    addLine(path, { color, opacity }) {
       const line = new google.maps.Polyline({
         map,
         path: [...path],
-        geodesic,
         strokeColor: color,
         strokeWeight: 4,
         ...(opacity === undefined ? {} : { strokeOpacity: opacity }),
       });
       return () => line.setMap(null);
+    },
+    addDots(points, { color }) {
+      const layer = new google.maps.Data({ map });
+      layer.setStyle({
+        clickable: false,
+        icon: {
+          path: google.maps.SymbolPath.CIRCLE,
+          scale: 4,
+          fillColor: color,
+          fillOpacity: 1,
+          strokeColor: mapColors.halo,
+          strokeWeight: 1.5,
+        },
+      });
+      for (const point of points) layer.add({ geometry: new google.maps.Data.Point(point) });
+      return () => layer.setMap(null);
     },
     fitBounds(points) {
       const bounds = new google.maps.LatLngBounds();

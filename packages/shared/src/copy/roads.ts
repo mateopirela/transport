@@ -144,7 +144,9 @@ export const roadsCopy = {
     unavailableHint: 'Puedes abrir la ruta asignada en Google Maps.',
     /** X9, the app without a map (Android without its key): the route drawn alone. */
     withoutStreets: 'Este mapa muestra el trazo de la ruta, sin calles.',
-    /** The key works but the road could not be traced: the points are joined by straight lines. */
+    /** A street map without a road to draw (X13): its points are never joined by straight lines. */
+    noRoad: 'Todavía no hay un trazo por carretera. El mapa solo marca los puntos.',
+    /** The app's drawing without streets: the points are joined by straight lines. */
     straightLines: 'Trazo aproximado: une los puntos de la ruta con líneas rectas.',
     /** Waze takes only a destination: it does not follow the corridor. */
     openWaze: 'Abrir en Waze',
@@ -169,9 +171,23 @@ export const roadsCopy = {
       `Casetas según ${truckPathProviderLabels[provider]}: ${formatMoney(cents)} · ${formatDate(at)}`,
   },
   /** Load detail, without a corridor: its route comes with the trip (X8, D31-E4). */
-  none: 'La ruta se calcula al asignar',
+  none: 'La ruta definitiva se calcula al asignar',
   noneHint:
-    'Cuando elijas camión y operador calculamos la ruta por carretera, con sus kilómetros y casetas.',
+    'Cuando elijas camión y operador calculamos la ruta del viaje por carretera, con sus kilómetros y casetas.',
+  /** The road of a load before it has a trip (X13, D31-E5). */
+  preview: {
+    loading: 'Calculando la ruta por carretera…',
+    unavailable:
+      'No pudimos trazar la ruta por carretera. El mapa solo marca la recolección y la entrega.',
+    /** "905 km por carretera · Casetas $1,120", or without the tolls when the provider gave none. */
+    summary: (km: string, tollsCents: number | null) =>
+      tollsCents === null
+        ? `${km} por carretera`
+        : `${km} por carretera · Casetas ${formatMoney(tollsCents)}`,
+    /** Whose figures they are, before anyone chose a truck. */
+    estimatedFor: (unit: string) =>
+      `Kilómetros y casetas estimados para el tipo de unidad que pide la carga (${unit}) y su peso. Con el camión que se asigne pueden cambiar.`,
+  },
   /** A trip whose road is not drawn yet, or never was (X8). */
   pending: {
     title: 'La ruta todavía no está disponible',
@@ -187,6 +203,9 @@ export const roadsCopy = {
   noData: 'Sin dato',
   tollsMissing: 'Faltan tarifas de algunos tramos; el total es un mínimo.',
   tollClass: (label: string) => `Tarifa de camión ${label}`,
+  /** The tolls of the catalog before the assignment (X13): for the unit the load asks for. */
+  estimateForLoad: (unit: string, axles: number) =>
+    `Estimado para el tipo de unidad que pide la carga: ${unit} (${axles} ejes). Con otro camión la tarifa puede cambiar.`,
   /** Which truck the tolls were estimated for (the unit the carrier would send). */
   estimateFor: (unit: string | null, axles: number) =>
     unit

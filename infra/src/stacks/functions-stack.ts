@@ -135,7 +135,8 @@ export class FunctionsStack extends Stack {
   readonly urls: Readonly<Record<string, lambda.FunctionUrl>>;
   readonly dataApiSecret: secretsmanager.Secret;
   readonly originSecret: secretsmanager.Secret;
-  readonly lambdaEndpoint: ec2.InterfaceVpcEndpoint;
+  /** None while the platform is idle (AWS30): there is no Aurora to use it. */
+  readonly lambdaEndpoint?: ec2.InterfaceVpcEndpoint;
 
   constructor(scope: Construct, id: string, props: FunctionsStackProps) {
     super(scope, id, props);
@@ -214,6 +215,8 @@ export class FunctionsStack extends Stack {
       stringValue: this.dataApiSecret.secretArn,
       description: 'Secret with the data API of the Lambda functions (AWS9)',
     });
+
+    if (config.idle) return;
 
     // Aurora (isolated subnets, no NAT) reaches Lambda only through this
     // endpoint. Its policy lets principals of this account invoke the cron

@@ -28,6 +28,16 @@ describe('resolveStageConfig', () => {
     }
   });
 
+  it('is idle only when asked', () => {
+    expect(resolveStageConfig('production').idle).toBeUndefined();
+    expect(resolveStageConfig('production', 'false').idle).toBeUndefined();
+    expect(resolveStageConfig('production', 'true')).toMatchObject({
+      stage: 'production',
+      idle: true,
+    });
+    expect(() => resolveStageConfig('staging', 'yes')).toThrow(/idle must be/);
+  });
+
   it('keeps staging cheaper than production', () => {
     expect(resolveStageConfig('staging').interfaceEndpointAzs).toBe(1);
     expect(resolveStageConfig('production').interfaceEndpointAzs).toBe(2);

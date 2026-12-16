@@ -198,7 +198,7 @@ Se agregó el 2026-12-16, a petición de Mateo ("el mapa con calles lo necesitam
 - **Llave:** `transport-<stage>-android`, solo `geo-maps:GetTile` y solo para la app ([release.md §7.6](release.md)).
 - **Variable propia:** `EXPO_PUBLIC_AWS_LOCATION_API_KEY_ANDROID`. No depende de `EXPO_PUBLIC_MAPS_PROVIDER`, que en producción sigue en `google`.
 - **iPhone no cambia:** su build no enlaza MapLibre y su JavaScript no lo carga.
-- **Teselas, medidas en el emulador (Monterrey → Guadalajara):** 3 por mapa en la página, 6 en un viaje en curso (tiene dos mapas), 5 al abrir la pantalla completa y unas 8 más al acercarse varias veces. Amazon no manda tiempo de caché, así que se piden otra vez cada vez que se abre el mapa. A 0.04 USD por cada 1,000, abrir 1,000 viajes en curso cuesta 0.24 USD, y 0.44 USD si en todos se abre la pantalla completa.
+- **Teselas, medidas en el emulador (Monterrey → Guadalajara):** 3 por mapa en la página, 6 en un viaje en curso (tiene dos mapas), 5 al abrir la pantalla completa y unas 39 más al acercarse hasta una calle. Amazon no manda tiempo de caché, así que se piden otra vez cada vez que se abre el mapa. A 0.04 USD por cada 1,000, abrir 1,000 viajes en curso cuesta 0.24 USD, 0.44 USD si en todos se abre la pantalla completa y 2 USD si además en todos se llega hasta una calle.
 - **Tamaño:** el APK para arm64 crece 12.4 MB (de 61.2 a 73.5), y el JavaScript, 0.1 MB.
 
 ---

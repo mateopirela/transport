@@ -32,6 +32,7 @@ Con EAS (cuando exista la cuenta): `eas build --profile development` (dispositiv
 - Transportista: crea su cuenta y después registra su empresa (`create_company`), que queda "en revisión".
 - Operador (D15): abre `transport://invite?code=…` (o escribe el código), crea su cuenta con el correo invitado y, al tener sesión, la app acepta la invitación (`accept_operator_invitation`, B04).
 - **Recuperar la contraseña (X9):** "¿Olvidaste tu contraseña?" abre `/recuperar` de la web (`EXPO_PUBLIC_SITE_URL`; sin ella no hay enlace). Los pasos dentro de la app (D49) siguen pendientes.
+- **Sin conexión (X10):** la app abre con el último perfil leído (`src/lib/profile-cache.ts`) y la sesión guardada aunque haya vencido (`src/lib/stored-session.ts`); el viaje sale de su copia en el teléfono y todo se lee otra vez al volver la señal.
 - Clientes y administradores ven un aviso para usar la web (D06).
 
 ## Alta del transportista y flota (B18)

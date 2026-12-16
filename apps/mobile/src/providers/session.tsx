@@ -7,6 +7,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -63,10 +64,6 @@ async function readProfile(client: Supabase, userId: string): Promise<ProfileAns
   if (!data || !phoneStatus) return { error: UNREADABLE };
   return { profile: toProfileDetails(data, phoneStatus) };
 }
-
-/** Never rejects: without a profile, not even a saved one, it shows "problem" with a retry. */
-const loadProfile = (client: Supabase, userId: string): Promise<ProfileState> =>
-  resolveProfile(userId, () => readProfile(client, userId), tripQueueStorage);
 
 /** How long Supabase may take to say who is signed in before the phone does. */
 const SESSION_PATIENCE_MS = 3_000;
@@ -148,20 +145,27 @@ export function SessionProvider({
 
   const userId = session?.user.id ?? null;
 
-  useEffect(() => {
+  // The last read asked for: an older one, or one of an account that left, is ignored (X10).
+  const lastRead = useRef(0);
+  const refreshProfile = useCallback(async () => {
     if (!userId) return;
-    let cancelled = false;
-    void loadProfile(client, userId).then((next) => {
-      if (!cancelled) setProfileState(next);
-    });
-    return () => {
-      cancelled = true;
+    lastRead.current += 1;
+    const read = lastRead.current;
+    const isCurrent = () => read === lastRead.current;
+    const show = (state: ProfileState) => {
+      if (isCurrent()) setProfileState(state);
     };
+    // Never rejects: without a profile, not even a saved one, it shows "problem" with a retry.
+    const load = () => readProfile(client, userId);
+    show(await resolveProfile(userId, load, tripQueueStorage, { onSaved: show, isCurrent }));
   }, [client, userId]);
 
-  const refreshProfile = useCallback(async () => {
-    if (userId) setProfileState(await loadProfile(client, userId));
-  }, [client, userId]);
+  useEffect(() => {
+    void refreshProfile();
+    return () => {
+      lastRead.current += 1;
+    };
+  }, [refreshProfile]);
 
   // Back with a connection: what could not be read, or came from the phone, is read again (X10).
   const waiting =

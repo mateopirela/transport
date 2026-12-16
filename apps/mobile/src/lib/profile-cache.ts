@@ -13,7 +13,6 @@ const KEY = 'transport.profile';
 
 /** How long the server may take before the saved profile opens the app. */
 const PATIENCE_MS = 8_000;
-const after = (ms: number) => new Promise<true>((resolve) => setTimeout(() => resolve(true), ms));
 
 const cached = z.object({
   userId: z.string(),
@@ -47,27 +46,42 @@ export type ProfileAnswer = { profile: ProfileDetails } | { error: unknown };
 /**
  * The profile of `userId`: the server's, saved for the next time; without a
  * connection, the one saved. A refusal, or an account without a profile, never
- * falls back to it. Never rejects.
+ * falls back to it. With a bad signal `onSaved` gets the saved one after a
+ * while, and the answer still counts when it comes. `isCurrent` says whether
+ * the account is still signed in: a late answer of another one is not saved.
+ * Never rejects.
  */
 export async function resolveProfile(
   userId: string,
   load: () => Promise<ProfileAnswer>,
   storage: AsyncStorageLike,
+  {
+    onSaved,
+    isCurrent = () => true,
+  }: { onSaved?: (state: ProfileState) => void; isCurrent?: () => boolean } = {},
 ): Promise<ProfileState> {
-  const pending = load().catch((error: unknown) => ({ error }));
-  const saved = () => savedProfile(userId, storage);
-  // A bad signal: the saved one opens the app; without one, there is only waiting.
-  const late = await Promise.race([pending.then(() => false), after(PATIENCE_MS)]);
-  const opened = late ? await saved() : null;
-  if (opened) return { userId, profile: opened, error: false, stale: true };
-  const answer = await pending;
+  const fromPhone = async (): Promise<ProfileState | null> => {
+    const profile = await savedProfile(userId, storage);
+    return profile && { userId, profile, error: false, stale: true };
+  };
+  let answered = false;
+  const timer = setTimeout(() => {
+    void fromPhone().then((state) => {
+      if (state && !answered) onSaved?.(state);
+    });
+  }, PATIENCE_MS);
+  const answer = await load().catch((error: unknown) => ({ error }));
+  answered = true;
+  clearTimeout(timer);
   if ('profile' in answer) {
-    const value = { userId, termsVersion: TERMS_VERSION, profile: answer.profile };
-    await storage.setItem(KEY, JSON.stringify(value)).catch(() => undefined);
+    if (isCurrent()) {
+      const value = { userId, termsVersion: TERMS_VERSION, profile: answer.profile };
+      await storage.setItem(KEY, JSON.stringify(value)).catch(() => undefined);
+    }
     return { userId, profile: answer.profile, error: false, stale: false };
   }
-  const profile = isRetryableError(answer.error) ? await saved() : null;
-  return { userId, profile, error: profile === null, stale: profile !== null };
+  const saved = isRetryableError(answer.error) ? await fromPhone() : null;
+  return saved ?? { userId, profile: null, error: true, stale: false };
 }
 
 async function savedProfile(

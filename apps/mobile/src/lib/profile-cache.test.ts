@@ -66,26 +66,35 @@ describe('the profile without a connection (X10)', () => {
     expect((await resolveProfile('u1', offline, storage)).error).toBe(true);
   });
 
-  it('opens the app when the server takes too long, only if there is one', async () => {
+  it('opens the app when the server takes too long, and still takes its answer', async () => {
     await resolveProfile('u1', answers, storage);
     vi.useFakeTimers();
     try {
-      const slow = () => new Promise<never>(() => undefined);
-      const opened = resolveProfile('u1', slow, storage);
-      await vi.advanceTimersByTimeAsync(8_000);
-      expect(await opened).toMatchObject({ profile, stale: true });
-
       let answer: (value: { profile: ProfileDetails }) => void = () => undefined;
-      const first = resolveProfile(
-        'u2',
-        () => new Promise((resolve) => (answer = resolve)),
-        storage,
-      );
+      const slow = () => new Promise<{ profile: ProfileDetails }>((resolve) => (answer = resolve));
+      const onSaved = vi.fn();
+      const reading = resolveProfile('u1', slow, storage, { onSaved });
+      await vi.advanceTimersByTimeAsync(7_000);
+      expect(onSaved).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(20_000);
-      answer({ profile });
-      expect(await first).toMatchObject({ profile, stale: false, error: false });
+      expect(onSaved).toHaveBeenCalledExactlyOnceWith({
+        userId: 'u1',
+        profile,
+        error: false,
+        stale: true,
+      });
+      const joined = { ...profile, companyId: 'c2' };
+      answer({ profile: joined });
+      expect(await reading).toMatchObject({ profile: joined, stale: false });
+      expect((await resolveProfile('u1', offline, storage)).profile).toEqual(joined);
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('is not replaced by a late answer of an account that left', async () => {
+    await resolveProfile('u2', answers, storage);
+    await resolveProfile('u1', answers, storage, { isCurrent: () => false });
+    expect((await resolveProfile('u2', offline, storage)).profile).toEqual(profile);
   });
 });

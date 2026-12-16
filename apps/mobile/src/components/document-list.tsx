@@ -21,7 +21,7 @@ import { z } from 'zod';
 
 import {
   pickDocument,
-  recoverDocument,
+  resumeDocument,
   uploadDocument,
   type PickOutcome,
   type PickSource,
@@ -30,6 +30,7 @@ import { ownerProgress, type CompanyContext } from '../lib/fleet-api';
 import { fleetErrorMessage } from '../lib/fleet-errors';
 import { validateForm } from '../lib/forms';
 import type { Supabase } from '../lib/supabase';
+import { isRetryableError } from '../lib/trip-queue';
 import { useSession } from '../providers/session';
 import type { IconName } from './icons';
 import { IneQrScanner } from './ine-qr-scanner';
@@ -143,34 +144,31 @@ export function DocumentList({
   const { session, profile } = useSession();
 
   // X9: Android may have ended the app while the camera or the gallery was
-  // open. The photo chosen then is sent when its list shows again.
-  const onRecovered = useEffectEvent(
-    async ({ picked, details }: { picked: PickOutcome; details: PickDetails }) => {
-      try {
-        if (picked.status === 'invalid') setProblem(documentFileIssueMessages[picked.issue]);
-        if (picked.status !== 'picked') return;
-        await uploadDocument(client, {
-          companyId: context.company.id,
-          ownerType: owner.type,
-          ownerId: owner.id,
-          requirementId: details.requirementId,
-          file: picked.file,
-          expiresOn: details.expiresOn ?? undefined,
-        });
-        setNotice(copy.uploaded);
-        await onChanged();
-      } catch (e) {
-        setProblem(fleetErrorMessage(e, fleetErrorCopy.uploadFailed));
-      }
-    },
-  );
+  // open. The photo chosen then is sent when its list shows again, and once
+  // more the next time if there was no connection.
+  const onRecovered = useEffectEvent(async (picked: PickOutcome, details: PickDetails) => {
+    if (picked.status === 'invalid') setProblem(documentFileIssueMessages[picked.issue]);
+    if (picked.status !== 'picked') return true;
+    try {
+      await uploadDocument(client, {
+        companyId: context.company.id,
+        ownerType: owner.type,
+        ownerId: owner.id,
+        requirementId: details.requirementId,
+        file: picked.file,
+        expiresOn: details.expiresOn ?? undefined,
+      });
+    } catch (e) {
+      setProblem(fleetErrorMessage(e, fleetErrorCopy.uploadFailed));
+      return !isRetryableError(e);
+    }
+    setNotice(copy.uploaded);
+    await onChanged().catch(() => undefined);
+    return true;
+  });
   const pendingOwner = readOnly ? null : pickOwner(owner);
   useEffect(() => {
-    if (!pendingOwner) return;
-    recoverDocument(pendingOwner, pickDetails).then(
-      (found) => found && onRecovered(found),
-      () => setProblem(fleetErrorCopy.uploadFailed),
-    );
+    if (pendingOwner) void resumeDocument(pendingOwner, pickDetails, onRecovered);
   }, [pendingOwner]);
 
   const progress = ownerProgress(context, owner).filter(

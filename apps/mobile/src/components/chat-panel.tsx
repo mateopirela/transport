@@ -25,7 +25,7 @@ import {
   watchMessages,
   type OutgoingAttachment,
 } from '../lib/chat-api';
-import { recoverChatPhoto, takeChatPhoto, type ChatPhotoOutcome } from '../lib/evidence-api';
+import { resumeChatPhoto, takeChatPhoto, type ChatPhotoOutcome } from '../lib/evidence-api';
 import { currentPosition } from '../lib/location';
 import type { Supabase } from '../lib/supabase';
 import { useSession } from '../providers/session';
@@ -194,45 +194,47 @@ export function ChatPanel({
         await deliverReport('photo', pending);
         return;
       }
-      await deliverPhoto(await takeChatPhoto(conversationId));
+      const messageId = randomUUID();
+      await deliverPhoto(await takeChatPhoto(conversationId, messageId), messageId);
     } finally {
       setBusy(null);
     }
   }
 
-  /** Uploads a photo and sends its message, or says why there is none. */
-  async function deliverPhoto(photo: ChatPhotoOutcome) {
-    if (photo.status === 'cancelled') return;
+  /** Uploads a photo and sends its message, or says why not; true once it was sent. */
+  async function deliverPhoto(photo: ChatPhotoOutcome, messageId: string): Promise<boolean> {
+    if (photo.status === 'cancelled') return false;
     if (photo.status !== 'captured') {
       setProblem(
         photo.status === 'denied'
           ? internalChatCopy.errors.cameraDenied
           : internalChatCopy.errors.photo,
       );
-      return;
+      return false;
     }
     let attachment: OutgoingAttachment;
     try {
       attachment = await uploadChatPhoto(client, conversationId, photo.uri);
     } catch {
       setProblem(internalChatCopy.errors.photo);
-      return;
+      return false;
     }
-    await deliverReport('photo', { id: randomUUID(), body: null, attachments: [attachment] });
+    await deliverReport('photo', { id: messageId, body: null, attachments: [attachment] });
+    return pendingReports.current.photo === null;
   }
 
   // X9: Android may have ended the app while the camera was open: the photo
   // taken then goes out when the chat shows again.
-  const onRecovered = useEffectEvent(async (photo: ChatPhotoOutcome) => {
+  const onRecovered = useEffectEvent(async (photo: ChatPhotoOutcome, messageId: string) => {
     setBusy('photo');
     try {
-      await deliverPhoto(photo);
+      return await deliverPhoto(photo, messageId);
     } finally {
       setBusy(null);
     }
   });
   useEffect(() => {
-    void recoverChatPhoto(conversationId).then((photo) => photo && onRecovered(photo));
+    void resumeChatPhoto(conversationId, onRecovered);
   }, [conversationId]);
 
   async function sendLocation() {

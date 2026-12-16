@@ -5,6 +5,7 @@ import { Platform } from 'react-native';
 import { z } from 'zod';
 
 import { tripQueueStorage } from './secure-store';
+import { supabase } from './supabase';
 
 // Android may end the app while the camera or the gallery is open, to free
 // memory (X9). The photo is not lost: expo-image-picker hands it over once the
@@ -20,17 +21,29 @@ const PICKER_FOLDER = 'ImagePicker';
 /** An older one is dropped: nobody expects that photo to appear any more. */
 const MAX_AGE_MS = 60 * 60 * 1000;
 
+const photoAsset = z.object({ uri: z.string(), width: z.number(), height: z.number() });
+type PhotoAsset = z.output<typeof photoAsset>;
+
 const stored = z.object({
+  /** The account that opened the picker: nobody else on this phone gets its photo. */
+  userId: z.string(),
   /** Which screen asked, and for what: e.g. `evidence:<trip>`. */
   owner: z.string(),
   /** When the picker opened. */
   openedAt: z.iso.datetime({ offset: true }),
   /** What that screen needs to finish; it checks it again (`details`). */
   details: z.unknown(),
+  /** The photo, once it was found and while it is not done with. */
+  asset: photoAsset.optional(),
 });
 
+async function currentUserId(): Promise<string | null> {
+  const session = await supabase?.auth.getSession();
+  return session?.data.session?.user.id ?? null;
+}
+
 export interface RecoveredPick<T> {
-  asset: ImagePicker.ImagePickerAsset;
+  asset: PhotoAsset;
   openedAt: string;
   details: T;
 }
@@ -42,9 +55,13 @@ export async function withPendingPick<T>(
   open: () => Promise<T>,
 ): Promise<T> {
   if (Platform.OS !== 'android') return open();
-  const value = JSON.stringify({ owner, openedAt: new Date().toISOString(), details });
-  // Without it the photo is still taken; only a restart would lose it.
-  await tripQueueStorage.setItem(KEY, value).catch(() => undefined);
+  try {
+    const userId = await currentUserId();
+    const value = { userId, owner, openedAt: new Date().toISOString(), details };
+    await tripQueueStorage.setItem(KEY, JSON.stringify(value));
+  } catch {
+    // Without it the photo is still taken; only a restart would lose it.
+  }
   try {
     return await open();
   } finally {
@@ -56,7 +73,7 @@ export async function withPendingPick<T>(
  * The photo the camera wrote since `openedAt`, or null. A camera that was
  * closed without a photo leaves an empty file.
  */
-async function cameraFile(openedAt: number): Promise<ImagePicker.ImagePickerAsset | null> {
+async function cameraFile(openedAt: number): Promise<PhotoAsset | null> {
   const folder = new Directory(Paths.cache, PICKER_FOLDER);
   if (!folder.exists) return null;
   const writtenAt = (file: LocalFile) => file.modificationTime ?? 0;
@@ -67,36 +84,63 @@ async function cameraFile(openedAt: number): Promise<ImagePicker.ImagePickerAsse
     .sort((a, b) => writtenAt(b) - writtenAt(a));
   if (!photo) return null;
   const { width, height } = await ImageManipulator.manipulate(photo.uri).renderAsync();
-  return { uri: photo.uri, width, height, type: 'image', mimeType: 'image/jpeg' };
+  return { uri: photo.uri, width, height };
 }
 
+/** Owners whose photo is being finished now, so two effects never send it twice. */
+const resuming = new Set<string>();
+
 /**
- * The photo of `owner` that was taken when Android ended the app, or null.
- * Each one is handed over once. Never throws.
+ * Finishes the photo of `owner` that was taken when Android ended the app, if
+ * there is one: `finish` gets it and answers whether it is done with it (kept,
+ * sent or refused for good). Otherwise, such as without a connection, it stays
+ * for the next time the screen shows. Never throws.
  */
-export async function recoverPick<T>(
+export async function resumePick<T>(
   owner: string,
   details: z.ZodType<T>,
-): Promise<RecoveredPick<T> | null> {
-  if (Platform.OS !== 'android') return null;
+  finish: (pick: RecoveredPick<T>) => Promise<boolean>,
+): Promise<void> {
+  if (Platform.OS !== 'android' || resuming.has(owner)) return;
+  resuming.add(owner);
   try {
     const raw = await tripQueueStorage.getItem(KEY);
-    if (!raw) return null;
-    const pick = stored.safeParse(JSON.parse(raw) as unknown);
-    if (pick.success && pick.data.owner !== owner) {
-      // Another screen's: it waits for it, unless it is too old by now.
-      if (Date.now() - Date.parse(pick.data.openedAt) <= MAX_AGE_MS) return null;
+    if (!raw) return;
+    const parsed = stored.safeParse(JSON.parse(raw) as unknown);
+    const pick = parsed.success ? parsed.data : null;
+    if (!pick || Date.now() - Date.parse(pick.openedAt) > MAX_AGE_MS) {
+      await tripQueueStorage.removeItem(KEY);
+      return;
     }
-    await tripQueueStorage.removeItem(KEY);
-    if (!pick.success || pick.data.owner !== owner) return null;
-    if (Date.now() - Date.parse(pick.data.openedAt) > MAX_AGE_MS) return null;
-    const known = details.safeParse(pick.data.details);
-    if (!known.success) return null;
-    const result = await ImagePicker.getPendingResultAsync();
-    const handed = result && 'assets' in result && !result.canceled ? result.assets[0] : undefined;
-    const asset = handed ?? (await cameraFile(Date.parse(pick.data.openedAt)));
-    return asset ? { asset, openedAt: pick.data.openedAt, details: known.data } : null;
+    // Another screen's, or of another account of this phone: never theirs.
+    if (pick.owner !== owner || pick.userId !== (await currentUserId())) return;
+    const known = details.safeParse(pick.details);
+    const asset = known.success ? (pick.asset ?? (await findPhoto(pick.openedAt))) : null;
+    if (!known.success || !asset) {
+      await tripQueueStorage.removeItem(KEY);
+      return;
+    }
+    // expo-image-picker hands it over only once: kept for another attempt.
+    if (!pick.asset) await tripQueueStorage.setItem(KEY, JSON.stringify({ ...pick, asset }));
+    const done = await finish({ asset, openedAt: pick.openedAt, details: known.data });
+    // A photo asked for meanwhile wrote its own.
+    if (done && (await openedAtNow()) === pick.openedAt) await tripQueueStorage.removeItem(KEY);
   } catch {
-    return null;
+    // It stays for the next time, until it is too old.
+  } finally {
+    resuming.delete(owner);
   }
+}
+
+async function findPhoto(openedAt: string): Promise<PhotoAsset | null> {
+  const result = await ImagePicker.getPendingResultAsync();
+  const handed = result && 'assets' in result && !result.canceled ? result.assets[0] : undefined;
+  if (!handed) return cameraFile(Date.parse(openedAt));
+  return { uri: handed.uri, width: handed.width, height: handed.height };
+}
+
+async function openedAtNow(): Promise<string | null> {
+  const raw = await tripQueueStorage.getItem(KEY);
+  const pick = raw ? stored.safeParse(JSON.parse(raw) as unknown) : null;
+  return pick?.success ? pick.data.openedAt : null;
 }

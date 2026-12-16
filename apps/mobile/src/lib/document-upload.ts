@@ -15,7 +15,7 @@ import { FAKE_PHOTO_SIZE, fakePhotoBase64, isFakeCameraEnabled } from './e2e-cam
 import { photoResize } from './fleet-forms';
 import type { Supabase } from './supabase';
 import { fileStorage } from './file-storage';
-import { recoverPick, withPendingPick } from './pending-pick';
+import { resumePick, withPendingPick } from './pending-pick';
 import type { z } from 'zod';
 
 // Picking, compressing and uploading a document from the phone (B18). Photos
@@ -60,7 +60,9 @@ export function fakeCameraAsset(): ImagePicker.ImagePickerAsset {
 }
 
 /** Resizes and re-encodes a photo as JPEG in the cache (also used for trip evidence, B23). */
-export async function compressPhoto(asset: ImagePicker.ImagePickerAsset): Promise<PickedFile> {
+export async function compressPhoto(
+  asset: Pick<ImagePicker.ImagePickerAsset, 'uri' | 'width' | 'height' | 'fileName'>,
+): Promise<PickedFile> {
   const context = ImageManipulator.manipulate(asset.uri);
   const resize = photoResize(asset.width, asset.height);
   if (resize) context.resize(resize);
@@ -133,7 +135,7 @@ function checked(file: PickedFile, check: FileCheck): PickOutcome {
 /**
  * Lets the user pick a photo or a PDF and checks it with `check` (the
  * `documents` bucket rules unless another bucket's are given). `purpose`
- * brings a photo back if Android ends the app meanwhile (recoverDocument).
+ * brings a photo back if Android ends the app meanwhile (resumeDocument).
  */
 export function pickDocument(
   source: PickSource,
@@ -144,17 +146,19 @@ export function pickDocument(
 }
 
 /**
- * The photo picked for `owner` when Android ended the app with the camera or
- * the gallery open (X9), with what it was for; null when there is none.
+ * Finishes the photo picked for `owner` when Android ended the app with the
+ * camera or the gallery open (X9): `finish` gets it with what it was for, and
+ * answers whether it is done with it (resumePick).
  */
-export async function recoverDocument<T>(
+export function resumeDocument<T>(
   owner: string,
   details: z.ZodType<T>,
+  finish: (picked: PickOutcome, details: T) => Promise<boolean>,
   check: FileCheck = documentFileIssue,
-): Promise<{ picked: PickOutcome; details: T } | null> {
-  const pick = await recoverPick(owner, details);
-  if (!pick) return null;
-  return { picked: checked(await compressPhoto(pick.asset), check), details: pick.details };
+): Promise<void> {
+  return resumePick(owner, details, async (pick) =>
+    finish(checked(await compressPhoto(pick.asset), check), pick.details),
+  );
 }
 
 /**

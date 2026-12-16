@@ -14,7 +14,7 @@ import {
   type QueuedPhoto,
 } from './evidence-queue';
 import { currentPosition, type PositionResult } from './location';
-import { recoverPick, withPendingPick } from './pending-pick';
+import { resumePick, withPendingPick } from './pending-pick';
 import type { Supabase } from './supabase';
 import { fileStorage } from './file-storage';
 
@@ -75,11 +75,18 @@ export type ChatPhotoOutcome =
  * evidence (the stand-in camera in E2E builds), compressed to a JPEG in the
  * cache. Never throws.
  */
-export async function takeChatPhoto(conversationId: string): Promise<ChatPhotoOutcome> {
+export async function takeChatPhoto(
+  conversationId: string,
+  messageId: string,
+): Promise<ChatPhotoOutcome> {
   try {
     const permission = await ImagePicker.requestCameraPermissionsAsync();
     if (!permission.granted) return { status: 'denied' };
-    const asset = await withPendingPick(chatOwner(conversationId), null, takeCameraPhoto);
+    const asset = await withPendingPick(
+      chatOwner(conversationId),
+      { messageId } satisfies z.output<typeof chatDetails>,
+      takeCameraPhoto,
+    );
     if (!asset) return { status: 'cancelled' };
     const compressed = await compressPhoto(asset);
     return { status: 'captured', uri: compressed.uri };
@@ -90,15 +97,20 @@ export async function takeChatPhoto(conversationId: string): Promise<ChatPhotoOu
 
 const chatOwner = (conversationId: string) => `chat:${conversationId}`;
 
-/** The chat photo taken when Android ended the app with the camera open (X9), or null. */
-export async function recoverChatPhoto(conversationId: string): Promise<ChatPhotoOutcome | null> {
-  const pick = await recoverPick(chatOwner(conversationId), z.null());
-  if (!pick) return null;
-  try {
-    return { status: 'captured', uri: (await compressPhoto(pick.asset)).uri };
-  } catch {
-    return { status: 'failed' };
-  }
+/** What a chat photo keeps: the id of its message, so a repeated one is the same (send_message). */
+const chatDetails = z.object({ messageId: z.uuid() });
+
+/**
+ * Finishes the chat photo taken when Android ended the app with the camera
+ * open (X9); `finish` answers whether its message went (resumePick).
+ */
+export function resumeChatPhoto(
+  conversationId: string,
+  finish: (photo: ChatPhotoOutcome, messageId: string) => Promise<boolean>,
+): Promise<void> {
+  return resumePick(chatOwner(conversationId), chatDetails, async ({ asset, details }) =>
+    finish({ status: 'captured', uri: (await compressPhoto(asset)).uri }, details.messageId),
+  );
 }
 
 export type CaptureOutcome =
@@ -162,14 +174,18 @@ type CaptureDetails = z.output<typeof captureDetails>;
 const pendingOwner = (tripId: string) => `evidence:${tripId}`;
 
 /**
- * The photo of a trip taken when Android ended the app with the camera open
- * (X9), ready for the queue, with the incident it belongs to; null when there
- * is none. Its time is when the file was written, not when the app came back.
+ * Finishes the photo of a trip taken when Android ended the app with the
+ * camera open (X9): `finish` gets it ready for the queue, with the incident it
+ * belongs to, and answers whether the queue has it (resumePick). Its time is
+ * when the file was written, not when the app came back.
  */
-export async function recoverPhoto(tripId: string): Promise<CaptureOutcome | null> {
-  const pick = await recoverPick(pendingOwner(tripId), captureDetails);
-  if (!pick) return null;
-  return keepPhoto(tripId, pick.details, pick.asset, writtenAt(pick.asset.uri, pick.openedAt));
+export function resumePhoto(
+  tripId: string,
+  finish: (outcome: CaptureOutcome) => Promise<boolean>,
+): Promise<void> {
+  return resumePick(pendingOwner(tripId), captureDetails, async ({ asset, openedAt, details }) =>
+    finish(await keepPhoto(tripId, details, asset, writtenAt(asset.uri, openedAt))),
+  );
 }
 
 /** When a file was written, as long as it is after `openedAt`; else now. */
@@ -189,7 +205,7 @@ function writtenAt(uri: string, openedAt: string): string {
 async function keepPhoto(
   tripId: string,
   { stage, incidentId, incidentKey, position }: CaptureDetails,
-  asset: ImagePicker.ImagePickerAsset,
+  asset: Parameters<typeof compressPhoto>[0],
   capturedAt: string,
 ): Promise<CaptureOutcome> {
   try {

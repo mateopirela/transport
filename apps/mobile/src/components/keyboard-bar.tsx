@@ -5,25 +5,28 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BottomBar } from './ui';
 
 /**
- * How far the keyboard covers the bottom of the screen on iOS, past the
- * phone's own bottom inset (0 while it is hidden). Android resizes the window
- * for the keyboard by itself, so there it is always 0.
+ * How far the keyboard covers the bottom of the screen, past the phone's own
+ * bottom inset (0 while it is hidden). Android draws the app edge to edge and
+ * no longer resizes its window for the keyboard (X9): it says the height once
+ * the keyboard is up, already without that inset.
  */
 export function useKeyboardOverlap(): number {
+  const ios = Platform.OS === 'ios';
   const insets = useSafeAreaInsets();
   const [height, setHeight] = useState(0);
   useEffect(() => {
-    if (Platform.OS !== 'ios') return undefined;
-    const show = Keyboard.addListener('keyboardWillShow', (event) =>
+    const show = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', (event) =>
       setHeight(event.endCoordinates.height),
     );
-    const hide = Keyboard.addListener('keyboardWillHide', () => setHeight(0));
+    const hide = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () =>
+      setHeight(0),
+    );
     return () => {
       show.remove();
       hide.remove();
     };
-  }, []);
-  return Math.max(height - insets.bottom, 0);
+  }, [ios]);
+  return Math.max(ios ? height - insets.bottom : height, 0);
 }
 
 /**

@@ -100,7 +100,7 @@ import {
   SectionHeader,
 } from '../../components/ui';
 import { nextStep, stepDetails } from '../../lib/next-step';
-import { capturePhoto, photoUri, recoverPhoto, type CaptureOutcome } from '../../lib/evidence-api';
+import { capturePhoto, photoUri, resumePhoto, type CaptureOutcome } from '../../lib/evidence-api';
 import {
   incidentPhotoCount,
   isLoadPhotoNext,
@@ -647,14 +647,14 @@ function TripView({
 
   // X9: Android may have ended the app while the camera was open; the photo
   // taken then joins the queue as if the app had never closed.
-  const onRecovered = useEffectEvent((outcome: CaptureOutcome) => {
+  const onRecovered = useEffectEvent(async (outcome: CaptureOutcome) => {
     const ofIncident = outcome.status === 'captured' && outcome.photo.stage === 'incident';
-    void finishPhoto(outcome, ofIncident ? setIncidentMessage : setPhotoMessage);
+    await finishPhoto(outcome, ofIncident ? setIncidentMessage : setPhotoMessage);
+    // From the queue on, its own retries take over.
+    return outcome.status === 'captured';
   });
   useEffect(() => {
-    void recoverPhoto(trip.id).then((outcome) => {
-      if (outcome) onRecovered(outcome);
-    });
+    void resumePhoto(trip.id, onRecovered);
   }, [trip.id]);
 
   /** Asks in a sheet before a status step; the step runs once the operator confirms. */

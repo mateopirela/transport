@@ -22,7 +22,7 @@ import { DocumentList } from './document-list';
 
 const native = vi.hoisted(() => ({ isDevice: true, granted: true }));
 const uploadDocument = vi.hoisted(() => vi.fn());
-const recoverDocument = vi.hoisted(() => vi.fn());
+const resumeDocument = vi.hoisted(() => vi.fn());
 let role: UserRole = 'manager';
 
 vi.mock('expo-device', () => ({
@@ -39,7 +39,7 @@ vi.mock('expo-camera', () => ({
 }));
 vi.mock('../lib/document-upload', () => ({
   pickDocument: async () => ({ status: 'picked', file: {} }),
-  recoverDocument,
+  resumeDocument,
   uploadDocument,
 }));
 vi.mock('../lib/fleet-api', async () => {
@@ -77,8 +77,8 @@ beforeEach(() => {
   rpc.mockResolvedValue({ error: null });
   uploadDocument.mockReset();
   uploadDocument.mockResolvedValue('doc-new');
-  recoverDocument.mockReset();
-  recoverDocument.mockResolvedValue(null);
+  resumeDocument.mockReset();
+  resumeDocument.mockResolvedValue(undefined);
   onChanged.mockClear();
 });
 afterEach(() => {
@@ -160,22 +160,44 @@ const scan = (root: ReactTestInstance, data: string) =>
   act(async () => (camera(root)[0] as ReactTestInstance).props.onBarcodeScanned({ data }));
 
 describe('a document whose photo was taken while Android ended the app (X9)', () => {
+  const photo = { uri: 'file:///photo.jpg' };
+  /** Hands the photo to the list, as resumeDocument does, and keeps what it answers. */
+  function resumed() {
+    const answers: unknown[] = [];
+    resumeDocument.mockImplementation(
+      async (_owner: string, _details: unknown, use: (...args: unknown[]) => Promise<unknown>) => {
+        const details = { requirementId: 'req-ine', expiresOn: null };
+        answers.push(await use({ status: 'picked', file: photo }, details));
+      },
+    );
+    return answers;
+  }
+
   it('is sent when its list shows again, for the document it was taken for', async () => {
-    recoverDocument.mockResolvedValue({
-      picked: { status: 'picked', file: { uri: 'file:///photo.jpg' } },
-      details: { requirementId: 'req-ine', expiresOn: null },
-    });
+    const answers = resumed();
     const root = await render([]);
-    expect(recoverDocument).toHaveBeenCalledWith('document:company:c1', expect.anything());
+    expect(resumeDocument.mock.calls[0]?.[0]).toBe('document:company:c1');
     expect(uploadDocument).toHaveBeenCalledTimes(1);
     expect(uploadDocument.mock.calls[0]?.[1]).toMatchObject({
       ownerType: 'company',
       ownerId: 'c1',
       requirementId: 'req-ine',
-      file: { uri: 'file:///photo.jpg' },
+      file: photo,
     });
     expect(texts(root)).toContain(fleetCopy.documents.uploaded);
     expect(onChanged).toHaveBeenCalledTimes(1);
+    expect(answers).toEqual([true]);
+  });
+
+  it('is kept for the next time without a connection, and not once it is refused', async () => {
+    const answers = resumed();
+    uploadDocument.mockRejectedValueOnce(new TypeError('Network request failed'));
+    const root = await render([]);
+    expect(texts(root)).not.toContain(fleetCopy.documents.uploaded);
+    act(() => renderer?.unmount());
+    uploadDocument.mockRejectedValueOnce({ code: '42501', message: 'not allowed' });
+    await render([]);
+    expect(answers).toEqual([false, true]);
   });
 });
 

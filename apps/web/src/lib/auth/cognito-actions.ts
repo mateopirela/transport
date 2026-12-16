@@ -102,8 +102,11 @@ export async function confirmCognitoPasswordReset(
   const follow = await afterCognitoSignIn(access.client, outcome.session);
   if (follow.status === 'company_failed') redirect(completeCompanyPath(follow.error));
   if (follow.status === 'sync_failed') {
+    // The password is already the new one and its code is spent: staying here
+    // would show "ask for the code first" (the cookie is gone). They sign in
+    // with it, and that screen says what failed.
     await access.sessions.clear();
-    return { error: authErrors.generic };
+    redirect(paths.signIn);
   }
   redirect('/');
 }

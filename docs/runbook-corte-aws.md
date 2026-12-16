@@ -20,17 +20,17 @@ Herramientas:
 | ~~2~~ | ~~Que `trip-route-path`, `shared-document-url`, `validate-carrier-cfdi` e `issue-client-cfdi` acepten el token de Cognito~~ Hecho en AWS21 | | Deploy AWS del 2026-12-15 las prueba con una sesión real, y el ensayo desde sus pantallas | |
 | ~~3~~ | ~~Aceptar una invitación con Cognito~~ Hecho en AWS22 | | Las tres pruebas de invitaciones pasan en el ensayo | |
 | ~~4~~ | ~~Una corrida de `dispatch-notifications` contra Aurora~~ Hecho | | Log de la Lambda en staging: el último 503 es de las 15:13 UTC del 2026-12-15 y desde las 15:14 todas las corridas responden 200. Los correos salen simulados porque su secreto no tiene proveedor (bloqueo 8) | |
-| 5 | Repetir la copia con datos reales (§3.2). Los despliegues viejos de la web de staging ya están cerrados (2026-12-15) | La copia real se probó el 2026-12-14, antes de AWS12 a AWS22 | `scripts/amplify-web-closed.sh transport-web`: las 54 direcciones están cerradas | |
+| ~~5~~ | ~~Repetir la copia con datos reales (§3.2)~~ Hecho | | [Corrida 49628201027](https://github.com/mateopirela/transport/actions/runs/49628201027) del 2026-12-15, en 4 min: 19 cuentas, 34 cargas, 15 viajes y 4 archivos; 0 tokens de push en staging. Después se volvió a copiar la seed | |
 | ~~6~~ | ~~Correr Deploy AWS con `production`~~ Hecho | | [Corrida 49604271084](https://github.com/mateopirela/transport/actions/runs/49604271084) del 2026-12-15: stacks y web en verde, en `https://transport.amplify.app`. Si después hay cambios en `main`, se repite antes del corte | |
 | 7 | Decidir qué reciben los testers con el APK viejo (§0.2) | Su app deja de guardar cambios en T-0 | | Mateo |
-| 8 | Llenar en producción el secreto de `dispatch-notifications` (correo), §2 paso 5. El de `trip-route-path` (mapas) quedó lleno el 2026-12-15 en las dos cuentas | No saldrían los correos de aviso. Nada se cae | En staging los correos salen simulados. En `transport-prod` ese secreto sigue como lo creó el stack | Mateo |
+| 8 | Llenar en producción el secreto de `dispatch-notifications` (correo), §2 paso 5. Necesita un dominio propio en Resend y todavía no hay. **No bloquea el corte** | No salen los correos de aviso; los avisos dentro de la plataforma siguen. Nada se cae | En `transport-prod` ese secreto sigue como lo creó el stack | Mateo, cuando haya dominio |
 
 ### Orden para poder agendar
 
 1. ~~Cerrar los despliegues viejos de staging~~ Hecho el 2026-12-15.
-2. Correr la copia con datos reales en staging y enseguida la de la seed (§3.2).
+2. ~~Correr la copia con datos reales en staging y enseguida la de la seed (§3.2)~~ Hecho el 2026-12-15.
 3. ~~Correr Deploy AWS con `production` (§2 paso 4)~~ Hecho el 2026-12-15.
-4. Llenar los secretos de `transport-prod` (§2 paso 5) y crear en Cognito las cuentas del admin y de Logística (§2 paso 6).
+4. ~~Llenar los secretos de mapas y de Supabase en `transport-prod` y crear en Cognito las cuentas del admin y de Logística (§2 pasos 5 y 6)~~ Hecho el 2026-12-15. El correo espera al dominio (bloqueo 8).
 5. Decidir qué reciben los testers (§0.2) y, si es la app nueva, sacar la build (§2 paso 8).
 
 Con eso se fija la ventana con JP (§1).
@@ -115,9 +115,9 @@ Cada paso con su comprobación. Lo que dice "Mateo" necesita credenciales que so
 5. Mateo, en la cuenta `transport-prod`: secretos de los stacks como en staging (`SupabaseMigrationSecret` con la URL y la llave anon del Supabase de producción, para que las cuentas se muevan al iniciar sesión; secretos de las Lambdas; llaves de Amazon Location), salida del sandbox de SMS y suscripción a las alarmas (release.md §7.4 a §7.10). Lo que el ensayo mostró que es fácil olvidar:
    - `TripRoutePathSecret…`: `"MAPS_PROVIDER": "aws"` y `"AWS_LOCATION_API_KEY"` con la llave `transport-production-server`. Sin ellos la función responde bien y el viaje se queda con el trazo aproximado. Hecho en las dos cuentas el 2026-12-15; el ensayo (§3.1) falla si el trazo no sale de Amazon Location.
    - `DispatchNotificationsSecret…`: `EMAIL_PROVIDER_API_KEY`, `EMAIL_FROM` y `"SITE_URL": "https://transport.amplify.app"`. Sin los dos primeros los correos de aviso solo se registran en el log.
-   - `SupabaseMigrationSecret…`: se llenó el 2026-12-14, antes de AWS12. Revisar que tenga también `serviceRoleKey`; sin ella nadie puede registrarse ni recuperar una cuenta que no se ha movido.
+   - `SupabaseMigrationSecret…`: necesita `url`, `anonKey` y `serviceRoleKey` (la llave *legacy* `service_role`, que es un JWT); sin la última nadie puede registrarse ni recuperar una cuenta que no se ha movido. Se guardó completo el 2026-12-15. Falta verlo funcionar con una cuenta real.
 
-6. Admin y Logística (D46): sus cuentas tienen TOTP en Supabase y el trigger no las migra (release.md §7.6). Mateo las crea en Cognito con `aws cognito-idp admin-create-user --user-pool-id <pool> --username <correo> --message-action SUPPRESS --user-attributes Name=email,Value=<correo> Name=email_verified,Value=true Name=custom:app_user_id,Value=<id de Supabase>`; cada uno entra con la recuperación de contraseña de Cognito y da de alta su TOTP en `/segundo-factor`. Comprobación: `admin_list_users` responde con `aal2` y no con `aal1`.
+6. Admin y Logística (D46): sus cuentas tienen TOTP en Supabase y el trigger no las migra (release.md §7.6). Mateo las crea en Cognito con `aws cognito-idp admin-create-user --user-pool-id <pool> --username <correo> --message-action SUPPRESS --user-attributes Name=email,Value=<correo> Name=email_verified,Value=true Name=custom:app_user_id,Value=<id de Supabase>`. Así la cuenta queda en `FORCE_CHANGE_PASSWORD` y Cognito **no le manda el código de recuperación** (la pantalla dice que sí, porque los clientes ocultan los errores de cuentas): hay que pasarla a `CONFIRMED` con `aws cognito-idp admin-set-user-password --permanent` y una contraseña al azar que nadie guarda. Después cada uno entra con la recuperación de contraseña y da de alta su TOTP en `/segundo-factor`. Las dos cuentas de producción ya están en `CONFIRMED` (2026-12-16) y al admin le llegó el código. Comprobación: `admin_list_users` responde con `aal2` y no con `aal1`.
 
 7. Ensayo con datos reales en staging (§3.2), con tiempo medido.
 
@@ -149,7 +149,7 @@ Después del ensayo la base de staging queda con la seed y lo que escribieron la
 
 Igual, con `source = supabase`, `environment = staging`. Copia producción a staging en solo lectura; no corre E2E (las cuentas reales no tienen usuario de Cognito hasta que entran). Sirve para medir el tiempo de la copia y revisar conteos. Ojo: la web de staging en Amplify queda con datos reales; pide usuario y contraseña desde AWS16 (release.md §7.5; la copia se detiene si no los pide). Al terminar, volver a copiar la seed.
 
-Corrió una vez, el 2026-12-14 (§10), antes de la contraseña de AWS16. Ni AWS18 ni AWS23 la repitieron, porque había direcciones de `transport-web` abiertas; se cerraron el 2026-12-15.
+Corrió el 2026-12-14 y otra vez el 2026-12-15, ya con las direcciones viejas de `transport-web` cerradas (§10).
 
 Antes de leer nada del origen, el workflow lista todos los entornos y despliegues de esa app y pide `/login` a cada dirección sin contraseña ([amplify-web-closed.sh](../scripts/amplify-web-closed.sh)). Solo sigue si todas responden 401, 403, 404 o 410, o mandan al acceso de IAM Identity Center. Para saber si siguen cerradas sin copiar nada: `AWS_PROFILE=transport-staging bash scripts/amplify-web-closed.sh transport-web`. El control de acceso de Amplify responde 403 o un 302 hacia ese acceso; cualquier otra redirección cuenta como abierta (AWS27).
 
@@ -293,7 +293,7 @@ Lo que dejaron pendiente los PR #146 a #159, agrupado. "Corte" quiere decir que 
 
 | Pendiente | Para quién |
 | --- | --- |
-| Repetir el ensayo con datos reales (§3.2). Corrió el 2026-12-14; antes de repetirlo hay que cerrar los despliegues viejos de staging | Mateo |
+| ~~Repetir el ensayo con datos reales (§3.2)~~ Hecho el 2026-12-15 | |
 | Copia de regreso automatizada (Aurora a Supabase) | Seguimiento |
 | ~~E2E del admin con TOTP en Cognito y de escrituras (chat en tiempo real, subida de archivos) en el ensayo~~ Hecho en AWS18; todas pasan desde AWS20 | AWS18 |
 | Que `dump-source.sh` pueda tomar `pg_read_all_data` y `bypassrls` en Supabase (§2 paso 1) | Por verificar |
@@ -379,3 +379,6 @@ Se llena con cada corrida de §3.1 (fecha, commit, duración de la copia, result
 | 2026-12-15 | `f3d10a0` (rama de AWS23) | Bien, 3 min 52 s: 2 archivos, "0 without the same file in S3", 7 de 7 tareas de pg_cron | 19 de 20. La prueba nueva del viaje pulsó "Aceptar" en la pantalla de la carga mientras cambiaba a la negociación; se corrigió la prueba | [49586864278](https://github.com/mateopirela/transport/actions/runs/49586864278) |
 | 2026-12-15 | `c778bdb` (rama de AWS23) | Bien, 5 min 39 s | **20 de 20**, con trazo de ruta (aproximado, sin proveedor de mapas), documento compartido y CFDI. Web y pruebas en 7 min 6 s | [49589795880](https://github.com/mateopirela/transport/actions/runs/49589795880) |
 | 2026-12-15 | `1b079bf` (rama de AWS23) | Bien, 6 min 33 s | **20 de 20**. El CFDI del transportista también se descarga de S3. Web y pruebas en 6 min 46 s | [49594837425](https://github.com/mateopirela/transport/actions/runs/49594837425) |
+| 2026-12-15 | `f15267e` (AWS24 a AWS27) | **Datos reales** (`source = supabase`), 4 min: 19 cuentas y 4 archivos, 0 tokens de push y 7 de 7 tareas de pg_cron activas. La seed se volvió a copiar a los 49 minutos, porque se cortó la conexión desde la que se lanzaba | No aplica | [49628201027](https://github.com/mateopirela/transport/actions/runs/49628201027) |
+| 2026-12-15 | `f15267e` | Bien: 18 cuentas y 2 archivos | **20 de 20**, con la ruta para camión de Amazon Location | [49638337375](https://github.com/mateopirela/transport/actions/runs/49638337375) |
+| 2026-12-15 | `97b9f54` (X8) | Bien | **20 de 20**, con la ruta obligatoria para todos los viajes | [49720970060](https://github.com/mateopirela/transport/actions/runs/49720970060) |

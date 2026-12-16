@@ -16,7 +16,9 @@ on:
       profile:
         description: EAS build profile
         type: choice
-        options: [production, preview]
+        # production-apk: the production app as an APK that testers install
+        # from a link, without Google Play (Android only, never submitted).
+        options: [production, production-apk, preview]
         default: production
       platform:
         description: Platforms to build
@@ -48,11 +50,11 @@ jobs:
   # Only this job can use the AWS role, and it has neither EXPO_TOKEN nor any
   # package of the repository: it reads three public parameters and ends.
   aws-settings:
-    name: AWS settings (${{ inputs.profile == 'production' && 'production' || 'staging' }})
+    name: AWS settings (${{ startsWith(inputs.profile, 'production') && 'production' || 'staging' }})
     if: inputs.backend == 'aws'
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    environment: ${{ inputs.profile == 'production' && 'production' || 'staging' }}
+    environment: ${{ startsWith(inputs.profile, 'production') && 'production' || 'staging' }}
     permissions:
       id-token: write
     outputs:
@@ -117,7 +119,7 @@ jobs:
     timeout-minutes: ${{ inputs.wait && 180 || 30 }}
     # Production builds use the production environment (reviewer), preview
     # builds the staging one. EXPO_TOKEN is a secret of each environment.
-    environment: ${{ inputs.profile == 'production' && 'production' || 'staging' }}
+    environment: ${{ startsWith(inputs.profile, 'production') && 'production' || 'staging' }}
     steps:
       - name: Only main or a v* tag can be built
         env:
@@ -151,6 +153,10 @@ jobs:
           fi
           if [ "$SUBMIT" = true ] && [ "$PROFILE" != production ]; then
             echo "::error::Only the production profile is submitted to the stores."
+            exit 1
+          fi
+          if [ "$PROFILE" = production-apk ] && [ "$PLATFORM" != android ]; then
+            echo "::error::The production-apk profile is only for android."
             exit 1
           fi
           if [ "$SUBMIT" = true ] && [ "$PLATFORM" != android ] && [ -z "$ASC_APP_ID" ]; then
@@ -198,8 +204,9 @@ jobs:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           EXPO_NO_TELEMETRY: '1'
           EXPO_PUBLIC_EAS_PROJECT_ID: ${{ vars.EAS_PROJECT_ID }}
-          PROFILE: ${{ inputs.profile }}
           BACKEND: ${{ inputs.backend }}
+          # The EAS environment of the profile (eas.json).
+          EAS_ENVIRONMENT: ${{ startsWith(inputs.profile, 'production') && 'production' || 'preview' }}
           EAS_PROJECT_ID: ${{ vars.EAS_PROJECT_ID }}
           COGNITO_REGION: us-east-1
           COGNITO_CLIENT_ID: ${{ needs.aws-settings.outputs.cognito_client_id }}
@@ -208,7 +215,7 @@ jobs:
         run: |
           node scripts/eas-env.ts > "$RUNNER_TEMP/eas.env"
           cat "$RUNNER_TEMP/eas.env"
-          npx --yes eas-cli@24.14.0 env:push "$PROFILE" --path "$RUNNER_TEMP/eas.env" --force
+          npx --yes eas-cli@24.14.0 env:push "$EAS_ENVIRONMENT" --path "$RUNNER_TEMP/eas.env" --force
 
       - name: Build (and submit) on EAS
         if: steps.config.outputs.enabled == 'true'

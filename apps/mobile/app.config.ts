@@ -72,7 +72,7 @@ export default ({ config }: ConfigContext): ExpoConfig =>
     scheme: 'transport',
     // Three numbers. Raise it in every build for the stores: the minimum version
     // (AWS17, docs/release.md §7.16) tells builds apart by it.
-    version: '0.1.0',
+    version: '0.2.0',
     orientation: 'portrait',
     icon: './assets/icon.png',
     // Light, dark or the phone's (D26): the app follows the theme the person picks.

@@ -7,6 +7,18 @@
 //
 //   node scripts/eas-env.ts > file.env   (values in the environment, below)
 
+/**
+ * The web of each EAS environment and backend: the links of the app (shared
+ * trips, invitations, terms) open there. AWS: AMPLIFY_WEB_ORIGINS of
+ * infra/src/web-origins.ts (eas-env.test.ts compares them). The staging of
+ * Supabase has no fixed address: its variable in EAS stays as it is.
+ */
+export const SITE_URLS: Readonly<Record<string, string>> = {
+  'production aws': 'https://transport.amplify.app',
+  'production supabase': 'https://transport-five-delta.vercel.app',
+  'preview aws': 'https://preview-x3h3--transport-web.amplify.app',
+};
+
 type Source = Readonly<Record<string, string | undefined>>;
 
 const PATTERNS = {
@@ -29,7 +41,15 @@ function read(source: Source, name: keyof typeof PATTERNS): string {
 
 /** The variables of a build, by the backend it talks to (BACKEND). */
 export function easEnv(source: Source): Record<string, string> {
-  const common = { EXPO_PUBLIC_EAS_PROJECT_ID: read(source, 'EAS_PROJECT_ID') };
+  const environment = source.EAS_ENVIRONMENT;
+  if (environment !== 'production' && environment !== 'preview') {
+    throw new Error('EAS_ENVIRONMENT must be production or preview');
+  }
+  const siteUrl = SITE_URLS[`${environment} ${source.BACKEND}`];
+  const common = {
+    EXPO_PUBLIC_EAS_PROJECT_ID: read(source, 'EAS_PROJECT_ID'),
+    ...(siteUrl ? { EXPO_PUBLIC_SITE_URL: siteUrl } : {}),
+  };
   if (source.BACKEND === 'supabase') {
     // The way back (docs/runbook-corte-aws.md §6). The other AWS values may
     // stay in EAS: without these switches the app does not read them.

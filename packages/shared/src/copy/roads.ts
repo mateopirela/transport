@@ -187,6 +187,9 @@ export const roadsCopy = {
     /** Whose figures they are, before anyone chose a truck. */
     estimatedFor: (unit: string) =>
       `Kilómetros y casetas estimados para el tipo de unidad que pide la carga (${unit}) y su peso. Con el camión que se asigne pueden cambiar.`,
+    /** The road of a provider that only knows cars. */
+    estimatedWithoutTruck:
+      'Kilómetros estimados, sin considerar las medidas ni el peso de la unidad que pide la carga.',
   },
   /** A trip whose road is not drawn yet, or never was (X8). */
   pending: {

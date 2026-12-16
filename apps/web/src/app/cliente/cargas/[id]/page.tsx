@@ -285,6 +285,8 @@ export default async function LoadDetailPage({
             <LoadRouteMap
               loadId={load.id}
               unitType={load.unit_type}
+              weightKg={load.weight_kg}
+              hazmat={load.special_requirements.includes('hazmat_permit')}
               origin={origin}
               destination={destination}
               roadFactor={serverRoadFactor()}

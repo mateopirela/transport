@@ -52,6 +52,7 @@ export function RouteMap({
   roadFactor,
   route = null,
   road = null,
+  unchecked = route?.unchecked ?? false,
   routePending = false,
   note,
   children,
@@ -62,11 +63,13 @@ export function RouteMap({
   route?: MapRoute | null;
   /** The road to draw when there is no route to give with it (LoadRouteMap). */
   road?: readonly LatLng[] | null;
+  /** Whether what is drawn ignores the restrictions of a truck; the route's own by default. */
+  unchecked?: boolean;
   /** The trip has a route still without its road (X8): the diagram does not join the ends. */
   routePending?: boolean;
   /**
-   * What to say of the missing road while there is none, instead of the usual
-   * line; null to say nothing. `loading` also keeps Google's Directions from
+   * What to say while there is no road on the map, instead of the usual line.
+   * `loading` also keeps Google's Directions from
    * being asked for what the server is about to answer.
    */
   note?: { text: string; loading: boolean } | null;
@@ -103,7 +106,7 @@ export function RouteMap({
   const showMap = configured && !failed && ready;
   // With something to draw, once it is known that it was not; else always.
   const noRoad = hasRoute || road ? traced === 'none' : true;
-  const missing = note ? note.text : noRoad && note !== null ? roadsCopy.map.noRoad : null;
+  const missing = note?.loading || noRoad ? (note?.text ?? roadsCopy.map.noRoad) : null;
   return (
     <div className="space-y-2">
       <div className="relative h-80 overflow-hidden border bg-surface-high">
@@ -145,7 +148,7 @@ export function RouteMap({
           )}
         </div>
       )}
-      {ready && hasRoute && route.unchecked && <UncheckedRouteNotice />}
+      {ready && unchecked && <UncheckedRouteNotice />}
       {ready && !hasRoute && !children && (
         <p className="px-1 text-subhead text-text">
           {c.estimate(formatDistance(estimateRoadKm(origin, destination, roadFactor)))}{' '}

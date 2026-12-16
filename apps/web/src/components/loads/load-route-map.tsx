@@ -30,6 +30,8 @@ const c = roadsCopy.preview;
 export function LoadRouteMap({
   loadId,
   unitType,
+  weightKg,
+  hazmat,
   origin,
   destination,
   roadFactor,
@@ -38,6 +40,8 @@ export function LoadRouteMap({
 }: {
   loadId: string;
   unitType: UnitType;
+  weightKg: number;
+  hazmat: boolean;
   origin: RoutePoint;
   destination: RoutePoint;
   roadFactor: number;
@@ -47,21 +51,32 @@ export function LoadRouteMap({
   navigation?: boolean;
 }) {
   // undefined while it is asked for; null when there is none.
-  const [answer, setAnswer] = useState<{ loadId: string; road: LoadRoad | null }>();
+  const [answer, setAnswer] = useState<{ key: string; road: LoadRoad | null }>();
+  // Everything the road depends on: a load edited while the screen is open asks again.
+  const key = [
+    loadId,
+    origin.lat,
+    origin.lng,
+    destination.lat,
+    destination.lng,
+    unitType,
+    weightKg,
+    hazmat,
+  ].join('|');
   useEffect(() => {
     let cancelled = false;
     void browserFunctionsCaller()
       .then((caller) => (caller ? requestLoadRoad(caller, loadId) : null))
       .catch(() => null)
       .then((road) => {
-        if (!cancelled) setAnswer({ loadId, road });
+        if (!cancelled) setAnswer({ key, road });
       });
     return () => {
       cancelled = true;
     };
-  }, [loadId]);
+  }, [loadId, key]);
 
-  const road = answer?.loadId === loadId ? answer.road : undefined;
+  const road = answer?.key === key ? answer.road : undefined;
   const shown = road ? withRoad(road, { route, origin, destination, navigation }) : route;
   return (
     <RouteMap
@@ -70,6 +85,7 @@ export function LoadRouteMap({
       roadFactor={roadFactor}
       route={shown}
       road={road?.points}
+      unchecked={road ? !isTruckPathProvider(road.provider) : undefined}
       note={
         road === undefined
           ? { text: c.loading, loading: true }
@@ -83,7 +99,11 @@ export function LoadRouteMap({
           <p className="text-subhead text-text tabular-nums">
             {c.summary(formatDistance(road.distanceKm), road.tolls?.cents ?? null)}
           </p>
-          <p className="text-footnote text-text-dim">{c.estimatedFor(unitTypeLabels[unitType])}</p>
+          <p className="text-footnote text-text-dim">
+            {isTruckPathProvider(road.provider)
+              ? c.estimatedFor(unitTypeLabels[unitType])
+              : c.estimatedWithoutTruck}
+          </p>
         </div>
       )}
     </RouteMap>
@@ -103,7 +123,6 @@ function withRoad(
   const drawn = {
     road: road.points,
     distanceKm: road.distanceKm,
-    unchecked: !isTruckPathProvider(road.provider),
   };
   if (route) return { ...route, ...drawn };
   if (!navigation) return null;

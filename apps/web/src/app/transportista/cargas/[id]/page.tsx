@@ -170,6 +170,8 @@ export default async function CarrierLoadPage({
             <LoadRouteMap
               loadId={load.id}
               unitType={load.unit_type}
+              weightKg={load.weight_kg}
+              hazmat={load.special_requirements.includes('hazmat_permit')}
               origin={{ ...pickup, label: load.origin_city }}
               destination={{ ...delivery, label: load.destination_city }}
               roadFactor={serverRoadFactor()}

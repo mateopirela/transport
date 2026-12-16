@@ -20,6 +20,12 @@ export interface StageConfig {
    * other AZ reaches it inside the VPC) and production one per AZ.
    */
   readonly interfaceEndpointAzs: number;
+  /**
+   * AWS30: no interface endpoints at all (`-c idle=true`). They are most of
+   * what the network costs, and nothing needs them while the database and
+   * PostgREST are deleted.
+   */
+  readonly idle?: boolean;
   /** Days that VPC flow logs are kept in CloudWatch Logs. */
   readonly flowLogRetentionDays: number;
 }
@@ -50,7 +56,14 @@ export function isStage(value: unknown): value is Stage {
  * staging (local `cdk synth`, CI); an unknown one fails, so a typo can never
  * synthesize production settings by accident.
  */
-export function resolveStageConfig(stage: unknown): StageConfig {
+export function resolveStageConfig(stage: unknown, idle?: unknown): StageConfig {
+  const config = stageConfig(stage);
+  if (idle === undefined || idle === 'false') return config;
+  if (idle !== 'true') throw new Error(`idle must be true or false, not "${String(idle)}".`);
+  return { ...config, idle: true };
+}
+
+function stageConfig(stage: unknown): StageConfig {
   if (stage === undefined || stage === null || stage === '') return CONFIGS.staging;
   if (!isStage(stage)) {
     throw new Error(`Unknown stage "${String(stage)}": use one of ${STAGES.join(', ')}.`);

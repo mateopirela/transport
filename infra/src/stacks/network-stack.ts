@@ -87,6 +87,8 @@ export class NetworkStack extends Stack {
       'HTTPS from the VPC',
     );
 
+    if (config.idle) return;
+
     const endpointSubnets = this.vpc.isolatedSubnets.slice(0, config.interfaceEndpointAzs);
     for (const [name, service] of Object.entries(INTERFACE_ENDPOINTS)) {
       const endpoint = this.vpc.addInterfaceEndpoint(name, {

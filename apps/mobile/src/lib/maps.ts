@@ -1,10 +1,13 @@
 /**
- * The real map of the app (T3, D31-E1; react-native-maps), its pure part:
- * which provider a build can draw with, the points of a route to join and
- * the region that shows them all. No React Native here, so it is tested on
- * its own (maps.test.ts); components/route-map.tsx draws with it.
+ * The real map of the app (T3, D31-E1), its pure part: which provider a build
+ * can draw with, the points of a route to join, the region that shows them all
+ * and what the Android map with streets draws and asks for (X11). No React
+ * Native here, so it is tested on its own (maps.test.ts);
+ * components/route-map.tsx and components/trip-map.tsx draw with it.
  */
 import {
+  AWS_LOCATION_DEFAULT_REGION,
+  amazonStyleUrl,
   assignedRoadPath,
   assignedRoutePoints,
   simplifyPath,
@@ -19,21 +22,67 @@ export interface MapKeys {
 }
 
 /**
+ * `amazon`: MapLibre with the streets of Amazon Location (Android, X11).
  * `google`: the Google Maps SDK. `default`: the phone's own maps (Apple Maps
  * on iOS), which need no key. `null`: no real map in this build; the screen
  * draws the route on the schematic map (components/trip-map.tsx).
  */
-export type MapProvider = 'google' | 'default' | null;
+export type MapProvider = 'amazon' | 'google' | 'default' | null;
 
 /**
  * The provider a build draws its maps with. iOS always has a map: Google's
- * with its key, Apple's without. Android has one only with its key (its SDK
- * shows nothing without it). Anything else (the web export) has none.
+ * with its key, Apple's without. Android has one only with a key: Amazon
+ * Location's first, because the routes come from that service and its terms do
+ * not let them be drawn on another provider's map (X9), then Google's.
+ * Anything else (the web export) has none.
  */
-export function mapProviderFor(platform: string, keys: MapKeys): MapProvider {
+export function mapProviderFor(
+  platform: string,
+  keys: MapKeys,
+  amazonKey: string | null = null,
+): MapProvider {
   if (platform === 'ios') return keys.ios ? 'google' : 'default';
-  if (platform === 'android') return keys.android ? 'google' : null;
+  if (platform === 'android') return amazonKey ? 'amazon' : keys.android ? 'google' : null;
   return null;
+}
+
+/**
+ * The key of the Android map with streets (X11, `transport-<stage>-android`),
+ * or null without it. It has its own variable, apart from
+ * EXPO_PUBLIC_MAPS_PROVIDER: it works the same with either backend. Public,
+ * like any key inside an app: it only draws tiles.
+ */
+export function amazonMapKey(): string | null {
+  return process.env.EXPO_PUBLIC_AWS_LOCATION_API_KEY_ANDROID?.trim() || null;
+}
+
+/**
+ * The maps host of Amazon Location and the headers that name the app. The key
+ * answers only to them (infra/src/android-app.ts; maps.test.ts compares both).
+ */
+export const AMAZON_MAPS = {
+  match: `^https://maps\\.geo\\.${AWS_LOCATION_DEFAULT_REGION}\\.amazonaws\\.com/`,
+  headers: {
+    'X-Android-Package': 'mx.transport.app',
+    'X-Android-Cert': 'F9:EC:89:1C:CF:48:BE:7D:1A:84:6F:9D:A7:A1:9D:4E:9A:83:86:C9',
+  },
+} as const;
+
+/**
+ * What Amazon Location asks to show on its maps: the attribution of its style
+ * (AWS and HERE, whose data it draws), with the page that names every source.
+ */
+export const AMAZON_MAPS_ATTRIBUTION = {
+  text: '© AWS, HERE',
+  url: 'https://docs.aws.amazon.com/location/latest/developerguide/data-attribution.html',
+} as const;
+
+/** The style of the map with streets, in the theme of the app. */
+export function amazonMapStyle(scheme: 'light' | 'dark'): string {
+  return amazonStyleUrl(AWS_LOCATION_DEFAULT_REGION, amazonMapKey() ?? '', {
+    truck: false,
+    scheme,
+  });
 }
 
 /** `extra.googleMaps` of the app config, read defensively: a missing or odd value is "no key". */
@@ -132,4 +181,127 @@ export function routeIsByRoad(
   route: Partial<Pick<AssignedRoute, 'path'>> | null | undefined,
 ): boolean {
   return assignedRoadPath(route) !== null;
+}
+
+/** A trip as the maps draw it (components/trip-map.tsx). */
+export interface MapTrip {
+  key: string;
+  origin: LatLng;
+  destination: LatLng;
+  /** Last GPS point, if any. */
+  position: LatLng | null;
+  /** Earlier GPS points, oldest first (detail screen only). */
+  trail?: readonly LatLng[];
+  /** The line of its route (routeLine), drawn instead of a straight stroke between the ends. */
+  route?: readonly LatLng[] | undefined;
+  /** Where the unit is free before the pickup, joined to it (a load's route only). */
+  start?: LatLng | null | undefined;
+}
+
+export interface MapInk {
+  accent: string;
+  info: string;
+  text: string;
+  textDim: string;
+  bg: string;
+}
+
+/** Strokes and dots of both maps, in points. */
+export const MAP_LINE_WIDTH = 2;
+export const MAP_ROUTE_WIDTH = 4;
+const STOP_RADIUS = 6;
+const POSITION_RADIUS = 11;
+/** Room around the shapes of the map with streets: the pins, and the legend at the bottom. */
+export const MAP_PADDING = { top: 24, left: 24, right: 24, bottom: 48 };
+
+interface ShapeProperties {
+  /** Also what tells our features from the map's own. */
+  shape: 'line' | 'empty' | 'dot';
+  color: string;
+  width?: number;
+  radius?: number;
+  outline?: string;
+  number?: string;
+}
+
+interface ShapeFeature {
+  type: 'Feature';
+  properties: ShapeProperties;
+  geometry:
+    { type: 'LineString'; coordinates: number[][] } | { type: 'Point'; coordinates: number[] };
+}
+
+export interface MapShapes {
+  data: { type: 'FeatureCollection'; features: ShapeFeature[] };
+  /** West, south, east and north, as MapLibre takes them. */
+  bounds: [number, number, number, number];
+}
+
+/**
+ * What the map with streets draws over them (X11), the same as the schematic
+ * one: the line of each trip, its trail, its ends and its last position with
+ * its number in the list. Null without a valid point.
+ */
+export function mapShapes(
+  trips: readonly MapTrip[],
+  ink: MapInk,
+  emphasizeRoute: boolean,
+): MapShapes | null {
+  const lines: ShapeFeature[] = [];
+  const dots: ShapeFeature[] = [];
+  const all: LatLng[] = [];
+  const line = (
+    points: readonly LatLng[],
+    properties: Pick<ShapeProperties, 'shape' | 'color' | 'width'>,
+  ) => {
+    const shown = points.filter(valid);
+    if (shown.length < 2) return;
+    all.push(...shown);
+    const coordinates = shown.map((p) => [p.lng, p.lat]);
+    lines.push({ type: 'Feature', properties, geometry: { type: 'LineString', coordinates } });
+  };
+  const dot = (at: LatLng | null | undefined, color: string, number?: string) => {
+    if (!at || !valid(at)) return;
+    all.push(at);
+    dots.push({
+      type: 'Feature',
+      properties: {
+        shape: 'dot',
+        color,
+        outline: ink.bg,
+        radius: number ? POSITION_RADIUS : STOP_RADIUS,
+        ...(number ? { number } : {}),
+      },
+      geometry: { type: 'Point', coordinates: [at.lng, at.lat] },
+    });
+  };
+  trips.forEach((t, i) => {
+    if (t.start) {
+      line([t.start, t.origin], { shape: 'empty', color: ink.textDim, width: MAP_LINE_WIDTH });
+    }
+    line(t.route && t.route.length > 1 ? t.route : [t.origin, t.destination], {
+      shape: 'line',
+      color: emphasizeRoute ? ink.accent : ink.textDim,
+      width: emphasizeRoute ? MAP_ROUTE_WIDTH : MAP_LINE_WIDTH,
+    });
+    line(t.trail ?? [], { shape: 'line', color: ink.accent, width: MAP_ROUTE_WIDTH });
+    dot(t.start, ink.textDim);
+    dot(t.origin, ink.accent);
+    dot(t.destination, ink.info);
+    dot(t.position, ink.text, String(i + 1));
+  });
+  const region = regionFor(all);
+  if (!region) return null;
+  // The room around the points is MAP_PADDING's; only the least span is the region's.
+  const half = (span: number) => Math.max(span / (1 + REGION_PADDING), MIN_DELTA) / 2;
+  const [lat, lng] = [half(region.latitudeDelta), half(region.longitudeDelta)];
+  return {
+    data: { type: 'FeatureCollection', features: [...lines, ...dots] },
+    bounds: [
+      region.longitude - lng,
+      region.latitude - lat,
+      region.longitude + lng,
+      region.latitude + lat,
+    ],
+  };
 }

@@ -36,12 +36,16 @@ export function awsLocationRegion(value: string | null | undefined): string {
 
 /**
  * The MapLibre style of Amazon Location Maps v2 (GetStyleDescriptor): the
- * Standard style, light (the colours of the lines and pins come from the
- * light palette, lib/map-colors.ts of the web), with the information for
- * trucks (heights, weights and restrictions) on top.
+ * Standard style, light unless asked (the web's lines and pins come from the
+ * light palette, its lib/map-colors.ts; the app follows its theme), with the
+ * information for trucks (heights, weights and restrictions) on top.
  */
-export function amazonStyleUrl(region: string, apiKey: string, { truck = true } = {}): string {
-  const params = new URLSearchParams({ 'color-scheme': 'Light' });
+export function amazonStyleUrl(
+  region: string,
+  apiKey: string,
+  { truck = true, scheme = 'light' }: { truck?: boolean; scheme?: 'light' | 'dark' } = {},
+): string {
+  const params = new URLSearchParams({ 'color-scheme': scheme === 'dark' ? 'Dark' : 'Light' });
   if (truck) params.set('travel-modes', 'Truck');
   params.set('key', apiKey);
   return `https://maps.geo.${region}.amazonaws.com/v2/styles/Standard/descriptor?${params.toString()}`;

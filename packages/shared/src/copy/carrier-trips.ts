@@ -39,6 +39,7 @@ export const carrierTripsCopy = {
     title: 'Viajes en el mapa',
     help: 'Última ubicación de cada unidad en camino.',
     /** What a screen reader says of the drawing. */
+    withStreets: 'Mapa con el origen, el destino y la última ubicación de cada viaje.',
     placeholder: 'Mapa sin calles con el origen, el destino y la última ubicación de cada viaje.',
     origin: 'Origen',
     destination: 'Destino',

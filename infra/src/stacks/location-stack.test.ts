@@ -1,9 +1,11 @@
 import { Template } from 'aws-cdk-lib/assertions';
 import { describe, expect, it } from 'vitest';
+import { ANDROID_APP } from '../android-app.js';
 import { buildApp } from '../app.js';
 import { resolveStageConfig, type Stage } from '../config.js';
 import { testApp } from '../test-utils.js';
 import {
+  ANDROID_KEY_ACTIONS,
   SERVER_KEY_ACTIONS,
   WEB_KEY_ACTIONS,
   WEB_REFERERS,
@@ -48,13 +50,15 @@ describe('LocationStack (AWS2)', () => {
   const staging = locationTemplate('staging');
   const production = locationTemplate('production');
 
-  it('creates a web key and a server key per stage, and nothing else billed', () => {
-    staging.resourceCountIs('AWS::Location::APIKey', 2);
+  it('creates a web, a server and an Android key per stage, and nothing else billed', () => {
+    staging.resourceCountIs('AWS::Location::APIKey', 3);
     expect(Object.keys(keys(staging)).sort()).toEqual([
+      'transport-staging-android',
       'transport-staging-server',
       'transport-staging-web',
     ]);
     expect(Object.keys(keys(production)).sort()).toEqual([
+      'transport-production-android',
       'transport-production-server',
       'transport-production-web',
     ]);
@@ -86,6 +90,35 @@ describe('LocationStack (AWS2)', () => {
     const server = keys(staging)['transport-staging-server'];
     expect(server?.Restrictions.AllowActions).toEqual([...SERVER_KEY_ACTIONS]);
     expect(server?.Restrictions.AllowResources).toEqual([resource('geo-routes')]);
+  });
+
+  it('limits the Android key to map tiles, from the signed app only', () => {
+    for (const [stage, template] of Object.entries({ staging, production })) {
+      expect(keys(template)[`transport-${stage}-android`]?.Restrictions).toEqual({
+        AllowActions: [...ANDROID_KEY_ACTIONS],
+        AllowResources: [resource('geo-maps')],
+        AllowAndroidApps: [
+          {
+            Package: ANDROID_APP.package,
+            CertificateFingerprint: ANDROID_APP.certificateFingerprint,
+          },
+        ],
+      });
+    }
+    expect(ANDROID_KEY_ACTIONS).toEqual(['geo-maps:GetTile']);
+    // The shapes Amazon Location takes (API_AndroidApp).
+    expect(ANDROID_APP.certificateFingerprint).toMatch(/^([A-F0-9]{2}:){19}[A-F0-9]{2}$/u);
+    expect(ANDROID_APP.package).toMatch(/^([A-Za-z][A-Za-z\d_]*\.)+[A-Za-z][A-Za-z\d_]*$/u);
+  });
+
+  it('keeps the logical ids of the keys in use, so a deployment never replaces them', () => {
+    for (const template of [staging, production]) {
+      expect(Object.keys(template.findResources('AWS::Location::APIKey')).sort()).toEqual([
+        'AndroidKey',
+        'ServerKey',
+        'WebKey',
+      ]);
+    }
   });
 
   it('never uses wildcard actions and keeps referers within the limit of 5', () => {

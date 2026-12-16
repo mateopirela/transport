@@ -12,7 +12,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { routeLine } from '../lib/maps';
 import { lookOf, shape, spacing, useTheme, type Look } from '../theme';
 import { routeDirectionsUrl, WazeCell } from './assigned-route';
-import { mapProvider, RouteMap } from './route-map';
+import { RouteMap, useWithoutStreets } from './route-map';
 import { Cell, Footnote, Group } from './ui';
 
 const copy = carrierLoadsCopy.detail;
@@ -24,8 +24,8 @@ interface Stop extends LatLng {
 
 /**
  * The route of a load, as a group: the real map with the trace of the
- * assigned route (T3, D31-E1; components/route-map; without streets in an
- * Android build without its Google Maps key, X9),
+ * assigned route (T3, D31-E1; components/route-map; without streets when
+ * an Android has no key or no connection, X9 and X11),
  * and under it where the unit is free (when known), the pickup and the
  * delivery on a line of stops, with the empty and loaded km.
  * "Abrir en Google Maps" opens the navigation through the intermediate
@@ -47,11 +47,15 @@ export function RoutePreview({
   const { theme, colors } = useTheme();
   const styles = STYLES[theme];
   const loadedKm = estimateRoadKm(pickup, delivery);
-  const hasMap = mapProvider() !== null;
+  const [withoutStreets, onStreets] = useWithoutStreets();
   return (
     <>
       <Group>
-        <RouteMap line={routeLine(pickup, delivery, route)} start={emptyLeg?.start} />
+        <RouteMap
+          line={routeLine(pickup, delivery, route)}
+          start={emptyLeg?.start}
+          onStreets={onStreets}
+        />
         <View style={styles.box}>
           {emptyLeg ? (
             <>
@@ -79,7 +83,7 @@ export function RoutePreview({
       {route ? (
         <Footnote>{`${roadsCopy.truck.unchecked} ${roadsCopy.map.navigationNotForTrucks}`}</Footnote>
       ) : null}
-      {hasMap ? null : <Footnote>{roadsCopy.map.withoutStreets}</Footnote>}
+      {withoutStreets ? <Footnote>{roadsCopy.map.withoutStreets}</Footnote> : null}
       <Footnote>{roadsCopy.map.straightLines}</Footnote>
     </>
   );

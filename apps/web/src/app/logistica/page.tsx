@@ -1,4 +1,4 @@
-import { brokeredCopy, waveWWebCopy } from '@transport/shared';
+import { brokeredCopy, canUse, logisticsCopy, waveWWebCopy } from '@transport/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
@@ -16,8 +16,11 @@ import { logisticsLoadPath, paths } from '@/lib/routing';
 
 const c = brokeredCopy.logistics;
 const w = waveWWebCopy.logistics;
+const h = logisticsCopy.home;
 
 export const metadata: Metadata = { title: c.title };
+
+type AttentionItem = { key: string; label: string; count: number; href: string };
 
 /**
  * Where Logística lands (W3, D39-E1): the loads the clients sent, by stage.
@@ -25,11 +28,58 @@ export const metadata: Metadata = { title: c.title };
  * trip.
  */
 export default async function LogisticsPage({ searchParams }: PageProps<'/logistica'>) {
-  const { supabase } = await logisticsContext(paths.logistics);
+  const { supabase, isLead, permissions } = await logisticsContext(paths.logistics);
   const params = await searchParams;
   const stage = parseBrokeredStage(params.etapa);
   const page = parsePage(params.p);
   const { rows, total } = await listBrokeredLoads(supabase, { stage, page });
+
+  // Pending attention: each count is only queried (and its shortcut only shown)
+  // when the user may act on it. RLS enforces the same rules in the database.
+  const canIncidents = canUse(permissions, 'trips.incidents');
+  const canClose = canUse(permissions, 'trips.close');
+  const [authorizations, incidents, toClose] = await Promise.all([
+    isLead
+      ? supabase
+          .from('margin_override_requests')
+          .select('id', { count: 'exact', head: true })
+          .eq('status', 'pending')
+      : null,
+    canIncidents
+      ? supabase
+          .from('trip_incidents')
+          .select('id', { count: 'exact', head: true })
+          .eq('status', 'open')
+      : null,
+    canClose
+      ? supabase.from('trips').select('id', { count: 'exact', head: true }).eq('status', 'delivered')
+      : null,
+  ]);
+  const attention: AttentionItem[] = [];
+  if (authorizations) {
+    attention.push({
+      key: 'authorizations',
+      label: h.authorizations,
+      count: authorizations.count ?? 0,
+      href: '/logistica/finanzas',
+    });
+  }
+  if (incidents) {
+    attention.push({
+      key: 'incidents',
+      label: h.incidents,
+      count: incidents.count ?? 0,
+      href: '/logistica/viajes?seccion=incidencias',
+    });
+  }
+  if (toClose) {
+    attention.push({
+      key: 'toClose',
+      label: h.toClose,
+      count: toClose.count ?? 0,
+      href: '/logistica/viajes?seccion=cierre',
+    });
+  }
   const filters = [
     { value: 'all', label: w.filters.all, href: paths.logistics },
     ...BROKERED_STAGES.map((value) => ({
@@ -41,6 +91,26 @@ export default async function LogisticsPage({ searchParams }: PageProps<'/logist
   return (
     <>
       <PageHeader title={c.title} description={c.description} />
+      {attention.length > 0 && (
+        <section aria-labelledby="logistics-attention" className="mb-6">
+          <h2 id="logistics-attention" className="mb-2 text-sm font-semibold">
+            {h.attentionTitle}
+          </h2>
+          <ul className="grid gap-3 sm:grid-cols-3">
+            {attention.map((item) => (
+              <li key={item.key}>
+                <Link
+                  href={item.href}
+                  className="block rounded-lg border p-4 transition hover:bg-black/5"
+                >
+                  <span className="block text-2xl font-semibold">{item.count}</span>
+                  <span className="block text-sm">{item.label}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <Segmented label={w.filters.label} value={stage ?? 'all'} items={filters} className="mb-6" />
       {rows.length === 0 ? (
         total === 0 &&

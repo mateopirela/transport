@@ -1,4 +1,11 @@
-import { adminPanelCopy, brokeredCopy, formatDate, uiCopy, waveWWebCopy } from '@transport/shared';
+import {
+  adminPanelCopy,
+  brokeredCopy,
+  formatDate,
+  logisticsCopy,
+  uiCopy,
+  waveWWebCopy,
+} from '@transport/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
@@ -15,8 +22,21 @@ import { logisticsLoadPath, paths } from '@/lib/routing';
 
 const c = waveWWebCopy.logistics.trips;
 const b = brokeredCopy.admin;
+const s = logisticsCopy.trips.sections;
 
 export const metadata: Metadata = { title: c.title };
+
+const TRIP_FILTERS = ['all', 'incidents', 'documents', 'closure'] as const;
+type TripFilter = (typeof TRIP_FILTERS)[number];
+
+function parseFilter(value: string | string[] | undefined): TripFilter {
+  const v = Array.isArray(value) ? value[0] : value;
+  return TRIP_FILTERS.find((f) => f === v) ?? 'all';
+}
+
+function filterQuery(filter: TripFilter): Record<string, string> {
+  return filter === 'all' ? {} : { vista: filter };
+}
 
 /**
  * Logística: the trips of the clients' loads with their status (W3, D39-E1).
@@ -24,11 +44,28 @@ export const metadata: Metadata = { title: c.title };
  */
 export default async function LogisticsTripsPage({ searchParams }: PageProps<'/logistica/viajes'>) {
   const { supabase } = await logisticsContext(paths.logisticsTrips);
-  const page = parsePage((await searchParams).p);
-  const { rows, total } = await listLogisticsTrips(supabase, page);
+  const params = await searchParams;
+  const page = parsePage(params.p);
+  const filter = parseFilter(params.vista);
+  const { rows, total } = await listLogisticsTrips(supabase, page, { filter });
   return (
     <>
       <PageHeader title={c.title} description={c.description} />
+      <nav aria-label={s.label} className="mb-4 flex flex-wrap gap-2">
+        {TRIP_FILTERS.map((f) => (
+          <Link
+            key={f}
+            href={withParams(paths.logisticsTrips, {}, filterQuery(f))}
+            aria-current={f === filter ? 'page' : undefined}
+            className={buttonVariants({
+              variant: f === filter ? 'primary' : 'secondary',
+              size: 'sm',
+            })}
+          >
+            {s[f]}
+          </Link>
+        ))}
+      </nav>
       {rows.length === 0 ? (
         total === 0 && <Empty title={c.empty} description={c.emptyHelp} />
       ) : (
@@ -72,7 +109,7 @@ export default async function LogisticsTripsPage({ searchParams }: PageProps<'/l
           pageSize={LOGISTICS_TRIPS_PAGE_SIZE}
           shown={rows.length}
           total={total}
-          href={(n) => withParams(paths.logisticsTrips, {}, { p: n })}
+          href={(n) => withParams(paths.logisticsTrips, {}, { ...filterQuery(filter), p: n })}
         />
       </div>
     </>

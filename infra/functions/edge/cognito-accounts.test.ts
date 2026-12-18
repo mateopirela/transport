@@ -140,6 +140,35 @@ describe('createInvitedAccounts', () => {
     ]);
   });
 
+  it('disables an account by the username of Cognito so it cannot sign in again', async () => {
+    const { accounts, sent } = fake({});
+    await accounts.disable(SUB);
+    expect(sent).toEqual([
+      { operation: 'AdminDisableUser', input: { UserPoolId: POOL, Username: SUB } },
+    ]);
+  });
+
+  it('takes a disable of an account that is already gone as done, and hides other failures', async () => {
+    await expect(
+      fake(failure('UserNotFoundException')).accounts.disable(SUB),
+    ).resolves.toBeUndefined();
+    const thrown = await fake(failure('NotAuthorizedException', `denied for ${EMAIL}`))
+      .accounts.disable(SUB)
+      .then(
+        () => null,
+        (e: unknown) => e as Error,
+      );
+    expect(thrown).toMatchObject({ name: 'AccountError' });
+    expect(thrown?.message).not.toContain(EMAIL);
+    expect(thrown?.cause).toBeUndefined();
+  });
+
+  it('does not let a failed sign-out pass as done', async () => {
+    await expect(
+      fake(failure('InternalErrorException')).accounts.signOutEverywhere(SUB),
+    ).rejects.toMatchObject({ name: 'AccountError', reason: 'unavailable' });
+  });
+
   it('takes an account that is already gone as deleted', async () => {
     await expect(
       fake(failure('UserNotFoundException')).accounts.remove(SUB),

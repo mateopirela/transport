@@ -1,5 +1,8 @@
 // Permission prompts shown by iOS and Android. app.config.ts imports this file
 // directly (outside the bundler), so it must not import anything.
+//
+// Only native OS prompts live here. The labels of the Logistics staff
+// permissions (tabs and features, web only) are in `./logistics.ts`.
 
 /** Native permission prompts of the mobile app (expo-image-picker, B18; expo-camera, W4). */
 export const permissionCopy = {

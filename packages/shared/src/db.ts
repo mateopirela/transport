@@ -1681,6 +1681,159 @@ export interface Database {
           },
         ];
       };
+      logistics_staff_permissions: {
+        Row: {
+          created_at: string;
+          feature: string;
+          granted_by: string | null;
+          tab: string;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          feature: string;
+          granted_by?: string | null;
+          tab: string;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          feature?: string;
+          granted_by?: string | null;
+          tab?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'logistics_staff_permissions_granted_by_fkey';
+            columns: ['granted_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'logistics_staff_permissions_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      margin_override_requests: {
+        Row: {
+          created_at: string;
+          id: string;
+          load_id: string;
+          margin_bps: number;
+          min_margin_bps: number;
+          offer_id: string;
+          reason: string | null;
+          requested_by: string | null;
+          resolution_note: string | null;
+          resolved_at: string | null;
+          resolved_by: string | null;
+          status: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          id?: string;
+          load_id: string;
+          margin_bps: number;
+          min_margin_bps: number;
+          offer_id: string;
+          reason?: string | null;
+          requested_by?: string | null;
+          resolution_note?: string | null;
+          resolved_at?: string | null;
+          resolved_by?: string | null;
+          status?: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          load_id?: string;
+          margin_bps?: number;
+          min_margin_bps?: number;
+          offer_id?: string;
+          reason?: string | null;
+          requested_by?: string | null;
+          resolution_note?: string | null;
+          resolved_at?: string | null;
+          resolved_by?: string | null;
+          status?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'margin_override_requests_load_id_fkey';
+            columns: ['load_id'];
+            isOneToOne: false;
+            referencedRelation: 'loads';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'margin_override_requests_offer_id_fkey';
+            columns: ['offer_id'];
+            isOneToOne: false;
+            referencedRelation: 'offers';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      margin_settings: {
+        Row: {
+          created_at: string;
+          destination_city: string | null;
+          id: string;
+          min_margin_bps: number;
+          origin_city: string | null;
+          shipper_company_id: string | null;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          destination_city?: string | null;
+          id?: string;
+          min_margin_bps: number;
+          origin_city?: string | null;
+          shipper_company_id?: string | null;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          created_at?: string;
+          destination_city?: string | null;
+          id?: string;
+          min_margin_bps?: number;
+          origin_city?: string | null;
+          shipper_company_id?: string | null;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'margin_settings_shipper_company_id_fkey';
+            columns: ['shipper_company_id'];
+            isOneToOne: false;
+            referencedRelation: 'companies';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'margin_settings_shipper_company_id_fkey';
+            columns: ['shipper_company_id'];
+            isOneToOne: false;
+            referencedRelation: 'kpi_carrier_onboarding';
+            referencedColumns: ['company_id'];
+          },
+        ];
+      };
       message_reads: {
         Row: {
           conversation_id: string;
@@ -2375,6 +2528,7 @@ export interface Database {
         Row: {
           company_id: string | null;
           created_at: string;
+          deactivated_at: string | null;
           full_name: string | null;
           id: string;
           phone: string | null;
@@ -2387,6 +2541,7 @@ export interface Database {
         Insert: {
           company_id?: string | null;
           created_at?: string;
+          deactivated_at?: string | null;
           full_name?: string | null;
           id: string;
           phone?: string | null;
@@ -2398,6 +2553,7 @@ export interface Database {
         Update: {
           company_id?: string | null;
           created_at?: string;
+          deactivated_at?: string | null;
           full_name?: string | null;
           id?: string;
           phone?: string | null;
@@ -3224,6 +3380,75 @@ export interface Database {
             columns: ['vehicle_id'];
             isOneToOne: false;
             referencedRelation: 'vehicles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      trip_closures: {
+        Row: {
+          checklist: NonNullable<Json>;
+          closed_at: string;
+          closed_by: string | null;
+          trip_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          checklist?: NonNullable<Json>;
+          closed_at?: string;
+          closed_by?: string | null;
+          trip_id: string;
+        };
+        Update: {
+          checklist?: NonNullable<Json>;
+          closed_at?: string;
+          closed_by?: string | null;
+          trip_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'trip_closures_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: true;
+            referencedRelation: 'trips';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      trip_costs: {
+        Row: {
+          amount_cents: number;
+          created_at: string;
+          id: string;
+          kind: string;
+          notes: string | null;
+          recorded_by: string | null;
+          trip_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          amount_cents: number;
+          created_at?: string;
+          id?: string;
+          kind: string;
+          notes?: string | null;
+          recorded_by?: string | null;
+          trip_id: string;
+        };
+        Update: {
+          amount_cents?: number;
+          created_at?: string;
+          id?: string;
+          kind?: string;
+          notes?: string | null;
+          recorded_by?: string | null;
+          trip_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'trip_costs_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: false;
+            referencedRelation: 'trips';
             referencedColumns: ['id'];
           },
         ];
@@ -4896,6 +5121,7 @@ export interface Database {
         Returns: Database['public']['Enums']['user_role'];
       };
       auth_shipper_company_id: { Args: Record<PropertyKey, never>; Returns: string };
+      authorize_payment: { Args: { p_trip_id: string }; Returns: undefined };
       authorize_shared_document_view_service: {
         Args: { p_share_id: string; p_user_id: string };
         Returns: string;
@@ -5100,6 +5326,7 @@ export interface Database {
           weight_kg: number;
         }[];
       };
+      close_trip: { Args: { p_trip_id: string }; Returns: Json };
       company_billing_state: {
         Args: { p_company_id?: string };
         Returns: {
@@ -5226,6 +5453,10 @@ export interface Database {
         }[];
       };
       current_terms_version: { Args: Record<PropertyKey, never>; Returns: string };
+      deactivate_logistics_staff: {
+        Args: { p_reason?: string; p_user_id: string };
+        Returns: undefined;
+      };
       delete_push_tokens: { Args: { p_tokens: string[] }; Returns: number };
       device_time_ahead: { Args: { p_at: string }; Returns: boolean };
       direct_publishing_open: { Args: Record<PropertyKey, never>; Returns: boolean };
@@ -5352,6 +5583,7 @@ export interface Database {
       };
       get_route_path_service: { Args: { p_key: string }; Returns: Json };
       has_location_consent: { Args: Record<PropertyKey, never>; Returns: boolean };
+      has_logistics_permission: { Args: { p_feature: string }; Returns: boolean };
       hook_mfa_verification_attempt: { Args: { event: Json }; Returns: Json };
       hook_password_verification_attempt: { Args: { event: Json }; Returns: Json };
       internal_chat_inbox: {
@@ -5395,6 +5627,7 @@ export interface Database {
       is_conversation_participant: { Args: { p_conversation_id: string }; Returns: boolean };
       is_ine_url: { Args: { p_url: string }; Returns: boolean };
       is_logistics: { Args: Record<PropertyKey, never>; Returns: boolean };
+      is_logistics_lead: { Args: Record<PropertyKey, never>; Returns: boolean };
       is_sat_url: { Args: { p_url: string }; Returns: boolean };
       issue_operator_provisioning_ticket_service: {
         Args: { p_email: string; p_nonce: string };
@@ -5749,6 +5982,7 @@ export interface Database {
         Returns: number;
       };
       rate_limit_policy: { Args: { p_bucket: string }; Returns: Record<string, unknown> };
+      reactivate_logistics_staff: { Args: { p_user_id: string }; Returns: undefined };
       realtime_channel_allowed: { Args: { p_channel?: string }; Returns: boolean };
       record_freight_invoice_service: {
         Args: {
@@ -5851,6 +6085,10 @@ export interface Database {
       };
       request_load_route_path: { Args: { p_load_id: string }; Returns: string };
       request_quick_pay: { Args: { p_fee_bps: number; p_trip_id: string }; Returns: Json };
+      request_margin_override: {
+        Args: { p_offer_id: string; p_reason?: string };
+        Returns: string;
+      };
       request_trip_route_path: {
         Args: { p_trip_id: string };
         Returns: {
@@ -5863,6 +6101,10 @@ export interface Database {
       require_manager_company_id: { Args: Record<PropertyKey, never>; Returns: string };
       resolve_incident: {
         Args: { p_incident_id: string; p_resolution: string };
+        Returns: undefined;
+      };
+      resolve_margin_override: {
+        Args: { p_approve: boolean; p_note?: string; p_request_id: string };
         Returns: undefined;
       };
       restore_vehicle_availability: {
@@ -5939,6 +6181,19 @@ export interface Database {
           p_estimated_unload_end_at: string;
           p_occurred_at?: string;
           p_trip_id: string;
+        };
+        Returns: string;
+      };
+      set_logistics_permissions: {
+        Args: { p_permissions: Json; p_user_id: string };
+        Returns: undefined;
+      };
+      set_margin_setting: {
+        Args: {
+          p_destination_city?: string;
+          p_min_margin_bps: number;
+          p_origin_city?: string;
+          p_shipper_company_id?: string;
         };
         Returns: string;
       };

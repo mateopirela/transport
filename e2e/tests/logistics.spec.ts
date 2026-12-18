@@ -227,3 +227,166 @@ test('Logística without the code stays at the second factor', async ({ page }) 
   await page.goto('/logistica');
   await expect(page).toHaveURL(/\/segundo-factor\?next=%2Flogistica$/u);
 });
+
+// Logística lead (JP) and employees: permissions, margin gate and deactivation.
+//   - The JP is the `logistica` demo user; `logisticaEmpleado` is an employee
+//     of the same desk, who starts without extra permissions.
+//   - Every rule is enforced in the database; the UI only reflects it.
+
+const EMPLOYEE_ROW = 'staff-row-logistica-empleado@demo.test';
+
+test.describe.serial('Logística lead and employees', () => {
+  test('the JP gives an employee only Cargas and that is all they see', async ({
+    page,
+    browser,
+  }) => {
+    await signInOnWeb(page, 'logistica');
+
+    await test.step('the JP applies the "only Cargas" template and saves', async () => {
+      await page.goto('/logistica/equipo');
+      const row = page.getByTestId(EMPLOYEE_ROW);
+      await expect(row).toBeVisible();
+      await row.getByTestId('permissions-template-loads-only').click();
+      await row.getByTestId('permissions-save').click();
+      await confirmDialog(page, adminPanelCopy.confirm.quote.confirm);
+      await expect(row.getByTestId('permissions-saved')).toBeVisible();
+    });
+
+    const desk = await browser.newPage();
+    await test.step('the employee sees only Cargas (and Notificaciones)', async () => {
+      await signInOnWeb(desk, 'logisticaEmpleado');
+      await desk.goto('/logistica/cargas');
+      const nav = desk.getByRole('navigation').first();
+      await expect(nav.locator('a[href="/logistica/cargas"]')).toBeVisible();
+      await expect(nav.locator('a[href="/logistica/notificaciones"]')).toBeVisible();
+      for (const hidden of ['finanzas', 'equipo', 'viajes', 'directorio']) {
+        await expect(nav.locator(`a[href="/logistica/${hidden}"]`)).toHaveCount(0);
+      }
+    });
+
+    await test.step('JP-only tabs are closed by URL as well', async () => {
+      for (const path of ['/logistica/finanzas', '/logistica/equipo']) {
+        await desk.goto(path);
+        await expect(desk).not.toHaveURL(new RegExp(`${path}$`, 'u'));
+      }
+    });
+
+    await test.step('the database refuses the employee what the JP owns', async () => {
+      const employee = await signInAsStaff('logisticaEmpleado');
+      for (const table of [
+        'margin_settings',
+        'payables',
+        'receivables',
+        'logistics_staff_permissions',
+      ] as const) {
+        const { data } = await employee.from(table).select('*').limit(1);
+        expect(data ?? [], table).toEqual([]);
+      }
+      const { error } = await employee
+        .from('logistics_staff_permissions')
+        .insert({ user_id: crypto.randomUUID(), tab: 'finance', feature: 'finance.view' });
+      expect(error).not.toBeNull();
+    });
+    await desk.close();
+  });
+
+  test('an offer below the minimum margin waits for the JP', async ({ page, browser }) => {
+    await signInOnWeb(page, 'logistica');
+
+    await test.step('the JP sets a 10% minimum margin', async () => {
+      await page.goto('/logistica/finanzas');
+      await page.getByTestId('margin-minimum').fill('10');
+      await page.getByTestId('margin-minimum-save').click();
+      await confirmDialog(page, adminPanelCopy.confirm.quote.confirm);
+      await expect(page.getByTestId('margin-minimum-saved')).toBeVisible();
+    });
+
+    await page.goto('/logistica');
+    const href = await page
+      .getByRole('row')
+      .filter({ hasText: 'Apodaca → Zapopan' })
+      .locator('a[href^="/logistica/cargas/"]')
+      .first()
+      .getAttribute('href');
+    const loadPath = href ?? '';
+    const loadId = loadPath.split('/').at(-1) ?? '';
+
+    const jose = await signInAs('jose');
+    // $11,000 against a $12,000 client price: 8.3%, under the minimum.
+    const offerId = await makeOffer(jose, {
+      loadId,
+      amountCents: 1_100_000,
+      vehicleId: ids.jsmUnit,
+    });
+
+    const desk = await browser.newPage();
+    await test.step('the employee cannot accept it and asks for authorization', async () => {
+      await signInOnWeb(desk, 'logisticaEmpleado');
+      await desk.goto(loadPath);
+      const row = desk.getByTestId(`brokered-offer-${offerId}`);
+      await expect(row.getByTestId('margin-warning')).toBeVisible();
+      await row.getByRole('button', { name: b.admin.accept, exact: true }).click();
+      await confirmDialog(desk, adminPanelCopy.confirm.acceptBrokeredOffer.confirm);
+      await expect(desk.getByTestId('margin-authorization-required')).toBeVisible();
+      await expect(desk.getByTestId('brokered-trip')).toHaveCount(0);
+    });
+
+    await test.step('the JP authorizes the exception', async () => {
+      await page.goto('/logistica/finanzas');
+      const request = page.getByTestId(`margin-request-${offerId}`);
+      await expect(request).toBeVisible();
+      await request.getByTestId('margin-request-approve').click();
+      await confirmDialog(page, adminPanelCopy.confirm.quote.confirm);
+      await expect(request).toHaveCount(0);
+    });
+
+    await test.step('now the employee closes the deal', async () => {
+      await desk.goto(loadPath);
+      const row = desk.getByTestId(`brokered-offer-${offerId}`);
+      await row.getByRole('button', { name: b.admin.accept, exact: true }).click();
+      await confirmDialog(desk, adminPanelCopy.confirm.acceptBrokeredOffer.confirm);
+      await expect(desk.getByTestId('brokered-trip')).toContainText(
+        tripStatusLabels.pending_assignment,
+      );
+    });
+    await desk.close();
+  });
+
+  test('deactivating an employee closes their session at once', async ({
+    page,
+    browser,
+  }) => {
+    await signInOnWeb(page, 'logistica');
+    const desk = await browser.newPage();
+    await signInOnWeb(desk, 'logisticaEmpleado');
+    await desk.goto('/logistica/cargas');
+    await expect(desk).toHaveURL(/\/logistica\/cargas$/u);
+
+    await test.step('the JP deactivates the account', async () => {
+      await page.goto('/logistica/equipo');
+      const row = page.getByTestId(EMPLOYEE_ROW);
+      await row.getByTestId('staff-deactivate').click();
+      await confirmDialog(page, adminPanelCopy.confirm.quote.confirm);
+      await expect(row.getByTestId('staff-inactive')).toBeVisible();
+    });
+
+    await test.step('the open session is thrown out on the next request', async () => {
+      await desk.goto('/logistica/cargas');
+      await expect(desk).toHaveURL(/\/login/u);
+    });
+
+    await test.step('the database reads nothing for the inactive account', async () => {
+      const employee = await signInAsStaff('logisticaEmpleado');
+      expect((await employee.from('loads').select('id')).data ?? []).toEqual([]);
+      expect((await employee.from('notifications').select('id')).data ?? []).toEqual([]);
+    });
+
+    await test.step('the JP reactivates it, without permissions', async () => {
+      const row = page.getByTestId(EMPLOYEE_ROW);
+      await row.getByTestId('staff-reactivate').click();
+      await confirmDialog(page, adminPanelCopy.confirm.quote.confirm);
+      await expect(row.getByTestId('staff-inactive')).toHaveCount(0);
+    });
+    await desk.close();
+  });
+});

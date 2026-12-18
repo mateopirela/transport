@@ -14,6 +14,8 @@
 import {
   AdminCreateUserCommand,
   AdminDeleteUserCommand,
+  AdminDisableUserCommand,
+  AdminEnableUserCommand,
   AdminGetUserCommand,
   AdminSetUserPasswordCommand,
   AdminUserGlobalSignOutCommand,
@@ -161,6 +163,117 @@ export function createInvitedAccounts(client: CognitoSend, userPoolId: string): 
         }
       }),
   };
+}
+
+/** Why a staff account operation was refused or failed. */
+export type StaffAccountErrorReason = 'forbidden' | 'unavailable';
+
+export class StaffAccountError extends Error {
+  constructor(
+    readonly reason: StaffAccountErrorReason,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'StaffAccountError';
+  }
+}
+
+/**
+ * Who asks. `isLogisticsLead` must come from the database (is_logistics_lead()
+ * evaluated with the caller's own token), never from the request body.
+ */
+export interface StaffCaller {
+  isLogisticsLead: boolean;
+}
+
+export interface StaffAccountControl {
+  /** Disables the account in Cognito and revokes every session it has. */
+  deactivate(caller: StaffCaller, username: string): Promise<void>;
+  /** Lets the account sign in again (it starts with no sessions). */
+  reactivate(caller: StaffCaller, username: string): Promise<void>;
+  /** Revokes every session without disabling the account. */
+  signOutEverywhere(caller: StaffCaller, username: string): Promise<void>;
+}
+
+/**
+ * The deactivation of a logistics employee on the AWS side. Only a lead can
+ * call it. The account is disabled first, so no new tokens can be issued, and
+ * then every refresh token is revoked; the database state (RLS) already
+ * rejects the user at once. A missing account counts as done: there is
+ * nothing left to close.
+ *
+ * The function's role needs cognito-idp:AdminDisableUser and AdminEnableUser
+ * on our pool, next to the actions of INVITED_ACCOUNT_ACTIONS.
+ */
+export function createStaffAccountControl(
+  client: CognitoSend,
+  userPoolId: string,
+): StaffAccountControl {
+  const within = (ms: number) => ({ abortSignal: AbortSignal.timeout(ms) });
+
+  function requireLead(caller: StaffCaller): void {
+    if (caller.isLogisticsLead !== true) {
+      throw new StaffAccountError('forbidden', 'Only a logistics lead can manage staff accounts');
+    }
+  }
+
+  async function run(operation: string, call: () => Promise<unknown>): Promise<void> {
+    try {
+      await call();
+    } catch (error) {
+      if (nameOf(error) === 'UserNotFoundException') return;
+      throw new StaffAccountError('unavailable', `${operation} failed (${nameOf(error)})`);
+    }
+  }
+
+  const signOut = (username: string) =>
+    run('AdminUserGlobalSignOut', () =>
+      client.send(
+        new AdminUserGlobalSignOutCommand({ UserPoolId: userPoolId, Username: username }),
+        within(TIMEOUT_MS),
+      ),
+    );
+
+  return {
+    async deactivate(caller, username) {
+      requireLead(caller);
+      await run('AdminDisableUser', () =>
+        client.send(
+          new AdminDisableUserCommand({ UserPoolId: userPoolId, Username: username }),
+          within(TIMEOUT_MS),
+        ),
+      );
+      await signOut(username);
+    },
+
+    async reactivate(caller, username) {
+      requireLead(caller);
+      await run('AdminEnableUser', () =>
+        client.send(
+          new AdminEnableUserCommand({ UserPoolId: userPoolId, Username: username }),
+          within(TIMEOUT_MS),
+        ),
+      );
+    },
+
+    async signOutEverywhere(caller, username) {
+      requireLead(caller);
+      await signOut(username);
+    },
+  };
+}
+
+/** From the variable CDK sets (never a secret: runtime.ts); null without it. */
+export function staffAccountControlFromEnv(
+  env: Readonly<Record<string, string | undefined>>,
+  region: string,
+): StaffAccountControl | null {
+  const userPoolId = env.COGNITO_USER_POOL_ID ?? '';
+  if (!USER_POOL_ID.test(userPoolId)) return null;
+  return createStaffAccountControl(
+    new CognitoIdentityProviderClient({ region, maxAttempts: 2 }),
+    userPoolId,
+  );
 }
 
 /** From the variable CDK sets (never a secret: runtime.ts); null without it. */

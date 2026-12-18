@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { activeNavHref, initialsOf, type NavItem } from './nav';
+import { activeNavHref, initialsOf, logisticsNav, type NavItem } from './nav';
 
 describe('initialsOf', () => {
   it('takes the first letters of the first two words', () => {
@@ -56,5 +56,40 @@ describe('activeNavHref', () => {
 
   it('chooses a lone section anywhere under it', () => {
     expect(activeNavHref('/admin/x', [{ href: '/admin' }])).toBe('/admin');
+  });
+});
+
+describe('logisticsNav', () => {
+  const ALL_TABS = [
+    '/logistica',
+    '/logistica/cargas',
+    '/logistica/viajes',
+    '/logistica/directorio',
+    '/logistica/finanzas',
+    '/logistica/equipo',
+    '/logistica/notificaciones',
+  ];
+
+  it('has exactly 7 tabs for the lead', () => {
+    const items = logisticsNav({ isLead: true, tabs: [] });
+    expect(items).toHaveLength(7);
+    expect(items.map((i) => i.href).sort()).toEqual([...ALL_TABS].sort());
+  });
+
+  it('shows an employee with access only to Cargas just Cargas and Notificaciones', () => {
+    const items = logisticsNav({ isLead: false, tabs: ['cargas'] });
+    expect(items.map((i) => i.href).sort()).toEqual(
+      ['/logistica/cargas', '/logistica/notificaciones'].sort(),
+    );
+  });
+
+  it('never shows Finanzas or Equipo to an employee', () => {
+    const items = logisticsNav({
+      isLead: false,
+      tabs: ['cargas', 'viajes', 'directorio', 'finanzas', 'equipo'],
+    });
+    const hrefs = items.map((i) => i.href);
+    expect(hrefs).not.toContain('/logistica/finanzas');
+    expect(hrefs).not.toContain('/logistica/equipo');
   });
 });

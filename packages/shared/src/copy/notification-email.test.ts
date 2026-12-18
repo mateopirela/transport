@@ -157,4 +157,51 @@ describe('notification email', () => {
     expect(email.html).toContain(`${SITE}/cuenta-en-revision`);
     expect(email.text).toContain('Motivo: <script>alert(1)</script>');
   });
+
+  it('builds a well-formed email for every type, even with empty data', () => {
+    for (const type of NOTIFICATION_TYPES) {
+      for (const data of [null, {}]) {
+        const email = notificationEmail(type, data, { role: 'shipper', siteUrl: SITE });
+        expect(email.subject.length).toBeGreaterThan(0);
+        expect(email.subject).toMatch(/ · Transporte de carga$/);
+        expect(email.text.length).toBeGreaterThan(0);
+        expect(email.html).toContain('<html lang="es-MX">');
+      }
+    }
+  });
+
+  it('never lets user-provided strings through unescaped in the HTML, for every type', () => {
+    const hostile = '<script>alert(1)</script>';
+    const data = {
+      loadId: LOAD,
+      originCity: hostile,
+      destinationCity: hostile,
+      city: hostile,
+      companyName: hostile,
+      requirementName: hostile,
+      reviewNotes: hostile,
+      reason: hostile,
+    };
+    for (const type of NOTIFICATION_TYPES) {
+      for (const role of ['shipper', 'manager', 'coordinator', 'admin'] as const) {
+        const email = notificationEmail(type, data, { role, siteUrl: SITE });
+        expect(email.html).not.toContain('<script>');
+      }
+    }
+  });
+
+  it('only links to paths on the configured site, for every type and role', () => {
+    const data = { loadId: LOAD, tripId: SITE_ID, negotiationId: SITE_ID };
+    for (const type of NOTIFICATION_TYPES) {
+      for (const role of ['shipper', 'manager', 'coordinator', 'admin'] as const) {
+        const path = notificationWebPath(role, data, type);
+        if (path !== null) expect(path.startsWith('/')).toBe(true);
+        const email = notificationEmail(type, data, { role, siteUrl: SITE });
+        for (const match of email.html.matchAll(/href="([^"]*)"/g)) {
+          const href = match[1] ?? '';
+          expect(href.startsWith(`${SITE}/`)).toBe(true);
+        }
+      }
+    }
+  });
 });

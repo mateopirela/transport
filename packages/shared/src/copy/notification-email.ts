@@ -39,6 +39,10 @@ export const ACCOUNT_REVIEW_PATH = '/cuenta-en-revision';
 /** The area of Logística on the web (apps/web/src/lib/routing.ts, `paths.logistics`). */
 export const LOGISTICS_PATH = '/logistica';
 
+/** Logística's trips list and the base of its load pages (the email deep links). */
+export const LOGISTICS_TRIPS_PATH = `${LOGISTICS_PATH}/viajes`;
+export const LOGISTICS_LOADS_PATH = `${LOGISTICS_PATH}/cargas`;
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 
 function uuid(data: unknown, key: string): string | null {
@@ -84,8 +88,13 @@ export function notificationWebPath(
     if (brokered) return loadId ? `/admin/intermediadas/${loadId}` : '/admin/intermediadas';
     return '/admin';
   }
-  // Logística (W2, D39-E1) is only told about brokered loads: its area.
-  if (role === 'logistics') return LOGISTICS_PATH;
+  // Logística (W2, D39-E1): the load the notice is about, else its trip list,
+  // else its area. Recipients are resolved on the server, never here.
+  if (role === 'logistics') {
+    if (loadId) return `${LOGISTICS_LOADS_PATH}/${loadId}`;
+    if (uuid(data, 'tripId')) return LOGISTICS_TRIPS_PATH;
+    return LOGISTICS_PATH;
+  }
   const tripId = uuid(data, 'tripId');
   if (role === 'manager' || role === 'coordinator') {
     if (freight) return '/transportista/cobranza';

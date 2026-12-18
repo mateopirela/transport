@@ -536,3 +536,74 @@ Deno.test('emails the carrier staff with a link to the carrier web (G10a)', asyn
     ['sent', 'sent', 'skipped'],
   );
 });
+
+Deno.test('a Logística notification with a device and an email sends both channels', async () => {
+  const { deps, of, recorded } = setup({
+    batches: [
+      [
+        row('n1', {
+          type: 'brokered_quote_approved',
+          role: 'logistics',
+          email: 'logistica@x.test',
+          push_tokens: [TOKEN_A],
+          data: { ...ROUTE, amountCents: 1_200_000 },
+        }),
+      ],
+    ],
+  });
+  const response = await handleDispatch(post(), deps);
+  assert.equal(response.status, 200);
+  const pushes = of(EXPO_PUSH_URL);
+  assert.equal(pushes.length, 1);
+  const [message] = pushes[0]!.body as { to: string; title: string; body: string }[];
+  assert.equal(message!.to, TOKEN_A);
+  assert.ok(message!.title.length > 0);
+  assert.ok(message!.body.length > 0);
+  const emails = of(RESEND_URL);
+  assert.equal(emails.length, 1);
+  assert.deepEqual((emails[0]!.body as { to: string[] }).to, ['logistica@x.test']);
+  assert.deepEqual(recorded(), [{ id: 'n1', attempt: 1, push: 'sent', email: 'sent' }]);
+});
+
+Deno.test('Logística without email provider keys still gets its push and does not fail', async () => {
+  const { deps, of, recorded } = setup({
+    batches: [
+      [
+        row('n1', {
+          type: 'brokered_quote_approved',
+          role: 'logistics',
+          email: 'logistica@x.test',
+          push_tokens: [TOKEN_A],
+        }),
+      ],
+    ],
+    env: { EMAIL_PROVIDER_API_KEY: undefined },
+  });
+  const response = await handleDispatch(post(), deps);
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).simulatedEmails, 1);
+  assert.equal(of(RESEND_URL).length, 0);
+  assert.equal(of(EXPO_PUSH_URL).length, 1);
+  assert.deepEqual(recorded(), [{ id: 'n1', attempt: 1, push: 'sent', email: 'skipped' }]);
+});
+
+Deno.test('Logística with no devices and no email provider is skipped without error', async () => {
+  const { deps, of, recorded } = setup({
+    batches: [
+      [
+        row('n1', {
+          type: 'brokered_quote_approved',
+          role: 'logistics',
+          email: 'logistica@x.test',
+          push_tokens: [],
+        }),
+      ],
+    ],
+    env: { EMAIL_PROVIDER_API_KEY: undefined },
+  });
+  const response = await handleDispatch(post(), deps);
+  assert.equal(response.status, 200);
+  assert.equal(of(EXPO_PUSH_URL).length, 0);
+  assert.equal(of(RESEND_URL).length, 0);
+  assert.deepEqual(recorded(), [{ id: 'n1', attempt: 1, push: 'skipped', email: 'skipped' }]);
+});

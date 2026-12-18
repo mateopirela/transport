@@ -77,7 +77,12 @@ export type TripDocumentKind = (typeof TRIP_DOCUMENT_KINDS)[number];
 export const CONVERSATION_KINDS = DB_ENUMS.conversation_kind;
 export type ConversationKind = (typeof CONVERSATION_KINDS)[number];
 
-/** Key events that reach a user's inbox, push and email (notifications, B07). */
+/**
+ * Key events that reach a user's inbox, push and email (notifications, B07).
+ * Derived from the generated DB enum: new values (e.g. the logistics events) appear
+ * here after `pnpm db:types`; do not list them by hand. Copy for each value lives in
+ * ./copy/notifications.ts and ./copy/notification-email.ts.
+ */
 export const NOTIFICATION_TYPES = DB_ENUMS.notification_type;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 

@@ -25,6 +25,8 @@ import {
   type WebArea,
 } from '../routing';
 
+const LOGISTICS_TRIPS_PATH = '/logistica/viajes';
+
 function id(data: unknown, key: string): string | null {
   if (typeof data !== 'object' || data === null) return null;
   const parsed = uuidField.safeParse((data as Record<string, unknown>)[key]);
@@ -62,7 +64,20 @@ export function notificationHref(
   const negotiationId = id(data, 'negotiationId');
   // W3 (D39-E1): all Logística hears of is the loads it quotes and negotiates,
   // each one on its own screen.
-  if (area === 'logistica') return loadId && logisticsLoadPath(loadId);
+  if (area === 'logistica') {
+    if (loadId) return logisticsLoadPath(loadId);
+    switch (type) {
+      // Trip events without a load id lead to the trips list of Logística.
+      case 'trip_assigned':
+      case 'trip_status_changed':
+      case 'trip_unassigned':
+      case 'trip_route_deviation':
+      case 'trip_route_resumed':
+        return LOGISTICS_TRIPS_PATH;
+      default:
+        return null;
+    }
+  }
   if (area === 'transportista') {
     switch (type) {
       case 'offer_received':

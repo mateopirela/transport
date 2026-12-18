@@ -78,6 +78,19 @@ function offRouteDistance(data: unknown): string {
     : '';
 }
 
+const incidentLabels: Record<string, string> = {
+  delay: 'un retraso',
+  theft: 'un robo',
+  accident: 'un accidente',
+  breakdown: 'una falla mecánica',
+};
+
+/** "un robo", "un accidente"…; a generic label for unknown kinds. */
+function incidentLabel(data: unknown): string {
+  const kind = text(data, 'incidentType');
+  return (kind && Object.hasOwn(incidentLabels, kind) ? incidentLabels[kind] : undefined) ?? 'una incidencia';
+}
+
 function expiry(data: unknown): string {
   const days = count(data, 'daysLeft');
   if (days === undefined) return 'vence pronto';
@@ -106,6 +119,29 @@ export function pushNotificationContent(
 
 /** Title and body of a notification, from its type and its `data`. */
 export function notificationContent(type: NotificationType, data: unknown): NotificationContent {
+  // Logistics events (G). None of these interpolates an amount: the
+  // recipients (the logistics owner and authorized employees) must not get a
+  // price of the other party in a lock-screen push or an email. They are
+  // compared as plain strings until the generated enum includes them.
+  const logisticsType: string = type;
+  if (logisticsType === 'logistics_quote_rejected') {
+    return {
+      title: 'El cliente rechazó el precio',
+      body: `El cliente no aceptó la cotización de la carga${route(data)}. Revisa la carga para ajustarla.`,
+    };
+  }
+  if (logisticsType === 'logistics_trip_confirmed') {
+    return {
+      title: 'Viaje confirmado',
+      body: `Se confirmó el viaje${route(data)}. Ya puedes asignar la unidad y al operador.`,
+    };
+  }
+  if (logisticsType === 'logistics_incident') {
+    return {
+      title: 'Incidencia en un viaje',
+      body: `Se reportó ${incidentLabel(data)} en el viaje${route(data)}. Revisa el viaje para dar seguimiento.`,
+    };
+  }
   switch (type) {
     case 'load_match':
       return {

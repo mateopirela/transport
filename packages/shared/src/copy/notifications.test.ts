@@ -260,3 +260,45 @@ describe('notification content', () => {
     );
   });
 });
+
+describe('notification copy and price isolation', () => {
+  // Rates and margins that belong to the other side of the freight. No copy may print them.
+  const COUNTERPARTY_PRICES = {
+    ...ROUTE,
+    clientRateCents: 7_777_777,
+    carrierRateCents: 6_666_666,
+    shipperPriceCents: 7_777_777,
+    carrierPriceCents: 6_666_666,
+    marginCents: 1_111_111,
+    margin: 1_111_111,
+  };
+  const FORBIDDEN = ['77,777', '66,666', '11,111', '7777777', '6666666', '1111111'];
+
+  it('never interpolates the counterparty price or the margin in any type', () => {
+    for (const type of NOTIFICATION_TYPES) {
+      const inApp = notificationContent(type, COUNTERPARTY_PRICES);
+      const push = pushNotificationContent(type, COUNTERPARTY_PRICES);
+      for (const content of [inApp, push]) {
+        const text = `${content.title} ${content.body}`;
+        for (const value of FORBIDDEN) {
+          expect(text, `${type} leaks ${value}`).not.toContain(value);
+        }
+      }
+    }
+  });
+
+  it('only prints an amount when the notification carries its own amount', () => {
+    for (const type of NOTIFICATION_TYPES) {
+      const content = notificationContent(type, COUNTERPARTY_PRICES);
+      expect(`${content.title} ${content.body}`, `${type} prints an amount`).not.toContain('$');
+    }
+  });
+
+  it('has push copy with a title and a body for every type', () => {
+    for (const type of NOTIFICATION_TYPES) {
+      const push = pushNotificationContent(type, {});
+      expect(push.title.trim()).not.toBe('');
+      expect(push.body.trim()).not.toBe('');
+    }
+  });
+});

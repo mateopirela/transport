@@ -36,6 +36,38 @@ import { createLogger, type Logger } from '../../../packages/shared/src/observab
 
 type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 
+/**
+ * Per-type channel rules. A type that is not listed uses every channel (push
+ * and email); the email still only goes to the web roles (EMAIL_ROLES) and
+ * never for PUSH_ONLY_NOTIFICATION_TYPES. Keys are plain strings so a rule can
+ * exist before the type reaches the shared enum.
+ *
+ * High-frequency operational events (offers, confirmed trips) are push only so
+ * the inbox of the logistics team is not flooded with email; the events that
+ * need a record or action (load submitted, quote answered, incident, document
+ * about to expire, overdue payment) also go by email.
+ */
+export const CHANNEL_RULES: Readonly<Record<string, { push?: boolean; email?: boolean }>> = {
+  logistics_load_submitted: { push: true, email: true },
+  logistics_quote_accepted: { push: true, email: true },
+  logistics_quote_rejected: { push: true, email: true },
+  logistics_offer_received: { push: true, email: false },
+  logistics_trip_confirmed: { push: true, email: false },
+  logistics_incident: { push: true, email: true },
+  logistics_document_expiring: { push: true, email: true },
+  logistics_payment_overdue: { push: true, email: true },
+};
+
+/** Whether the push channel applies to this notification type. */
+export function pushAllowed(type: string): boolean {
+  return CHANNEL_RULES[type]?.push !== false;
+}
+
+/** Whether the email channel applies to this notification type. */
+export function emailAllowed(type: string): boolean {
+  return CHANNEL_RULES[type]?.email !== false;
+}
+
 export interface Dependencies {
   env: (name: string) => string | undefined;
   fetch: FetchLike;
@@ -199,7 +231,8 @@ async function sendPushes(
   const owners: string[] = [];
   const messages: ExpoMessage[] = [];
   for (const row of rows) {
-    const tokens = row.push_pending ? [...new Set(row.push_tokens ?? [])] : [];
+    const tokens =
+      row.push_pending && pushAllowed(row.type) ? [...new Set(row.push_tokens ?? [])] : [];
     if (tokens.length === 0) {
       outcomes.set(row.id, { outcome: 'skipped' });
       continue;
@@ -274,14 +307,26 @@ async function sendEmail(row: ClaimedNotification, deps: Dependencies): Promise<
     !row.email_pending ||
     !row.email ||
     !EMAIL_ROLES.includes(row.role) ||
+    !emailAllowed(row.type) ||
     PUSH_ONLY_NOTIFICATION_TYPES.includes(row.type)
   ) {
     return { outcome: 'skipped' };
   }
-  const message = notificationEmail(row.type, row.data, {
-    role: row.role,
-    siteUrl: deps.env('SITE_URL') || undefined,
-  });
+  let message: ReturnType<typeof notificationEmail>;
+  try {
+    message = notificationEmail(row.type, row.data, {
+      role: row.role,
+      siteUrl: deps.env('SITE_URL') || undefined,
+    });
+  } catch (error) {
+    // A type without an email template must not break the whole batch.
+    logOf(deps).error('email template failed', {
+      notificationId: row.id,
+      type: row.type,
+      error,
+    });
+    return { outcome: 'failed', error: `email: ${errorName(error)}` };
+  }
   const apiKey = deps.env('EMAIL_PROVIDER_API_KEY');
   const from = deps.env('EMAIL_FROM');
   if (!apiKey || !from) {

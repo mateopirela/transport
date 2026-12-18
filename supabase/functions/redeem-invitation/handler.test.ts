@@ -25,7 +25,8 @@ function postgrestError(code: string, message: string, status = 400): Response {
 function setup(
   options: {
     env?: Record<string, string | undefined>;
-    kind?: 'operator' | 'operator_access_reset' | 'coordinator';
+    kind?: 'operator' | 'operator_access_reset' | 'coordinator' | 'logistics';
+    redeemLogistics?: Answer;
     preview?: Answer;
     rateLimit?: (bucket: string) => Response;
     createUser?: Answer;
@@ -67,6 +68,14 @@ function setup(
       }
       if (url.endsWith('/auth/v1/admin/users') && method === 'POST') {
         return Promise.resolve(answer(options.createUser, Response.json({ id: USER_ID })));
+      }
+      if (url.endsWith('/rpc/redeem_logistics_invitation')) {
+        return Promise.resolve(
+          answer(
+            options.redeemLogistics,
+            Response.json([{ profile_id: USER_ID, kind: 'logistics' }]),
+          ),
+        );
       }
       if (url.endsWith('/rpc/redeem_operator_invitation_service')) {
         return Promise.resolve(
@@ -466,4 +475,88 @@ Deno.test('access reset: retries ending the sessions and fails if they stay open
   assert.equal(failed.status, 500);
   assert.deepEqual(await failed.json(), { error: 'sessions_not_revoked' });
   assert.equal(down.of('/rpc/revoke_user_sessions_service').length, 3);
+});
+
+const logisticsBody = {
+  token: TOKEN,
+  fullName: 'Ana Treviño',
+  email: 'Ana@Example.MX',
+  phone: PHONE,
+  password: PASSWORD,
+};
+
+Deno.test('logistics: redeems the invitation, creates the account and answers its email', async () => {
+  const { deps, of, lines } = setup({ kind: 'logistics' });
+  const response = await handleRedeem(post(logisticsBody), deps);
+  assert.equal(response.status, 200);
+  const answer = (await response.json()) as { kind: string; email: string };
+  assert.equal(answer.kind, 'logistics');
+  assert.equal(answer.email, 'ana@example.mx');
+
+  const created = of('/auth/v1/admin/users').filter((c) => c.method === 'POST');
+  assert.equal(created.length, 1);
+  const user = created[0]?.body as {
+    email?: string;
+    password?: string;
+    user_metadata?: { role?: string };
+  };
+  assert.equal(user.email, 'ana@example.mx');
+  assert.equal(user.password, PASSWORD);
+  assert.equal(user.user_metadata?.role, 'logistics');
+
+  const redeemed = of('/rpc/redeem_logistics_invitation');
+  assert.equal(redeemed.length, 1);
+  assert.equal(redeemed[0]?.body?.p_token, TOKEN);
+  assert.equal(redeemed[0]?.body?.p_user_id, USER_ID);
+  assert.equal(of('/rpc/redeem_operator_invitation_service').length, 0);
+
+  const text = lines.join('\n');
+  for (const secret of [PASSWORD, 'ana@example', 'Treviño', TOKEN]) {
+    assert.ok(!text.includes(secret), `log leaks ${secret}`);
+  }
+});
+
+Deno.test(
+  'logistics: an expired, already used or revoked invitation answers 404 without creating an account',
+  async () => {
+    // The database answers the same for the three cases: it does not reveal which one it is.
+    for (const reason of ['expired', 'used', 'revoked']) {
+      const { deps, of } = setup({
+        kind: 'logistics',
+        preview: postgrestError('22023', `invalid or expired invitation (${reason})`),
+      });
+      const response = await handleRedeem(post(logisticsBody), deps);
+      assert.equal(response.status, 404, reason);
+      assert.deepEqual(await response.json(), { error: 'invalid_invitation' }, reason);
+      assert.equal(of('/auth/').length, 0, reason);
+      assert.equal(of('/rpc/redeem_logistics_invitation').length, 0, reason);
+    }
+  },
+);
+
+Deno.test(
+  'logistics: a link redeemed by someone else in between is rejected and the account discarded',
+  async () => {
+    const { deps, of } = setup({
+      kind: 'logistics',
+      redeemLogistics: postgrestError('22023', 'invalid or expired invitation'),
+    });
+    const response = await handleRedeem(post(logisticsBody), deps);
+    assert.equal(response.status, 404);
+    assert.deepEqual(await response.json(), { error: 'invalid_invitation' });
+    assert.equal(of('/rpc/redeem_logistics_invitation').length, 1);
+    assert.ok(of('discard').length >= 1, 'the created user is discarded');
+  },
+);
+
+Deno.test('logistics: validates name, email, phone and password before creating anything', async () => {
+  const { deps, of } = setup({ kind: 'logistics' });
+  const response = await handleRedeem(
+    post({ token: TOKEN, fullName: '', email: 'no-es-correo', phone: '12', password: 'corta' }),
+    deps,
+  );
+  assert.equal(response.status, 400);
+  assert.equal(((await response.json()) as { error: string }).error, 'invalid_body');
+  assert.equal(of('/auth/').length, 0);
+  assert.equal(of('/rpc/redeem_logistics_invitation').length, 0);
 });

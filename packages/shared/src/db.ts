@@ -1475,12 +1475,56 @@ export interface Database {
           },
         ];
       };
+      load_pricing_internal: {
+        Row: {
+          carrier_rate_cents: number | null;
+          client_price_cents: number | null;
+          load_id: string;
+          margin_cents: number | null;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          carrier_rate_cents?: number | null;
+          client_price_cents?: number | null;
+          load_id: string;
+          margin_cents?: never;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          carrier_rate_cents?: number | null;
+          client_price_cents?: number | null;
+          load_id?: string;
+          margin_cents?: never;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'load_pricing_internal_load_id_fkey';
+            columns: ['load_id'];
+            isOneToOne: true;
+            referencedRelation: 'kpi_load_times';
+            referencedColumns: ['load_id'];
+          },
+          {
+            foreignKeyName: 'load_pricing_internal_load_id_fkey';
+            columns: ['load_id'];
+            isOneToOne: true;
+            referencedRelation: 'loads';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       loads: {
         Row: {
           accepted_offer_id: string | null;
           agreed_price_cents: number | null;
           archived_at: string | null;
           brokered: boolean;
+          cancel_reason: string | null;
           cancellation_reason: string | null;
           cancelled_at: string | null;
           cargo_type: Database['public']['Enums']['cargo_type'];
@@ -1511,6 +1555,7 @@ export interface Database {
           pickup_window_start: string;
           proposed_price_cents: number;
           published_at: string | null;
+          responsible_id: string | null;
           shipper_company_id: string;
           special_requirements: Database['public']['Enums']['special_requirement'][];
           status: Database['public']['Enums']['load_status'];
@@ -1526,6 +1571,7 @@ export interface Database {
           agreed_price_cents?: number | null;
           archived_at?: string | null;
           brokered?: boolean;
+          cancel_reason?: string | null;
           cancellation_reason?: string | null;
           cancelled_at?: string | null;
           cargo_type: Database['public']['Enums']['cargo_type'];
@@ -1556,6 +1602,7 @@ export interface Database {
           pickup_window_start: string;
           proposed_price_cents: number;
           published_at?: string | null;
+          responsible_id?: string | null;
           shipper_company_id: string;
           special_requirements?: Database['public']['Enums']['special_requirement'][];
           status?: Database['public']['Enums']['load_status'];
@@ -1569,6 +1616,7 @@ export interface Database {
           agreed_price_cents?: number | null;
           archived_at?: string | null;
           brokered?: boolean;
+          cancel_reason?: string | null;
           cancellation_reason?: string | null;
           cancelled_at?: string | null;
           cargo_type?: Database['public']['Enums']['cargo_type'];
@@ -1599,6 +1647,7 @@ export interface Database {
           pickup_window_start?: string;
           proposed_price_cents?: number;
           published_at?: string | null;
+          responsible_id?: string | null;
           shipper_company_id?: string;
           special_requirements?: Database['public']['Enums']['special_requirement'][];
           status?: Database['public']['Enums']['load_status'];
@@ -1676,6 +1725,281 @@ export interface Database {
             foreignKeyName: 'location_consents_user_id_fkey';
             columns: ['user_id'];
             isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      logistics_action_log: {
+        Row: {
+          action: string;
+          actor_id: string | null;
+          detail: NonNullable<Json>;
+          entity_id: string | null;
+          entity_type: string;
+          id: string;
+          occurred_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          action: string;
+          actor_id?: string | null;
+          detail?: NonNullable<Json>;
+          entity_id?: string | null;
+          entity_type: string;
+          id?: string;
+          occurred_at?: string;
+        };
+        Update: {
+          action?: string;
+          actor_id?: string | null;
+          detail?: NonNullable<Json>;
+          entity_id?: string | null;
+          entity_type?: string;
+          id?: string;
+          occurred_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'logistics_action_log_actor_id_fkey';
+            columns: ['actor_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      logistics_budget_lines: {
+        Row: {
+          amount_cents: number;
+          budget_id: string;
+          expense_type: string;
+          id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          amount_cents: number;
+          budget_id: string;
+          expense_type: string;
+          id?: string;
+        };
+        Update: {
+          amount_cents?: number;
+          budget_id?: string;
+          expense_type?: string;
+          id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'logistics_budget_lines_budget_id_fkey';
+            columns: ['budget_id'];
+            isOneToOne: false;
+            referencedRelation: 'logistics_budgets';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      logistics_budgets: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          id: string;
+          month: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          month: string;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          month?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'logistics_budgets_created_by_fkey';
+            columns: ['created_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      logistics_expenses: {
+        Row: {
+          amount_cents: number;
+          created_at: string;
+          created_by: string | null;
+          description: string | null;
+          expense_type: string;
+          id: string;
+          month: string;
+          paid_on: string | null;
+          recurring_cost_id: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          amount_cents: number;
+          created_at?: string;
+          created_by?: string | null;
+          description?: string | null;
+          expense_type: string;
+          id?: string;
+          month: string;
+          paid_on?: string | null;
+          recurring_cost_id?: string | null;
+        };
+        Update: {
+          amount_cents?: number;
+          created_at?: string;
+          created_by?: string | null;
+          description?: string | null;
+          expense_type?: string;
+          id?: string;
+          month?: string;
+          paid_on?: string | null;
+          recurring_cost_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'logistics_expenses_recurring_cost_id_fkey';
+            columns: ['recurring_cost_id'];
+            isOneToOne: false;
+            referencedRelation: 'logistics_recurring_costs';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      logistics_invitations: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          expires_at: string;
+          id: string;
+          invitee_name: string;
+          invitee_phone: string | null;
+          permissions: NonNullable<Json>;
+          revoked_at: string | null;
+          token_hash: string;
+          used_at: string | null;
+          used_by: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          created_by?: string | null;
+          expires_at: string;
+          id?: string;
+          invitee_name: string;
+          invitee_phone?: string | null;
+          permissions?: NonNullable<Json>;
+          revoked_at?: string | null;
+          token_hash: string;
+          used_at?: string | null;
+          used_by?: string | null;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string | null;
+          expires_at?: string;
+          id?: string;
+          invitee_name?: string;
+          invitee_phone?: string | null;
+          permissions?: NonNullable<Json>;
+          revoked_at?: string | null;
+          token_hash?: string;
+          used_at?: string | null;
+          used_by?: string | null;
+        };
+        Relationships: [];
+      };
+      logistics_recurring_costs: {
+        Row: {
+          active: boolean;
+          amount_cents: number;
+          created_at: string;
+          created_by: string | null;
+          description: string | null;
+          ends_on: string | null;
+          expense_type: string;
+          id: string;
+          starts_on: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          active?: boolean;
+          amount_cents: number;
+          created_at?: string;
+          created_by?: string | null;
+          description?: string | null;
+          ends_on?: string | null;
+          expense_type: string;
+          id?: string;
+          starts_on: string;
+        };
+        Update: {
+          active?: boolean;
+          amount_cents?: number;
+          created_at?: string;
+          created_by?: string | null;
+          description?: string | null;
+          ends_on?: string | null;
+          expense_type?: string;
+          id?: string;
+          starts_on?: string;
+        };
+        Relationships: [];
+      };
+      logistics_staff: {
+        Row: {
+          active: boolean;
+          created_at: string;
+          created_by: string | null;
+          deactivated_at: string | null;
+          is_primary: boolean;
+          max_margin_change_bps: number | null;
+          max_rate_change_cents: number | null;
+          permissions: NonNullable<Json>;
+          profile_id: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          active?: boolean;
+          created_at?: string;
+          created_by?: string | null;
+          deactivated_at?: string | null;
+          is_primary?: boolean;
+          max_margin_change_bps?: number | null;
+          max_rate_change_cents?: number | null;
+          permissions?: NonNullable<Json>;
+          profile_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          active?: boolean;
+          created_at?: string;
+          created_by?: string | null;
+          deactivated_at?: string | null;
+          is_primary?: boolean;
+          max_margin_change_bps?: number | null;
+          max_rate_change_cents?: number | null;
+          permissions?: NonNullable<Json>;
+          profile_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'logistics_staff_profile_id_fkey';
+            columns: ['profile_id'];
+            isOneToOne: true;
             referencedRelation: 'profiles';
             referencedColumns: ['id'];
           },
@@ -4875,6 +5199,10 @@ export interface Database {
         Args: { p_business_unit_id: string; p_vehicle_id: string };
         Returns: undefined;
       };
+      assign_load_responsible: {
+        Args: { p_load_id: string; p_responsible_id: string };
+        Returns: undefined;
+      };
       assign_trip: {
         Args: { p_operator_id: string; p_trip_id: string; p_vehicle_id: string };
         Returns: undefined;
@@ -4958,7 +5286,7 @@ export interface Database {
       business_units_mark_internal: { Args: Record<PropertyKey, never>; Returns: number };
       can_operate_unit: { Args: { p_unit_id: string }; Returns: boolean };
       can_see_trip: { Args: { p_trip_id: string }; Returns: boolean };
-      cancel_load: { Args: { p_load_id: string; p_reason?: string }; Returns: undefined };
+      cancel_load: { Args: { p_load_id: string; p_reason: string }; Returns: undefined };
       cancel_trip:
         | { Args: { p_reason: string; p_trip_id: string }; Returns: undefined }
         | {
@@ -5226,6 +5554,7 @@ export interface Database {
         }[];
       };
       current_terms_version: { Args: Record<PropertyKey, never>; Returns: string };
+      deactivate_logistics_employee: { Args: { p_profile_id: string }; Returns: undefined };
       delete_push_tokens: { Args: { p_tokens: string[] }; Returns: number };
       device_time_ahead: { Args: { p_at: string }; Returns: boolean };
       direct_publishing_open: { Args: Record<PropertyKey, never>; Returns: boolean };
@@ -5352,6 +5681,7 @@ export interface Database {
       };
       get_route_path_service: { Args: { p_key: string }; Returns: Json };
       has_location_consent: { Args: Record<PropertyKey, never>; Returns: boolean };
+      has_logistics_permission: { Args: { p_perm: string }; Returns: boolean };
       hook_mfa_verification_attempt: { Args: { event: Json }; Returns: Json };
       hook_password_verification_attempt: { Args: { event: Json }; Returns: Json };
       internal_chat_inbox: {
@@ -5383,6 +5713,19 @@ export interface Database {
         }[];
       };
       invitation_token_hash: { Args: { p_token: string }; Returns: string };
+      invite_logistics_employee: {
+        Args: {
+          p_invitee_name: string;
+          p_invitee_phone?: string;
+          p_permissions?: Json;
+          p_valid_for_hours?: number;
+        };
+        Returns: {
+          expires_at: string;
+          invitation_id: string;
+          token: string;
+        }[];
+      };
       invoke_function_lambda: { Args: { p_body: Json; p_function: string }; Returns: boolean };
       invoke_notification_dispatcher: { Args: Record<PropertyKey, never>; Returns: number };
       invoke_sat_list_imports: { Args: Record<PropertyKey, never>; Returns: number };
@@ -5512,6 +5855,59 @@ export interface Database {
           isSetofReturn: false;
         };
       };
+      logistics_budget_vs_actual: {
+        Args: { p_month: string };
+        Returns: {
+          actual_cents: number;
+          budget_cents: number;
+          expense_type: string;
+          variance_cents: number;
+        }[];
+      };
+      logistics_directory_carriers: {
+        Args: {
+          p_limit?: number;
+          p_offset?: number;
+          p_search?: string;
+          p_unit_type?: Database['public']['Enums']['unit_type'];
+          p_verification?: Database['public']['Enums']['verification_status'];
+        };
+        Returns: {
+          active_vehicles: number;
+          available_vehicles: number;
+          carrier_company_id: string;
+          delivery_compliance_pct: number;
+          expired_documents: number;
+          fleet_by_type: Json;
+          legal_name: string;
+          pending_documents: number;
+          status: Database['public']['Enums']['verification_status'];
+          total_count: number;
+        }[];
+      };
+      logistics_directory_clients: {
+        Args: {
+          p_limit?: number;
+          p_offset?: number;
+          p_search?: string;
+          p_verification?: Database['public']['Enums']['verification_status'];
+        };
+        Returns: {
+          active_trips: number;
+          billed_cents: number;
+          completed_trips: number;
+          frequent_routes: Json;
+          incidents: number;
+          legal_name: string;
+          overdue_cents: number;
+          pending_cents: number;
+          shipper_company_id: string;
+          status: Database['public']['Enums']['verification_status'];
+          total_count: number;
+          total_trips: number;
+        }[];
+      };
+      logistics_finance_summary: { Args: { p_month: string }; Returns: Json };
       make_offer: {
         Args: {
           p_amount_cents: number;
@@ -5788,6 +6184,10 @@ export interface Database {
         Returns: string;
       };
       record_trip_locations: { Args: { p_points: Json; p_trip_id: string }; Returns: number };
+      redeem_logistics_invitation: {
+        Args: { p_token: string; p_user_id: string };
+        Returns: string;
+      };
       redeem_operator_invitation_service: {
         Args: {
           p_email?: string;
@@ -5941,6 +6341,15 @@ export interface Database {
           p_trip_id: string;
         };
         Returns: string;
+      };
+      set_logistics_permissions: {
+        Args: {
+          p_max_margin_change_bps?: number;
+          p_max_rate_change_cents?: number;
+          p_permissions: Json;
+          p_profile_id: string;
+        };
+        Returns: undefined;
       };
       set_provider_status: {
         Args: {

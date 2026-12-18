@@ -227,3 +227,60 @@ test('Logística without the code stays at the second factor', async ({ page }) 
   await page.goto('/logistica');
   await expect(page).toHaveURL(/\/segundo-factor\?next=%2Flogistica$/u);
 });
+
+// The operations center: Inicio, Cargas, Viajes, Directorio, Finanzas and
+// Equipo. The primary profile sees every tab; permissions gate the rest.
+const logisticsTabs = [
+  '/logistica',
+  '/logistica/cargas',
+  '/logistica/viajes',
+  '/logistica/directorio',
+  '/logistica/finanzas',
+  '/logistica/equipo',
+] as const;
+
+test('the primary profile sees every tab of Logística and opens each one', async ({
+  page,
+}) => {
+  await signInOnWeb(page, 'logistica');
+  await expect(page).toHaveURL(/\/logistica$/u);
+
+  await test.step('the navigation links to every tab', async () => {
+    for (const href of logisticsTabs.slice(1)) {
+      await expect(page.locator(`a[href="${href}"]`).first()).toBeVisible();
+    }
+  });
+
+  await test.step('each tab opens without bouncing back to the start', async () => {
+    for (const path of logisticsTabs) {
+      await page.goto(path);
+      await expect(page).toHaveURL(new RegExp(`${path}$`, 'u'));
+    }
+  });
+});
+
+test('the team row is only readable with the second factor', async () => {
+  const logistics = await signInAsStaff('logistica');
+  const { data: own } = await logistics.from('logistics_staff').select('is_primary, active');
+  expect(own?.length).toBeGreaterThan(0);
+  expect(own?.every((row) => row.active)).toBe(true);
+
+  // Password only: neither the team, its invitations nor its action log.
+  const password = await signInAs('logistica');
+  for (const table of [
+    'logistics_staff',
+    'logistics_invitations',
+    'logistics_action_log',
+  ] as const) {
+    const { data } = await password.from(table).select('*').limit(1);
+    expect(data ?? [], table).toEqual([]);
+  }
+});
+
+test('clients and carriers have no way into the tabs of Logística', async ({ page }) => {
+  await signInOnWeb(page, 'sofia');
+  for (const path of logisticsTabs) {
+    await page.goto(path);
+    await expect(page).not.toHaveURL(new RegExp(`${path}$`, 'u'));
+  }
+});

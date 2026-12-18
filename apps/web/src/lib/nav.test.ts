@@ -58,3 +58,44 @@ describe('activeNavHref', () => {
     expect(activeNavHref('/admin/x', [{ href: '/admin' }])).toBe('/admin');
   });
 });
+
+const logisticsPrimary: NavItem[] = [
+  { href: '/logistica' },
+  { href: '/logistica/cargas' },
+  { href: '/logistica/viajes' },
+  { href: '/logistica/directorio' },
+  { href: '/logistica/finanzas' },
+  { href: '/logistica/equipo' },
+];
+
+// An employee with only the `loads` and `trips` permissions.
+const logisticsPartial: NavItem[] = [
+  { href: '/logistica' },
+  { href: '/logistica/cargas' },
+  { href: '/logistica/viajes' },
+];
+
+describe('activeNavHref for logistics', () => {
+  it('highlights every section for the primary profile', () => {
+    expect(activeNavHref('/logistica', logisticsPrimary)).toBe('/logistica');
+    expect(activeNavHref('/logistica/cargas/abc', logisticsPrimary)).toBe('/logistica/cargas');
+    expect(activeNavHref('/logistica/directorio/clientes/1', logisticsPrimary)).toBe(
+      '/logistica/directorio',
+    );
+    expect(activeNavHref('/logistica/finanzas/reporte', logisticsPrimary)).toBe(
+      '/logistica/finanzas',
+    );
+    expect(activeNavHref('/logistica/equipo', logisticsPrimary)).toBe('/logistica/equipo');
+  });
+
+  it('highlights only the permitted sections for a partial employee', () => {
+    expect(activeNavHref('/logistica/cargas/abc', logisticsPartial)).toBe('/logistica/cargas');
+    expect(activeNavHref('/logistica/viajes', logisticsPartial)).toBe('/logistica/viajes');
+  });
+
+  it('highlights nothing for sections the employee cannot see', () => {
+    expect(activeNavHref('/logistica/equipo', logisticsPartial)).toBeNull();
+    expect(activeNavHref('/logistica/finanzas', logisticsPartial)).toBeNull();
+    expect(activeNavHref('/logistica/directorio/transportistas/2', logisticsPartial)).toBeNull();
+  });
+});

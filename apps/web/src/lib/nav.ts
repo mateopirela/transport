@@ -44,3 +44,32 @@ export function activeNavHref(pathname: string, items: readonly NavItem[]): stri
   }
   return best?.href ?? null;
 }
+
+/** What the active Logística employee may do, as the top bar needs to know it. */
+export interface LogisticsNavAccess {
+  /** The primary profile: manages the team and sees every section. */
+  isPrimary: boolean;
+  /** Permission flags of the employee (`logistics_staff.permissions`). */
+  permissions?: Partial<Record<'loads' | 'trips' | 'directory' | 'finance' | 'team', boolean>>;
+}
+
+/**
+ * The sections of the Logística top bar for an employee. Inicio, Cargas and
+ * Viajes are for everyone in Logística; Directorio and Finanzas need their
+ * permission; Equipo is only for the primary profile. The primary profile
+ * sees every section.
+ */
+export function logisticsNavItems(access: LogisticsNavAccess): NavItem[] {
+  const can = (permission: 'directory' | 'finance'): boolean =>
+    access.isPrimary || access.permissions?.[permission] === true;
+
+  const items: NavItem[] = [
+    { href: '/logistica' },
+    { href: '/logistica/cargas' },
+    { href: '/logistica/viajes' },
+  ];
+  if (can('directory')) items.push({ href: '/logistica/directorio' });
+  if (can('finance')) items.push({ href: '/logistica/finanzas' });
+  if (access.isPrimary) items.push({ href: '/logistica/equipo' });
+  return items;
+}

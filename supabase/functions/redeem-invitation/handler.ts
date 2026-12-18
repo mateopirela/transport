@@ -79,6 +79,7 @@ export type RedeemError =
   | 'rate_limited'
   | 'invalid_invitation'
   | 'phone_taken'
+  | 'email_taken'
   | 'redeem_in_progress'
   | 'password_rejected'
   | 'password_not_saved'
@@ -147,6 +148,9 @@ interface Backend {
   }): Promise<string>;
   updatePassword(userId: string, password: string): Promise<void>;
 }
+
+/** Kinds of link this function redeems: the operator ones and Logística staff. */
+type InvitationKind = RedeemableKind | 'logistics_employee';
 
 function createBackend(supabaseUrl: string, serviceKey: string, fetch: FetchLike): Backend {
   const call = async (path: string, init: RequestInit, name: string): Promise<unknown> => {
@@ -246,11 +250,15 @@ export async function handleRedeem(request: Request, deps: Dependencies): Promis
   }
 
   // 2. What the link is for.
-  let kind: RedeemableKind;
+  let kind: InvitationKind;
   try {
     const rows = (await backend.rpc('invitation_preview', { p_token: token.data })) as unknown;
     const preview = Array.isArray(rows) ? (rows[0] as { kind?: unknown } | undefined) : null;
-    if (preview?.kind !== 'operator' && preview?.kind !== 'operator_access_reset') {
+    if (
+      preview?.kind !== 'operator' &&
+      preview?.kind !== 'operator_access_reset' &&
+      preview?.kind !== 'logistics_employee'
+    ) {
       // A coordinator link is accepted by the signed-in coordinator, never here.
       return fail('invalid_invitation', 404);
     }
@@ -261,6 +269,13 @@ export async function handleRedeem(request: Request, deps: Dependencies): Promis
     return fail('upstream_error', 502);
   }
 
+  if (kind === 'logistics_employee') {
+    // Logística staff on Cognito is redeemed by cognito-redeem.ts (own change);
+    // until it is wired the link is refused rather than creating the account
+    // in the wrong backend.
+    if (accounts) return fail('not_configured', 503);
+    return redeemLogisticsEmployee(body, backend, log);
+  }
   if (accounts) return redeemWithCognito(kind, body, accounts, backend, log);
   if (kind === 'operator') return redeemOperator(body, backend, log);
   return redeemAccessReset(body, backend, log);
@@ -456,4 +471,81 @@ async function redeemAccessReset(body: unknown, backend: Backend, log: Logger): 
 
   log.info('redeemed', { kind: 'operator_access_reset', profileId });
   return json({ kind: 'operator_access_reset', sessionsRevoked: true });
+}
+
+/**
+ * Logística employee link: name, email, phone and password. The Auth account
+ * is created with the real email (confirmed); the role and the logistics_staff
+ * row are granted only by redeem_logistics_invitation_service, which checks
+ * that the link is unused, not revoked and not expired (single use). If the
+ * redemption fails the account is discarded again. The second factor is
+ * enforced at login as for every Logística profile.
+ */
+async function redeemLogisticsEmployee(
+  body: unknown,
+  backend: Backend,
+  log: Logger,
+): Promise<Response> {
+  const parsed = operatorRedeemSchema.safeParse(body);
+  if (!parsed.success) return fail('invalid_body', 400, { fields: fieldIssues(parsed.error) });
+  const { token, fullName, phone, password } = parsed.data;
+  if (!parsed.data.email) {
+    return fail('invalid_body', 400, {
+      fields: { email: 'Escribe tu correo electrónico.' },
+    });
+  }
+  const email = parsed.data.email.trim().toLowerCase();
+
+  let userId: string;
+  try {
+    userId = await backend.createUser({
+      email,
+      password,
+      userMetadata: { full_name: fullName, phone },
+    });
+  } catch (error) {
+    if (error instanceof UpstreamError && error.api.code === 'email_exists') {
+      log.info('redeem refused', { kind: 'logistics_employee', reason: 'email_taken' });
+      return fail('email_taken', 409);
+    }
+    log.error('createUser failed', { error });
+    return fail('upstream_error', 502);
+  }
+
+  try {
+    await backend.rpc('redeem_logistics_invitation_service', {
+      p_token: token,
+      p_user_id: userId,
+      p_full_name: fullName,
+      p_phone: phone,
+      p_email: email,
+    });
+  } catch (error) {
+    // Compensation: remove the account unless the redemption did commit
+    // (a lost answer may hide a committed redemption).
+    let discarded: boolean | null;
+    try {
+      discarded =
+        (await backend.rpc('discard_unredeemed_logistics_service', {
+          p_user_id: userId,
+        })) === true;
+    } catch (cleanupError) {
+      discarded = null;
+      log.error('compensation failed: account kept', { userId, error: cleanupError });
+    }
+    if (discarded === false) {
+      log.warn('redeem answer lost but the redemption committed', { userId });
+      log.info('redeemed', { kind: 'logistics_employee', userId });
+      return json({ kind: 'logistics_employee', email });
+    }
+    if (isInvalidInvitation(error)) {
+      log.info('redeem refused', { kind: 'logistics_employee', reason: 'invalid_invitation' });
+      return fail('invalid_invitation', 404);
+    }
+    log.error('redeem_logistics_invitation_service failed', { error });
+    return fail('upstream_error', 502);
+  }
+
+  log.info('redeemed', { kind: 'logistics_employee', userId });
+  return json({ kind: 'logistics_employee', email });
 }

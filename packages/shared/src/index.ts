@@ -32,6 +32,8 @@ export * from './internal-chat';
 export * from './invitation-link';
 export * from './kpis';
 export * from './legal';
+export * from './logistics-finance';
+export * from './logistics-team';
 export * from './manager-company';
 export * from './matching';
 export * from './money';

@@ -90,6 +90,18 @@ export default async function InvitationPage({ params }: PageProps<'/invitacion/
     );
   }
 
+  // A Logística employee link: name, email, phone and password only. The
+  // account is created by the redeem Edge Function; afterwards the person
+  // signs in through the normal login, which enforces the second factor.
+  if (preview.kind === 'logistics') {
+    return (
+      <AuthCard title={c.title} wide description={c.logistics.description}>
+        {details}
+        <RedeemForm token={parsed.data} kind="logistics" />
+      </AuthCard>
+    );
+  }
+
   const kind = preview.kind;
   return (
     <AuthCard

@@ -10,7 +10,11 @@ import type { FormState } from '@/lib/forms';
 
 const c = waveWWebCopy.logisticsRole;
 
-/** Admin → Usuarios: gives or takes the role of Logística (W3, D39-E1), asking first. */
+/**
+ * Admin → Usuarios: designates or removes the primary Logística profile (W3, D39-E1),
+ * asking first. Designating creates the `logistics_staff` row with `is_primary`; the
+ * rest of the team is invited by that primary profile, never through public sign-up.
+ */
 export function LogisticsRoleForm({
   userId,
   name,
@@ -51,6 +55,8 @@ export function LogisticsRoleForm({
     >
       <input type="hidden" name="userId" value={userId} />
       <input type="hidden" name="on" value={isLogistics ? 'false' : 'true'} />
+      {/* Platform admins only ever designate the primary profile. */}
+      <input type="hidden" name="isPrimary" value="true" />
     </ConfirmDialog>
   );
 }

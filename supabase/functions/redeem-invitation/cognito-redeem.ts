@@ -87,6 +87,7 @@ export type Rpc = (fn: string, args: Record<string, unknown>) => Promise<unknown
 export type CognitoRedeemError =
   | 'invalid_invitation'
   | 'phone_taken'
+  | 'email_taken'
   | 'redeem_in_progress'
   | 'password_rejected'
   | 'password_not_saved'
@@ -295,6 +296,118 @@ export async function redeemOperatorWithCognito(
 
   log.info('redeemed', { kind: 'operator', userId });
   return { ok: true, email: authEmail };
+}
+
+/** What a Logística employee types in the invitation form. */
+export interface LogisticsRedeemValues {
+  token: string;
+  fullName: string;
+  email: string;
+  phone: string;
+  password: string;
+  termsVersion?: string;
+}
+
+/**
+ * Redeems the invitation of a Logística employee. Same two-system order as
+ * the operator: Cognito first (the username is the real email of the
+ * employee), then one Postgres transaction that writes the profile, the
+ * `logistics_staff` row and uses the link (expiry, single use and revoked
+ * links are checked there). If anything fails before it, the Cognito account
+ * is deleted and the link is still good.
+ *
+ * Second factor: the Postgres call is made with `p_require_second_factor`
+ * so the role never signs in without it. Nothing here makes it optional.
+ */
+export async function redeemLogisticsWithCognito(
+  values: LogisticsRedeemValues,
+  deps: Deps,
+): Promise<CognitoRedeemOutcome> {
+  const { accounts, rpc, log } = deps;
+  const { token, fullName, phone, termsVersion } = values;
+  const password = values.password;
+  if (cognitoRefuses(password)) return refuse('password_rejected', 400);
+
+  const email = values.email.trim().toLowerCase();
+  const userId = crypto.randomUUID();
+  const nonce = await ticketNonce(userId);
+  const refused = (reason: string) => log.info('redeem refused', { kind: 'logistics', reason });
+
+  let username: string;
+  try {
+    const claimed = await claimAccount({ email, userId, fullName, checkSupabase: true }, deps);
+    if ('refused' in claimed) {
+      const taken = claimed.refused === 'taken';
+      refused(taken ? 'email_taken' : 'in_progress');
+      return refuse(taken ? 'email_taken' : 'redeem_in_progress', 409);
+    }
+    username = claimed.username;
+  } catch (error) {
+    log.error('the Cognito account could not be created', { error });
+    return refuse('upstream_error', 502);
+  }
+
+  try {
+    await accounts.setPassword(username, password);
+  } catch (error) {
+    await discard(username, deps);
+    if (reasonOf(error) === 'password_rejected') {
+      refused('password_rejected');
+      return refuse('password_rejected', 400);
+    }
+    log.error('the password could not be set', { error });
+    return refuse('upstream_error', 502);
+  }
+
+  try {
+    await rpc('issue_operator_provisioning_ticket_service', { p_email: email, p_nonce: nonce });
+    await rpc('redeem_logistics_invitation_cognito_service', {
+      p_token: token,
+      p_user_id: userId,
+      p_nonce: nonce,
+      p_full_name: fullName,
+      p_email: email,
+      p_phone: phone,
+      p_terms_version: termsVersion ?? null,
+      p_require_second_factor: true,
+    });
+  } catch (error) {
+    // The answer may be lost with the redemption committed or still running:
+    // Postgres says which, and stops one that has not started.
+    let absent: unknown;
+    try {
+      absent = await rpc('cancel_cognito_operator_service', {
+        p_user_id: userId,
+        p_email: email,
+        p_nonce: nonce,
+      });
+      if (typeof absent !== 'boolean') throw new Error('malformed answer');
+    } catch (cancelError) {
+      // Unknown: the account stays. If it was not redeemed, the next attempt
+      // with this email removes it.
+      log.error('compensation failed: account kept', { userId, error: cancelError });
+      return refuse('upstream_error', 502);
+    }
+    if (!absent) {
+      log.warn('redeem answer lost but the redemption committed', { userId });
+      log.info('redeemed', { kind: 'logistics', userId });
+      return { ok: true, email };
+    }
+    await discard(username, deps);
+    if (isInvalidInvitation(error)) {
+      refused('invalid_invitation');
+      return refuse('invalid_invitation', 404);
+    }
+    if (error instanceof UpstreamError && error.api.code === '23505') {
+      refused('email_taken');
+      return refuse('email_taken', 409);
+    }
+    log.error('redeem_logistics_invitation_cognito_service failed', { error });
+    return refuse('upstream_error', 502);
+  }
+
+  log.info('redeemed', { kind: 'logistics', userId });
+  return { ok: true, email };
 }
 
 export async function redeemAccessResetWithCognito(

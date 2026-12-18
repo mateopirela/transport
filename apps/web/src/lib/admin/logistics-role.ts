@@ -17,6 +17,20 @@ export function logisticsRoleChange(user: {
   return !user.company_id && ELIGIBLE.includes(user.role) ? 'give' : null;
 }
 
+/**
+ * The `logistics_staff` row that designating a Logística profile creates or
+ * updates: the platform admin always designates the primary profile (there is
+ * no public signup for the role). The RPC is what writes it.
+ */
+export function logisticsStaffDesignation(
+  profileId: string,
+  change: 'give' | 'take',
+): { profile_id: string; is_primary: boolean; active: boolean } {
+  return change === 'give'
+    ? { profile_id: profileId, is_primary: true, active: true }
+    : { profile_id: profileId, is_primary: false, active: false };
+}
+
 /** Spanish message for an error of admin_set_logistics, by its stable detail. */
 export function logisticsRoleErrorMessage(
   error: { details?: string | null } | null | undefined,

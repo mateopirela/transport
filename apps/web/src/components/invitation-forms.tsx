@@ -23,21 +23,30 @@ const c = authCopy.invitation;
 const OPEN_APP_LINK = 'transport://sign-in';
 
 /**
+ * Link kinds this form redeems. `logistics` is the Logistics employee
+ * variant: it asks only for name, email, phone and password, and after the
+ * redeem it leads to the regular web sign-in (with the second factor).
+ */
+export type RedeemFormKind = RedeemableKind | 'logistics';
+
+/**
  * Operator links are redeemed from the browser straight against the Edge
  * Function `redeem-invitation` (without a session, like the app does), so
  * the rate limit per address sees the person and not the web server. The
  * fields are validated with the shared schemas before the call.
  */
-export function RedeemForm({ token, kind }: { token: string; kind: RedeemableKind }) {
+export function RedeemForm({ token, kind }: { token: string; kind: RedeemFormKind }) {
   const [state, setState] = useState<FormState>({});
   const [pending, setPending] = useState(false);
   const [done, setDone] = useState<RedeemOutcome | null>(null);
-  const copy = kind === 'operator' ? c.operator : c.reset;
+  const isReset = kind === 'reset';
+  const isLogistics = kind === 'logistics';
+  const copy = isReset ? c.reset : c.operator;
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const entries = formEntries(new FormData(event.currentTarget));
-    const schema = kind === 'operator' ? operatorRedeemFormSchema : accessResetFormSchema;
+    const schema = isReset ? accessResetFormSchema : operatorRedeemFormSchema;
     const parsed = schema.safeParse(entries);
     if (!parsed.success) {
       setState(invalidForm(parsed.error, entries));
@@ -64,9 +73,15 @@ export function RedeemForm({ token, kind }: { token: string; kind: RedeemableKin
       <div className="space-y-4">
         <Notice tone="success">{copy.doneTitle}</Notice>
         <p className="text-callout text-text-dim">{copy.doneDescription}</p>
-        <a href={OPEN_APP_LINK} className={buttonVariants({ className: 'w-full' })}>
-          {c.operator.openApp}
-        </a>
+        {isLogistics ? (
+          <Link href="/login" className={buttonVariants({ className: 'w-full' })}>
+            {authCopy.signUp.signInLink}
+          </Link>
+        ) : (
+          <a href={OPEN_APP_LINK} className={buttonVariants({ className: 'w-full' })}>
+            {c.operator.openApp}
+          </a>
+        )}
       </div>
     );
   }
@@ -75,7 +90,7 @@ export function RedeemForm({ token, kind }: { token: string; kind: RedeemableKin
     // `post`: a send before the page is interactive never puts the password in the URL.
     <form method="post" onSubmit={(event) => void submit(event)} className="space-y-5" noValidate>
       {state.error && <Notice tone="error">{state.error}</Notice>}
-      {kind === 'operator' && (
+      {!isReset && (
         <div className="grid gap-4 sm:grid-cols-2">
           <Field name="fullName" autoComplete="name" label={f.fullName} state={state} />
           <Field name="phone" type="tel" autoComplete="tel" label={f.phone} state={state} />
@@ -83,7 +98,7 @@ export function RedeemForm({ token, kind }: { token: string; kind: RedeemableKin
             name="email"
             type="email"
             autoComplete="email"
-            label={f.optionalEmail}
+            label={isLogistics ? f.email : f.optionalEmail}
             state={state}
             className="sm:col-span-2"
           />
@@ -94,7 +109,7 @@ export function RedeemForm({ token, kind }: { token: string; kind: RedeemableKin
           name="password"
           type="password"
           autoComplete="new-password"
-          label={kind === 'operator' ? f.password : f.newPassword}
+          label={isReset ? f.newPassword : f.password}
           hint={f.passwordHint}
           state={state}
         />
@@ -106,7 +121,7 @@ export function RedeemForm({ token, kind }: { token: string; kind: RedeemableKin
           state={state}
         />
       </div>
-      {kind === 'operator' && <TermsCheckbox state={state} />}
+      {!isReset && <TermsCheckbox state={state} />}
       <Button type="submit" className="mt-2 w-full" disabled={pending} loading={pending}>
         {pending ? copy.pending : copy.submit}
       </Button>

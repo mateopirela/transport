@@ -11,9 +11,13 @@ interface Review {
   id: string;
   status: string;
   createdAt?: string;
-  commitSha?: string;
-  body?: string;
-  metadata?: { headSha?: string };
+  headCommitKey?: string;
+  result?: { confidenceScore?: number | null; body?: string } | null;
+}
+
+/** The minimal client surface the review flow needs; tests pass a fake. */
+export interface GreptileCaller {
+  call<T>(name: string, args: Record<string, unknown>): Promise<T>;
 }
 
 export interface RawComment {
@@ -36,6 +40,14 @@ export function confidenceScore(body: string | undefined): number | null {
     /<!--\s*greptile_confidence_score:\s*([0-5])\s*-->/i.exec(body ?? '')?.[1] ??
     /\bconfidence(?:\s+score)?(?:\s|[:*])+([0-5])\s*\/\s*5\b/i.exec(body ?? '')?.[1];
   return score === undefined ? null : Number(score);
+}
+
+/** Same commit, tolerating abbreviated ids on either side. */
+function sameCommit(key: string | undefined, sha: string): boolean {
+  if (!key || key.length < 7) return false;
+  const a = key.toLowerCase();
+  const b = sha.toLowerCase();
+  return a.startsWith(b) || b.startsWith(a);
 }
 
 /** Map Greptile's open comments onto the pipeline's review comments. */
@@ -157,42 +169,70 @@ function greptileClient(apiKey: string) {
   };
 }
 
+const repositoryIds = new Map<string, string>();
+
+/** Greptile's id for the repository: env override, else list_repositories (cached). */
+export async function resolveRepositoryId(
+  client: GreptileCaller,
+  fullName: string,
+  options: { repositoryId?: string; organization?: string } = {},
+): Promise<string> {
+  if (options.repositoryId) return options.repositoryId;
+  const cached = repositoryIds.get(fullName);
+  if (cached) return cached;
+  const { repositories } = await client.call<{
+    repositories: { repositoryId: string; name: string }[];
+  }>('list_repositories', {
+    nameContains: fullName,
+    limit: 100,
+    ...(options.organization ? { organization: options.organization } : {}),
+  });
+  const match = repositories.find((item) => item.name.toLowerCase() === fullName.toLowerCase());
+  if (!match) throw new Error(`Greptile does not know the repository ${fullName}.`);
+  repositoryIds.set(fullName, match.repositoryId);
+  return match.repositoryId;
+}
+
 /**
  * Ask Greptile to review the PR's head commit and wait for it. A repo with
- * automatic reviews off is unknown to Greptile ("not found") until the first
- * trigger, so that error just means "not yet". Only the comments of this
+ * automatic reviews off may have no review yet, so a missing one (or a
+ * "not found" error) just means "not yet". Only the comments of this
  * review count; older rounds' comments are not handed to the fixer again.
  */
-export async function runGreptileReview(input: {
-  owner: string;
-  repo: string;
-  prNumber: number;
-  apiKey: string;
-  githubToken: string;
-  threshold: number;
-}): Promise<ReviewResult> {
-  const repo = { owner: input.owner, name: input.repo };
-  const pr = await readPullRequest(repo, input.prNumber, input.githubToken);
-  const args = {
-    name: `${input.owner}/${input.repo}`,
-    remote: 'github',
-    defaultBranch: pr.defaultBranch,
-    prNumber: input.prNumber,
-  };
-  const client = greptileClient(input.apiKey);
-  await client.connect();
+export async function reviewWithClient(
+  client: GreptileCaller,
+  input: {
+    owner: string;
+    repo: string;
+    prNumber: number;
+    threshold: number;
+    head: string;
+    defaultBranch: string;
+    repositoryId?: string;
+    organization?: string;
+    deadlineMs?: number;
+    pollMs?: number;
+    stillAtHead: () => Promise<boolean>;
+  },
+): Promise<ReviewResult> {
+  const fullName = `${input.owner}/${input.repo}`;
+  const org = input.organization ? { organization: input.organization } : {};
+  const repositoryId = await resolveRepositoryId(client, fullName, input);
+  const mergeRequestKey = String(input.prNumber);
 
-  const deadline = Date.now() + REVIEW_DEADLINE_MS;
+  const deadline = Date.now() + (input.deadlineMs ?? REVIEW_DEADLINE_MS);
   let requested = false;
   let finished: Review | undefined;
   while (Date.now() < deadline) {
     let review: Review | undefined;
     try {
-      const { codeReviews } = await client.call<{ codeReviews: Review[] }>('list_code_reviews', {
-        ...args,
-        limit: 20,
+      const { items } = await client.call<{ items: Review[] }>('list_code_reviews', {
+        repositoryId,
+        mergeRequestKey,
+        pageSize: 20,
+        ...org,
       });
-      review = codeReviews.find((item) => (item.metadata?.headSha ?? item.commitSha) === pr.head);
+      review = items.find((item) => sameCommit(item.headCommitKey, input.head));
     } catch (error) {
       if (!/not found/i.test(error instanceof Error ? error.message : String(error))) throw error;
     }
@@ -201,35 +241,72 @@ export async function runGreptileReview(input: {
       break;
     }
     if (!requested && (!review || ['FAILED', 'SKIPPED'].includes(review.status))) {
-      const trigger = await client.call<{ success: boolean }>('trigger_code_review', args);
-      if (!trigger.success) throw new Error('Greptile did not queue a review.');
+      await client.call('create_code_review', {
+        repositoryId,
+        changeType: 'MERGE_REQUEST',
+        mergeRequestKey,
+        post: true,
+        ...org,
+      });
       requested = true;
       log(`[reviewer] Greptile review requested for PR #${String(input.prNumber)}`);
     }
-    await pause(POLL_MS);
+    await pause(input.pollMs ?? POLL_MS);
   }
   if (!finished) throw new Error('Greptile did not complete a review for this PR commit.');
 
-  const { codeReview } = await client.call<{ codeReview: Review }>('get_code_review', {
-    codeReviewId: finished.id,
+  const { review: detail } = await client.call<{ review: Review }>('get_code_review', {
+    id: finished.id,
+    ...org,
   });
-  const confidence = confidenceScore(codeReview.body);
-  if (confidence === null)
+  const result = detail.result ?? finished.result;
+  const confidence =
+    typeof result?.confidenceScore === 'number'
+      ? result.confidenceScore
+      : confidenceScore(result?.body);
+  if (confidence === null || confidence === undefined)
     throw new Error('The completed Greptile review has no confidence score.');
   const { comments } = await client.call<{ comments: RawComment[] }>(
     'list_merge_request_comments',
     {
-      ...args,
+      name: fullName,
+      remote: 'github',
+      defaultBranch: input.defaultBranch,
+      prNumber: input.prNumber,
       greptileGenerated: true,
       addressed: false,
       ...(finished.createdAt ? { createdAfter: finished.createdAt } : {}),
+      ...org,
     },
   );
-  if ((await readPullRequest(repo, input.prNumber, input.githubToken)).head !== pr.head) {
+  if (!(await input.stillAtHead())) {
     throw new Error('The PR changed while Greptile was reviewing it.');
   }
   return {
     ...reviewVerdict(confidence, toReviewComments(comments), input.threshold),
-    headSha: pr.head,
+    headSha: input.head,
   };
+}
+
+export async function runGreptileReview(input: {
+  owner: string;
+  repo: string;
+  prNumber: number;
+  apiKey: string;
+  githubToken: string;
+  threshold: number;
+  repositoryId?: string;
+  organization?: string;
+}): Promise<ReviewResult> {
+  const repo = { owner: input.owner, name: input.repo };
+  const pr = await readPullRequest(repo, input.prNumber, input.githubToken);
+  const client = greptileClient(input.apiKey);
+  await client.connect();
+  return reviewWithClient(client, {
+    ...input,
+    head: pr.head,
+    defaultBranch: pr.defaultBranch,
+    stillAtHead: async () =>
+      (await readPullRequest(repo, input.prNumber, input.githubToken)).head === pr.head,
+  });
 }

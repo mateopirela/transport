@@ -23,6 +23,8 @@ async function review(input: Record<string, unknown>): Promise<AgentResponse<Rev
     apiKey,
     githubToken,
     threshold,
+    repositoryId: process.env['GREPTILE_REPOSITORY_ID'] || undefined,
+    organization: process.env['GREPTILE_ORGANIZATION'] || undefined,
   });
   return { success: true, data };
 }

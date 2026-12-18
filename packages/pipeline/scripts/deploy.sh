@@ -71,7 +71,8 @@ const required = {
   notifier: [...base, 'ANTHROPIC_API_KEY', 'RESEND_API_KEY', 'RESEND_FROM'],
   recovery: base,
 }[role];
-const optional = ['LLM_MODEL', 'APP_URL', 'REPO_OWNER', 'REPO_NAME', 'REPO_DEFAULT_BRANCH'];
+const optional = ['LLM_MODEL', 'APP_URL', 'REPO_OWNER', 'REPO_NAME', 'REPO_DEFAULT_BRANCH',
+  'GREPTILE_REPOSITORY_ID', 'GREPTILE_ORGANIZATION'];
 
 mkdirSync(join(appDir, 'agents'), { recursive: true });
 cpSync(join(pipelineDir, 'src'), join(appDir, 'src'), {

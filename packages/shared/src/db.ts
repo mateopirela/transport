@@ -1681,6 +1681,129 @@ export interface Database {
           },
         ];
       };
+      logistics_budgets: {
+        Row: {
+          amount_cents: number;
+          category: string;
+          created_at: string;
+          created_by: string | null;
+          id: string;
+          month: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          amount_cents: number;
+          category: string;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          month: string;
+          updated_at?: string;
+        };
+        Update: {
+          amount_cents?: number;
+          category?: string;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          month?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      logistics_expenses: {
+        Row: {
+          amount_cents: number;
+          category: string;
+          created_at: string;
+          created_by: string | null;
+          id: string;
+          notes: string | null;
+          spent_on: string;
+          trip_id: string | null;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          amount_cents: number;
+          category: string;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          notes?: string | null;
+          spent_on: string;
+          trip_id?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          amount_cents?: number;
+          category?: string;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          notes?: string | null;
+          spent_on?: string;
+          trip_id?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'logistics_expenses_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: false;
+            referencedRelation: 'kpi_trip_metrics';
+            referencedColumns: ['previous_trip_id'];
+          },
+          {
+            foreignKeyName: 'logistics_expenses_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: false;
+            referencedRelation: 'kpi_trip_metrics';
+            referencedColumns: ['trip_id'];
+          },
+          {
+            foreignKeyName: 'logistics_expenses_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: false;
+            referencedRelation: 'trips';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      logistics_member_permissions: {
+        Row: {
+          created_at: string;
+          granted_by: string | null;
+          permission: string;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          granted_by?: string | null;
+          permission: string;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          granted_by?: string | null;
+          permission?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'logistics_member_permissions_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       message_reads: {
         Row: {
           conversation_id: string;
@@ -5187,6 +5310,16 @@ export interface Database {
         };
         Returns: string;
       };
+      create_expense: {
+        Args: {
+          p_amount_cents: number;
+          p_category: string;
+          p_notes?: string;
+          p_spent_on: string;
+          p_trip_id?: string;
+        };
+        Returns: string;
+      };
       create_invitation: {
         Args: {
           p_business_unit_ids: string[];
@@ -5226,6 +5359,7 @@ export interface Database {
         }[];
       };
       current_terms_version: { Args: Record<PropertyKey, never>; Returns: string };
+      delete_expense: { Args: { p_id: string }; Returns: undefined };
       delete_push_tokens: { Args: { p_tokens: string[] }; Returns: number };
       device_time_ahead: { Args: { p_at: string }; Returns: boolean };
       direct_publishing_open: { Args: Record<PropertyKey, never>; Returns: boolean };
@@ -5352,6 +5486,7 @@ export interface Database {
       };
       get_route_path_service: { Args: { p_key: string }; Returns: Json };
       has_location_consent: { Args: Record<PropertyKey, never>; Returns: boolean };
+      has_logistics_permission: { Args: { p_key: string }; Returns: boolean };
       hook_mfa_verification_attempt: { Args: { event: Json }; Returns: Json };
       hook_password_verification_attempt: { Args: { event: Json }; Returns: Json };
       internal_chat_inbox: {
@@ -5395,10 +5530,19 @@ export interface Database {
       is_conversation_participant: { Args: { p_conversation_id: string }; Returns: boolean };
       is_ine_url: { Args: { p_url: string }; Returns: boolean };
       is_logistics: { Args: Record<PropertyKey, never>; Returns: boolean };
+      is_logistics_owner: { Args: Record<PropertyKey, never>; Returns: boolean };
       is_sat_url: { Args: { p_url: string }; Returns: boolean };
       issue_operator_provisioning_ticket_service: {
         Args: { p_email: string; p_nonce: string };
         Returns: undefined;
+      };
+      list_logistics_team: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          full_name: string;
+          permissions: string[];
+          user_id: string;
+        }[];
       };
       load_brokered: { Args: { p_load_id: string }; Returns: boolean };
       load_is_brokered: { Args: { p_load_id: string }; Returns: boolean };
@@ -5511,6 +5655,37 @@ export interface Database {
           isOneToOne: true;
           isSetofReturn: false;
         };
+      };
+      logistics_cash_flow: {
+        Args: { p_from: string; p_to: string };
+        Returns: {
+          inflow_cents: number;
+          outflow_cents: number;
+          period: string;
+        }[];
+      };
+      logistics_finance_summary: {
+        Args: { p_month: string };
+        Returns: {
+          billed_cents: number;
+          expenses_cents: number;
+          paid_to_carriers_cents: number;
+          payable_cents: number;
+          receivable_cents: number;
+          uafir_cents: number;
+        }[];
+      };
+      logistics_trip_margins: {
+        Args: { p_from: string; p_to: string };
+        Returns: {
+          cost_cents: number;
+          delivered_at: string;
+          destination_city: string;
+          margin_cents: number;
+          origin_city: string;
+          revenue_cents: number;
+          trip_id: string;
+        }[];
       };
       make_offer: {
         Args: {
@@ -5942,6 +6117,10 @@ export interface Database {
         };
         Returns: string;
       };
+      set_logistics_permissions: {
+        Args: { p_permissions: string[]; p_user_id: string };
+        Returns: undefined;
+      };
       set_provider_status: {
         Args: {
           p_carrier_company_id: string;
@@ -6311,7 +6490,22 @@ export interface Database {
         }[];
       };
       unregister_push_token: { Args: { p_token: string }; Returns: undefined };
+      update_expense: {
+        Args: {
+          p_amount_cents: number;
+          p_category: string;
+          p_id: string;
+          p_notes?: string;
+          p_spent_on: string;
+          p_trip_id?: string;
+        };
+        Returns: undefined;
+      };
       update_load: { Args: { p_load: Json; p_load_id: string }; Returns: undefined };
+      upsert_budget: {
+        Args: { p_amount_cents: number; p_category: string; p_month: string };
+        Returns: string;
+      };
       vehicle_committed_elsewhere: {
         Args: { p_trip_id: string; p_vehicle_id: string };
         Returns: boolean;

@@ -1,4 +1,9 @@
-import { brokeredCopy, waveWWebCopy } from '@transport/shared';
+import {
+  brokeredCopy,
+  canAccess,
+  logisticsFinanceCopy,
+  waveWWebCopy,
+} from '@transport/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
@@ -25,7 +30,17 @@ export const metadata: Metadata = { title: c.title };
  * trip.
  */
 export default async function LogisticsPage({ searchParams }: PageProps<'/logistica'>) {
-  const { supabase } = await logisticsContext(paths.logistics);
+  const { supabase, permissions, isOwner } = await logisticsContext(paths.logistics);
+  // The dashboard only holds the clients' loads, so it needs the cargas permission.
+  // Without it nothing is queried and no load or price data reaches the page.
+  if (!canAccess(permissions, 'tab:cargas', isOwner)) {
+    return (
+      <>
+        <PageHeader title={c.title} />
+        <Empty title={logisticsFinanceCopy.permissions.noAccessDashboard} />
+      </>
+    );
+  }
   const params = await searchParams;
   const stage = parseBrokeredStage(params.etapa);
   const page = parsePage(params.p);

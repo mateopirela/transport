@@ -8,7 +8,7 @@ import { buttonVariants } from '@/components/ui/button';
 import { Empty } from '@/components/ui/empty';
 import { PageHeader } from '@/components/ui/page-header';
 import { Table, TableCell, TableRow } from '@/components/ui/table';
-import { logisticsContext } from '@/lib/logistics/context';
+import { logisticsContext, requireLogisticsPermission } from '@/lib/logistics/context';
 import { listLogisticsTrips, LOGISTICS_TRIPS_PAGE_SIZE } from '@/lib/logistics/trips';
 import { parsePage, withParams } from '@/lib/pagination';
 import { logisticsLoadPath, paths } from '@/lib/routing';
@@ -24,6 +24,7 @@ export const metadata: Metadata = { title: c.title };
  */
 export default async function LogisticsTripsPage({ searchParams }: PageProps<'/logistica/viajes'>) {
   const { supabase } = await logisticsContext(paths.logisticsTrips);
+  await requireLogisticsPermission('tab:viajes');
   const page = parsePage((await searchParams).p);
   const { rows, total } = await listLogisticsTrips(supabase, page);
   return (

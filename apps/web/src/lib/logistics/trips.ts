@@ -4,6 +4,7 @@ import type { TripStatus } from '@transport/shared';
 
 import { carrierNamesOfLoad } from '../brokered/queries';
 import type { Supabase } from '../viewer';
+import { requireLogisticsPermission } from './context';
 
 /** Rows per page of Logística's trips: each one asks for its carrier. */
 export const LOGISTICS_TRIPS_PAGE_SIZE = 20;
@@ -22,11 +23,16 @@ export interface LogisticsTrip {
  * The trips of the brokered loads, newest first (W3, D39-E1). RLS gives
  * Logística only those. It cannot read companies: the client's name comes
  * from admin_brokered_loads and the carrier's from load_negotiation_carriers.
+ *
+ * Requires the `tab:viajes` permission. The result deliberately carries no
+ * financial fields (price, cost, margin): those are owner-only and are read
+ * through the finance queries, so employees never receive them from here.
  */
 export async function listLogisticsTrips(
   supabase: Supabase,
   page: number,
 ): Promise<{ rows: LogisticsTrip[]; total: number }> {
+  await requireLogisticsPermission('tab:viajes');
   const from = (page - 1) * LOGISTICS_TRIPS_PAGE_SIZE;
   const { data, count, error } = await supabase
     .from('trips')

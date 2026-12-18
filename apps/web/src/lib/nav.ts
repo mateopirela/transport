@@ -44,3 +44,38 @@ export function activeNavHref(pathname: string, items: readonly NavItem[]): stri
   }
   return best?.href ?? null;
 }
+
+/** A section of the top bar that may require a logistics permission. */
+export interface PermissionNavItem extends NavItem {
+  /** Permission key needed to see the section; none means everyone in the area sees it. */
+  permission?: string;
+  /** Only the account owner sees it; it can never be granted to an employee. */
+  ownerOnly?: boolean;
+}
+
+/** Sections of the logistics area with the permission each one requires. */
+export const LOGISTICS_NAV_ITEMS: readonly PermissionNavItem[] = [
+  { href: '/logistica' },
+  { href: '/logistica/cargas', permission: 'tab:cargas' },
+  { href: '/logistica/viajes', permission: 'tab:viajes' },
+  { href: '/logistica/notificaciones', permission: 'tab:notificaciones' },
+  { href: '/logistica/finanzas', permission: 'tab:finanzas', ownerOnly: true },
+  { href: '/logistica/equipo', permission: 'tab:equipo', ownerOnly: true },
+];
+
+/**
+ * The sections the user can see. The owner sees all of them; an employee sees
+ * the ones with no requirement plus those whose permission was granted, and
+ * never the owner-only ones (even if a grant for them exists).
+ */
+export function filterNavByPermissions<T extends PermissionNavItem>(
+  items: readonly T[],
+  access: { isOwner: boolean; permissions: readonly string[] },
+): T[] {
+  if (access.isOwner) return [...items];
+  const granted = new Set(access.permissions);
+  return items.filter((item) => {
+    if (item.ownerOnly) return false;
+    return !item.permission || granted.has(item.permission);
+  });
+}

@@ -29,7 +29,25 @@ const carrier: NavItem[] = [
   { href: '/transportista/flota/unidades', match: '/transportista/flota' },
 ];
 
+const logistics: NavItem[] = [
+  { href: '/logistica' },
+  { href: '/logistica/cargas' },
+  { href: '/logistica/directorio' },
+];
+
 describe('activeNavHref', () => {
+  it('chooses the logistics directory for its list and detail pages', () => {
+    expect(activeNavHref('/logistica/directorio', logistics)).toBe('/logistica/directorio');
+    expect(activeNavHref('/logistica/directorio/client/abc', logistics)).toBe(
+      '/logistica/directorio',
+    );
+  });
+
+  it('keeps the logistics home only on its own page', () => {
+    expect(activeNavHref('/logistica', logistics)).toBe('/logistica');
+    expect(activeNavHref('/logistica/directorioz', logistics)).toBe('/logistica');
+  });
+
   it('chooses the home only on its own page', () => {
     expect(activeNavHref('/cliente', shipper)).toBe('/cliente');
     expect(activeNavHref('/transportista/rutas', carrier)).toBeNull();

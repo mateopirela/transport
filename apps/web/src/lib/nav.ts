@@ -19,6 +19,11 @@ export interface NavItem {
   match?: string;
 }
 
+/** The logistics directory section (clients, carriers, trucks, operators and manual review). */
+export const LOGISTICS_DIRECTORY_NAV_ITEM: NavItem = {
+  href: '/logistica/directorio',
+};
+
 function isUnder(pathname: string, base: string): boolean {
   return pathname === base || pathname.startsWith(`${base}/`);
 }

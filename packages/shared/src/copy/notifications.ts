@@ -78,6 +78,17 @@ function offRouteDistance(data: unknown): string {
     : '';
 }
 
+/** "Nombre de la entidad: " prefix for the logistics review notices, or nothing. */
+function reviewEntity(data: unknown): string {
+  const entity = text(data, 'entityLabel');
+  return entity ? ` de ${entity}` : '';
+}
+
+/** Whether a review notice is a rejection (otherwise a correction request). */
+function isReviewRejection(data: unknown): boolean {
+  return text(data, 'decision') === 'reject';
+}
+
 function expiry(data: unknown): string {
   const days = count(data, 'daysLeft');
   if (days === undefined) return 'vence pronto';
@@ -99,6 +110,13 @@ export function pushNotificationContent(
     return {
       title: 'Tu cuenta necesita cambios',
       body: `No pudimos aprobar ${companyName(data)}. Abre la app para ver el motivo y volver a enviarla a revisión.`,
+    };
+  }
+  // The reason Logística wrote stays in the inbox and the email, not the push.
+  if (type === 'verification_correction_requested') {
+    return {
+      title: isReviewRejection(data) ? 'Documento rechazado' : 'Corrige un documento',
+      body: `Revisamos ${documentName(data)}. Abre la app para ver el motivo y subir una nueva versión.`,
     };
   }
   return notificationContent(type, data);
@@ -374,6 +392,25 @@ export function notificationContent(type: NotificationType, data: unknown): Noti
       return {
         title: 'No recibimos tu ubicación',
         body: `No hemos recibido la ubicación del viaje${route(data)} ${since}. Abre la app para reanudar el seguimiento.`,
+      };
+    }
+    // Logística directory review: a document needs a human decision (it could
+    // not be validated, has inconsistencies or needs a special authorization).
+    case 'verification_review_pending': {
+      const name = text(data, 'requirementName') ?? 'Un documento';
+      return {
+        title: 'Verificación pendiente de revisión',
+        body: `${name}${reviewEntity(data)} requiere revisión manual en el Directorio.`,
+      };
+    }
+    // Logística asked for a correction or rejected the document: the owner
+    // gets the reason they wrote.
+    case 'verification_correction_requested': {
+      const reason = text(data, 'reason');
+      const rejected = isReviewRejection(data);
+      return {
+        title: rejected ? 'Documento rechazado' : 'Corrige un documento',
+        body: `${rejected ? 'Rechazamos' : 'Necesitamos una corrección en'} ${documentName(data)}.${reason ? ` Motivo: ${reason}` : ''} Sube una nueva versión.`,
       };
     }
   }

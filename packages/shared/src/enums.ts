@@ -124,6 +124,14 @@ export type PushPlatform = (typeof PUSH_PLATFORMS)[number];
 export const INVITATION_KINDS = DB_ENUMS.invitation_kind;
 export type InvitationKind = (typeof INVITATION_KINDS)[number];
 
+/** Decision a logistics reviewer takes on a document that needs manual review. */
+export const REVIEW_DECISIONS = ['approve', 'reject', 'request_correction'] as const;
+export type ReviewDecision = (typeof REVIEW_DECISIONS)[number];
+
+/** Kind of entity listed in the logistics directory. */
+export const DIRECTORY_ENTITY_KINDS = ['client', 'carrier', 'vehicle', 'operator'] as const;
+export type DirectoryEntityKind = (typeof DIRECTORY_ENTITY_KINDS)[number];
+
 export const VEHICLE_KINDS = ['tractor', 'rigid', 'trailer'] as const;
 export type VehicleKind = (typeof VEHICLE_KINDS)[number];
 

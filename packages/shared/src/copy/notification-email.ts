@@ -39,6 +39,11 @@ export const ACCOUNT_REVIEW_PATH = '/cuenta-en-revision';
 /** The area of Logística on the web (apps/web/src/lib/routing.ts, `paths.logistics`). */
 export const LOGISTICS_PATH = '/logistica';
 
+/** The directory of Logística, where the documents to review manually are. */
+export const LOGISTICS_DIRECTORY_PATH = '/logistica/directorio';
+
+const DIRECTORY_ENTITY_KINDS = ['client', 'carrier', 'vehicle', 'operator'] as const;
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 
 function uuid(data: unknown, key: string): string | null {
@@ -84,8 +89,22 @@ export function notificationWebPath(
     if (brokered) return loadId ? `/admin/intermediadas/${loadId}` : '/admin/intermediadas';
     return '/admin';
   }
-  // Logística (W2, D39-E1) is only told about brokered loads: its area.
-  if (role === 'logistics') return LOGISTICS_PATH;
+  // Logística (W2, D39-E1) is told about brokered loads (its area) and about
+  // documents pending manual review: the detail of the entity in the directory
+  // when the notification carries it, the directory's queue otherwise.
+  if (role === 'logistics') {
+    const entityId = uuid(data, 'entityId');
+    const entityKind =
+      typeof data === 'object' && data !== null ? (data as Record<string, unknown>).entityKind : null;
+    if (
+      entityId &&
+      typeof entityKind === 'string' &&
+      (DIRECTORY_ENTITY_KINDS as readonly string[]).includes(entityKind)
+    ) {
+      return `${LOGISTICS_DIRECTORY_PATH}/${entityKind}/${entityId}`;
+    }
+    return LOGISTICS_PATH;
+  }
   const tripId = uuid(data, 'tripId');
   if (role === 'manager' || role === 'coordinator') {
     if (freight) return '/transportista/cobranza';

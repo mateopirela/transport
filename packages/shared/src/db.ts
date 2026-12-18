@@ -4348,6 +4348,75 @@ export interface Database {
           },
         ];
       };
+      verification_reviews: {
+        Row: {
+          company_id: string;
+          created_at: string;
+          decision: string;
+          document_id: string;
+          entity_id: string;
+          entity_kind: string;
+          id: string;
+          reason: string | null;
+          reviewer_id: string | null;
+          signals: NonNullable<Json>;
+        };
+        ComputedFields: never;
+        Insert: {
+          company_id: string;
+          created_at?: string;
+          decision: string;
+          document_id: string;
+          entity_id: string;
+          entity_kind: string;
+          id?: string;
+          reason?: string | null;
+          reviewer_id?: string | null;
+          signals?: NonNullable<Json>;
+        };
+        Update: {
+          company_id?: string;
+          created_at?: string;
+          decision?: string;
+          document_id?: string;
+          entity_id?: string;
+          entity_kind?: string;
+          id?: string;
+          reason?: string | null;
+          reviewer_id?: string | null;
+          signals?: NonNullable<Json>;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'verification_reviews_company_id_fkey';
+            columns: ['company_id'];
+            isOneToOne: false;
+            referencedRelation: 'companies';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'verification_reviews_company_id_fkey';
+            columns: ['company_id'];
+            isOneToOne: false;
+            referencedRelation: 'kpi_carrier_onboarding';
+            referencedColumns: ['company_id'];
+          },
+          {
+            foreignKeyName: 'verification_reviews_document_id_fkey';
+            columns: ['document_id'];
+            isOneToOne: false;
+            referencedRelation: 'documents';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'verification_reviews_reviewer_id_fkey';
+            columns: ['reviewer_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
     };
     Views: {
       kpi_carrier_onboarding: {
@@ -5512,6 +5581,69 @@ export interface Database {
           isSetofReturn: false;
         };
       };
+      logistics_directory_list: {
+        Args: {
+          p_kind: string;
+          p_limit?: number;
+          p_offset?: number;
+          p_search?: string;
+          p_status?: Database['public']['Enums']['verification_status'];
+        };
+        Returns: {
+          company_id: string;
+          company_name: string;
+          entity_id: string;
+          entity_kind: string;
+          name: string;
+          pending_count: number;
+          status: Database['public']['Enums']['verification_status'];
+          total_count: number;
+        }[];
+      };
+      logistics_invite_account: {
+        Args: {
+          p_contact_name?: string;
+          p_email?: string;
+          p_kind: string;
+          p_phone?: string;
+        };
+        Returns: string;
+      };
+      logistics_review_document: {
+        Args: { p_decision: string; p_document_id: string; p_reason?: string };
+        Returns: Database['public']['Enums']['verification_status'];
+      };
+      logistics_review_history: {
+        Args: { p_entity_id: string; p_entity_kind: string };
+        Returns: {
+          company_id: string;
+          created_at: string;
+          decision: string;
+          document_id: string;
+          id: string;
+          reason: string;
+          requirement_name: string;
+          reviewer_id: string;
+          reviewer_name: string;
+          signals: Json;
+        }[];
+      };
+      logistics_review_queue: {
+        Args: { p_kind?: string; p_limit?: number; p_offset?: number };
+        Returns: {
+          document_id: string;
+          entity_id: string;
+          entity_kind: string;
+          entity_name: string;
+          requirement_code: string;
+          requirement_name: string;
+          review_reason: string;
+          signals: Json;
+          status: Database['public']['Enums']['verification_status'];
+          submitted_at: string;
+          total_count: number;
+        }[];
+      };
       make_offer: {
         Args: {
           p_amount_cents: number;
@@ -6494,7 +6626,9 @@ export interface Database {
         | 'company_rejected'
         | 'trip_route_deviation'
         | 'trip_route_resumed'
-        | 'brokered_quote_approved';
+        | 'brokered_quote_approved'
+        | 'verification_review_pending'
+        | 'verification_correction_requested';
       offer_side: 'shipper' | 'carrier';
       offer_status: 'pending' | 'accepted' | 'rejected' | 'countered' | 'withdrawn' | 'expired';
       pipeline_status:
@@ -6823,6 +6957,8 @@ export const Constants = {
         'trip_route_deviation',
         'trip_route_resumed',
         'brokered_quote_approved',
+        'verification_review_pending',
+        'verification_correction_requested',
       ],
       offer_side: ['shipper', 'carrier'],
       offer_status: ['pending', 'accepted', 'rejected', 'countered', 'withdrawn', 'expired'],

@@ -49,6 +49,21 @@ function carrierDocumentHref(data: unknown): string | null {
   }
 }
 
+const DIRECTORY_KINDS = new Set(['client', 'carrier', 'vehicle', 'operator']);
+
+/**
+ * Screen of an entity of the Logística directory: its detail, where the
+ * documents to review are. The data is JSON written by the triggers, so the
+ * kind and the id are validated.
+ */
+function logisticsDirectoryHref(data: unknown): string | null {
+  const entityId = id(data, 'entityId');
+  if (!entityId || typeof data !== 'object' || data === null) return null;
+  const kind = (data as Record<string, unknown>).entityKind;
+  if (typeof kind !== 'string' || !DIRECTORY_KINDS.has(kind)) return null;
+  return `/logistica/directorio/${kind}/${entityId}`;
+}
+
 /** The areas with an inbox: the client's, the carrier staff's and Logística's (W3). */
 export type InboxArea = WebArea | 'logistica';
 
@@ -62,7 +77,11 @@ export function notificationHref(
   const negotiationId = id(data, 'negotiationId');
   // W3 (D39-E1): all Logística hears of is the loads it quotes and negotiates,
   // each one on its own screen.
-  if (area === 'logistica') return loadId && logisticsLoadPath(loadId);
+  if (area === 'logistica') {
+    // A document waiting for a manual review: the entity in the directory.
+    if (type === 'verification_review_pending') return logisticsDirectoryHref(data);
+    return loadId && logisticsLoadPath(loadId);
+  }
   if (area === 'transportista') {
     switch (type) {
       case 'offer_received':
@@ -84,6 +103,7 @@ export function notificationHref(
       case 'document_approved':
       case 'document_rejected':
       case 'document_expiring':
+      case 'verification_correction_requested':
         return carrierDocumentHref(data);
       // G6: a document of the trip uploaded by the shipper; the shipper's
       // decision about the company, on its latest trip or negotiation. I1:
@@ -156,6 +176,7 @@ export function notificationHref(
       case 'brokered_load_quoted':
       case 'brokered_load_contracted':
       case 'quick_pay_requested':
+      case 'verification_review_pending':
         return null;
     }
   }
@@ -193,6 +214,7 @@ export function notificationHref(
     case 'document_approved':
     case 'document_rejected':
     case 'document_expiring':
+    case 'verification_correction_requested':
       return paths.shipperCompany;
     // The freight ledger (I3): the client's payment or its overdue trip, in
     // "Cartera". A held payment is the carrier's.
@@ -232,6 +254,7 @@ export function notificationHref(
     case 'quick_pay_requested':
     case 'quick_pay_approved':
     case 'quick_pay_rejected':
+    case 'verification_review_pending': // Logística's only.
     case 'trip_route_deviation': // T5: the route is the carrier's operation (D31-E2).
     case 'trip_route_resumed':
       return null;

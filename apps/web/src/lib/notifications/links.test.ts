@@ -274,3 +274,43 @@ describe('the notices of Logística (W3, D39-E1)', () => {
     }
   });
 });
+
+describe('the verification review notices of Logística', () => {
+  const entity = '5eed0005-0000-4000-8000-000000000027';
+
+  it('open the entity of the document to review in the directory', () => {
+    for (const kind of ['client', 'carrier', 'vehicle', 'operator'] as const) {
+      expect(
+        notificationHref(
+          'verification_review_pending',
+          { entityKind: kind, entityId: entity },
+          'logistica',
+        ),
+      ).toBe(`/logistica/directorio/${kind}/${entity}`);
+    }
+  });
+
+  it('drop malformed ids and unknown kinds', () => {
+    expect(
+      notificationHref(
+        'verification_review_pending',
+        { entityKind: 'vehicle', entityId: '../x' },
+        'logistica',
+      ),
+    ).toBeNull();
+    expect(
+      notificationHref(
+        'verification_review_pending',
+        { entityKind: '../admin', entityId: entity },
+        'logistica',
+      ),
+    ).toBeNull();
+    expect(notificationHref('verification_review_pending', null, 'logistica')).toBeNull();
+  });
+
+  it('are never opened from the shipper or carrier areas', () => {
+    const data = { entityKind: 'vehicle', entityId: entity };
+    expect(notificationHref('verification_review_pending', data)).toBeNull();
+    expect(notificationHref('verification_review_pending', data, 'transportista')).toBeNull();
+  });
+});

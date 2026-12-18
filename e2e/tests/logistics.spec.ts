@@ -4,6 +4,7 @@ import {
   brokeredCopy,
   DIRECT_PUBLISHING_CLOSED,
   loadsCopy,
+  logisticsDirectoryCopy,
   notificationsInboxCopy,
   secondFactorCopy,
   tripStatusLabels,
@@ -216,6 +217,71 @@ test('Logística lands in its area, with the second factor and nothing of the ad
   expect((await password.from('loads').select('id')).data).toEqual([]);
   expect((await password.from('notifications').select('id')).data).toEqual([]);
   expect((await password.rpc('admin_brokered_loads')).error?.code).toBe('42501');
+});
+
+// Directorio de logística: manual review of documents the automatic check
+// could not settle, its history, and invitations.
+const d = logisticsDirectoryCopy;
+
+test.describe('Logística directory', () => {
+  test('the directory lists the entities and its tabs', async ({ page }) => {
+    await signInOnWeb(page, 'logistica');
+    await page.goto('/logistica/directorio');
+    await expect(page.getByRole('heading', { name: d.title })).toBeVisible();
+    await expect(page.getByRole('link', { name: d.title }).first()).toBeVisible();
+  });
+
+  test('it reviews a document flagged for manual review: approve, reject, correct', async ({
+    page,
+  }) => {
+    const logistics = await signInAsStaff('logistica');
+    const { data: queue } = await logistics.rpc('logistics_review_queue');
+    const pending = queue ?? [];
+    test.skip(pending.length === 0, 'the seed has no document waiting for manual review');
+
+    await signInOnWeb(page, 'logistica');
+    await page.goto('/logistica/directorio');
+    const first = pending[0];
+    await page.goto(
+      `/logistica/directorio/${first?.entity_kind ?? ''}/${first?.entity_id ?? ''}`,
+    );
+
+    await test.step('it shows the actions only for the flagged document', async () => {
+      await expect(page.getByRole('button', { name: d.actions.approve }).first()).toBeVisible();
+      await expect(
+        page.getByRole('button', { name: d.actions.requestCorrection }).first(),
+      ).toBeVisible();
+      await expect(page.getByRole('button', { name: d.actions.reject }).first()).toBeVisible();
+    });
+
+    await test.step('rejecting asks for a reason and lands in the history', async () => {
+      await page.getByRole('button', { name: d.actions.reject }).first().click();
+      await page.getByLabel(d.actions.reasonLabel).fill('La imagen no es legible (E2E)');
+      await confirmDialog(page, d.actions.confirm);
+      await expect(page.getByText('La imagen no es legible (E2E)')).toBeVisible();
+      await expect(page.getByText(d.history.title)).toBeVisible();
+    });
+  });
+
+  test('it invites a new client by email', async ({ page }) => {
+    await signInOnWeb(page, 'logistica');
+    await page.goto('/logistica/directorio');
+    await page.getByRole('button', { name: d.invite.button }).click();
+    await page.getByLabel(d.invite.emailLabel).fill(`invitado-${Date.now()}@demo.test`);
+    await page.getByRole('button', { name: d.invite.submit }).click();
+    await expect(page.getByText(d.invite.success)).toBeVisible();
+  });
+
+  test('clients and carriers cannot use the review RPCs', async () => {
+    for (const actor of ['sofia', 'jose'] as const) {
+      const client = await signInAs(actor);
+      expect((await client.rpc('logistics_directory_list', { p_kind: 'client' })).error?.code).toBe(
+        '42501',
+      );
+      expect((await client.rpc('logistics_review_queue')).error?.code).toBe('42501');
+      expect((await client.from('verification_reviews').select('id')).data ?? []).toEqual([]);
+    }
+  });
 });
 
 test('Logística without the code stays at the second factor', async ({ page }) => {

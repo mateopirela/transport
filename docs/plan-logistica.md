@@ -139,18 +139,18 @@ Qué ve cada quien. Es la regla de D39 e I6 llevada al equipo de Logística: el 
 | Precio al cliente de otros clientes | No | No | Sí, con `loads.view` | Sí |
 | Tarifa del transportista (la que se publica) | No | Sí, la de la carga que ve o contrató | Sí, con `loads.view` | Sí |
 | Ofertas y contraofertas de otros transportistas | No | No (solo las suyas) | Sí, con `loads.view` | Sí |
-| Margen de una carga o viaje | No | No | No, salvo que el principal lo habilite para ese empleado (propuesta: permiso aparte `margin.view`, apagado por defecto) | Sí |
+| Margen de una carga o viaje (precio al cliente menos tarifa) | No | No | Como el empleado con `loads.view` ve las dos cifras, puede calcularlo: **no se oculta, solo no se muestra como dato**. El empleado no ve el campo ni los reportes de margen salvo que el principal lo habilite (propuesta: permiso aparte `margin.view`, apagado por defecto). Si JP no quiere que lo conozcan, hay que restringir una de las dos cifras al empleado (por ejemplo, solo la tarifa, sin precio al cliente), y eso se decide el 19-dic | Sí |
 | Margen mínimo y aprobaciones (L5) | No | No | No | Sí |
 | Ingresos, costos, UAFIR, gastos, flujo (Finanzas) | No | No | No | Sí |
 | Datos de la empresa del cliente (ficha) | Los suyos | No | Sí, con `directory.view` | Sí |
-| Datos de la empresa del transportista, flota y documentos | No | Los suyos | Sí, con `directory.view`; los archivos de documentos, con `directory.verify` | Sí |
+| Datos de la empresa del transportista, flota y documentos | No, salvo los documentos aprobados y compartibles del transportista, la unidad y el operador asignados a su viaje, en solo lectura (D21, `trip_shared_documents`): terminan al cerrar o cancelar el viaje o si el Gerente los revoca, y cada consulta queda en bitácora | Los suyos | Sí, con `directory.view`; los archivos de documentos, con `directory.verify` | Sí |
 | Camiones disponibles | No | Los suyos | Solo los marcados como disponibles y sin datos privados, con `loads.view` | Igual |
 | Ubicación, eventos, evidencias e incidencias del viaje | El cliente ve lo que ve hoy (D31-E1: no ve la ruta del viaje) | Sí | Sí, con `trips.view` | Sí |
 | Chat del viaje contratado | Sí, con aviso | Sí, con aviso | Solo lectura (e intervenir en incidencias), con `trips.chats` y aviso visible a los participantes | Sí, con el mismo aviso |
 | Chat de la negociación de una intermediada | No existe (I6): negocian solo con Logística | No existe | No hay chat | No hay chat |
 | Bitácora de actividades de un empleado | No | No | No | Sí, en Equipo |
 
-Las vistas y RPC de cada bloque devuelven solo estas columnas. Una prueba pgTAP por celda con "No" (L14 las reúne en `security_matrix`).
+Las vistas y RPC de cada bloque devuelven solo estas columnas. Una prueba pgTAP por celda con "No" (L14 las reúne en `security_matrix`), respetando las excepciones escritas en la propia celda.
 
 ---
 

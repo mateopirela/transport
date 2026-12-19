@@ -1475,6 +1475,50 @@ export interface Database {
           },
         ];
       };
+      load_responsibles: {
+        Row: {
+          assigned_at: string;
+          assigned_by: string | null;
+          load_id: string;
+          responsible_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          assigned_at?: string;
+          assigned_by?: string | null;
+          load_id: string;
+          responsible_id: string;
+        };
+        Update: {
+          assigned_at?: string;
+          assigned_by?: string | null;
+          load_id?: string;
+          responsible_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'load_responsibles_load_id_fkey';
+            columns: ['load_id'];
+            isOneToOne: true;
+            referencedRelation: 'kpi_load_times';
+            referencedColumns: ['load_id'];
+          },
+          {
+            foreignKeyName: 'load_responsibles_load_id_fkey';
+            columns: ['load_id'];
+            isOneToOne: true;
+            referencedRelation: 'loads';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'load_responsibles_responsible_id_fkey';
+            columns: ['responsible_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       loads: {
         Row: {
           accepted_offer_id: string | null;
@@ -4987,6 +5031,10 @@ export interface Database {
         Args: { p_business_unit_id: string; p_vehicle_id: string };
         Returns: undefined;
       };
+      assign_load_responsible: {
+        Args: { p_load_id: string; p_responsible_id?: string };
+        Returns: undefined;
+      };
       assign_trip: {
         Args: { p_operator_id: string; p_trip_id: string; p_vehicle_id: string };
         Returns: undefined;
@@ -5633,6 +5681,40 @@ export interface Database {
           isOneToOne: true;
           isSetofReturn: false;
         };
+      };
+      logistics_activity_category: {
+        Args: { p_new: Json; p_old: Json; p_table: string };
+        Returns: string;
+      };
+      logistics_activity_detail: { Args: { p_data: Json }; Returns: Json };
+      logistics_assignees: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          active: boolean;
+          full_name: string;
+          is_principal: boolean;
+          user_id: string;
+        }[];
+      };
+      logistics_employee_activity: {
+        Args: {
+          p_before_at?: string;
+          p_before_id?: string;
+          p_category?: string;
+          p_limit?: number;
+          p_user_id: string;
+        };
+        Returns: {
+          action: string;
+          after_data: Json;
+          before_data: Json;
+          category: string;
+          company_id: string;
+          id: string;
+          occurred_at: string;
+          record_id: string;
+          table_name: string;
+        }[];
       };
       logistics_recipients: { Args: { p_perm: string }; Returns: string[] };
       logistics_team: {

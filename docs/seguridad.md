@@ -328,6 +328,17 @@ Migraciones `20261227000000` a `20261227000200`, suite 99, la 18 y la matriz (co
 - **`logistics_recipients(perm)`**: el principal y los empleados activos con la clave, para los avisos de los demás bloques. No se otorga a ningún rol de la API.
 - **Pasos para Mateo:** ninguno en el panel. El segundo factor del empleado usa el mismo flujo de `/segundo-factor` que Logística y admin.
 
+## Responsable por carga e historial de actividades (L3, L-D1 y L-D4)
+
+Migración `20261227000300_logistics_owner_audit.sql`, suite 100, la 18 y la matriz. **Propuesta pendiente de confirmar con JP (19-dic)**; se revierte borrando `load_responsibles` y las tres RPC.
+
+- **`load_responsibles` en vez de `loads.responsible_id`.** `loads` tiene `grant select` a toda la tabla y la leen el cliente y el transportista de la carga: una columna nueva les mostraría quién del equipo de Logística la lleva. La asignación vive en su propia tabla (una fila por carga, RLS): la leen el principal, el admin y los empleados con `loads.view` o `loads.assign`; nadie la escribe directo.
+- **`assign_load_responsible(load, persona)`** (`security definer`): el principal o un empleado con `loads.assign`, con `aal2`. Solo cargas intermediadas (otra carga o una inexistente dan `P0002`), la persona tiene que ser el principal o un empleado activo (`22023`), `null` la quita, repetirla no cambia nada y cada cambio queda en `audit_log` con quién la hizo. El admin, el cliente, el transportista, un empleado sin la clave o desactivado y `anon` reciben `42501`.
+- **`logistics_assignees()`**: los nombres a los que se puede asignar (y si siguen activos, para nombrar asignaciones pasadas). Solo Logística.
+- **`logistics_employee_activity(empleado, tipo, límite, antes)`**: el historial de un empleado, leído de `audit_log` filtrado por actor, solo para el principal con `aal2` (un empleado con todas las claves, el admin y `anon` reciben `42501`). `audit_log` sigue cerrada: la RPC devuelve campos permitidos (estado, motivos, montos, ids) y nunca una fila completa; el límite se acota a 100 y la paginación es por (fecha, id). Se agregó el índice `audit_log_actor_idx`.
+- **La bitácora ahora registra a los empleados.** `audit_admin_action` solo escribía para el admin y el principal; ahora también para un empleado activo, que es lo que llena su historial. No cambia quién puede escribir en las tablas.
+- **Pasos para Mateo:** ninguno en el panel.
+
 ## Ruta de camión con HERE (W5, D31-E3)
 
 Migración `20261212000000_truck_route.sql` y Edge Function `trip-route-path`. No hay tablas, roles ni políticas nuevas: las columnas nuevas de `trip_routes` (proveedor, camión y casetas de HERE) las lee quien ya leía la ruta (`trip_routes_select`) y las escriben solo las RPC.

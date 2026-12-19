@@ -129,6 +129,10 @@ export const tripPath = (tripId: string) => `/cliente/viajes/${tripId}`;
 /** Logística (W3, D39-E1): the prices of a brokered load, its offers and its trip. */
 export const logisticsLoadPath = (loadId: string) => `${LOGISTICS_PATH}/cargas/${loadId}`;
 
+/** Logística (L3): what one employee did, inside Equipo; only the principal opens it. */
+export const logisticsEmployeeActivityPath = (userId: string) =>
+  `${LOGISTICS_PATH}/equipo/${userId}/actividad`;
+
 /** Signed-in areas that share screens (chat attachments, notifications inbox, trip files). */
 export type WebArea = 'cliente' | 'transportista';
 

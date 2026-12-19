@@ -1,0 +1,85 @@
+// Spanish copy of the person in charge of a load and of the history of an
+// employee (L3, ola L). Its own file so it does not collide with the other
+// blocks of the wave; the rest of the wave's copy is in ./logistics.ts.
+import type { LogisticsActivityCategory } from '../logistics-activity';
+
+export const logisticsOwnerCopy = {
+  responsible: {
+    title: 'Responsable',
+    description: 'Quién de Logística se encarga de esta carga.',
+    label: 'Responsable de la carga',
+    none: 'Sin responsable',
+    principal: 'Responsable de Logística',
+    inactive: 'ya no está en el equipo',
+    save: 'Guardar responsable',
+    saved: 'Guardamos el responsable.',
+    cleared: 'La carga quedó sin responsable.',
+    filterLabel: 'Responsable',
+    filterAll: 'Todos',
+    errors: {
+      notAllowed: 'No tienes permiso para asignar responsables.',
+      loadNotFound: 'No encontramos esa carga.',
+      notOnTeam: 'Esa persona ya no forma parte del equipo de Logística.',
+      generic: 'No pudimos guardar el responsable. Inténtalo de nuevo.',
+    },
+  },
+  activity: {
+    title: (name: string) => `Actividad de ${name}`,
+    unnamed: 'este empleado',
+    description:
+      'Lo que hizo en la plataforma: precios, ofertas, documentos, cancelaciones y asignaciones. Solo tú lo ves.',
+    back: 'Volver al equipo',
+    empty: 'Todavía no hay actividad.',
+    emptyFiltered: 'No hay actividad de este tipo.',
+    filterLabel: 'Tipo de actividad',
+    filterAll: 'Todas',
+    apply: 'Filtrar',
+    older: 'Ver más antiguas',
+    when: 'Cuándo',
+    what: 'Qué hizo',
+    detail: 'Detalle',
+    categories: {
+      price: 'Precios',
+      offer: 'Ofertas',
+      document: 'Documentos',
+      cancellation: 'Cancelaciones',
+      assignment: 'Asignaciones',
+      team: 'Equipo',
+      directory: 'Directorio',
+      operation: 'Cargas y viajes',
+      other: 'Otras',
+    } satisfies Record<LogisticsActivityCategory, string>,
+    actions: { insert: 'Creó', update: 'Cambió', delete: 'Quitó' } as const,
+    subjects: {
+      load_client_prices: 'el precio al cliente',
+      loads: 'una carga',
+      offers: 'una oferta',
+      negotiations: 'una negociación',
+      documents: 'un documento',
+      trips: 'un viaje',
+      incidents: 'una incidencia',
+      companies: 'una empresa',
+      load_responsibles: 'el responsable de una carga',
+      logistics_staff: 'un empleado del equipo',
+      logistics_permissions: 'los permisos de un empleado',
+    } as const,
+    otherSubject: 'un registro',
+    cancelled: (subject: 'loads' | 'trips') =>
+      subject === 'loads' ? 'Canceló una carga' : 'Canceló un viaje',
+    reason: (text: string) => `Motivo: ${text}`,
+    status: (text: string) => `Estado: ${text}`,
+    amount: (label: string, value: string) => `${label}: ${value}`,
+    amountLabels: {
+      client_price_cents: 'Precio al cliente',
+      proposed_price_cents: 'Tarifa publicada',
+      agreed_price_cents: 'Precio acordado',
+      amount_cents: 'Monto',
+      target_price_cents: 'Precio objetivo',
+    } as const,
+    changedTo: (from: string, to: string) => `${from} → ${to}`,
+    errors: {
+      notAllowed: 'Solo el responsable de Logística ve la actividad del equipo.',
+      generic: 'No pudimos cargar la actividad. Inténtalo de nuevo.',
+    },
+  },
+} as const;

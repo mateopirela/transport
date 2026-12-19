@@ -869,7 +869,7 @@ insert into tests.rpc_calls values
   ('logistics_assignees', $$ (select count(*) from public.logistics_assignees()) $$),
   ('logistics_employee_activity', $$ (select count(*) from public.logistics_employee_activity(
        tests.val('logistics_employee'))) $$),
-  -- Finanzas (L10, 100_logistics_finance): the principal's and the admin's; the
+  -- Finanzas (L10, 101_logistics_finance): the principal's and the admin's; the
   -- payments are the principal's alone.
   ('logistics_add_expense', $$ public.logistics_add_expense(current_date, 100, 'fuel', 'Ajeno') $$),
   ('logistics_update_expense', $$ public.logistics_update_expense(tests.val('finance_expense'), current_date, 200, 'fuel', 'Ajeno') $$),

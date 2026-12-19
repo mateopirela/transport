@@ -69,7 +69,7 @@ describe('months', () => {
 
 describe('margin and carrier cost', () => {
   it('give the basis points the database rounds', () => {
-    // M0 of 100_logistics_finance: $700 of $30,000 is 2.33 %.
+    // M0 of 101_logistics_finance: $700 of $30,000 is 2.33 %.
     expect(marginBps(3_000_000, 70_000)).toBe(233);
     expect(marginBps(1_000_000, 10_000)).toBe(100);
     expect(marginBps(3, 1)).toBe(3333);

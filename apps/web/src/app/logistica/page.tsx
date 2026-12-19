@@ -1,4 +1,4 @@
-import { brokeredCopy, waveWWebCopy } from '@transport/shared';
+import { brokeredCopy, logisticsCopy, waveWWebCopy } from '@transport/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
@@ -25,7 +25,21 @@ export const metadata: Metadata = { title: c.title };
  * trip.
  */
 export default async function LogisticsPage({ searchParams }: PageProps<'/logistica'>) {
-  const { supabase } = await logisticsContext(paths.logistics);
+  const { supabase, access } = await logisticsContext(paths.logistics, ['home']);
+  // The board reads the loads through RPCs of the principal. Until L4 and L12
+  // open them to the employees' permissions, an employee gets a note, not an
+  // error from a call the database refuses.
+  if (!access.principal) {
+    return (
+      <>
+        <PageHeader title={logisticsCopy.tabs.home} />
+        <Empty
+          title={logisticsCopy.nav.employeeHomeTitle}
+          description={logisticsCopy.nav.employeeHomeDescription}
+        />
+      </>
+    );
+  }
   const params = await searchParams;
   const stage = parseBrokeredStage(params.etapa);
   const page = parsePage(params.p);

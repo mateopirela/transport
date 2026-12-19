@@ -1,9 +1,14 @@
-import { authCopy, formatDateTime, invitationTokenField } from '@transport/shared';
+import { authCopy, formatDateTime, invitationTokenField, logisticsCopy } from '@transport/shared';
 import type { Metadata } from 'next';
 
 import { SignOutButton } from '@/components/app-shell';
 import { AuthCard } from '@/components/auth-card';
-import { CoordinatorSignUpForm, JoinCompanyForm } from '@/components/auth-forms';
+import {
+  CoordinatorSignUpForm,
+  JoinCompanyForm,
+  JoinTeamForm,
+  LogisticsEmployeeSignUpForm,
+} from '@/components/auth-forms';
 import { RedeemForm } from '@/components/invitation-forms';
 import { Notice } from '@/components/ui/notice';
 import { getViewer } from '@/lib/session';
@@ -30,9 +35,7 @@ export default async function InvitationPage({ params }: PageProps<'/invitacion/
       ? ((await supabase.rpc('invitation_preview', { p_token: parsed.data })).data?.[0] ?? null)
       : null;
 
-  // The screen of an employee's link is L2's (docs/plan-logistica.md); until it
-  // exists the link looks like any other that cannot be used here.
-  if (!preview || !parsed.success || preview.kind === 'logistics_employee') {
+  if (!preview || !parsed.success) {
     return (
       <AuthCard title={c.invalidTitle} description={c.invalidDescription}>
         <Notice tone="error">{c.errors.invalid}</Notice>
@@ -65,6 +68,31 @@ export default async function InvitationPage({ params }: PageProps<'/invitacion/
       </div>
     </dl>
   );
+
+  if (preview.kind === 'logistics_employee') {
+    // L2 (L-D7): the employee of Logística creates their account here, joins
+    // the team and then enrolls the second factor. Their link names no company.
+    const e = logisticsCopy.employeeInvitation;
+    const viewer = await getViewer();
+    const canJoin = viewer?.role === 'logistics_employee';
+    return (
+      <AuthCard
+        title={c.title}
+        wide={!viewer}
+        description={canJoin ? e.joinDescription : e.description(preview.inviter_name)}
+        footer={viewer ? <SignOutButton variant="link" /> : undefined}
+      >
+        {details}
+        {canJoin ? (
+          <JoinTeamForm token={parsed.data} />
+        ) : viewer ? (
+          <Notice tone="info">{e.wrongAccount}</Notice>
+        ) : (
+          <LogisticsEmployeeSignUpForm token={parsed.data} name={preview.invitee_name} />
+        )}
+      </AuthCard>
+    );
+  }
 
   if (preview.kind === 'coordinator') {
     const viewer = await getViewer();

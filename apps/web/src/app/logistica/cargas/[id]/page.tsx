@@ -26,7 +26,10 @@ export const metadata: Metadata = { title: c.title };
  */
 export default async function LogisticsLoadPage({ params }: PageProps<'/logistica/cargas/[id]'>) {
   const { id } = await params;
-  const { supabase } = await logisticsContext(logisticsLoadPath(id));
+  const { supabase, access } = await logisticsContext(logisticsLoadPath(id), ['home', 'loads']);
+  // The prices and offers come from RPCs of the principal; L4 opens them to
+  // the employees' permissions (loads.view, ...).
+  if (!access.principal) notFound();
   const [row, details, assignees, assigned, canAssign] = await Promise.all([
     getAdminBrokered(supabase, id),
     getBrokeredDetails(supabase, id),

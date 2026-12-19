@@ -23,7 +23,7 @@ export const metadata: Metadata = { title: c.title };
  * Its events, photos and position are the carrier's and the client's.
  */
 export default async function LogisticsTripsPage({ searchParams }: PageProps<'/logistica/viajes'>) {
-  const { supabase } = await logisticsContext(paths.logisticsTrips);
+  const { supabase } = await logisticsContext(paths.logisticsTrips, ['trips']);
   const page = parsePage((await searchParams).p);
   const { rows, total } = await listLogisticsTrips(supabase, page);
   return (

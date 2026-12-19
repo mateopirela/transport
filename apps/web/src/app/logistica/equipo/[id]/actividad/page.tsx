@@ -25,7 +25,7 @@ export default async function LogisticsEmployeeActivityPage({
   const query = await searchParams;
   const category = parseActivityCategory(query.tipo);
   const before = typeof query.antes === 'string' ? query.antes : undefined;
-  const { supabase } = await logisticsContext(logisticsEmployeeActivityPath(id));
+  const { supabase } = await logisticsContext(logisticsEmployeeActivityPath(id), ['team']);
   const result = await loadEmployeeActivity(supabase, id, { category, before });
   if (result.kind === 'forbidden' || result.kind === 'not_found') notFound();
   return <ActivityList employeeId={id} category={category} result={result} />;

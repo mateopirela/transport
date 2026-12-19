@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { logisticsCopy } from './copy/logistics';
+import { logisticsCopy, logisticsTeamErrorText } from './copy/logistics';
 import {
   LOGISTICS_PERMISSION_TABS,
   LOGISTICS_PERMISSIONS,
   LOGISTICS_TABS,
   canOpenLogisticsTab,
   isLogisticsPermission,
+  logisticsNavTabs,
   normalizeLogisticsPermissions,
   permissionsOfTab,
   visibleLogisticsTabs,
@@ -204,5 +205,57 @@ describe('forms of the team', () => {
         minMarginCents: -5,
       }).success,
     ).toBe(false);
+  });
+});
+
+describe('logisticsNavTabs (L2)', () => {
+  const built = ['home', 'trips', 'notifications', 'team'] as const;
+
+  it('draws the seven tabs for the principal, the unbuilt ones as soon', () => {
+    const tabs = logisticsNavTabs({ principal: true, permissions: [] }, built);
+    expect(tabs.map((t) => t.tab)).toEqual([...LOGISTICS_TABS]);
+    expect(tabs.filter((t) => t.soon).map((t) => t.tab)).toEqual(['loads', 'directory', 'finance']);
+  });
+
+  it('draws only the built tabs an employee holds a key of, never Finanzas or Equipo', () => {
+    const tabs = logisticsNavTabs(
+      {
+        principal: false,
+        permissions: ['home.view', 'loads.view', 'trips.view', 'notifications.view'],
+      },
+      built,
+    );
+    expect(tabs).toEqual([
+      { tab: 'home', soon: false },
+      { tab: 'trips', soon: false },
+      { tab: 'notifications', soon: false },
+    ]);
+  });
+
+  it('draws nothing for an employee without permissions or with unknown keys', () => {
+    expect(logisticsNavTabs({ principal: false, permissions: [] }, built)).toEqual([]);
+    expect(logisticsNavTabs({ principal: false, permissions: ['team.admin'] }, built)).toEqual([]);
+  });
+});
+
+describe('logisticsTeamErrorText (L2)', () => {
+  const e = logisticsCopy.errors;
+
+  it('words the stable errors of the team RPCs in Spanish', () => {
+    expect(logisticsTeamErrorText('employee not found')).toBe(e.employeeNotFound);
+    expect(logisticsTeamErrorText('employee is not active', 'logistics_employee_inactive')).toBe(
+      e.employeeInactive,
+    );
+    expect(logisticsTeamErrorText('unknown logistics permission')).toBe(e.unknownPermission);
+    expect(logisticsTeamErrorText('account already belongs to the team')).toBe(e.alreadyOnTeam);
+    expect(logisticsTeamErrorText('invalid or expired invitation')).toBe(e.invalidInvitation);
+    expect(logisticsTeamErrorText('only the principal of Logística administers the team')).toBe(
+      e.notAllowed,
+    );
+  });
+
+  it('never shows the text of the database', () => {
+    expect(logisticsTeamErrorText('relation "x" does not exist')).toBe(e.generic);
+    expect(logisticsTeamErrorText(null)).toBe(e.generic);
   });
 });

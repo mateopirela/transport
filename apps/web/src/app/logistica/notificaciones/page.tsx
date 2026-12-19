@@ -2,8 +2,8 @@ import { notificationsInboxCopy } from '@transport/shared';
 import type { Metadata } from 'next';
 
 import { NotificationsInbox } from '@/components/notifications/inbox';
+import { requireLogisticsTab } from '@/lib/logistics/access';
 import { paths } from '@/lib/routing';
-import { requireAccess } from '@/lib/session';
 
 export const metadata: Metadata = { title: notificationsInboxCopy.title };
 
@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: notificationsInboxCopy.title };
 export default async function LogisticsNotificationsPage({
   searchParams,
 }: PageProps<'/logistica/notificaciones'>) {
-  const viewer = await requireAccess(paths.logisticsNotifications);
+  const { viewer } = await requireLogisticsTab(paths.logisticsNotifications, ['notifications']);
   const { error } = await searchParams;
   return <NotificationsInbox viewer={viewer} area="logistica" error={error} />;
 }

@@ -95,6 +95,9 @@ export const logisticsCopy = {
     soonTitle: (tab: string) => `${tab}: próximamente`,
     soonDescription:
       'Esta pestaña se activa con una próxima entrega. Por ahora no hay nada que hacer aquí.',
+    employeeHomeTitle: 'Tu tablero llegará pronto',
+    employeeHomeDescription:
+      'Las pantallas de tu equipo se activan por entregas. Cuando te toque, verás aquí lo que tu permiso te deja ver.',
     soonOnlyYou: 'Solo tú ves esta pestaña mientras se construye.',
   },
   /** An employee whose account has no tab open: nothing to show, nothing to guess. */

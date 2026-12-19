@@ -8,7 +8,12 @@ import {
 } from '@transport/shared';
 
 import { waitForConfirmationPath } from '../support/mailpit';
-import { acceptTermsOnWeb, passSecondFactorOnWeb, signInOnWeb } from '../support/web';
+import {
+  acceptTermsOnWeb,
+  confirmDialog,
+  passSecondFactorOnWeb,
+  signInOnWeb,
+} from '../support/web';
 
 // Equipo de Logística (L2, L-D1, L-D7). The principal (logistica@demo.test)
 // sees the seven tabs and invites an employee with a link; the employee
@@ -147,10 +152,7 @@ test('the principal invites an employee, gives permissions and deactivates them'
     await page.goto('/logistica/equipo');
     await page.getByRole('link', { name: employee.fullName }).first().click();
     await page.getByRole('button', { name: team.member.deactivate, exact: true }).click();
-    await page
-      .getByRole('dialog')
-      .getByRole('button', { name: team.member.deactivateConfirm })
-      .click();
+    await confirmDialog(page, team.member.deactivateConfirm);
     await expect(page.getByText(team.member.deactivated)).toBeVisible();
     await newbie.goto('/logistica');
     await expect(

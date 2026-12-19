@@ -95,7 +95,8 @@ export default function InvitationScreen() {
       </Screen>
     );
   }
-  if (!preview) return <InvalidInvitation />;
+  // An employee of Logística joins on the web (the app does not run Logística).
+  if (!preview || preview.kind === 'logistics_employee') return <InvalidInvitation />;
 
   return preview.kind === 'coordinator' ? (
     <CoordinatorInvitation token={token} preview={preview} />
@@ -112,6 +113,8 @@ function subtitleFor(preview: Preview): string {
       return copy.operatorSubtitle(preview.company_legal_name);
     case 'operator_access_reset':
       return copy.resetSubtitle(preview.company_legal_name);
+    case 'logistics_employee':
+      return '';
   }
 }
 

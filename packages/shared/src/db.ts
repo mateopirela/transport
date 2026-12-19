@@ -1310,7 +1310,7 @@ export interface Database {
           accepted_at: string | null;
           accepted_by: string | null;
           business_unit_ids: string[];
-          company_id: string;
+          company_id: string | null;
           created_at: string;
           created_by: string | null;
           expires_at: string;
@@ -1327,7 +1327,7 @@ export interface Database {
           accepted_at?: string | null;
           accepted_by?: string | null;
           business_unit_ids: string[];
-          company_id: string;
+          company_id?: string | null;
           created_at?: string;
           created_by?: string | null;
           expires_at: string;
@@ -1343,7 +1343,7 @@ export interface Database {
           accepted_at?: string | null;
           accepted_by?: string | null;
           business_unit_ids?: string[];
-          company_id?: string;
+          company_id?: string | null;
           created_at?: string;
           created_by?: string | null;
           expires_at?: string;
@@ -1676,6 +1676,117 @@ export interface Database {
             foreignKeyName: 'location_consents_user_id_fkey';
             columns: ['user_id'];
             isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      logistics_permission_keys: {
+        Row: {
+          description: string;
+          perm: string;
+          tab: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          description: string;
+          perm: string;
+          tab: string;
+        };
+        Update: {
+          description?: string;
+          perm?: string;
+          tab?: string;
+        };
+        Relationships: [];
+      };
+      logistics_permissions: {
+        Row: {
+          granted_at: string;
+          granted_by: string | null;
+          perm: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          granted_at?: string;
+          granted_by?: string | null;
+          perm: string;
+          user_id: string;
+        };
+        Update: {
+          granted_at?: string;
+          granted_by?: string | null;
+          perm?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'logistics_permissions_perm_fkey';
+            columns: ['perm'];
+            isOneToOne: false;
+            referencedRelation: 'logistics_permission_keys';
+            referencedColumns: ['perm'];
+          },
+          {
+            foreignKeyName: 'logistics_permissions_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: false;
+            referencedRelation: 'logistics_staff';
+            referencedColumns: ['user_id'];
+          },
+        ];
+      };
+      logistics_staff: {
+        Row: {
+          active: boolean;
+          created_at: string;
+          deactivated_at: string | null;
+          deactivated_by: string | null;
+          invitation_id: string | null;
+          invited_by: string | null;
+          min_margin_cents: number | null;
+          rate_change_limit_cents: number;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          active?: boolean;
+          created_at?: string;
+          deactivated_at?: string | null;
+          deactivated_by?: string | null;
+          invitation_id?: string | null;
+          invited_by?: string | null;
+          min_margin_cents?: number | null;
+          rate_change_limit_cents?: number;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          active?: boolean;
+          created_at?: string;
+          deactivated_at?: string | null;
+          deactivated_by?: string | null;
+          invitation_id?: string | null;
+          invited_by?: string | null;
+          min_margin_cents?: number | null;
+          rate_change_limit_cents?: number;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'logistics_staff_invitation_id_fkey';
+            columns: ['invitation_id'];
+            isOneToOne: false;
+            referencedRelation: 'invitations';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'logistics_staff_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: true;
             referencedRelation: 'profiles';
             referencedColumns: ['id'];
           },
@@ -4483,6 +4594,7 @@ export interface Database {
     };
     Functions: {
       accept_coordinator_invitation: { Args: { p_token: string }; Returns: string };
+      accept_logistics_employee_invitation: { Args: { p_token: string }; Returns: string };
       accept_offer: { Args: { p_offer_id: string }; Returns: string };
       accept_terms: { Args: { p_ip?: unknown; p_terms_version: string }; Returns: string };
       account_phone_status: {
@@ -5203,6 +5315,14 @@ export interface Database {
         }[];
       };
       create_load: { Args: { p_load: Json }; Returns: string };
+      create_logistics_employee_invitation: {
+        Args: { p_invitee_name?: string; p_valid_for_hours?: number };
+        Returns: {
+          expires_at: string;
+          invitation_id: string;
+          token: string;
+        }[];
+      };
       create_share_link: {
         Args: {
           p_kind: Database['public']['Enums']['share_link_kind'];
@@ -5226,6 +5346,7 @@ export interface Database {
         }[];
       };
       current_terms_version: { Args: Record<PropertyKey, never>; Returns: string };
+      deactivate_logistics_employee: { Args: { p_user_id: string }; Returns: undefined };
       delete_push_tokens: { Args: { p_tokens: string[] }; Returns: number };
       device_time_ahead: { Args: { p_at: string }; Returns: boolean };
       direct_publishing_open: { Args: Record<PropertyKey, never>; Returns: boolean };
@@ -5352,6 +5473,7 @@ export interface Database {
       };
       get_route_path_service: { Args: { p_key: string }; Returns: Json };
       has_location_consent: { Args: Record<PropertyKey, never>; Returns: boolean };
+      has_logistics_permission: { Args: { p_perm: string }; Returns: boolean };
       hook_mfa_verification_attempt: { Args: { event: Json }; Returns: Json };
       hook_password_verification_attempt: { Args: { event: Json }; Returns: Json };
       internal_chat_inbox: {
@@ -5511,6 +5633,22 @@ export interface Database {
           isOneToOne: true;
           isSetofReturn: false;
         };
+      };
+      logistics_recipients: { Args: { p_perm: string }; Returns: string[] };
+      logistics_team: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          active: boolean;
+          created_at: string;
+          deactivated_at: string;
+          email: string;
+          full_name: string;
+          min_margin_cents: number;
+          permissions: string[];
+          phone: string;
+          rate_change_limit_cents: number;
+          user_id: string;
+        }[];
       };
       make_offer: {
         Args: {
@@ -5749,6 +5887,7 @@ export interface Database {
         Returns: number;
       };
       rate_limit_policy: { Args: { p_bucket: string }; Returns: Record<string, unknown> };
+      reactivate_logistics_employee: { Args: { p_user_id: string }; Returns: undefined };
       realtime_channel_allowed: { Args: { p_channel?: string }; Returns: boolean };
       record_freight_invoice_service: {
         Args: {
@@ -5885,6 +6024,10 @@ export interface Database {
       revoke_document_share: { Args: { p_share_id: string }; Returns: undefined };
       revoke_invitation: { Args: { p_invitation_id: string }; Returns: undefined };
       revoke_location_consent: { Args: Record<PropertyKey, never>; Returns: number };
+      revoke_logistics_employee_invitation: {
+        Args: { p_invitation_id: string };
+        Returns: undefined;
+      };
       revoke_share_link: { Args: { p_id: string }; Returns: undefined };
       revoke_user_sessions_service: { Args: { p_user_id: string }; Returns: number };
       road_catalog: { Args: Record<PropertyKey, never>; Returns: Json };
@@ -5941,6 +6084,14 @@ export interface Database {
           p_trip_id: string;
         };
         Returns: string;
+      };
+      set_logistics_employee_limits: {
+        Args: { p_min_margin_cents?: number; p_rate_change_limit_cents: number; p_user_id: string };
+        Returns: undefined;
+      };
+      set_logistics_employee_permissions: {
+        Args: { p_perms: string[]; p_user_id: string };
+        Returns: undefined;
       };
       set_provider_status: {
         Args: {
@@ -6449,7 +6600,7 @@ export interface Database {
         | 'road_blockade'
         | 'other';
       incident_status: 'open' | 'resolved';
-      invitation_kind: 'coordinator' | 'operator' | 'operator_access_reset';
+      invitation_kind: 'coordinator' | 'operator' | 'operator_access_reset' | 'logistics_employee';
       license_type: 'B' | 'C' | 'E';
       load_status:
         | 'draft'
@@ -6584,7 +6735,14 @@ export interface Database {
         | 'torton'
         | 'rabon'
         | 'pickup_3_5t';
-      user_role: 'shipper' | 'manager' | 'coordinator' | 'operator' | 'admin' | 'logistics';
+      user_role:
+        | 'shipper'
+        | 'manager'
+        | 'coordinator'
+        | 'operator'
+        | 'admin'
+        | 'logistics'
+        | 'logistics_employee';
       vehicle_kind: 'tractor' | 'rigid' | 'trailer';
       verification_status: 'pending_review' | 'approved' | 'rejected' | 'expired' | 'suspended';
     };
@@ -6776,7 +6934,7 @@ export const Constants = {
         'other',
       ],
       incident_status: ['open', 'resolved'],
-      invitation_kind: ['coordinator', 'operator', 'operator_access_reset'],
+      invitation_kind: ['coordinator', 'operator', 'operator_access_reset', 'logistics_employee'],
       license_type: ['B', 'C', 'E'],
       load_status: [
         'draft',
@@ -6919,7 +7077,15 @@ export const Constants = {
         'rabon',
         'pickup_3_5t',
       ],
-      user_role: ['shipper', 'manager', 'coordinator', 'operator', 'admin', 'logistics'],
+      user_role: [
+        'shipper',
+        'manager',
+        'coordinator',
+        'operator',
+        'admin',
+        'logistics',
+        'logistics_employee',
+      ],
       vehicle_kind: ['tractor', 'rigid', 'trailer'],
       verification_status: ['pending_review', 'approved', 'rejected', 'expired', 'suspended'],
     },

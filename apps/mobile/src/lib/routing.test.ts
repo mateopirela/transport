@@ -61,7 +61,7 @@ describe('the phone by SMS (W4, D15-E4)', () => {
     const approved = { companyId: 'c1', companyStatus: 'approved' as const };
     expect(resolveArea(signedIn(profile({ ...approved, phoneStep: 'none' })))).toBe('carrier');
     expect(resolveArea(signedIn(profile(approved)))).toBe('carrier');
-    for (const role of ['shipper', 'admin', 'logistics'] as const) {
+    for (const role of ['shipper', 'admin', 'logistics', 'logistics_employee'] as const) {
       expect(resolveArea(signedIn(profile({ role, phoneStep: 'confirm' })))).toBe('unsupported');
     }
   });
@@ -126,11 +126,11 @@ describe('resolveArea', () => {
 });
 
 describe('each profile in its place (R5, D46)', () => {
-  it('sends Logística to "solo web" too (W2, D39-E1)', () => {
-    for (const termsAccepted of [true, false]) {
-      expect(resolveArea(signedIn(profile({ role: 'logistics', termsAccepted })))).toBe(
-        'unsupported',
-      );
+  it('sends Logística to "solo web" too (W2, D39-E1), and so its employees (L1)', () => {
+    for (const role of ['logistics', 'logistics_employee'] as const) {
+      for (const termsAccepted of [true, false]) {
+        expect(resolveArea(signedIn(profile({ role, termsAccepted })))).toBe('unsupported');
+      }
     }
   });
 

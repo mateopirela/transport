@@ -284,6 +284,14 @@ select set_eq(
     -- admin gives the role to an account without a company, audited; the client
     -- sends its own draft to the platform.
     'is_logistics', 'admin_set_logistics', 'request_brokered_draft',
+    -- Equipo de Logística (L1, 99_logistics_team): the permission helper the
+    -- policies ask (false for anyone who is not an active employee with aal2),
+    -- and the RPCs of the principal (is_logistics()) that invite, set
+    -- permissions and limits, deactivate and read the team; the employee only
+    -- redeems their own link.
+    'has_logistics_permission', 'create_logistics_employee_invitation', 'revoke_logistics_employee_invitation',
+    'accept_logistics_employee_invitation', 'set_logistics_employee_permissions', 'set_logistics_employee_limits',
+    'deactivate_logistics_employee', 'reactivate_logistics_employee', 'logistics_team',
     -- Person type of a company (X4, 93_admin_taxpayer_type): admins only, audited.
     'admin_set_company_taxpayer_type',
     -- Quick pay (I4): the carrier staff read the fee and request it; the

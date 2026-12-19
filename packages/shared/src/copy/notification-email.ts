@@ -85,7 +85,7 @@ export function notificationWebPath(
     return '/admin';
   }
   // Logística (W2, D39-E1) is only told about brokered loads: its area.
-  if (role === 'logistics') return LOGISTICS_PATH;
+  if (role === 'logistics' || role === 'logistics_employee') return LOGISTICS_PATH;
   const tripId = uuid(data, 'tripId');
   if (role === 'manager' || role === 'coordinator') {
     if (freight) return '/transportista/cobranza';

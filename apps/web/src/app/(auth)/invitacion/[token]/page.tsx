@@ -30,7 +30,9 @@ export default async function InvitationPage({ params }: PageProps<'/invitacion/
       ? ((await supabase.rpc('invitation_preview', { p_token: parsed.data })).data?.[0] ?? null)
       : null;
 
-  if (!preview || !parsed.success) {
+  // The screen of an employee's link is L2's (docs/plan-logistica.md); until it
+  // exists the link looks like any other that cannot be used here.
+  if (!preview || !parsed.success || preview.kind === 'logistics_employee') {
     return (
       <AuthCard title={c.invalidTitle} description={c.invalidDescription}>
         <Notice tone="error">{c.errors.invalid}</Notice>

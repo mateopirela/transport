@@ -25,7 +25,9 @@ describe('session limits (D46)', () => {
   it("gives the short limits only to the platform's staff", () => {
     for (const role of USER_ROLES) {
       expect(sessionLimitsFor(role)).toBe(
-        role === 'admin' || role === 'logistics' ? SESSION_LIMITS.admin : SESSION_LIMITS.default,
+        role === 'admin' || role === 'logistics' || role === 'logistics_employee'
+          ? SESSION_LIMITS.admin
+          : SESSION_LIMITS.default,
       );
     }
   });

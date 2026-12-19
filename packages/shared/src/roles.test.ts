@@ -19,6 +19,7 @@ describe('roles', () => {
       'operator',
       'admin',
       'logistics',
+      'logistics_employee',
     ]);
     expect(CARRIER_STAFF_ROLES).toEqual(['manager', 'coordinator']);
   });
@@ -29,8 +30,12 @@ describe('roles', () => {
     expect(isCarrierStaff(undefined)).toBe(false);
   });
 
-  it('isPlatformStaff is true only for the admin and logistics', () => {
-    expect(USER_ROLES.filter((role) => isPlatformStaff(role))).toEqual(['admin', 'logistics']);
+  it('isPlatformStaff is true only for the admin, logistics and its employees', () => {
+    expect(USER_ROLES.filter((role) => isPlatformStaff(role))).toEqual([
+      'admin',
+      'logistics',
+      'logistics_employee',
+    ]);
     expect(isPlatformStaff(null)).toBe(false);
   });
 

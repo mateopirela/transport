@@ -125,6 +125,9 @@ export function chatSenderLabel(
     admin: chatCopy.admin,
     // Never writes in a chat (D39-E1); as the admin, it speaks for the platform.
     logistics: chatCopy.admin,
+    // An employee of the principal's team (L1): reads and steps in only where a
+    // permission says so (L7); until then it speaks for the platform too.
+    logistics_employee: chatCopy.admin,
   };
   return labels[message.sender_role];
 }

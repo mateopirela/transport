@@ -1,6 +1,6 @@
 'use server';
 
-import { isCarrierStaff, uuidField } from '@transport/shared';
+import { isCarrierStaff, isLogisticsStaff, uuidField } from '@transport/shared';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 
@@ -12,7 +12,7 @@ import { notificationHref, type InboxArea } from './links';
 /** The inbox of the viewer's area: the carrier staff's (G10a), Logística's (W3) or the shipper's (B14). */
 async function inboxOf(): Promise<{ area: InboxArea; home: string; inbox: string }> {
   const viewer = await getViewer();
-  if (viewer?.role === 'logistics') {
+  if (isLogisticsStaff(viewer?.role)) {
     return { area: 'logistica', home: paths.logistics, inbox: paths.logisticsNotifications };
   }
   return isCarrierStaff(viewer?.role)

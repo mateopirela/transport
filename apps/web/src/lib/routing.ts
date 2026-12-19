@@ -89,6 +89,10 @@ export const paths = {
   /** Logística (W2, D39-E1): the loads of the clients, to quote and negotiate. */
   logistics: LOGISTICS_PATH,
   logisticsTrips: `${LOGISTICS_PATH}/viajes`,
+  logisticsLoads: `${LOGISTICS_PATH}/cargas`,
+  logisticsDirectory: `${LOGISTICS_PATH}/directorio`,
+  logisticsFinance: `${LOGISTICS_PATH}/finanzas`,
+  logisticsTeam: `${LOGISTICS_PATH}/equipo`,
   logisticsNotifications: `${LOGISTICS_PATH}/notificaciones`,
   mobileOnly: '/solo-app',
   privacy: LEGAL_PATHS.privacy,
@@ -128,6 +132,9 @@ export const tripPath = (tripId: string) => `/cliente/viajes/${tripId}`;
 
 /** Logística (W3, D39-E1): the prices of a brokered load, its offers and its trip. */
 export const logisticsLoadPath = (loadId: string) => `${LOGISTICS_PATH}/cargas/${loadId}`;
+
+/** Equipo (L2): the permissions and the access of one employee. */
+export const logisticsTeamMemberPath = (userId: string) => `${LOGISTICS_PATH}/equipo/${userId}`;
 
 /** Logística (L3): what one employee did, inside Equipo; only the principal opens it. */
 export const logisticsEmployeeActivityPath = (userId: string) =>

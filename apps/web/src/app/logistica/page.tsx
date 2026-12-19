@@ -25,7 +25,7 @@ export const metadata: Metadata = { title: c.title };
  * trip.
  */
 export default async function LogisticsPage({ searchParams }: PageProps<'/logistica'>) {
-  const { supabase } = await logisticsContext(paths.logistics);
+  const { supabase } = await logisticsContext(paths.logistics, ['home']);
   const params = await searchParams;
   const stage = parseBrokeredStage(params.etapa);
   const page = parsePage(params.p);

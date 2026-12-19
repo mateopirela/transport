@@ -22,6 +22,7 @@ import {
   sharedPath,
   tripFileHref,
   type Viewer,
+  logisticsTeamMemberPath,
 } from './routing';
 
 type SignedIn = NonNullable<Viewer>;
@@ -339,6 +340,31 @@ describe('resolveRoute', () => {
       expect(resolveRoute(path, employee)).toBe(paths.logistics);
     }
     expect(resolveRoute(paths.logistics, null)).toBe('/login?next=%2Flogistica');
+  });
+
+  it('opens the seven tabs of /logistica to the principal and an employee, and no one else (L2)', () => {
+    const tabs = [
+      paths.logistics,
+      paths.logisticsLoads,
+      paths.logisticsTrips,
+      paths.logisticsDirectory,
+      paths.logisticsFinance,
+      paths.logisticsTeam,
+      paths.logisticsNotifications,
+      logisticsTeamMemberPath('5eed0001-0000-4000-8000-000000000002'),
+    ];
+    for (const path of tabs) {
+      // The account passes the proxy; each screen then checks its own tab on the server.
+      expect(resolveRoute(path, logistics)).toBeNull();
+      expect(resolveRoute(path, employee)).toBeNull();
+      expect(resolveRoute(path, employeeAal1)).toBe(
+        `/segundo-factor?next=${encodeURIComponent(path)}`,
+      );
+      expect(resolveRoute(path, null)).toBe(`/login?next=${encodeURIComponent(path)}`);
+      for (const viewer of [admin, approvedShipper, manager, coordinator, operator]) {
+        expect(resolveRoute(path, viewer)).toBe(homeFor(viewer));
+      }
+    }
   });
 
   it('keeps Logística in its area, with the second factor (W2, D39-E1)', () => {

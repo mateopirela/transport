@@ -10,6 +10,8 @@ import {
   invitationTokenField,
   isPhoneNotConfirmedError,
   legalCopy,
+  logisticsCopy,
+  logisticsTeamErrorText,
   newPasswordSchema,
   passwordResetRequestSchema,
   registrationSignUpSchema,
@@ -370,6 +372,65 @@ export async function signUpCoordinator(_prev: FormState, formData: FormData): P
   if (error) return authFailureState(error, entries);
   if (data.session) redirect(invitationPath(token.data));
   return { message: authCopy.invitation.coordinator.checkEmail };
+}
+
+/**
+ * Sign-up of an employee of Logística from their invitation link (L2, L-D7):
+ * the account is created with role `logistics_employee` (it grants nothing
+ * until the link is redeemed) and the confirmation email brings the person
+ * back to the link, where they join the team.
+ */
+export async function signUpLogisticsEmployee(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const entries = formEntries(formData);
+  const token = invitationTokenField.safeParse(entries.token);
+  if (!token.success) return { error: authErrors.invitationInvalid };
+  const parsed = coordinatorSignUpSchema.safeParse(entries);
+  if (!parsed.success) return invalidForm(parsed.error, entries);
+  const values = parsed.data;
+  const metadata = {
+    role: 'logistics_employee',
+    full_name: values.fullName,
+    phone: values.phone,
+    terms_version: TERMS_VERSION,
+  };
+  if (cognitoAccountFlows()) {
+    return signUpWithCognito(
+      { email: values.email, password: values.password, fullName: values.fullName, metadata },
+      entries,
+      invitationPath(token.data),
+    );
+  }
+  const supabase = await createClient();
+  if (!supabase) return notConfigured;
+  const { data, error } = await supabase.auth.signUp({
+    email: values.email,
+    password: values.password,
+    options: { emailRedirectTo: await confirmUrl(invitationPath(token.data)), data: metadata },
+  });
+  if (error) return authFailureState(error, entries);
+  if (data.session) redirect(invitationPath(token.data));
+  return { message: logisticsCopy.employeeInvitation.checkEmail };
+}
+
+/**
+ * "Unirme al equipo": the signed-in employee account redeems the link
+ * (accept_logistics_employee_invitation). Their home is then the second
+ * factor, which every permission asks for (L-D7).
+ */
+export async function joinLogisticsTeam(_prev: FormState, formData: FormData): Promise<FormState> {
+  const entries = formEntries(formData);
+  const token = invitationTokenField.safeParse(entries.token);
+  if (!token.success) return { error: authErrors.invitationInvalid };
+  const supabase = await createClient();
+  if (!supabase) return notConfigured;
+  const { error } = await supabase.rpc('accept_logistics_employee_invitation', {
+    p_token: token.data,
+  });
+  if (error) return { error: logisticsTeamErrorText(error.message, error.details) };
+  return redirectHome(supabase);
 }
 
 /**

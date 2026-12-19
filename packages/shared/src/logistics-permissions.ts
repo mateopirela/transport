@@ -92,3 +92,26 @@ export function normalizeLogisticsPermissions(perms: readonly string[]): Logisti
   const held = new Set(perms);
   return LOGISTICS_PERMISSIONS.filter((perm) => held.has(perm));
 }
+
+/** One tab of the bar of /logistica as an account sees it. */
+export interface LogisticsNavTab {
+  tab: LogisticsTab;
+  /** Its block is not built yet: it shows "Próximamente", and only to the principal. */
+  soon: boolean;
+}
+
+/**
+ * The tabs the bar of /logistica draws for an account (L2): the ones it may
+ * open, in the order of the bar. `built` lists the tabs whose screen exists.
+ * The principal sees the others as "soon"; an employee does not see them at
+ * all, so no link leads to an empty page. Hiding is a courtesy: the server
+ * refuses the route and Postgres decides what the data is.
+ */
+export function logisticsNavTabs(
+  who: { principal: boolean; permissions: readonly string[] },
+  built: readonly LogisticsTab[],
+): LogisticsNavTab[] {
+  return visibleLogisticsTabs(who)
+    .map((tab) => ({ tab, soon: !built.includes(tab) }))
+    .filter((entry) => who.principal || !entry.soon);
+}

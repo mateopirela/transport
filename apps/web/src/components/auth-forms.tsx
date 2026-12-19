@@ -6,6 +6,7 @@ import {
   firstSignUpStepWithError,
   fiscalFieldsFor,
   legalCopy,
+  logisticsCopy,
   MX_STATES,
   RFC_MAX_LENGTH,
   rfcCopy,
@@ -38,11 +39,13 @@ import {
   acceptTerms,
   completeCompany,
   joinCompany,
+  joinLogisticsTeam,
   openInvitation,
   requestPasswordReset,
   signIn,
   signUp,
   signUpCoordinator,
+  signUpLogisticsEmployee,
   updatePassword,
 } from '@/lib/auth/actions';
 import {
@@ -884,6 +887,43 @@ export function JoinCompanyForm({ token }: { token: string }) {
   const c = authCopy.invitation.coordinator;
   return (
     <ActionForm action={joinCompany} submit={c.join} pending={c.joinPending}>
+      {() => <input type="hidden" name="token" value={token} />}
+    </ActionForm>
+  );
+}
+
+/** /invitacion/[token]: a new employee of Logística creates their account (L2, L-D7). */
+export function LogisticsEmployeeSignUpForm({
+  token,
+  name,
+}: {
+  token: string;
+  name?: string | null;
+}) {
+  const c = logisticsCopy.employeeInvitation;
+  return (
+    <ActionForm
+      action={signUpLogisticsEmployee}
+      initial={name ? { values: { fullName: name } } : {}}
+      submit={c.submit}
+      pending={c.pending}
+    >
+      {(state) => (
+        <>
+          <input type="hidden" name="token" value={token} />
+          <AccountFields state={state} />
+          <TermsCheckbox state={state} />
+        </>
+      )}
+    </ActionForm>
+  );
+}
+
+/** /invitacion/[token]: a signed-in employee account without a team joins it. */
+export function JoinTeamForm({ token }: { token: string }) {
+  const c = logisticsCopy.employeeInvitation;
+  return (
+    <ActionForm action={joinLogisticsTeam} submit={c.join} pending={c.joinPending}>
       {() => <input type="hidden" name="token" value={token} />}
     </ActionForm>
   );

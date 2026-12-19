@@ -1,0 +1,162 @@
+import { expect, test } from '@playwright/test';
+import {
+  authCopy,
+  legalCopy,
+  logisticsCopy,
+  notificationsInboxCopy,
+  secondFactorCopy,
+} from '@transport/shared';
+
+import { waitForConfirmationPath } from '../support/mailpit';
+import { acceptTermsOnWeb, passSecondFactorOnWeb, signInOnWeb } from '../support/web';
+
+// Equipo de Logística (L2, L-D1, L-D7). The principal (logistica@demo.test)
+// sees the seven tabs and invites an employee with a link; the employee
+// creates their account, confirms the email (Mailpit), joins the team and
+// enrolls the second factor; with no permission they open nothing. The
+// principal gives three permissions: the employee then sees three tabs, and
+// never Finanzas or Equipo (the server refuses the route). Deactivating them
+// takes the access away.
+
+const f = authCopy.fields;
+const t = logisticsCopy.tabs;
+const team = logisticsCopy.team;
+const run = Date.now();
+
+const employee = {
+  fullName: 'Rosa Elena Quiroga',
+  email: `rosa.e2e.${run}@demo.test`,
+  phone: '8155550177',
+  password: 'Prueba1234',
+};
+
+test('the principal invites an employee, gives permissions and deactivates them', async ({
+  page,
+  browser,
+}) => {
+  await signInOnWeb(page, 'logistica');
+
+  await test.step('the principal sees the seven tabs, the unbuilt ones as soon', async () => {
+    await expect(page).toHaveURL(/\/logistica$/u);
+    for (const label of [
+      t.home,
+      t.loads,
+      t.trips,
+      t.directory,
+      t.finance,
+      t.team,
+      notificationsInboxCopy.nav,
+    ]) {
+      await expect(page.getByRole('link', { name: new RegExp(label, 'u') }).first()).toBeVisible();
+    }
+    await page.goto('/logistica/finanzas');
+    await expect(page.getByText(logisticsCopy.nav.soonTitle(t.finance))).toBeVisible();
+  });
+
+  let link = '';
+  await test.step('Equipo issues a one-use link', async () => {
+    await page.goto('/logistica/equipo');
+    await expect(page.getByRole('heading', { name: team.title, level: 1 })).toBeVisible();
+    await page.getByLabel(team.invite.nameLabel).fill(employee.fullName);
+    await page.getByRole('button', { name: team.invite.submit }).click();
+    const field = page.getByTestId('employee-invitation-link');
+    await expect(field).toBeVisible();
+    link = new URL(await field.inputValue()).pathname;
+    expect(link).toMatch(/^\/invitacion\/[A-Za-z0-9_-]{43}$/u);
+    await expect(page.getByText(team.pending.title)).toBeVisible();
+  });
+
+  const guest = await browser.newContext({ locale: 'es-MX', timezoneId: 'America/Mexico_City' });
+  const newbie = await guest.newPage();
+
+  await test.step('the employee creates their account and confirms the email', async () => {
+    await newbie.goto(link);
+    await expect(newbie.getByText(/equipo de Logística/u).first()).toBeVisible();
+    await newbie.getByLabel(f.fullName).fill(employee.fullName);
+    await newbie.getByLabel(f.email).fill(employee.email);
+    await newbie.getByLabel(f.phone).fill(employee.phone);
+    await newbie.getByLabel(f.password, { exact: true }).fill(employee.password);
+    await newbie.getByLabel(f.passwordConfirmation).fill(employee.password);
+    await newbie.getByRole('button', { name: logisticsCopy.employeeInvitation.submit }).click();
+    await expect(newbie.getByText(legalCopy.acceptTerms.required)).toBeVisible();
+    await newbie.getByLabel(f.password, { exact: true }).fill(employee.password);
+    await newbie.getByLabel(f.passwordConfirmation).fill(employee.password);
+    await acceptTermsOnWeb(newbie);
+    await newbie.getByRole('button', { name: logisticsCopy.employeeInvitation.submit }).click();
+    await expect(newbie.getByText(logisticsCopy.employeeInvitation.checkEmail)).toBeVisible();
+    await newbie.goto(await waitForConfirmationPath(employee.email));
+    await expect(newbie).toHaveURL(new RegExp(`${link}$`, 'u'));
+  });
+
+  let key = '';
+  await test.step('they join the team and enroll the second factor', async () => {
+    await newbie.getByRole('button', { name: logisticsCopy.employeeInvitation.join }).click();
+    await expect(newbie).toHaveURL(/\/segundo-factor/u);
+    await newbie.getByRole('button', { name: secondFactorCopy.enroll.start }).click();
+    key =
+      (await newbie.getByLabel(secondFactorCopy.enroll.secretLabel).textContent())?.trim() ?? '';
+    expect(key).toMatch(/^[A-Z2-7]{16,}$/u);
+    await passSecondFactorOnWeb(newbie, key, secondFactorCopy.enroll.submit);
+  });
+
+  await test.step('without permissions they open nothing', async () => {
+    await expect(newbie).toHaveURL(/\/logistica$/u);
+    await expect(newbie.getByText(logisticsCopy.noAccess.title)).toBeVisible();
+    await expect(newbie.getByRole('link', { name: new RegExp(t.team, 'u') })).toHaveCount(0);
+    // The link they used no longer works.
+    await newbie.goto(link);
+    await expect(newbie.getByText(authCopy.invitation.errors.invalid)).toBeVisible();
+  });
+
+  await test.step('the principal finds them in Equipo and gives three permissions', async () => {
+    await page.goto('/logistica/equipo');
+    await page.getByRole('link', { name: employee.fullName }).first().click();
+    await expect(page.getByRole('heading', { name: employee.fullName, level: 1 })).toBeVisible();
+    for (const perm of ['home.view', 'trips.view', 'notifications.view'] as const) {
+      await page.getByLabel(logisticsCopy.permissions[perm].label, { exact: true }).check();
+    }
+    await page.getByRole('button', { name: team.member.permissionsSubmit }).click();
+    await expect(page.getByText(team.member.permissionsSaved)).toBeVisible();
+  });
+
+  await test.step('the employee sees three tabs and the server refuses the others', async () => {
+    await newbie.goto('/logistica');
+    await expect(
+      newbie.getByRole('link', { name: new RegExp(`^${t.home}`, 'u') }).first(),
+    ).toBeVisible();
+    await expect(
+      newbie.getByRole('link', { name: new RegExp(`^${t.trips}`, 'u') }).first(),
+    ).toBeVisible();
+    await expect(
+      newbie.getByRole('link', { name: new RegExp(notificationsInboxCopy.nav, 'u') }).first(),
+    ).toBeVisible();
+    for (const hidden of [t.team, t.finance, t.directory, t.loads]) {
+      await expect(newbie.getByRole('link', { name: new RegExp(`^${hidden}`, 'u') })).toHaveCount(
+        0,
+      );
+    }
+    for (const path of ['/logistica/equipo', '/logistica/finanzas', '/logistica/cargas']) {
+      await newbie.goto(path);
+      await expect(newbie).toHaveURL(/\/logistica$/u);
+    }
+    await newbie.goto('/logistica/viajes');
+    await expect(newbie).toHaveURL(/\/logistica\/viajes$/u);
+  });
+
+  await test.step('the principal deactivates them and they lose the access', async () => {
+    await page.goto('/logistica/equipo');
+    await page.getByRole('link', { name: employee.fullName }).first().click();
+    await page.getByRole('button', { name: team.member.deactivate, exact: true }).click();
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: team.member.deactivateConfirm })
+      .click();
+    await expect(page.getByText(team.member.deactivated)).toBeVisible();
+    await newbie.goto('/logistica');
+    await expect(
+      newbie.getByText(logisticsCopy.noAccess.inactiveTitle).or(newbie.getByLabel(f.identifier)),
+    ).toBeVisible();
+  });
+
+  await guest.close();
+});

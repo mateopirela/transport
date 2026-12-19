@@ -1,14 +1,18 @@
 import 'server-only';
 
+import type { LogisticsTab } from '@transport/shared';
 import { notFound } from 'next/navigation';
 
-import { requireAccess } from '../session';
 import { createClient } from '../supabase/server';
+import { requireLogisticsTab } from './access';
 
-/** Logística's client for one of its screens (access checked; the data, by RLS and the RPCs). */
-export async function logisticsContext(pathname: string) {
-  const viewer = await requireAccess(pathname);
+/**
+ * Logística's client for one of its screens (access checked: the tabs the
+ * account may open, L2; the data, by RLS and the RPCs).
+ */
+export async function logisticsContext(pathname: string, tabs: readonly LogisticsTab[]) {
+  const { viewer, access } = await requireLogisticsTab(pathname, tabs);
   const supabase = await createClient();
   if (!supabase) notFound();
-  return { supabase, viewer };
+  return { supabase, viewer, access };
 }

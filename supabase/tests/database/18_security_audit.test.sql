@@ -292,6 +292,10 @@ select set_eq(
     'has_logistics_permission', 'create_logistics_employee_invitation', 'revoke_logistics_employee_invitation',
     'accept_logistics_employee_invitation', 'set_logistics_employee_permissions', 'set_logistics_employee_limits',
     'deactivate_logistics_employee', 'reactivate_logistics_employee', 'logistics_team',
+    -- Responsable e historial (L3, 100_logistics_owner_audit): the principal or an
+    -- employee with loads.assign names who is in charge of a brokered load; the
+    -- principal reads what an employee did (audit_log stays closed).
+    'assign_load_responsible', 'logistics_assignees', 'logistics_employee_activity',
     -- Person type of a company (X4, 93_admin_taxpayer_type): admins only, audited.
     'admin_set_company_taxpayer_type',
     -- Quick pay (I4): the carrier staff read the fee and request it; the

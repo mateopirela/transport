@@ -49,6 +49,8 @@ export * from './roads/load-route';
 export * from './roads/route-path';
 export * from './roads/toll-differences';
 export * from './maps/provider';
+export * from './logistics-activity';
+export * from './logistics-activity-text';
 export * from './logistics-permissions';
 export * from './roles';
 export * from './registration-errors';

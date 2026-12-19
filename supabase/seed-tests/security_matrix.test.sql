@@ -130,6 +130,10 @@ insert into public.invitations (id, company_id, kind, business_unit_ids, token_h
 values ('f2400000-0000-4000-8000-000000000004', null, 'logistics_employee', '{}',
         sha256(convert_to(rpad('b24logisticsemployeelink', 43, '0'), 'UTF8')), now() + interval '1 day',
         '5eed0001-0000-4000-8000-000000000015');
+-- ...who is in charge of the seed's brokered load (L3).
+insert into public.load_responsibles (load_id, responsible_id, assigned_by)
+values ('5eed0005-0000-4000-8000-000000000026', 'b2400000-0000-4000-8000-000000000005',
+        '5eed0001-0000-4000-8000-000000000015');
 insert into tests.vals values ('logistics_employee', 'b2400000-0000-4000-8000-000000000005'),
   ('logistics_employee_invitation', 'f2400000-0000-4000-8000-000000000004');
 -- The business units of the carrier, by id: an outsider cannot read them, so
@@ -341,6 +345,8 @@ insert into tests.ownership values
   ('public.logistics_staff', 't.user_id = $2'),
   ('public.logistics_permissions', 't.user_id = $2'),
   ('public.logistics_permission_keys', 'false'),
+  -- L3: who is in charge of a brokered load is read by Logística alone, never by the client or the carrier.
+  ('public.load_responsibles', 't.responsible_id = $2'),
   ('public.carrier_routes', 't.company_id = $1'),
   ('public.carrier_road_preferences', 't.company_id = $1'),
   -- Waiting times (H5): the trip's shipper and carrier.
@@ -495,6 +501,7 @@ insert into tests.logistics_ownership values
   ('public.logistics_staff', 'true'),
   ('public.logistics_permissions', 'true'),
   ('public.logistics_permission_keys', 'true'),
+  ('public.load_responsibles', 'true'),
   ('public.invitations', 't.kind = ''logistics_employee'''),
   ('public.negotiations', 'exists (select 1 from public.loads l where l.id = t.load_id and l.brokered)'),
   ('public.offers', 'exists (select 1 from public.loads l where l.id = t.load_id and l.brokered)'),
@@ -838,6 +845,13 @@ insert into tests.rpc_calls values
   ('deactivate_logistics_employee', $$ public.deactivate_logistics_employee(tests.val('logistics_employee')) $$),
   ('reactivate_logistics_employee', $$ public.reactivate_logistics_employee(tests.val('logistics_employee')) $$),
   ('logistics_team', $$ (select count(*) from public.logistics_team()) $$),
+  -- Responsable e historial (L3, 100_logistics_owner_audit): the principal (or an employee with the key)
+  -- assigns and lists; only the principal reads an employee's history.
+  ('assign_load_responsible', $$ public.assign_load_responsible('5eed0005-0000-4000-8000-000000000026',
+       '5eed0001-0000-4000-8000-000000000015') $$),
+  ('logistics_assignees', $$ (select count(*) from public.logistics_assignees()) $$),
+  ('logistics_employee_activity', $$ (select count(*) from public.logistics_employee_activity(
+       tests.val('logistics_employee'))) $$),
   -- X4: only an admin corrects the person type of a company.
   ('admin_set_company_taxpayer_type', $$ public.admin_set_company_taxpayer_type(tests.val('carrier_company'), 'fisica',
        'Ana Pérez') $$),
@@ -997,8 +1011,9 @@ select is_empty($$ select * from tests.rpc_breaches('b2400000-0000-4000-8000-000
 -- brokered load, and nothing else answers it.
 select results_eq(
   $$ select split_part(b, ' ', 1) from tests.rpc_breaches('5eed0001-0000-4000-8000-000000000015') b order by 1 $$,
-  $$ values ('admin_brokered_loads'), ('admin_quote_brokered_load'), ('create_logistics_employee_invitation'),
-            ('deactivate_logistics_employee'), ('load_is_brokered'), ('logistics_team'),
+  $$ values ('admin_brokered_loads'), ('admin_quote_brokered_load'), ('assign_load_responsible'),
+            ('create_logistics_employee_invitation'), ('deactivate_logistics_employee'), ('load_is_brokered'),
+            ('logistics_assignees'), ('logistics_team'),
             ('revoke_logistics_employee_invitation'), ('set_logistics_employee_limits'),
             ('set_logistics_employee_permissions') $$,
   'RPCs: logistics reaches the brokered load of the seed and, as the principal, the team (nothing else answers it)'
@@ -1028,8 +1043,8 @@ select is_empty(
        'create_logistics_employee_invitation', 'revoke_logistics_employee_invitation',
        'set_logistics_employee_permissions', 'set_logistics_employee_limits', 'deactivate_logistics_employee',
        'reactivate_logistics_employee', 'logistics_team', 'admin_set_logistics', 'admin_quote_brokered_load',
-       'admin_brokered_loads', 'load_is_brokered']) $$,
-  'RPCs: an employee of Logística cannot run the principal''s RPCs or the brokered load''s'
+       'admin_brokered_loads', 'load_is_brokered', 'assign_load_responsible', 'logistics_employee_activity']) $$,
+  'RPCs: an employee of Logística cannot run the principal''s RPCs or the brokered load''s (nor assign without loads.assign, nor read a history)'
 );
 
 select is_empty(

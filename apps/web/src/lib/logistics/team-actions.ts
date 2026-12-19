@@ -100,13 +100,19 @@ export async function savePermissionsAction(
 /** set_logistics_employee_limits: the two amounts are typed in pesos and travel as cents. */
 export async function saveLimitsAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const entries = formEntries(formData);
+  // formEntries drops empty fields; a cleared margin must come back empty, not as the stored one.
+  const values = {
+    ...entries,
+    rateLimit: entries.rateLimit ?? '',
+    minMargin: entries.minMargin ?? '',
+  };
   const rate = parsePesosToCents(entries.rateLimit ?? '0');
   const margin = entries.minMargin ? parsePesosToCents(entries.minMargin) : null;
   const fieldErrors: Record<string, string> = {};
   if (rate === null) fieldErrors.rateLimit = validationMessages.amount;
   if (entries.minMargin && margin === null) fieldErrors.minMargin = validationMessages.amount;
   if (Object.keys(fieldErrors).length > 0) {
-    return { fieldErrors, values: entries };
+    return { fieldErrors, values };
   }
   const parsed = logisticsEmployeeLimitsSchema.safeParse({
     userId: entries.userId,
@@ -123,7 +129,7 @@ export async function saveLimitsAction(_prev: FormState, formData: FormData): Pr
     const fieldErrors = Object.fromEntries(
       Object.entries(state.fieldErrors ?? {}).map(([key, message]) => [names[key] ?? key, message]),
     );
-    return { ...state, fieldErrors };
+    return { ...state, fieldErrors, values };
   }
   const supabase = await createClient();
   if (!supabase) return notConfigured;
@@ -132,10 +138,9 @@ export async function saveLimitsAction(_prev: FormState, formData: FormData): Pr
     p_rate_change_limit_cents: parsed.data.rateChangeLimitCents,
     p_min_margin_cents: parsed.data.minMarginCents ?? undefined,
   });
-  if (error)
-    return { error: logisticsTeamErrorText(error.message, error.details), values: entries };
+  if (error) return { error: logisticsTeamErrorText(error.message, error.details), values };
   revalidateTeam();
-  return { message: c.member.limitsSaved, values: entries };
+  return { message: c.member.limitsSaved, values };
 }
 
 /** deactivate_logistics_employee / reactivate_logistics_employee, by the button pressed. */

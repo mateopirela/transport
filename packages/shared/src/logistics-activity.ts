@@ -94,3 +94,25 @@ export function activityCents(data: Record<string, unknown> | null, key: string)
   const n = typeof value === 'number' ? value : typeof value === 'string' ? Number(value) : NaN;
   return Number.isSafeInteger(n) ? n : null;
 }
+
+const LOAD_TABLES_BY_RECORD = ['loads', 'load_responsibles'] as const;
+const LOAD_TABLES_BY_FIELD = ['load_client_prices', 'offers', 'negotiations', 'trips'] as const;
+
+/** The load an entry of the history is about, when it is about one (to link to it). */
+export function activityLoadId(
+  entry: Pick<LogisticsActivityEntry, 'table_name' | 'record_id' | 'before_data' | 'after_data'>,
+): string | null {
+  if ((LOAD_TABLES_BY_RECORD as readonly string[]).includes(entry.table_name)) {
+    return entry.record_id && UUID.test(entry.record_id) ? entry.record_id : null;
+  }
+  if ((LOAD_TABLES_BY_FIELD as readonly string[]).includes(entry.table_name)) {
+    const value = entry.after_data?.load_id ?? entry.before_data?.load_id;
+    return typeof value === 'string' && UUID.test(value) ? value : null;
+  }
+  return null;
+}
+
+/** The first eight characters of an id: enough to tell two records apart on a screen. */
+export function shortRef(id: string | null | undefined): string | null {
+  return id ? id.slice(0, 8) : null;
+}

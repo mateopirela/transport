@@ -17,6 +17,8 @@ export async function assignResponsibleAction(
 ): Promise<FormState> {
   const loadId = uuidField.safeParse(formData.get('loadId'));
   if (!loadId.success) return { error: e.generic };
+  // A form that does not send the field is not a choice of "nobody": only an empty value clears.
+  if (!formData.has('responsibleId')) return { error: e.generic };
   const raw = String(formData.get('responsibleId') ?? '');
   const responsible = raw === '' ? null : uuidField.safeParse(raw);
   if (responsible && !responsible.success) return { error: e.generic };

@@ -51,7 +51,9 @@ export function ResponsibleControl({
           >
             <option value="">{c.none}</option>
             {current && !listed && (
-              <option value={current.userId} disabled>
+              // Not disabled: a disabled option is left out of the form, and saving would clear the load.
+              // The RPC refuses to keep a person who left; the screen then says so.
+              <option value={current.userId}>
                 {current.name} ({c.inactive})
               </option>
             )}

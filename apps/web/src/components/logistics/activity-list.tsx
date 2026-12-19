@@ -1,13 +1,16 @@
 import {
+  activityLoadId,
   describeActivity,
   formatDateTime,
   LOGISTICS_ACTIVITY_CATEGORIES,
   logisticsOwnerCopy,
+  shortRef,
   type LogisticsActivityCategory,
+  type LogisticsActivityEntry,
 } from '@transport/shared';
 import Link from 'next/link';
 
-import { BackLink } from '@/components/page-section';
+import { BackLink, textLink } from '@/components/page-section';
 import { buttonVariants } from '@/components/ui/button';
 import { Empty } from '@/components/ui/empty';
 import { Notice } from '@/components/ui/notice';
@@ -18,9 +21,23 @@ import { Table, TableCell, TableRow } from '@/components/ui/table';
 import type { EmployeeActivity } from '@/lib/logistics/activity';
 import { encodeCursor } from '@/lib/logistics/activity-cursor';
 import { withParams } from '@/lib/pagination';
-import { logisticsEmployeeActivityPath, paths } from '@/lib/routing';
+import { logisticsEmployeeActivityPath, logisticsLoadPath, paths } from '@/lib/routing';
 
 const c = logisticsOwnerCopy.activity;
+
+/** Which record an entry is about: a link to its load, or a short reference. */
+function RecordRef({ entry }: { entry: LogisticsActivityEntry }) {
+  const loadId = activityLoadId(entry);
+  if (loadId) {
+    return (
+      <Link href={logisticsLoadPath(loadId)} className={textLink}>
+        {c.loadRef(shortRef(loadId) ?? '')}
+      </Link>
+    );
+  }
+  const ref = shortRef(entry.record_id);
+  return ref ? <span className="text-text-dim">{c.recordRef(ref)}</span> : null;
+}
 
 /**
  * The history of an employee: the kind filter as links (no script), the
@@ -79,7 +96,8 @@ export function ActivityList({
                   <Pill>{c.categories[entry.category]}</Pill>
                 </TableCell>
                 <TableCell label={c.detail}>
-                  {line.details.length === 0 ? '—' : line.details.join(' · ')}
+                  {line.details.length > 0 && <span>{line.details.join(' · ')} </span>}
+                  <RecordRef entry={entry} />
                 </TableCell>
               </TableRow>
             );

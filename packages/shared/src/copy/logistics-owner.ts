@@ -38,6 +38,8 @@ export const logisticsOwnerCopy = {
     when: 'Cuándo',
     what: 'Qué hizo',
     detail: 'Detalle',
+    loadRef: (ref: string) => `Carga ${ref}`,
+    recordRef: (ref: string) => `Registro ${ref}`,
     categories: {
       price: 'Precios',
       offer: 'Ofertas',

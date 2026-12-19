@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   activityCents,
+  activityLoadId,
+  shortRef,
   activitySubject,
   filterByResponsible,
   LOGISTICS_ACTIVITY_CATEGORIES,
@@ -78,5 +80,37 @@ describe('activity details', () => {
     expect(activityCents({ amount_cents: 1.5 }, 'amount_cents')).toBeNull();
     expect(activityCents(null, 'amount_cents')).toBeNull();
     expect(activityCents({}, 'amount_cents')).toBeNull();
+  });
+});
+
+describe('activityLoadId', () => {
+  const entry = (
+    table_name: string,
+    record_id: string | null,
+    after_data: Record<string, unknown> | null = null,
+  ) => ({
+    table_name,
+    record_id,
+    before_data: null,
+    after_data,
+  });
+  it('takes the record itself for a load and its assignment', () => {
+    expect(activityLoadId(entry('loads', A))).toBe(A);
+    expect(activityLoadId(entry('load_responsibles', B))).toBe(B);
+  });
+  it('takes the load_id of what hangs from a load', () => {
+    for (const table of ['load_client_prices', 'offers', 'negotiations', 'trips']) {
+      expect(activityLoadId(entry(table, B, { load_id: A }))).toBe(A);
+    }
+  });
+  it('has none for the rest, or for a value that is not an id', () => {
+    expect(activityLoadId(entry('documents', A, { load_id: A }))).toBeNull();
+    expect(activityLoadId(entry('offers', B, { load_id: 'x' }))).toBeNull();
+    expect(activityLoadId(entry('offers', B, {}))).toBeNull();
+    expect(activityLoadId(entry('loads', null))).toBeNull();
+  });
+  it('shortens an id', () => {
+    expect(shortRef(A)).toBe('11111111');
+    expect(shortRef(null)).toBeNull();
   });
 });

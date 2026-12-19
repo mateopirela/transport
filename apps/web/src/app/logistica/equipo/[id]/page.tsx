@@ -1,16 +1,17 @@
 import { formatDate, logisticsCopy, uuidField } from '@transport/shared';
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
 import { AccessForm, LimitsForm, PermissionsForm } from '@/components/logistics/team-forms';
 import { BackLink } from '@/components/page-section';
 import { Notice } from '@/components/ui/notice';
 import { PageHeader } from '@/components/ui/page-header';
-import { Panel } from '@/components/ui/panel';
+import { Panel, panelLink } from '@/components/ui/panel';
 import { Pill } from '@/components/ui/pill';
 import { logisticsContext } from '@/lib/logistics/context';
 import { listTeam } from '@/lib/logistics/team';
-import { logisticsTeamMemberPath, paths } from '@/lib/routing';
+import { logisticsEmployeeActivityPath, logisticsTeamMemberPath, paths } from '@/lib/routing';
 
 const c = logisticsCopy.team;
 
@@ -69,7 +70,14 @@ export default async function LogisticsTeamMemberPage({
             />
           </div>
         </Panel>
-        <Panel title={m.statusTitle}>
+        <Panel
+          title={m.statusTitle}
+          action={
+            <Link href={logisticsEmployeeActivityPath(member.userId)} className={panelLink}>
+              {m.activity}
+            </Link>
+          }
+        >
           <div className="space-y-4 p-5">
             <p className="text-subhead text-text-dim">
               {member.deactivatedAt

@@ -189,6 +189,7 @@ export const logisticsCopy = {
       reactivate: 'Reactivar',
       reactivatePending: 'Reactivando…',
       reactivated: 'Empleado reactivado, sin permisos.',
+      activity: 'Ver actividad',
       joined: (date: string) => `En el equipo desde el ${date}`,
       deactivatedOn: (date: string) => `Desactivado el ${date}`,
     },

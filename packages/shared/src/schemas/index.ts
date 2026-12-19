@@ -6,6 +6,7 @@ export * from './company';
 export * from './fleet';
 export * from './identity';
 export * from './load';
+export * from './logistics-team';
 export * from './offer';
 export * from './operator';
 export * from './password';

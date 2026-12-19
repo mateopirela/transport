@@ -148,7 +148,7 @@ update public.operators set archived_at = now() where id = 'd2900000-0000-4000-8
 -- ---------------------------------------------------------------------------
 -- Schema and privileges
 -- ---------------------------------------------------------------------------
-select enum_has_labels('public', 'invitation_kind', array['coordinator', 'operator', 'operator_access_reset'],
+select enum_has_labels('public', 'invitation_kind', array['coordinator', 'operator', 'operator_access_reset', 'logistics_employee'],
   'invitation_kind labels');
 select ok(
   not has_table_privilege('authenticated', 'public.invitations', 'insert, update, delete')

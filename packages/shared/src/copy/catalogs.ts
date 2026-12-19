@@ -33,12 +33,14 @@ export const userRoleLabels: Record<UserRole, string> = {
   operator: 'Operador',
   admin: 'Administrador',
   logistics: 'Logística',
+  logistics_employee: 'Empleado de Logística',
 };
 
 export const invitationKindLabels: Record<InvitationKind, string> = {
   coordinator: 'Invitación de coordinador',
   operator: 'Invitación de operador',
   operator_access_reset: 'Restablecer acceso de operador',
+  logistics_employee: 'Invitación de empleado de Logística',
 };
 
 export const verificationStatusLabels: Record<VerificationStatus, string> = {

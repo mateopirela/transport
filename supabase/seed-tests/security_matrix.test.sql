@@ -21,7 +21,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(40);
+select plan(42);
 
 create schema tests;
 grant usage on schema tests to anon, authenticated;
@@ -39,7 +39,10 @@ values
    '{"provisioned_by": "redeem-invitation"}'::jsonb, '{"role":"operator","phone":"+525500000000"}', now(), now()),
   -- An operator account without a company yet (provisioned by the Edge Function, G2).
   ('b2400000-0000-4000-8000-000000000004', 'authenticated', 'authenticated', 'walter@fuera.test', now(),
-   '{"provisioned_by": "redeem-invitation"}'::jsonb, '{"role":"operator","phone":"+525500000000"}', now(), now());
+   '{"provisioned_by": "redeem-invitation"}'::jsonb, '{"role":"operator","phone":"+525500000000"}', now(), now()),
+  -- An employee of Logística (L1): on the team of the seed's principal.
+  ('b2400000-0000-4000-8000-000000000005', 'authenticated', 'authenticated', 'elena@fuera.test', now(),
+   null, '{"role":"logistics_employee","phone":"+525500000000"}', now(), now());
 insert into public.companies (id, type, legal_name, rfc, status) values
   ('c2400000-0000-4000-8000-000000000001', 'shipper', 'Envíos Ajenos, S.A. de C.V.', 'EAJ150301KQ3', 'approved'),
   ('c2400000-0000-4000-8000-000000000002', 'carrier', 'Fletes Ajenos, S.A. de C.V.', 'FAJ150301KQ4', 'approved');
@@ -117,6 +120,18 @@ values ('f2400000-0000-4000-8000-000000000002', tests.val('carrier_company'), 'c
         sha256(convert_to(rpad('b24operatorlink', 43, '0'), 'UTF8')), now() + interval '1 day',
         '5eed0001-0000-4000-8000-000000000011');
 insert into tests.vals values ('link_invitation', 'f2400000-0000-4000-8000-000000000003');
+-- Equipo de Logística (L1): an employee with a permission and an invitation
+-- link of an employee, both of the seed's principal.
+insert into public.logistics_staff (user_id, invited_by)
+values ('b2400000-0000-4000-8000-000000000005', '5eed0001-0000-4000-8000-000000000015');
+insert into public.logistics_permissions (user_id, perm, granted_by)
+values ('b2400000-0000-4000-8000-000000000005', 'loads.view', '5eed0001-0000-4000-8000-000000000015');
+insert into public.invitations (id, company_id, kind, business_unit_ids, token_hash, expires_at, created_by)
+values ('f2400000-0000-4000-8000-000000000004', null, 'logistics_employee', '{}',
+        sha256(convert_to(rpad('b24logisticsemployeelink', 43, '0'), 'UTF8')), now() + interval '1 day',
+        '5eed0001-0000-4000-8000-000000000015');
+insert into tests.vals values ('logistics_employee', 'b2400000-0000-4000-8000-000000000005'),
+  ('logistics_employee_invitation', 'f2400000-0000-4000-8000-000000000004');
 -- The business units of the carrier, by id: an outsider cannot read them, so
 -- the RPC calls below must name them, not look them up.
 insert into tests.vals select 'corredor_unit', business_unit_id from public.operators where id = tests.val('operator');
@@ -321,6 +336,11 @@ insert into tests.ownership values
   ('public.operators', 't.company_id = $1'),
   ('public.operator_invitations', 't.company_id = $1'),
   ('public.invitations', 't.company_id = $1'),
+  -- Equipo de Logística (L1): an employee reads only their own row and their
+  -- own permissions; the list of keys is for the principal and the admin.
+  ('public.logistics_staff', 't.user_id = $2'),
+  ('public.logistics_permissions', 't.user_id = $2'),
+  ('public.logistics_permission_keys', 'false'),
   ('public.carrier_routes', 't.company_id = $1'),
   ('public.carrier_road_preferences', 't.company_id = $1'),
   -- Waiting times (H5): the trip's shipper and carrier.
@@ -410,7 +430,7 @@ insert into tests.unit_ownership values
   ('public.vehicles', 't.business_unit_id = any ($3)'),
   ('public.operators', 't.business_unit_id = any ($3)'),
   ('public.operator_invitations', 'exists (select 1 from public.operators o where o.id = t.operator_id and o.business_unit_id = any ($3))'),
-  ('public.invitations', 't.kind <> ''coordinator'' and t.business_unit_ids <@ $3'),
+  ('public.invitations', 't.kind not in (''coordinator'', ''logistics_employee'') and t.business_unit_ids <@ $3'),
   ('public.vehicle_availability', 'exists (select 1 from public.vehicles v where v.id = t.vehicle_id and v.business_unit_id = any ($3))'),
   ('public.vehicle_release_tasks', 'exists (select 1 from public.vehicles v where v.id = t.vehicle_id and v.business_unit_id = any ($3))'),
   ('public.documents', $$
@@ -471,6 +491,11 @@ create table tests.logistics_ownership (tbl text primary key, owned text not nul
 insert into tests.logistics_ownership values
   ('public.loads', 't.brokered'),
   ('public.load_client_prices', 'true'),
+  -- L1: the principal runs the team: its staff, permissions and the links of employees.
+  ('public.logistics_staff', 'true'),
+  ('public.logistics_permissions', 'true'),
+  ('public.logistics_permission_keys', 'true'),
+  ('public.invitations', 't.kind = ''logistics_employee'''),
   ('public.negotiations', 'exists (select 1 from public.loads l where l.id = t.load_id and l.brokered)'),
   ('public.offers', 'exists (select 1 from public.loads l where l.id = t.load_id and l.brokered)'),
   ('public.trips', 'exists (select 1 from public.loads l where l.id = t.load_id and l.brokered)');
@@ -803,6 +828,16 @@ insert into tests.rpc_calls values
   -- Logística (W2): a client sends its own draft; only an admin gives the role.
   ('request_brokered_draft', $$ public.request_brokered_draft(tests.val('draft_load'), 1000000) $$),
   ('admin_set_logistics', $$ public.admin_set_logistics('5eed0001-0000-4000-8000-000000000015', false) $$),
+  -- Equipo de Logística (L1): the principal runs them; nobody else reaches them
+  -- (99_logistics_team). The employee redeems a link with the account that signed up for it.
+  ('create_logistics_employee_invitation', $$ (select count(*) from public.create_logistics_employee_invitation('Ajena', 24)) $$),
+  ('revoke_logistics_employee_invitation', $$ public.revoke_logistics_employee_invitation(tests.val('logistics_employee_invitation')) $$),
+  ('accept_logistics_employee_invitation', $$ public.accept_logistics_employee_invitation(rpad('b24logisticsemployeelink', 43, '0')) $$),
+  ('set_logistics_employee_permissions', $$ public.set_logistics_employee_permissions(tests.val('logistics_employee'), array['trips.view']) $$),
+  ('set_logistics_employee_limits', $$ public.set_logistics_employee_limits(tests.val('logistics_employee'), 999999, 1) $$),
+  ('deactivate_logistics_employee', $$ public.deactivate_logistics_employee(tests.val('logistics_employee')) $$),
+  ('reactivate_logistics_employee', $$ public.reactivate_logistics_employee(tests.val('logistics_employee')) $$),
+  ('logistics_team', $$ (select count(*) from public.logistics_team()) $$),
   -- X4: only an admin corrects the person type of a company.
   ('admin_set_company_taxpayer_type', $$ public.admin_set_company_taxpayer_type(tests.val('carrier_company'), 'fisica',
        'Ana Pérez') $$),
@@ -834,7 +869,10 @@ select ok(
 create table tests.self_scoped (fn text);
 insert into tests.self_scoped values
   ('auth_role'), ('auth_company_id'), ('auth_shipper_company_id'), ('auth_fleet_company_id'), ('auth_operator_id'),
-  ('is_admin'), ('is_logistics'), ('is_company_approved'), ('has_location_consent'), ('create_company'), ('register_company'),
+  ('is_admin'), ('is_logistics'),
+  -- L1: whether the caller is an active employee with the permission (false for anyone else).
+  ('has_logistics_permission'),
+  ('is_company_approved'), ('has_location_consent'), ('create_company'), ('register_company'),
   ('request_company_review'),
   -- W1: whether the caller's own phone is confirmed (82_identity_base).
   ('account_phone_status'),
@@ -959,8 +997,11 @@ select is_empty($$ select * from tests.rpc_breaches('b2400000-0000-4000-8000-000
 -- brokered load, and nothing else answers it.
 select results_eq(
   $$ select split_part(b, ' ', 1) from tests.rpc_breaches('5eed0001-0000-4000-8000-000000000015') b order by 1 $$,
-  $$ values ('admin_brokered_loads'), ('admin_quote_brokered_load'), ('load_is_brokered') $$,
-  'RPCs: logistics only reaches the brokered load of the seed'
+  $$ values ('admin_brokered_loads'), ('admin_quote_brokered_load'), ('create_logistics_employee_invitation'),
+            ('deactivate_logistics_employee'), ('load_is_brokered'), ('logistics_team'),
+            ('revoke_logistics_employee_invitation'), ('set_logistics_employee_limits'),
+            ('set_logistics_employee_permissions') $$,
+  'RPCs: logistics reaches the brokered load of the seed and, as the principal, the team (nothing else answers it)'
 );
 
 -- The coordinator of another business unit of the same company (Héctor,
@@ -979,6 +1020,17 @@ begin
   insert into tests.rpc_calls select * from unnest(v_saved);
 end;
 $$;
+
+-- L1: ...and the team, which is the principal's alone. An employee of
+-- Logística, with a permission, runs none of it.
+select is_empty(
+  $$ select * from tests.rpc_breaches_of('b2400000-0000-4000-8000-000000000005', array[
+       'create_logistics_employee_invitation', 'revoke_logistics_employee_invitation',
+       'set_logistics_employee_permissions', 'set_logistics_employee_limits', 'deactivate_logistics_employee',
+       'reactivate_logistics_employee', 'logistics_team', 'admin_set_logistics', 'admin_quote_brokered_load',
+       'admin_brokered_loads', 'load_is_brokered']) $$,
+  'RPCs: an employee of Logística cannot run the principal''s RPCs or the brokered load''s'
+);
 
 select is_empty(
   $$ select * from tests.rpc_breaches_of('5eed0001-0000-4000-8000-000000000012', array[

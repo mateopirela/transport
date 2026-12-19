@@ -31,6 +31,8 @@ const admin: SignedIn = { role: 'admin', company: null, aal: 'aal2' };
 /** Logística (W2, D39-E1), with and without the second factor. */
 const logistics: SignedIn = { role: 'logistics', company: null, aal: 'aal2' };
 const logisticsAal1: SignedIn = { role: 'logistics', company: null, aal: 'aal1' };
+const employee: SignedIn = { role: 'logistics_employee', company: null, aal: 'aal2' };
+const employeeAal1: SignedIn = { role: 'logistics_employee', company: null, aal: 'aal1' };
 /** An admin who only typed the password. */
 const adminAal1: SignedIn = { role: 'admin', company: null, aal: 'aal1' };
 const approvedShipper: SignedIn = { role: 'shipper', company: { status: 'approved' } };
@@ -205,6 +207,8 @@ describe('homeFor', () => {
     [adminAal1, paths.secondFactor],
     [logistics, paths.logistics],
     [logisticsAal1, paths.secondFactor],
+    [employee, paths.logistics],
+    [employeeAal1, paths.secondFactor],
     [approvedShipper, paths.shipper],
     [pendingShipper, paths.review],
     [{ role: 'shipper', company: { status: 'suspended' } } as SignedIn, paths.review],
@@ -317,6 +321,24 @@ describe('resolveRoute', () => {
       expect(resolveRoute('/admin', viewer)).toBe(homeFor(viewer));
       expect(resolveRoute('/admin/usuarios', viewer)).not.toBeNull();
     }
+  });
+
+  it('keeps an employee of Logística in its area, with the second factor (L1, L-D7)', () => {
+    expect(needsSecondFactor(employeeAal1)).toBe(true);
+    expect(resolveRoute(paths.logistics, employeeAal1)).toBe('/segundo-factor?next=%2Flogistica');
+    expect(resolveRoute(paths.secondFactor, employee)).toBe(paths.logistics);
+    // Never the terms prompt: the platform's staff is exempt.
+    expect(resolveRoute(paths.logistics, { ...employee, termsAccepted: false })).toBeNull();
+    for (const path of [
+      paths.admin,
+      paths.adminUsers,
+      paths.shipper,
+      paths.carrier,
+      paths.review,
+    ]) {
+      expect(resolveRoute(path, employee)).toBe(paths.logistics);
+    }
+    expect(resolveRoute(paths.logistics, null)).toBe('/login?next=%2Flogistica');
   });
 
   it('keeps Logística in its area, with the second factor (W2, D39-E1)', () => {

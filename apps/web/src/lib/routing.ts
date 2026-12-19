@@ -293,6 +293,9 @@ export function homeFor(viewer: NonNullable<Viewer>): string {
       // D46: the panel only with the second factor; until then, its screen.
       return needsSecondFactor(viewer) ? paths.secondFactor : paths.admin;
     case 'logistics':
+    case 'logistics_employee':
+      // L1: an employee of the team lands where the principal does; what each
+      // one sees is Postgres' (is_logistics, has_logistics_permission).
       return needsSecondFactor(viewer) ? paths.secondFactor : paths.logistics;
     case 'shipper':
       if (!viewer.company) return paths.completeCompany;

@@ -31,6 +31,7 @@ export function onboardingProfileOf(
       return isOwnerOperator ? 'owner_operator' : 'manager';
     case 'admin':
     case 'logistics':
+    case 'logistics_employee':
       return null;
   }
 }

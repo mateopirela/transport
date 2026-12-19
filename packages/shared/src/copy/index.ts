@@ -33,6 +33,7 @@ export * from './identity-app';
 export * from './internal-chat';
 export * from './legal';
 export * from './loads';
+export * from './logistics';
 export * from './manager-company';
 export * from './matching';
 export * from './mobile';

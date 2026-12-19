@@ -77,6 +77,7 @@ export function resolveArea(snapshot: SessionSnapshot): Area {
     case 'shipper':
     case 'admin':
     case 'logistics':
+    case 'logistics_employee':
       return 'unsupported';
   }
 }

@@ -140,6 +140,8 @@ export const managerCompanyCopy = {
       coordinator: 'Coordinador',
       operator: 'Operador',
       operator_access_reset: 'Restablecer acceso',
+      // Never in a company's list (it belongs to none); the type asks for it.
+      logistics_employee: 'Empleado de Logística',
     },
     invitee: (name: string | null) => name ?? 'Sin nombre',
     revoke: 'Cancelar',

@@ -113,7 +113,18 @@ export async function saveLimitsAction(_prev: FormState, formData: FormData): Pr
     rateChangeLimitCents: rate,
     minMarginCents: margin,
   });
-  if (!parsed.success) return invalidForm(parsed.error, entries);
+  if (!parsed.success) {
+    // The schema names the cents fields; the form's fields are the pesos ones.
+    const state = invalidForm(parsed.error, entries);
+    const names: Record<string, string> = {
+      rateChangeLimitCents: 'rateLimit',
+      minMarginCents: 'minMargin',
+    };
+    const fieldErrors = Object.fromEntries(
+      Object.entries(state.fieldErrors ?? {}).map(([key, message]) => [names[key] ?? key, message]),
+    );
+    return { ...state, fieldErrors };
+  }
   const supabase = await createClient();
   if (!supabase) return notConfigured;
   const { error } = await supabase.rpc('set_logistics_employee_limits', {

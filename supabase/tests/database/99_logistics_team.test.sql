@@ -20,7 +20,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(206);
+select plan(217);
 
 -- ---------------------------------------------------------------------------
 -- Helpers (rolled back with the transaction)
@@ -369,6 +369,27 @@ select throws_ok(
   '42501', null, label || ' cannot revoke a link'
 )
 from (values (2, 'an employee'), (6, 'a client'), (7, 'a Gerente'), (8, 'the admin')) x (n, label);
+
+-- The generic revoke_invitation matches company and units: an employee link has
+-- neither, and an account without a company has neither either. It must not
+-- let anyone (not even the principal) revoke this kind through it.
+select throws_ok(
+  format($q$ select tests.run(%s, format('select public.revoke_invitation(%%L)',
+     (select id from public.invitations where token_hash = public.invitation_token_hash((select val from tests.tokens where name = 't_b'))))) $q$, n),
+  '42501', 'invitation not found', label || ' cannot revoke an employee link with the generic RPC'
+)
+from (values (1, 'the principal'), (2, 'an employee'), (3, 'another employee'), (4, 'a third employee'),
+             (5, 'an account that signed up as employee'), (6, 'a client'), (7, 'a Gerente'), (8, 'the admin'),
+             (9, 'an operator')) x (n, label);
+select throws_ok(
+  $$ select tests.run_anon(format('select public.revoke_invitation(%L)',
+     (select id from public.invitations where token_hash = public.invitation_token_hash((select val from tests.tokens where name = 't_b'))))) $$,
+  '42501', null, 'anon cannot either'
+);
+select is(
+  (select revoked_at from public.invitations where token_hash = public.invitation_token_hash((select val from tests.tokens where name = 't_b'))),
+  null::timestamptz, 'and the link is still pending'
+);
 
 -- The preview, for whoever holds the token.
 select results_eq(

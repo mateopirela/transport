@@ -210,6 +210,47 @@ alter table public.invitations add constraint invitations_shape check (
   end
 );
 
+-- revoke_invitation (20261027000100) matches by company and business units. A
+-- `logistics_employee` link has no company and no units, which any account
+-- without a company (a shipper, an employee) also "has", so the generic RPC
+-- would let them revoke it. Same function, plus: this kind is revoked only by
+-- revoke_logistics_employee_invitation (principal, aal2, audited).
+create or replace function public.revoke_invitation(p_invitation_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_invitation public.invitations%rowtype;
+begin
+  if (select auth.uid()) is null then
+    raise exception 'not authenticated' using errcode = '42501';
+  end if;
+
+  select * into v_invitation from public.invitations where id = p_invitation_id for update;
+  if not found
+     or v_invitation.kind = 'logistics_employee'
+     or v_invitation.company_id is null
+     or v_invitation.company_id is distinct from public.auth_carrier_company_id()
+     or not (
+       public.auth_is_manager()
+       or (v_invitation.kind <> 'coordinator'
+           and v_invitation.business_unit_ids <@ public.auth_business_unit_ids())
+     ) then
+    raise exception 'invitation not found' using errcode = '42501';
+  end if;
+  if v_invitation.accepted_at is not null or v_invitation.revoked_at is not null then
+    raise exception 'invitation is no longer pending' using errcode = '22023';
+  end if;
+
+  update public.invitations set revoked_at = now() where id = p_invitation_id;
+end;
+$$;
+
+revoke all on function public.revoke_invitation(uuid) from public, anon;
+grant execute on function public.revoke_invitation(uuid) to authenticated;
+
 -- Same as 20261031000000_manager_company.sql, except a `logistics_employee`
 -- link is created by an account with the principal role (not by the staff of
 -- a company).

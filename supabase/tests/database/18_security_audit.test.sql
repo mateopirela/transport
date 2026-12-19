@@ -302,6 +302,14 @@ select set_eq(
     -- admin reads the exposure and approves or rejects, audited (59_quick_pay).
     'carrier_quick_pay_fee_bps', 'request_quick_pay', 'admin_quick_pay_exposure', 'admin_approve_quick_pay',
     'admin_reject_quick_pay',
+    -- Finanzas de Logística (L10, 100_logistics_finance): the principal (is_logistics())
+    -- and the admin record expenses, fixed costs and budgets and read accrual,
+    -- cash, receivables and margins; only the principal authorizes payments.
+    'logistics_add_expense', 'logistics_update_expense', 'logistics_delete_expense', 'logistics_add_fixed_cost',
+    'logistics_update_fixed_cost', 'logistics_set_budget', 'logistics_delete_budget', 'logistics_finance_accrual',
+    'logistics_finance_cashflow', 'logistics_finance_open_items', 'logistics_finance_trip_margins',
+    'logistics_finance_budget_vs_actual', 'logistics_approve_quick_pay', 'logistics_reject_quick_pay',
+    'logistics_payment_inbox', 'logistics_quick_pay_exposure',
     -- Trip document gate (R4): the carrier staff read what blocks the
     -- hombre-camión's units, codes and names only (68_trip_document_gate).
     'carrier_owner_operator_gate',

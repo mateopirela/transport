@@ -51,6 +51,7 @@ export * from './roads/toll-differences';
 export * from './maps/provider';
 export * from './logistics-activity';
 export * from './logistics-activity-text';
+export * from './logistics-finance';
 export * from './logistics-permissions';
 export * from './roles';
 export * from './registration-errors';

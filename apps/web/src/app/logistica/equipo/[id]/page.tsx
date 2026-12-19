@@ -49,9 +49,9 @@ export default async function LogisticsTeamMemberPage({
         <Panel title={m.permissionsTitle}>
           <div className="space-y-4 p-5">
             <p className="text-subhead text-text-dim">{m.permissionsDescription}</p>
-            {/* Keyed by what the database holds: deactivating, reactivating or saving remounts it with the real set. */}
+            {/* Keyed by the access only: deactivating or reactivating clears the set in the database, so the form remounts empty; a save keeps its own confirmation. */}
             <PermissionsForm
-              key={`${member.active}:${member.permissions.join(',')}`}
+              key={String(member.active)}
               userId={member.userId}
               held={member.permissions}
               disabled={!member.active}

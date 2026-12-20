@@ -203,12 +203,15 @@ test('Logística lands in its area, with the second factor and nothing of the ad
     'companies',
     'audit_log',
     'freight_ledgers',
-    'messages',
   ] as const) {
     const { data } = await logistics.from(table).select('id').limit(1);
     expect(data ?? [], table).toEqual([]);
   }
   expect((await logistics.rpc('admin_freight_ledger')).error?.code).toBe('42501');
+  // L7 (L-D8): the trip chat of a brokered load is readable, never a negotiation
+  // nor the carrier's internal chat.
+  const { data: chats } = await logistics.from('conversations').select('kind');
+  expect((chats ?? []).every((chat) => chat.kind === 'trip')).toBe(true);
 
   // Without the second factor, not even the brokered loads.
   const password = await signInAs('logistica');

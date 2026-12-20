@@ -6,6 +6,7 @@
     "../../../packages/shared/src/copy/brokered": "../../../packages/shared/src/copy/brokered.ts",
     "../../../packages/shared/src/copy/catalogs": "../../../packages/shared/src/copy/catalogs.ts",
     "../../../packages/shared/src/copy/internal-chat": "../../../packages/shared/src/copy/internal-chat.ts",
+    "../../../packages/shared/src/copy/logistics-trips": "../../../packages/shared/src/copy/logistics-trips.ts",
     "../../../packages/shared/src/copy/notifications": "../../../packages/shared/src/copy/notifications.ts",
     "../../../packages/shared/src/copy/route-deviation": "../../../packages/shared/src/copy/route-deviation.ts",
     "../../../packages/shared/src/copy/ui": "../../../packages/shared/src/copy/ui.ts",

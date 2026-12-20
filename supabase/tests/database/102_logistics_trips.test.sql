@@ -20,7 +20,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(107);
+select plan(109);
 
 create schema tests;
 grant usage on schema tests to authenticated, anon;
@@ -478,6 +478,20 @@ select ok(
 select is(tests.sees(6, $$ select 1 from public.trip_events where trip_id = tests.val('trip') $$) > 0, true,
   'the client reads the timeline of its trip as before');
 select is(tests.sees(9, $$ select 1 from public.trip_events $$), 0, 'another client reads no timeline');
+
+-- ---------------------------------------------------------------------------
+-- The dispatcher never delivers to an employee who lost access (review)
+-- ---------------------------------------------------------------------------
+insert into public.notifications (user_id, type, data)
+values (tests.id(11), 'incident_reported', jsonb_build_object('tripId', tests.val('trip'), 'kind', 'delay'));
+select set_config('request.jwt.claims', jsonb_build_object('role', 'service_role')::text, true);
+set local role service_role;
+create temp table claimed_for_l7 as select * from public.claim_notifications(500, 60);
+reset role;
+select is((select count(*)::int from claimed_for_l7 where user_id = tests.id(11)), 0,
+  'the dispatcher does not claim the alert of a deactivated employee');
+select is((select dispatch_error from public.notifications where user_id = tests.id(11) and type = 'incident_reported'),
+  'recipient_inactive', 'it closes it instead of sending it');
 
 select * from finish();
 rollback;

@@ -78,19 +78,22 @@ export function notificationWebPath(
     const brokered =
       type === 'brokered_load_requested' ||
       type === 'brokered_quote_approved' ||
+      type === 'brokered_quote_rejected' ||
       (typeof data === 'object' &&
         data !== null &&
         (data as Record<string, unknown>).brokered === true);
     if (brokered) return loadId ? `/admin/intermediadas/${loadId}` : '/admin/intermediadas';
     return '/admin';
   }
-  // Logística (W2, D39-E1) is only told about brokered loads: its area.
+  // Logística (W2, D39-E1) is only told about brokered loads: its area. A
+  // rejected quote opens its load (L4), where it is quoted again.
   if (role === 'logistics' || role === 'logistics_employee') {
     // L7: a trip confirmed or an incident reported opens the trip.
     const logisticsTripId = uuid(data, 'tripId');
     if ((type === 'trip_confirmed_logistics' || type === 'incident_reported') && logisticsTripId) {
       return `${LOGISTICS_PATH}/viajes/${logisticsTripId}`;
     }
+    if (type === 'brokered_quote_rejected' && loadId) return `${LOGISTICS_PATH}/cargas/${loadId}`;
     return LOGISTICS_PATH;
   }
   const tripId = uuid(data, 'tripId');

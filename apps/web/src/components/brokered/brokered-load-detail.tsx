@@ -29,6 +29,29 @@ import { Table, TableCell, TableRow } from '@/components/ui/table';
 import type { AdminBrokeredLoad, BrokeredLoadDetails } from '@/lib/brokered/queries';
 import { offerStatusTone } from '@/lib/status-tones';
 
+/**
+ * What the detail reads of a load. The admin's (getBrokeredDetails, from the
+ * tables) and Logística's (getLogisticsLoadDetails, from RPCs) both fit it.
+ */
+export interface LoadDetailsView {
+  load: BrokeredLoadDetails['load'];
+  offers: Pick<
+    BrokeredLoadDetails['offers'][number],
+    | 'id'
+    | 'side'
+    | 'amount_cents'
+    | 'conditions'
+    | 'status'
+    | 'created_at'
+    | 'carrierName'
+    | 'unitType'
+  >[];
+  trip: Pick<
+    NonNullable<BrokeredLoadDetails['trip']>,
+    'status' | 'carrierName' | 'delivered_at' | 'estimated_unload_end_at'
+  > | null;
+}
+
 const c = brokeredCopy.admin;
 const p = adminPanelCopy.brokered;
 const w = waveWWebCopy.logistics;
@@ -104,17 +127,27 @@ export function BrokeredLoadDetail({
   eyebrow,
   shipperHref,
   loadHref,
+  readOnly = false,
+  notice,
+  railActions,
 }: {
   row: AdminBrokeredLoad;
-  details: BrokeredLoadDetails;
+  details: LoadDetailsView;
   back: { href: string; label: string };
   eyebrow: string;
   /** Screens only the admin opens: the client's company and the load with its trip. */
   shipperHref?: string;
   loadHref?: string;
+  /** An employee reads the load but quotes and answers offers only through the principal (L4). */
+  readOnly?: boolean;
+  /** What the top of the page says before anything else (the quote the client rejected, L4). */
+  notice?: React.ReactNode;
+  /** The destructive actions of the rail (cancel, L4). */
+  railActions?: React.ReactNode;
 }) {
   const stage = brokeredAdminStage(row.quote_status, row.load_status);
-  const quotable = stage === 'toQuote' || stage === 'waitingClient' || stage === 'published';
+  const quotable =
+    !readOnly && (stage === 'toQuote' || stage === 'waitingClient' || stage === 'published');
   const margin =
     row.client_price_cents !== null && row.agreed_price_cents !== null
       ? brokeredMarginCents(row.client_price_cents, row.agreed_price_cents)
@@ -173,6 +206,7 @@ export function BrokeredLoadDetail({
           </Link>
         </RailSection>
       )}
+      {railActions && <RailSection>{railActions}</RailSection>}
     </DetailRail>
   );
 
@@ -187,6 +221,7 @@ export function BrokeredLoadDetail({
       />
 
       <DetailLayout rail={rail}>
+        {notice}
         {trip && (
           <PageSection title={w.trip.title}>
             <Group data-testid="brokered-trip">
@@ -270,7 +305,8 @@ export function BrokeredLoadDetail({
                     </Pill>
                   </TableCell>
                   <TableCell action>
-                    {stage === 'published' &&
+                    {!readOnly &&
+                      stage === 'published' &&
                       offer.status === 'pending' &&
                       offer.side === 'carrier' && (
                         <OfferResponseForm loadId={row.load_id} offerId={offer.id} />

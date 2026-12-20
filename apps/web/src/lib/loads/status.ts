@@ -24,7 +24,11 @@ export function shipperLoadActions(status: LoadStatus, brokered = false) {
 }
 
 /** The stages of a quote the client filters by, while its load is not published yet (W3, D39-E1). */
-const QUOTE_FILTERS = ['requested', 'quoted'] as const satisfies readonly BrokeredClientStage[];
+const QUOTE_FILTERS = [
+  'requested',
+  'quoted',
+  'rejected',
+] as const satisfies readonly BrokeredClientStage[];
 type QuoteFilter = (typeof QUOTE_FILTERS)[number];
 
 /** What the list filters by: a status of the load, or the stage of its quote. */

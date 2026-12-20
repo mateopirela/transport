@@ -32,11 +32,13 @@ export const brokeredCopy = {
     stage: {
       requested: `Enviada a ${PLATFORM_NAME}`,
       quoted: 'Esperando tu aprobación',
+      rejected: 'Precio rechazado',
       searching: 'Buscando transportista',
     },
     stageHelp: {
       requested: `${PLATFORM_NAME} revisa tu carga y te envía el precio.`,
       quoted: `${PLATFORM_NAME} cotizó tu carga. Acepta el precio para publicarla a los transportistas.`,
+      rejected: `Rechazaste el precio. ${PLATFORM_NAME} revisa tu carga y te envía otro.`,
       searching: `${PLATFORM_NAME} publicó tu carga y negocia con los transportistas. Te avisamos cuando haya transportista asignado.`,
     },
     title: `Gestionada por ${PLATFORM_NAME}`,
@@ -45,13 +47,24 @@ export const brokeredCopy = {
     approve: (price: string) => `Aceptar ${price}`,
     approving: 'Aceptando…',
     approved: 'Precio aceptado: la carga ya está publicada.',
-    cancelHint: 'Si no te conviene el precio, puedes cancelar la carga.',
+    cancelHint: 'Si no te conviene el precio, puedes rechazarlo o cancelar la carga.',
+    /** L4: the client turns the price down; Transport quotes the load again. */
+    reject: 'Rechazar el precio',
+    rejecting: 'Rechazando…',
+    rejectTitle: 'Rechazar el precio',
+    rejectDescription: `${PLATFORM_NAME} verá tu motivo y te enviará otro precio. La carga sigue en tu lista.`,
+    rejectReason: 'Motivo (opcional)',
+    rejectReasonHint: 'Por ejemplo: el precio es más alto de lo que esperabas.',
+    rejectConfirm: 'Rechazar precio',
   },
   /** Admin (web): the inbox /admin/intermediadas and its detail. */
   admin: {
     title: 'Cargas intermediadas',
     description: `Cargas que los clientes enviaron a la plataforma: fija el precio al cliente y la tarifa a los transportistas, y responde sus ofertas en nombre de ${PLATFORM_NAME}.`,
     empty: 'No hay cargas intermediadas.',
+    /** L4: the client turned the quote down; the load waits to be quoted again. */
+    rejectedQuote: 'El cliente rechazó el precio',
+    rejectedQuoteReason: (reason: string) => `Motivo: ${reason}`,
     stage: {
       toQuote: 'Por cotizar',
       waitingClient: 'Esperando al cliente',
@@ -111,6 +124,8 @@ export const brokeredCopy = {
     amount: 'Escribe un monto válido.',
     quoteChanged: `${PLATFORM_NAME} cambió el precio. Revisa el nuevo precio antes de aceptarlo.`,
     clientApproved: 'El cliente ya aceptó su precio: solo puedes cambiar la tarifa.',
+    notRejectable: 'Esta cotización ya no se puede rechazar: revisa el estado de la carga.',
+    reasonTooLong: 'El motivo es demasiado largo (máximo 1000 caracteres).',
     notQuotable: 'Esta carga ya no admite cambios de precio.',
     noQuote: 'Esta carga no tiene una cotización por aceptar.',
     directPublishingClosed: `Tu carga ya no se publica directo: envíala a ${PLATFORM_NAME} para recibir tu precio.`,

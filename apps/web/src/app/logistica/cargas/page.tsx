@@ -1,14 +1,114 @@
-import { logisticsCopy } from '@transport/shared';
+import { brokeredCopy, logisticsLoadsCopy, logisticsOwnerCopy } from '@transport/shared';
 import type { Metadata } from 'next';
+import Link from 'next/link';
 
-import { SoonTab } from '@/components/logistics/soon-tab';
-import { requireSoonTab } from '@/lib/logistics/access';
-import { paths } from '@/lib/routing';
+import { BrokeredTable } from '@/components/brokered/brokered-table';
+import { LoadFilters } from '@/components/logistics/load-filters';
+import { Pager } from '@/components/pager';
+import { buttonVariants } from '@/components/ui/button';
+import { Empty } from '@/components/ui/empty';
+import { PageHeader } from '@/components/ui/page-header';
+import { Segmented } from '@/components/ui/segmented';
+import { BROKERED_STAGES } from '@/lib/brokered/stages';
+import {
+  hasLoadFilters,
+  logisticsLoadFilterParams,
+  parseLogisticsLoadFilters,
+} from '@/lib/logistics/load-filters';
+import { LOGISTICS_LOADS_PAGE_SIZE, listLogisticsLoads } from '@/lib/logistics/loads';
+import { canReadLoads } from '@/lib/logistics/access';
+import { logisticsContext } from '@/lib/logistics/context';
+import { listAssignees } from '@/lib/logistics/responsible';
+import { parsePage, withParams } from '@/lib/pagination';
+import { logisticsLoadPath, paths } from '@/lib/routing';
 
-export const metadata: Metadata = { title: logisticsCopy.tabs.loads };
+const c = logisticsLoadsCopy;
 
-/** The "loads" tab of Logística (L2): its block is not built yet; only the principal sees it. */
-export default async function LogisticsSoonLoadsPage() {
-  await requireSoonTab(paths.logisticsLoads, 'loads');
-  return <SoonTab tab="loads" />;
+export const metadata: Metadata = { title: c.title };
+
+/**
+ * Cargas (L4): the loads the clients sent, with their filters (stage, client,
+ * person in charge, origin, destination and pickup date). The principal and an
+ * employee with `loads.view` read them through the RPC of Logística; each load
+ * opens its prices, its offers and, for who may, its cancellation.
+ */
+export default async function LogisticsLoadsPage({ searchParams }: PageProps<'/logistica/cargas'>) {
+  const { supabase, access } = await logisticsContext(paths.logisticsLoads, ['loads']);
+  // A key of the tab opens it, but the list is read with loads.view: without it, a note.
+  if (!canReadLoads(access)) {
+    return (
+      <>
+        <PageHeader title={c.title} />
+        <Empty title={c.noView.title} description={c.noView.description} />
+      </>
+    );
+  }
+  const params = await searchParams;
+  const filters = parseLogisticsLoadFilters(params);
+  const page = parsePage(params.p);
+  const [{ rows, total }, assignees] = await Promise.all([
+    listLogisticsLoads(supabase, filters, page),
+    listAssignees(supabase),
+  ]);
+  const current = logisticsLoadFilterParams(filters);
+  const people = (assignees ?? []).map((a) => ({
+    userId: a.userId,
+    // A person who left the team still names their old loads.
+    name: a.active ? a.name : `${a.name} (${logisticsOwnerCopy.responsible.inactive})`,
+  }));
+  const active = hasLoadFilters({ ...filters, stage: null });
+  const stages = [
+    {
+      value: 'all',
+      label: c.filters.stageAll,
+      href: withParams(paths.logisticsLoads, { ...current, etapa: undefined }, {}),
+    },
+    ...BROKERED_STAGES.map((value) => ({
+      value,
+      label: brokeredCopy.admin.stage[value],
+      href: withParams(paths.logisticsLoads, current, { etapa: value }),
+    })),
+  ];
+  return (
+    <>
+      <PageHeader title={c.title} description={c.description} />
+      <Segmented
+        label={c.filters.stage}
+        value={filters.stage ?? 'all'}
+        items={stages}
+        className="mb-4"
+      />
+      <LoadFilters filters={filters} responsibles={assignees ? people : null} active={active} />
+      {rows.length === 0 && page === 1 ? (
+        <Empty
+          title={active || filters.stage ? c.emptyFiltered : c.empty}
+          action={
+            active || filters.stage ? (
+              <Link
+                href={paths.logisticsLoads}
+                className={buttonVariants({ variant: 'secondary' })}
+              >
+                {c.filters.clear}
+              </Link>
+            ) : undefined
+          }
+        />
+      ) : rows.length === 0 ? null : (
+        <BrokeredTable
+          rows={rows}
+          hrefFor={logisticsLoadPath}
+          responsibles={new Map(people.map((p) => [p.userId, p.name]))}
+        />
+      )}
+      <div className="mt-4">
+        <Pager
+          page={page}
+          pageSize={LOGISTICS_LOADS_PAGE_SIZE}
+          shown={rows.length}
+          total={total}
+          href={(n) => withParams(paths.logisticsLoads, current, { p: n })}
+        />
+      </div>
+    </>
+  );
 }

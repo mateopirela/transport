@@ -871,6 +871,13 @@ insert into tests.rpc_calls values
   ('admin_quote_brokered_load', $$ public.admin_quote_brokered_load('5eed0005-0000-4000-8000-000000000026',
        1200000, 1000000) $$),
   ('admin_brokered_loads', $$ (select count(*) from public.admin_brokered_loads()) $$),
+  -- Cargas (L4): the client rejects its own quote; Logística cancels with a reason and reads the
+  -- list, the facts and the offers of the brokered loads (103_logistics_loads).
+  ('reject_brokered_quote', $$ public.reject_brokered_quote('5eed0005-0000-4000-8000-000000000026', 1200000, 'x') $$),
+  ('logistics_cancel_load', $$ public.logistics_cancel_load('5eed0005-0000-4000-8000-000000000026', 'x') $$),
+  ('logistics_loads', $$ (select count(*) from public.logistics_loads()) $$),
+  ('logistics_load_facts', $$ (select count(*) from public.logistics_load_facts('5eed0005-0000-4000-8000-000000000026')) $$),
+  ('logistics_load_offers', $$ (select count(*) from public.logistics_load_offers('5eed0005-0000-4000-8000-000000000026')) $$),
   -- Logística (W2): a client sends its own draft; only an admin gives the role.
   ('request_brokered_draft', $$ public.request_brokered_draft(tests.val('draft_load'), 1000000) $$),
   ('admin_set_logistics', $$ public.admin_set_logistics('5eed0001-0000-4000-8000-000000000015', false) $$),
@@ -1087,7 +1094,8 @@ select results_eq(
             ('logistics_finance_budget_vs_actual'), ('logistics_approve_quick_pay'),
             ('logistics_reject_quick_pay'), ('logistics_quick_pay_exposure'),
             ('create_logistics_employee_invitation'), ('deactivate_logistics_employee'), ('load_is_brokered'),
-            ('logistics_assignees'), ('logistics_team'),
+            ('logistics_assignees'), ('logistics_cancel_load'), ('logistics_load_facts'),
+            ('logistics_loads'), ('logistics_team'),
             ('revoke_logistics_employee_invitation'), ('set_logistics_employee_limits'),
             ('set_logistics_employee_permissions') ) v(n) order by 1 $$,
   'RPCs: logistics reaches the brokered load of the seed and, as the principal, the team (and Finanzas) (nothing else answers it)'
@@ -1123,8 +1131,10 @@ select is_empty(
        'logistics_update_fixed_cost', 'logistics_set_budget', 'logistics_delete_budget', 'logistics_finance_accrual',
        'logistics_finance_cashflow', 'logistics_finance_open_items', 'logistics_finance_trip_margins',
        'logistics_finance_budget_vs_actual', 'logistics_approve_quick_pay', 'logistics_reject_quick_pay',
-       'logistics_payment_inbox', 'logistics_quick_pay_exposure']) $$,
-  'RPCs: an employee of Logística cannot run the principal''s RPCs or the brokered load''s (nor assign without loads.assign, nor read a history)'
+       'logistics_payment_inbox', 'logistics_quick_pay_exposure',
+       -- L4: the employee here holds loads.view only: no cancelling, no rejecting a client's quote.
+       'logistics_cancel_load', 'reject_brokered_quote']) $$,
+  'RPCs: an employee of Logística cannot run the principal''s RPCs or the brokered load''s (nor assign or cancel without the key, nor read a history)'
 );
 
 select is_empty(

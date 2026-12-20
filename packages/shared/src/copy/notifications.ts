@@ -324,6 +324,15 @@ export function notificationContent(type: NotificationType, data: unknown): Noti
         title: 'El cliente aceptó el precio',
         body: `Aceptó su precio${amount(data)} por la carga${route(data)}. Ya está publicada a los transportistas.`,
       };
+    // L4 (L-D6): the client turned the price down (the admins and Logística,
+    // with the reason the client wrote, if any).
+    case 'brokered_quote_rejected': {
+      const reason = text(data, 'reason');
+      return {
+        title: 'El cliente rechazó el precio',
+        body: `Rechazó el precio${amount(data)} de la carga${route(data)}.${reason ? ` Motivo: ${reason}` : ''} Hay que cotizarla de nuevo.`,
+      };
+    }
     case 'brokered_load_quoted':
       return {
         title: 'Tu carga tiene precio',

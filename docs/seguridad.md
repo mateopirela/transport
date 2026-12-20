@@ -350,6 +350,18 @@ Migración `20261228000000_logistics_finance.sql`, suite 101, la 18 y la matriz 
 - **Límites conocidos.** Registrar un pago SPEI (`admin_record_freight_payment`) sigue siendo del admin; pasarlo al principal es un cambio aparte. El margen de cada viaje es visible solo en Finanzas, que es del principal: el permiso `margin.view` de los empleados (§1.2) no se usa aquí.
 - **Pasos para Mateo:** ninguno en el panel.
 
+## Cargas de Logística: filtros, cancelar y rechazo de cotización (L4, L-D1, L-D3 y L-D6)
+
+Migraciones `20261230000000` y `20261230000100`, suite 103, la 18 y la matriz. **Propuesta pendiente de confirmar con JP (19-dic)**; se revierte borrando las RPC y las dos columnas nuevas de `load_client_prices` (los valores de enum se quedan).
+
+- **Lecturas de Cargas, solo por RPC** (`security definer`, `search_path` fijo, `anon` sin permiso): `logistics_loads` (la lista con filtros y `total_count`), `logistics_load_facts` (la carga y su viaje) y `logistics_load_offers` (las ofertas con el transportista y el tipo de unidad). Las llama el principal o un empleado con `loads.view`, con `aal2`; el cliente, el transportista, el admin, un empleado sin la clave o desactivado y `anon` reciben `42501`. Ninguna política de tabla se abrió: el empleado no lee `loads`, `offers` ni `load_client_prices` directo. Los filtros de texto tratan `%` y `_` como texto y miden como mucho 100 caracteres.
+- **Confidencialidad (matriz §1.2, I6).** Con `loads.view` ven las dos cifras, como el principal; el cliente sigue leyendo solo su precio (`client_loads`) y el transportista solo su tarifa. `reject_brokered_quote` y el aviso no cambian eso: el aviso lleva el precio del cliente y su motivo, y solo llega a Logística y a los admins. La suite 101 y la E2E `logistics-loads` repasan las dos direcciones.
+- **Rechazo de cotización.** `reject_brokered_quote(carga, precio, motivo)`: solo el cliente dueño, solo un borrador con cotización por aceptar y solo el precio que vio (si cambió, `55000`). Deja la cotización en `rejected` con su fecha y su motivo (opcional, 1000 caracteres); una cotización aceptada no se rechaza. La carga vuelve a poder cotizarse: `admin_quote_brokered_load` acepta `rejected`, limpia el rechazo y avisa al cliente aunque el precio sea el mismo.
+- **Cancelar con motivo** (L-D3). `logistics_cancel_load(carga, motivo)`: el principal o un empleado con `loads.cancel`, con `aal2`. Motivo obligatorio (1000 caracteres como mucho), solo cargas intermediadas y solo `draft`, `published` o `negotiating`; las ofertas pendientes pasan a rechazadas, como en `cancel_load`, que no cambió y sigue siendo del cliente y del admin. El trigger de `loads` registra quién cancelo en `audit_log`. **El cliente lee el motivo** en su carga: el diálogo se lo dice a quien cancela.
+- **Aviso `brokered_quote_rejected`** al principal, a los empleados con `loads.view` (`logistics_recipients`) y a los admins; no al cliente, a los transportistas ni a un empleado sin la clave. Una política restrictiva nueva pide `aal2` al empleado para leer sus avisos (la de W2 solo cubría a `logistics` y `admin`).
+- **Pendiente (L8):** la consulta de ofertas por un empleado no queda en `audit_log` (L-D4): la bitácora solo admite `insert`, `update` y `delete`, y cambiarla afecta el historial de L3. El mecanismo común de "consulta registrada" lo define L8 (Directorio); entonces se aplica aquí también.
+- **Pasos para Mateo:** el cambio llega a la app del cliente solo como tipos y textos compartidos (el cliente sigue en "no soportado" en la app, D06-E1): `eas update` los lleva a los teléfonos; no hay pantalla nueva en el móvil.
+
 ## Ruta de camión con HERE (W5, D31-E3)
 
 Migración `20261212000000_truck_route.sql` y Edge Function `trip-route-path`. No hay tablas, roles ni políticas nuevas: las columnas nuevas de `trip_routes` (proveedor, camión y casetas de HERE) las lee quien ya leía la ruta (`trip_routes_select`) y las escriben solo las RPC.
@@ -646,7 +658,7 @@ Límites:
 
 ## Viajes de Logística (L7, L-D1, L-D3, L-D8)
 
-Migraciones `20261229000000` y `20261229000100`, suite 102, la 83, la 18 y la matriz. Revierte, solo para Logística y solo en viajes de cargas intermediadas, lo que W2 cerró.
+Migraciones `20261230000000` y `20261230000100`, suite 103, la 83, la 18 y la matriz. Revierte, solo para Logística y solo en viajes de cargas intermediadas, lo que W2 cerró.
 
 - **Lectura:** el principal (`is_logistics()`) y el empleado con `trips.view` leen el viaje, sus eventos, evidencias, incidencias, posiciones, documentos y archivos (`logistics_reads_trip`, `can_see_trip`). Los viajes de cargas directas siguen siendo del admin. Sin `aal2`, empleado desactivado o sin la clave: nada.
 - **Listas y detalle por RPC** (`logistics_trips`, `logistics_trip_map`, `logistics_trip_detail`, `logistics_incidents`): solo nombres de las dos empresas, unidad y operador; nunca precios ni documentos de empresa. `costs_registered` es un booleano.

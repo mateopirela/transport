@@ -762,19 +762,23 @@ begin
   end if;
   select min(m), max(m) + interval '1 month' into v_from, v_to from public.finance_range_months(p_from, p_to) m;
   return query
-  with per_trip as (
+  with exp as (
+    -- The helper runs once; its rows are grouped by trip and joined below.
+    select a.trip_id, sum(a.amount_cents)::bigint as total
+    from public.finance_expenses_accrued() a
+    where a.trip_id is not null and a.in_margin and not a.below_line
+    group by a.trip_id
+  ), per_trip as (
     select t.id as trip_id, t.load_id, l.origin_city, l.destination_city, sc.legal_name as shipper_name,
            cc.legal_name as carrier_name, t.delivered_at,
            f.client_amount_cents as revenue,
            (f.carrier_net_cents
              - case when f.quick_pay_approved_at is not null then coalesce(f.quick_pay_fee_cents, 0) else 0 end
            ) as carrier_cost,
-           coalesce((
-             select sum(a.amount_cents) from public.finance_expenses_accrued() a
-             where a.trip_id = t.id and a.in_margin and not a.below_line
-           ), 0)::bigint as trip_exp
+           coalesce(e.total, 0)::bigint as trip_exp
     from public.freight_ledgers f
     join public.trips t on t.id = f.trip_id
+    left join exp e on e.trip_id = t.id
     join public.loads l on l.id = t.load_id
     join public.companies sc on sc.id = t.shipper_company_id
     join public.companies cc on cc.id = t.carrier_company_id

@@ -1046,7 +1046,7 @@ select is_empty($$ select * from tests.rpc_breaches('b2400000-0000-4000-8000-000
 -- brokered load, and nothing else answers it.
 select results_eq(
   $$ select split_part(b, ' ', 1) from tests.rpc_breaches('5eed0001-0000-4000-8000-000000000015') b order by 1 $$,
-  $$ values ('admin_brokered_loads'), ('admin_quote_brokered_load'), ('assign_load_responsible'),
+  $$ select * from (values ('admin_brokered_loads'), ('admin_quote_brokered_load'), ('assign_load_responsible'),
             ('logistics_add_expense'), ('logistics_update_expense'), ('logistics_delete_expense'),
             ('logistics_add_fixed_cost'), ('logistics_update_fixed_cost'), ('logistics_set_budget'),
             ('logistics_delete_budget'), ('logistics_finance_accrual'), ('logistics_finance_cashflow'),
@@ -1056,8 +1056,8 @@ select results_eq(
             ('create_logistics_employee_invitation'), ('deactivate_logistics_employee'), ('load_is_brokered'),
             ('logistics_assignees'), ('logistics_team'),
             ('revoke_logistics_employee_invitation'), ('set_logistics_employee_limits'),
-            ('set_logistics_employee_permissions') $$,
-  'RPCs: logistics reaches the brokered load of the seed and, as the principal, the team (and Finanzas (nothing else answers it)'
+            ('set_logistics_employee_permissions') ) v(n) order by 1 $$,
+  'RPCs: logistics reaches the brokered load of the seed and, as the principal, the team (and Finanzas) (nothing else answers it)'
 );
 
 -- The coordinator of another business unit of the same company (Héctor,

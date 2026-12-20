@@ -21,6 +21,7 @@ export const LOGISTICS_TAB_PATHS: Record<LogisticsTab, string> = {
 export const BUILT_LOGISTICS_TABS: readonly LogisticsTab[] = [
   'home',
   'trips',
+  'finance',
   'team',
   'notifications',
 ];

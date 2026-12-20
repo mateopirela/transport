@@ -1,0 +1,83 @@
+import {
+  FINANCE_FIRST_YEAR,
+  isFinanceExpenseKind,
+  type FinanceBudgetKind,
+  type FinanceExpenseKind,
+} from '@transport/shared';
+
+import { paths } from '../routing';
+
+/** The views of Finanzas, in the order of its bar. They live in the URL (`vista`). */
+export const FINANCE_VIEWS = ['panel', 'expenses', 'budget', 'profitability', 'reports'] as const;
+export type FinanceView = (typeof FINANCE_VIEWS)[number];
+
+/** The `vista` values in the address, in Spanish. */
+const VIEW_PARAMS: Record<FinanceView, string> = {
+  panel: 'panel',
+  expenses: 'gastos',
+  budget: 'presupuesto',
+  profitability: 'rentabilidad',
+  reports: 'reportes',
+};
+
+/** The `vista` value of a view, as it goes in the address. */
+export function financeViewParam(view: FinanceView): string {
+  return VIEW_PARAMS[view];
+}
+
+export function financeViewFromParam(value: string | undefined): FinanceView {
+  return FINANCE_VIEWS.find((view) => VIEW_PARAMS[view] === value) ?? 'panel';
+}
+
+/** What the filters and the screen carry in the address. Undefined or empty stays out of it. */
+export interface FinanceLink {
+  view?: FinanceView;
+  year?: string | undefined;
+  month?: string | undefined;
+  client?: string | undefined;
+  kind?: string | undefined;
+  /** The expense being edited. */
+  expense?: string | undefined;
+  /** The fixed cost being edited. */
+  fixedCost?: string | undefined;
+}
+
+/** The address of a view of Finanzas with its filters. */
+export function financeHref(link: FinanceLink = {}): string {
+  const query = new URLSearchParams();
+  if (link.view && link.view !== 'panel') query.set('vista', VIEW_PARAMS[link.view]);
+  if (link.year) query.set('anio', link.year);
+  if (link.month) query.set('mes', link.month);
+  if (link.client) query.set('cliente', link.client);
+  if (link.kind) query.set('tipo', link.kind);
+  if (link.expense) query.set('gasto', link.expense);
+  if (link.fixedCost) query.set('costo', link.fixedCost);
+  const text = query.toString();
+  return text ? `${paths.logisticsFinance}?${text}` : paths.logisticsFinance;
+}
+
+/** A filter of the address as the first value it holds, or undefined. */
+export function firstParam(value: string | string[] | undefined): string | undefined {
+  const first = Array.isArray(value) ? value[0] : value;
+  return first === undefined || first === '' ? undefined : first;
+}
+
+/** The expense type of the filter, or null when it is not one (or all of them). */
+export function financeKindFilter(
+  value: string | undefined,
+): FinanceExpenseKind | 'fixed_payment' | null {
+  if (value === 'fixed_payment') return value;
+  return isFinanceExpenseKind(value) ? value : null;
+}
+
+/** A year typed in the address, kept only if it is one the filters offer. */
+export function validYearParam(value: string | undefined, currentYear: number): string | undefined {
+  if (!value || !/^\d{4}$/u.test(value)) return undefined;
+  const year = Number(value);
+  return year >= FINANCE_FIRST_YEAR && year <= currentYear + 1 ? value : undefined;
+}
+
+/** The name of the field of a budget amount in the budget form. */
+export function budgetFieldName(kind: FinanceBudgetKind): string {
+  return `budget-${kind}`;
+}

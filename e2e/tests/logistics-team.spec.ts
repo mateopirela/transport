@@ -41,7 +41,7 @@ test('the principal invites an employee, gives permissions and deactivates them'
 }) => {
   await signInOnWeb(page, 'logistica');
 
-  await test.step('the principal sees the seven tabs, the unbuilt ones as soon', async () => {
+  await test.step('the principal sees the seven tabs, Finanzas now built', async () => {
     await expect(page).toHaveURL(/\/logistica$/u);
     for (const label of [
       t.home,
@@ -55,7 +55,7 @@ test('the principal invites an employee, gives permissions and deactivates them'
       await expect(page.getByRole('link', { name: new RegExp(label, 'u') }).first()).toBeVisible();
     }
     await page.goto('/logistica/finanzas');
-    await expect(page.getByText(logisticsCopy.nav.soonTitle(t.finance))).toBeVisible();
+    await expect(page.getByRole('heading', { name: t.finance, level: 1 })).toBeVisible();
   });
 
   let link = '';

@@ -34,6 +34,7 @@ export * from './internal-chat';
 export * from './legal';
 export * from './loads';
 export * from './logistics';
+export * from './logistics-finance';
 export * from './logistics-owner';
 export * from './manager-company';
 export * from './matching';

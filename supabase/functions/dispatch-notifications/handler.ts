@@ -259,12 +259,14 @@ interface EmailOutcome {
   error?: string;
 }
 
-// Roles that use the web (D06-E1): the Gerente and the Coordinador since G10a.
+// Roles that use the web (D06-E1): the Gerente and the Coordinador since G10a,
+// and the employees of Logística (L7: trip and incident notices).
 // The operator only uses the app, so they get push, never email.
 const EMAIL_ROLES: readonly (UserRole | null)[] = [
   'shipper',
   'admin',
   'logistics',
+  'logistics_employee',
   'manager',
   'coordinator',
 ];

@@ -536,3 +536,28 @@ Deno.test('emails the carrier staff with a link to the carrier web (G10a)', asyn
     ['sent', 'sent', 'skipped'],
   );
 });
+
+Deno.test('emails the employees of Logística the notices of trips and incidents (L7)', async () => {
+  const confirmed = row('n1', {
+    type: 'trip_confirmed_logistics',
+    role: 'logistics_employee',
+    email: 'ana@log.test',
+  });
+  const incident = row('n2', {
+    type: 'incident_reported',
+    role: 'logistics_employee',
+    email: 'beto@log.test',
+  });
+  const { deps, of, recorded } = setup({ batches: [[confirmed, incident]] });
+
+  const response = await handleDispatch(post(), deps);
+  assert.equal(response.status, 200);
+  assert.deepEqual(
+    of(RESEND_URL).map((e) => (e.body as { to: string[] }).to),
+    [['ana@log.test'], ['beto@log.test']],
+  );
+  assert.deepEqual(
+    recorded().map((r) => r.email),
+    ['sent', 'sent'],
+  );
+});

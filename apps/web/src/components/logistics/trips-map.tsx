@@ -59,7 +59,16 @@ export function LogisticsTripsMap({ trips }: { trips: readonly LogisticsMapTrip[
     };
   }, [surface, trips]);
 
-  if (trips.length === 0) return <Empty title={c.map.empty} description={c.map.emptyHelp} />;
+  // The container stays mounted even with no trips: the map surface attaches to
+  // it once, so a trip that starts during a refresh must find it already there.
+  if (trips.length === 0) {
+    return (
+      <>
+        <div ref={container} hidden />
+        <Empty title={c.map.empty} description={c.map.emptyHelp} />
+      </>
+    );
+  }
   const showMap = configured && !failed && located.length > 0;
   return (
     <div className="space-y-6">

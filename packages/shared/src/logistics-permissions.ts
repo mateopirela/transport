@@ -65,7 +65,7 @@ export function permissionsOfTab(tab: LogisticsTab): LogisticsPermission[] {
 /**
  * Whether an employee with these permissions may open a tab. The principal
  * opens all seven; an employee, never Finanzas or Equipo, and each of the
- * others only with a key of that tab (Notificaciones also shows only the
+ * others only with a key of that tab (Viajes, with `trips.view`; Notificaciones also shows only the
  * notices of what they can see, L13).
  */
 export function canOpenLogisticsTab(
@@ -74,6 +74,10 @@ export function canOpenLogisticsTab(
 ): boolean {
   if (who.principal) return true;
   if ((PRINCIPAL_ONLY_TABS as readonly LogisticsTab[]).includes(tab)) return false;
+  // Cancelling and the chat of a trip act on a trip the employee can read (L7):
+  // `trips.cancel` or `trips.chats` alone would open a tab whose data they
+  // cannot read, so Viajes asks for `trips.view`.
+  if (tab === 'trips') return who.permissions.includes('trips.view');
   return who.permissions.some(
     (perm) => isLogisticsPermission(perm) && LOGISTICS_PERMISSION_TABS[perm] === tab,
   );

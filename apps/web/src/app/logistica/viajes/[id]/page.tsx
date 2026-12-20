@@ -41,7 +41,13 @@ import { groupRow } from '@/components/ui/variants';
 import { logisticsContext } from '@/lib/logistics/context';
 import { cancelLogisticsTripAction } from '@/lib/logistics/trip-actions';
 import { getLogisticsTrip, getLogisticsTripChat } from '@/lib/logistics/trips';
-import { logisticsLoadPath, logisticsTripFileHref, logisticsTripPath, paths } from '@/lib/routing';
+import {
+  logisticsChatAttachmentHref,
+  logisticsLoadPath,
+  logisticsTripFileHref,
+  logisticsTripPath,
+  paths,
+} from '@/lib/routing';
 import { incidentStatusTone } from '@/lib/status-tones';
 import { mapState, signalTime, tripRefreshMs, type MapState } from '@/lib/trips/tracking';
 import { cn } from '@/lib/utils';
@@ -364,9 +370,15 @@ export default async function LogisticsTripPage({ params }: PageProps<'/logistic
                           </p>
                         )}
                         {message.attachments.map((file) => (
-                          <p key={file.path} className="text-footnote text-text-dim">
+                          <a
+                            key={file.path}
+                            href={logisticsChatAttachmentHref(file.path)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="block text-footnote text-accent-text underline-offset-4 hover:underline"
+                          >
                             {file.name ?? file.path}
-                          </p>
+                          </a>
                         ))}
                       </li>
                     ))}

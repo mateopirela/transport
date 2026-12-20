@@ -1,7 +1,6 @@
 import 'server-only';
 
 import {
-  isTripActive,
   LOGISTICS_TRIPS_PAGE_SIZE,
   logisticsTripViewStatuses,
   TRIP_STATUSES,
@@ -14,20 +13,7 @@ import {
 
 import type { Supabase } from '../viewer';
 import { MAP_POINTS_LIMIT } from '../trips/queries';
-import { NO_SIGNAL_AFTER_MS } from '../trips/tracking';
-
-/** A trip on the road whose last point is older than the phone's batches explain. */
-export function isLogisticsSignalLost(
-  status: TripStatus,
-  lastLocatedAt: string | null,
-  now: Date,
-): boolean {
-  return (
-    lastLocatedAt !== null &&
-    isTripActive(status) &&
-    now.getTime() - Date.parse(lastLocatedAt) > NO_SIGNAL_AFTER_MS
-  );
-}
+import { isLogisticsSignalLost } from './signal';
 
 /** A trip of a brokered load as Logística lists it (logistics_trips, L7). */
 export interface LogisticsTrip {
@@ -57,15 +43,25 @@ export async function listLogisticsTrips(
   const statuses = filters.status
     ? [filters.status]
     : logisticsTripViewStatuses(filters.view, TRIP_STATUSES);
-  const { data, error } = await supabase.rpc('logistics_trips', {
-    p_statuses: statuses,
-    p_with_open_incidents: filters.withOpenIncidents,
-    p_delayed: filters.delayed,
-    p_search: filters.search ?? undefined,
-    p_limit: LOGISTICS_TRIPS_PAGE_SIZE,
-    p_offset: (filters.page - 1) * LOGISTICS_TRIPS_PAGE_SIZE,
-  });
+  const query = (limit: number, offset: number) =>
+    supabase.rpc('logistics_trips', {
+      p_statuses: statuses,
+      p_with_open_incidents: filters.withOpenIncidents,
+      p_delayed: filters.delayed,
+      p_search: filters.search ?? undefined,
+      p_limit: limit,
+      p_offset: offset,
+    });
+  const offset = (filters.page - 1) * LOGISTICS_TRIPS_PAGE_SIZE;
+  const { data, error } = await query(LOGISTICS_TRIPS_PAGE_SIZE, offset);
   if (error) throw new Error(`Logistics trips query failed: ${error.message}`);
+  // A page past the end has no row to carry the total: ask for the first one.
+  let total = data[0]?.total_count ?? 0;
+  if (data.length === 0 && offset > 0) {
+    const first = await query(1, 0);
+    if (first.error) throw new Error(`Logistics trips query failed: ${first.error.message}`);
+    total = first.data[0]?.total_count ?? 0;
+  }
   const rows = data.map((trip) => ({
     id: trip.trip_id,
     loadId: trip.load_id,
@@ -79,7 +75,7 @@ export async function listLogisticsTrips(
     openIncidents: trip.open_incidents,
     delayed: trip.delayed,
   }));
-  return { rows, total: data[0]?.total_count ?? 0 };
+  return { rows, total };
 }
 
 /** A trip on the road, for the general map (logistics_trip_map). */
@@ -140,12 +136,22 @@ export async function listLogisticsIncidents(
   status: 'open' | 'resolved' | null,
   page: number,
 ): Promise<{ rows: LogisticsIncident[]; total: number }> {
-  const { data, error } = await supabase.rpc('logistics_incidents', {
-    p_status: status ?? undefined,
-    p_limit: LOGISTICS_INCIDENTS_PAGE_SIZE,
-    p_offset: (page - 1) * LOGISTICS_INCIDENTS_PAGE_SIZE,
-  });
+  const query = (limit: number, offset: number) =>
+    supabase.rpc('logistics_incidents', {
+      p_status: status ?? undefined,
+      p_limit: limit,
+      p_offset: offset,
+    });
+  const offset = (page - 1) * LOGISTICS_INCIDENTS_PAGE_SIZE;
+  const { data, error } = await query(LOGISTICS_INCIDENTS_PAGE_SIZE, offset);
   if (error) throw new Error(`Logistics incidents query failed: ${error.message}`);
+  // A page past the end has no row to carry the total: ask for the first one.
+  let total = data[0]?.total_count ?? 0;
+  if (data.length === 0 && offset > 0) {
+    const first = await query(1, 0);
+    if (first.error) throw new Error(`Logistics incidents query failed: ${first.error.message}`);
+    total = first.data[0]?.total_count ?? 0;
+  }
   return {
     rows: data.map((row) => ({
       id: row.incident_id,
@@ -158,7 +164,7 @@ export async function listLogisticsIncidents(
       route: `${row.origin_city} → ${row.destination_city}`,
       carrierName: row.carrier_name,
     })),
-    total: data[0]?.total_count ?? 0,
+    total,
   };
 }
 

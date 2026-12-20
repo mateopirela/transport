@@ -29,8 +29,8 @@ import { Segmented } from '@/components/ui/segmented';
 import { Table, TableCell, TableRow } from '@/components/ui/table';
 import { Tag } from '@/components/ui/tag';
 import { logisticsContext } from '@/lib/logistics/context';
+import { isLogisticsSignalLost } from '@/lib/logistics/signal';
 import {
-  isLogisticsSignalLost,
   listLogisticsIncidents,
   listLogisticsMapTrips,
   LOGISTICS_INCIDENTS_PAGE_SIZE,

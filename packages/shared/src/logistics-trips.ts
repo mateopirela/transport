@@ -68,7 +68,8 @@ export function parseLogisticsTripFilters(
   params: Params,
   allStatuses: readonly TripStatus[],
 ): LogisticsTripFilters {
-  const view = VIEW_PARAMS[first(params.vista) ?? ''] ?? 'active';
+  const rawView = first(params.vista) ?? '';
+  const view = Object.hasOwn(VIEW_PARAMS, rawView) ? (VIEW_PARAMS[rawView] ?? 'active') : 'active';
   const rawStatus = first(params.estado);
   const inView = logisticsTripViewStatuses(view, allStatuses);
   const status =

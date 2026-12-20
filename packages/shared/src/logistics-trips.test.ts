@@ -32,6 +32,11 @@ describe('parseLogisticsTripFilters', () => {
     });
   });
 
+  it('ignores a view name that is only inherited from Object', () => {
+    expect(parseLogisticsTripFilters({ vista: 'constructor' }, TRIP_STATUSES).view).toBe('active');
+    expect(parseLogisticsTripFilters({ vista: 'toString' }, TRIP_STATUSES).view).toBe('active');
+  });
+
   it('reads the view, a status of that view, the flags, the search and the page', () => {
     expect(
       parseLogisticsTripFilters(

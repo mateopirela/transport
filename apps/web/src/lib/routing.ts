@@ -136,6 +136,10 @@ export const logisticsLoadPath = (loadId: string) => `${LOGISTICS_PATH}/cargas/$
 /** Logística (L7): one trip, with its map, timeline, incidents, closing list and chat. */
 export const logisticsTripPath = (tripId: string) => `${LOGISTICS_PATH}/viajes/${tripId}`;
 
+/** A file of the trip chat as Logística opens it (L7). */
+export const logisticsChatAttachmentHref = (path: string) =>
+  `${LOGISTICS_PATH}/viajes/adjuntos?ruta=${encodeURIComponent(path)}`;
+
 /** Logística (L7): the viewer of the photos and documents of a trip it reads. */
 export const logisticsTripFileHref = (kind: 'evidencia' | 'documentos', path: string) =>
   `${LOGISTICS_PATH}/viajes/archivo?tipo=${kind}&ruta=${encodeURIComponent(path)}`;

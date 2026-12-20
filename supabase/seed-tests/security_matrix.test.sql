@@ -136,6 +136,15 @@ values ('5eed0005-0000-4000-8000-000000000026', 'b2400000-0000-4000-8000-0000000
         '5eed0001-0000-4000-8000-000000000015');
 insert into tests.vals values ('logistics_employee', 'b2400000-0000-4000-8000-000000000005'),
   ('logistics_employee_invitation', 'f2400000-0000-4000-8000-000000000004');
+-- Finanzas de Logística (L10): one expense, one fixed cost and one budget.
+insert into public.finance_expenses (id, spent_on, amount_cents, kind, description)
+values ('f2400000-0000-4000-8000-000000000005', current_date - 1, 100, 'fuel', 'Fixture de la matriz');
+insert into public.finance_fixed_costs (id, name, kind, amount_cents, starts_on)
+values ('f2400000-0000-4000-8000-000000000006', 'Fixture de la matriz', 'rent', 100, date_trunc('month', current_date)::date);
+insert into public.finance_budgets (id, month, kind, amount_cents)
+values ('f2400000-0000-4000-8000-000000000007', date_trunc('month', current_date)::date, 'fuel', 100);
+insert into tests.vals values ('finance_expense', 'f2400000-0000-4000-8000-000000000005'),
+  ('finance_fixed_cost', 'f2400000-0000-4000-8000-000000000006');
 -- The business units of the carrier, by id: an outsider cannot read them, so
 -- the RPC calls below must name them, not look them up.
 insert into tests.vals select 'corredor_unit', business_unit_id from public.operators where id = tests.val('operator');
@@ -306,6 +315,10 @@ insert into tests.ownership values
   -- through shipper_freight_ledger and carrier_freight_ledger.
   ('public.freight_ledgers', 'false'),
   ('public.freight_payments', 'false'),
+  -- Finanzas de Logística (L10): the principal and the admin only.
+  ('public.finance_expenses', 'false'),
+  ('public.finance_fixed_costs', 'false'),
+  ('public.finance_budgets', 'false'),
   -- Freight invoices (I5): each side only its own direction of its trips.
   ('public.freight_invoices', $$
      exists (select 1 from public.trips x where x.id = t.trip_id
@@ -497,6 +510,10 @@ create table tests.logistics_ownership (tbl text primary key, owned text not nul
 insert into tests.logistics_ownership values
   ('public.loads', 't.brokered'),
   ('public.load_client_prices', 'true'),
+  -- L10: Finanzas is the principal's (and the admin's).
+  ('public.finance_expenses', 'true'),
+  ('public.finance_fixed_costs', 'true'),
+  ('public.finance_budgets', 'true'),
   -- L1: the principal runs the team: its staff, permissions and the links of employees.
   ('public.logistics_staff', 'true'),
   ('public.logistics_permissions', 'true'),
@@ -852,6 +869,24 @@ insert into tests.rpc_calls values
   ('logistics_assignees', $$ (select count(*) from public.logistics_assignees()) $$),
   ('logistics_employee_activity', $$ (select count(*) from public.logistics_employee_activity(
        tests.val('logistics_employee'))) $$),
+  -- Finanzas (L10, 101_logistics_finance): the principal's and the admin's; the
+  -- payments are the principal's alone.
+  ('logistics_add_expense', $$ public.logistics_add_expense(current_date, 100, 'fuel', 'Ajeno') $$),
+  ('logistics_update_expense', $$ public.logistics_update_expense(tests.val('finance_expense'), current_date, 200, 'fuel', 'Ajeno') $$),
+  ('logistics_delete_expense', $$ public.logistics_delete_expense(tests.val('finance_expense')) $$),
+  ('logistics_add_fixed_cost', $$ public.logistics_add_fixed_cost('Ajeno', 'rent', 100, current_date) $$),
+  ('logistics_update_fixed_cost', $$ public.logistics_update_fixed_cost(tests.val('finance_fixed_cost'), 'Ajeno', 'rent', 200, current_date) $$),
+  ('logistics_set_budget', $$ public.logistics_set_budget(current_date, 'fuel', 200) $$),
+  ('logistics_delete_budget', $$ public.logistics_delete_budget(current_date, 'fuel') $$),
+  ('logistics_finance_accrual', $$ (select count(*) from public.logistics_finance_accrual(current_date, current_date)) $$),
+  ('logistics_finance_cashflow', $$ (select count(*) from public.logistics_finance_cashflow(current_date, current_date)) $$),
+  ('logistics_finance_open_items', $$ (select count(*) from public.logistics_finance_open_items()) $$),
+  ('logistics_finance_trip_margins', $$ (select count(*) from public.logistics_finance_trip_margins(current_date - 365, current_date)) $$),
+  ('logistics_finance_budget_vs_actual', $$ (select count(*) from public.logistics_finance_budget_vs_actual(current_date)) $$),
+  ('logistics_approve_quick_pay', $$ public.logistics_approve_quick_pay(tests.val('trip'), true) $$),
+  ('logistics_reject_quick_pay', $$ public.logistics_reject_quick_pay(tests.val('trip'), 'x') $$),
+  ('logistics_payment_inbox', $$ (select count(*) from public.logistics_payment_inbox()) $$),
+  ('logistics_quick_pay_exposure', $$ (select count(*) from public.logistics_quick_pay_exposure()) $$),
   -- X4: only an admin corrects the person type of a company.
   ('admin_set_company_taxpayer_type', $$ public.admin_set_company_taxpayer_type(tests.val('carrier_company'), 'fisica',
        'Ana Pérez') $$),
@@ -1011,12 +1046,18 @@ select is_empty($$ select * from tests.rpc_breaches('b2400000-0000-4000-8000-000
 -- brokered load, and nothing else answers it.
 select results_eq(
   $$ select split_part(b, ' ', 1) from tests.rpc_breaches('5eed0001-0000-4000-8000-000000000015') b order by 1 $$,
-  $$ values ('admin_brokered_loads'), ('admin_quote_brokered_load'), ('assign_load_responsible'),
+  $$ select * from (values ('admin_brokered_loads'), ('admin_quote_brokered_load'), ('assign_load_responsible'),
+            ('logistics_add_expense'), ('logistics_update_expense'), ('logistics_delete_expense'),
+            ('logistics_add_fixed_cost'), ('logistics_update_fixed_cost'), ('logistics_set_budget'),
+            ('logistics_delete_budget'), ('logistics_finance_accrual'), ('logistics_finance_cashflow'),
+            ('logistics_finance_open_items'), ('logistics_finance_trip_margins'),
+            ('logistics_finance_budget_vs_actual'), ('logistics_approve_quick_pay'),
+            ('logistics_reject_quick_pay'), ('logistics_quick_pay_exposure'),
             ('create_logistics_employee_invitation'), ('deactivate_logistics_employee'), ('load_is_brokered'),
             ('logistics_assignees'), ('logistics_team'),
             ('revoke_logistics_employee_invitation'), ('set_logistics_employee_limits'),
-            ('set_logistics_employee_permissions') $$,
-  'RPCs: logistics reaches the brokered load of the seed and, as the principal, the team (nothing else answers it)'
+            ('set_logistics_employee_permissions') ) v(n) order by 1 $$,
+  'RPCs: logistics reaches the brokered load of the seed and, as the principal, the team (and Finanzas) (nothing else answers it)'
 );
 
 -- The coordinator of another business unit of the same company (Héctor,
@@ -1043,7 +1084,13 @@ select is_empty(
        'create_logistics_employee_invitation', 'revoke_logistics_employee_invitation',
        'set_logistics_employee_permissions', 'set_logistics_employee_limits', 'deactivate_logistics_employee',
        'reactivate_logistics_employee', 'logistics_team', 'admin_set_logistics', 'admin_quote_brokered_load',
-       'admin_brokered_loads', 'load_is_brokered', 'assign_load_responsible', 'logistics_employee_activity']) $$,
+       'admin_brokered_loads', 'load_is_brokered', 'assign_load_responsible', 'logistics_employee_activity',
+       -- L10: Finanzas is not delegable, whatever the employee holds.
+       'logistics_add_expense', 'logistics_update_expense', 'logistics_delete_expense', 'logistics_add_fixed_cost',
+       'logistics_update_fixed_cost', 'logistics_set_budget', 'logistics_delete_budget', 'logistics_finance_accrual',
+       'logistics_finance_cashflow', 'logistics_finance_open_items', 'logistics_finance_trip_margins',
+       'logistics_finance_budget_vs_actual', 'logistics_approve_quick_pay', 'logistics_reject_quick_pay',
+       'logistics_payment_inbox', 'logistics_quick_pay_exposure']) $$,
   'RPCs: an employee of Logística cannot run the principal''s RPCs or the brokered load''s (nor assign without loads.assign, nor read a history)'
 );
 

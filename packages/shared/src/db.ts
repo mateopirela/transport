@@ -990,6 +990,136 @@ export interface Database {
           },
         ];
       };
+      finance_budgets: {
+        Row: {
+          amount_cents: number;
+          created_at: string;
+          created_by: string | null;
+          id: string;
+          kind: string;
+          month: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          amount_cents: number;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          kind: string;
+          month: string;
+          updated_at?: string;
+        };
+        Update: {
+          amount_cents?: number;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          kind?: string;
+          month?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      finance_expenses: {
+        Row: {
+          amount_cents: number;
+          created_at: string;
+          created_by: string | null;
+          description: string;
+          id: string;
+          kind: string;
+          paid_on: string | null;
+          spent_on: string;
+          trip_id: string | null;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          amount_cents: number;
+          created_at?: string;
+          created_by?: string | null;
+          description: string;
+          id?: string;
+          kind: string;
+          paid_on?: string | null;
+          spent_on: string;
+          trip_id?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          amount_cents?: number;
+          created_at?: string;
+          created_by?: string | null;
+          description?: string;
+          id?: string;
+          kind?: string;
+          paid_on?: string | null;
+          spent_on?: string;
+          trip_id?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'finance_expenses_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: false;
+            referencedRelation: 'kpi_trip_metrics';
+            referencedColumns: ['previous_trip_id'];
+          },
+          {
+            foreignKeyName: 'finance_expenses_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: false;
+            referencedRelation: 'kpi_trip_metrics';
+            referencedColumns: ['trip_id'];
+          },
+          {
+            foreignKeyName: 'finance_expenses_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: false;
+            referencedRelation: 'trips';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      finance_fixed_costs: {
+        Row: {
+          amount_cents: number;
+          created_at: string;
+          created_by: string | null;
+          ends_on: string | null;
+          id: string;
+          kind: string;
+          name: string;
+          starts_on: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          amount_cents: number;
+          created_at?: string;
+          created_by?: string | null;
+          ends_on?: string | null;
+          id?: string;
+          kind: string;
+          name: string;
+          starts_on: string;
+          updated_at?: string;
+        };
+        Update: {
+          amount_cents?: number;
+          created_at?: string;
+          created_by?: string | null;
+          ends_on?: string | null;
+          id?: string;
+          kind?: string;
+          name?: string;
+          starts_on?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       freight_invoices: {
         Row: {
           cfdi_uuid: string;
@@ -5415,6 +5545,20 @@ export interface Database {
       document_shares_lock: { Args: { p_carrier_company_id: string }; Returns: undefined };
       dwell_hour_band: { Args: { p_at: string }; Returns: string };
       expire_stale_loads: { Args: Record<PropertyKey, never>; Returns: number };
+      finance_expense_kinds: { Args: Record<PropertyKey, never>; Returns: string[] };
+      finance_expenses_accrued: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          accrual_month: string;
+          amount_cents: number;
+          below_line: boolean;
+          expense_id: string;
+          in_margin: boolean;
+          kind: string;
+          trip_id: string;
+        }[];
+      };
+      finance_range_months: { Args: { p_from: string; p_to: string }; Returns: string[] };
       finish_sat_list_import_service: {
         Args: {
           p_error?: string;
@@ -5423,6 +5567,10 @@ export interface Database {
           p_skipped_count?: number;
         };
         Returns: string;
+      };
+      freight_approve_quick_pay: {
+        Args: { p_confirm_over_limit?: boolean; p_trip_id: string };
+        Returns: Json;
       };
       freight_carrier_invoice_blocker: { Args: { p_trip_id: string }; Returns: string };
       freight_commission_cents: {
@@ -5505,6 +5653,10 @@ export interface Database {
       freight_quick_pay_exposure_cents: { Args: Record<PropertyKey, never>; Returns: number };
       freight_quick_pay_exposure_limit_cents: { Args: Record<PropertyKey, never>; Returns: number };
       freight_quick_pay_fee_bps: { Args: Record<PropertyKey, never>; Returns: number };
+      freight_reject_quick_pay: {
+        Args: { p_reason: string; p_trip_id: string };
+        Returns: undefined;
+      };
       freight_today: { Args: Record<PropertyKey, never>; Returns: string };
       freight_validate_carrier_invoices: { Args: { p_rfc: string }; Returns: number };
       fulmis_rfc: { Args: Record<PropertyKey, never>; Returns: string };
@@ -5687,6 +5839,31 @@ export interface Database {
         Returns: string;
       };
       logistics_activity_detail: { Args: { p_data: Json }; Returns: Json };
+      logistics_add_expense: {
+        Args: {
+          p_amount_cents: number;
+          p_description: string;
+          p_kind: string;
+          p_paid_on?: string;
+          p_spent_on: string;
+          p_trip_id?: string;
+        };
+        Returns: string;
+      };
+      logistics_add_fixed_cost: {
+        Args: {
+          p_amount_cents: number;
+          p_ends_on?: string;
+          p_kind: string;
+          p_name: string;
+          p_starts_on: string;
+        };
+        Returns: string;
+      };
+      logistics_approve_quick_pay: {
+        Args: { p_confirm_over_limit?: boolean; p_trip_id: string };
+        Returns: Json;
+      };
       logistics_assignees: {
         Args: Record<PropertyKey, never>;
         Returns: {
@@ -5696,6 +5873,8 @@ export interface Database {
           user_id: string;
         }[];
       };
+      logistics_delete_budget: { Args: { p_kind: string; p_month: string }; Returns: undefined };
+      logistics_delete_expense: { Args: { p_id: string }; Returns: undefined };
       logistics_employee_activity: {
         Args: {
           p_before_at?: string;
@@ -5716,7 +5895,110 @@ export interface Database {
           table_name: string;
         }[];
       };
+      logistics_finance_accrual: {
+        Args: { p_from: string; p_to: string };
+        Returns: {
+          below_line_cents: number;
+          carrier_cost_cents: number;
+          fixed_costs_cents: number;
+          margin_bps: number;
+          margin_cents: number;
+          month: string;
+          net_result_cents: number;
+          operating_expenses_cents: number;
+          revenue_cents: number;
+          trip_expenses_cents: number;
+          uafir_cents: number;
+          uafir_cumulative_cents: number;
+        }[];
+      };
+      logistics_finance_allowed: { Args: Record<PropertyKey, never>; Returns: boolean };
+      logistics_finance_budget_vs_actual: {
+        Args: { p_month: string };
+        Returns: {
+          actual_cents: number;
+          budget_cents: number;
+          kind: string;
+          variance_cents: number;
+        }[];
+      };
+      logistics_finance_cashflow: {
+        Args: { p_from: string; p_to: string };
+        Returns: {
+          carrier_paid_cents: number;
+          collected_cents: number;
+          expenses_paid_cents: number;
+          fixed_costs_paid_cents: number;
+          month: string;
+          net_cash_cents: number;
+          net_cash_cumulative_cents: number;
+        }[];
+      };
+      logistics_finance_open_items: {
+        Args: { p_kind?: string };
+        Returns: {
+          aging_bucket: string;
+          counterparty_company_id: string;
+          counterparty_name: string;
+          days_overdue: number;
+          due_on: string;
+          kind: string;
+          ledger_id: string;
+          open_cents: number;
+          status: string;
+          trip_id: string;
+        }[];
+      };
+      logistics_finance_trip_margins: {
+        Args: { p_from: string; p_to: string };
+        Returns: {
+          carrier_cost_cents: number;
+          carrier_name: string;
+          delivered_at: string;
+          destination_city: string;
+          load_id: string;
+          margin_bps: number;
+          margin_cents: number;
+          origin_city: string;
+          revenue_cents: number;
+          shipper_name: string;
+          trip_expenses_cents: number;
+          trip_id: string;
+        }[];
+      };
+      logistics_payment_inbox: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          amount_cents: number;
+          approved_at: string;
+          carrier_company_id: string;
+          carrier_invoice_blocker: string;
+          carrier_name: string;
+          due_on: string;
+          fee_cents: number;
+          kind: string;
+          ledger_id: string;
+          requested_at: string;
+          trip_id: string;
+        }[];
+      };
+      logistics_quick_pay_exposure: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          exposure_cents: number;
+          fee_bps: number;
+          limit_cents: number;
+        }[];
+      };
       logistics_recipients: { Args: { p_perm: string }; Returns: string[] };
+      logistics_reject_quick_pay: {
+        Args: { p_reason: string; p_trip_id: string };
+        Returns: undefined;
+      };
+      logistics_set_budget: {
+        Args: { p_amount_cents: number; p_kind: string; p_month: string };
+        Returns: string;
+      };
       logistics_team: {
         Args: Record<PropertyKey, never>;
         Returns: {
@@ -5731,6 +6013,29 @@ export interface Database {
           rate_change_limit_cents: number;
           user_id: string;
         }[];
+      };
+      logistics_update_expense: {
+        Args: {
+          p_amount_cents: number;
+          p_description: string;
+          p_id: string;
+          p_kind: string;
+          p_paid_on?: string;
+          p_spent_on: string;
+          p_trip_id?: string;
+        };
+        Returns: undefined;
+      };
+      logistics_update_fixed_cost: {
+        Args: {
+          p_amount_cents: number;
+          p_ends_on?: string;
+          p_id: string;
+          p_kind: string;
+          p_name: string;
+          p_starts_on: string;
+        };
+        Returns: undefined;
       };
       make_offer: {
         Args: {

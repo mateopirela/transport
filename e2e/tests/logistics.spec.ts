@@ -198,12 +198,7 @@ test('Logística lands in its area, with the second factor and nothing of the ad
   const { data: loads } = await logistics.from('loads').select('brokered');
   expect(loads?.length).toBeGreaterThan(0);
   expect(loads?.every((load) => load.brokered)).toBe(true);
-  for (const table of [
-    'documents',
-    'companies',
-    'audit_log',
-    'freight_ledgers',
-  ] as const) {
+  for (const table of ['documents', 'companies', 'audit_log', 'freight_ledgers'] as const) {
     const { data } = await logistics.from(table).select('id').limit(1);
     expect(data ?? [], table).toEqual([]);
   }

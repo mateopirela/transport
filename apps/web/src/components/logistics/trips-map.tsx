@@ -59,16 +59,8 @@ export function LogisticsTripsMap({ trips }: { trips: readonly LogisticsMapTrip[
     };
   }, [surface, trips]);
 
-  // The container stays mounted even with no trips: the map surface attaches to
-  // it once, so a trip that starts during a refresh must find it already there.
-  if (trips.length === 0) {
-    return (
-      <>
-        <div ref={container} hidden />
-        <Empty title={c.map.empty} description={c.map.emptyHelp} />
-      </>
-    );
-  }
+  // One tree for every state: the map surface attaches to the container once,
+  // so a trip that starts during a refresh must find the same element there.
   const showMap = configured && !failed && located.length > 0;
   return (
     <div className="space-y-6">
@@ -79,6 +71,7 @@ export function LogisticsTripsMap({ trips }: { trips: readonly LogisticsMapTrip[
         >
           <div ref={container} className="absolute inset-0" />
         </div>
+        {trips.length === 0 && <Empty title={c.map.empty} description={c.map.emptyHelp} />}
         {!showMap && located.length > 0 && (
           <p className="text-footnote text-text-dim">{c.map.unavailable}</p>
         )}
@@ -88,39 +81,41 @@ export function LogisticsTripsMap({ trips }: { trips: readonly LogisticsMapTrip[
           </p>
         )}
       </div>
-      <section aria-label={c.map.list} className="space-y-2">
-        <Group>
-          <ul>
-            {trips.map((trip) => (
-              <li key={trip.id} className={groupRow}>
-                <Link
-                  href={logisticsTripPath(trip.id)}
-                  className="flex min-h-table-row flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2.5 transition-colors hover:bg-bg focus-visible:bg-bg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-text"
-                >
-                  <span className="min-w-0">
-                    <span className="block text-subhead font-medium text-text">{trip.route}</span>
-                    <span className="block text-meta text-text-dim">
-                      {trip.carrierName}
-                      {trip.plate ? ` · ${trip.plate}` : ''} ·{' '}
-                      {trip.lastLocatedAt
-                        ? c.lastSeen(formatDateTime(trip.lastLocatedAt))
-                        : c.noPosition}
+      {trips.length > 0 && (
+        <section aria-label={c.map.list} className="space-y-2">
+          <Group>
+            <ul>
+              {trips.map((trip) => (
+                <li key={trip.id} className={groupRow}>
+                  <Link
+                    href={logisticsTripPath(trip.id)}
+                    className="flex min-h-table-row flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2.5 transition-colors hover:bg-bg focus-visible:bg-bg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-text"
+                  >
+                    <span className="min-w-0">
+                      <span className="block text-subhead font-medium text-text">{trip.route}</span>
+                      <span className="block text-meta text-text-dim">
+                        {trip.carrierName}
+                        {trip.plate ? ` · ${trip.plate}` : ''} ·{' '}
+                        {trip.lastLocatedAt
+                          ? c.lastSeen(formatDateTime(trip.lastLocatedAt))
+                          : c.noPosition}
+                      </span>
                     </span>
-                  </span>
-                  <span className="flex flex-wrap items-center gap-2">
-                    <TripStatusBadge status={trip.status} />
-                    {trip.openIncidents > 0 && (
-                      <Tag tone="problem">{c.openIncidents(trip.openIncidents)}</Tag>
-                    )}
-                    {trip.delayed && <Tag tone="pending">{c.delayedTag}</Tag>}
-                    {trip.noSignal && <Tag tone="problem">{c.noSignalTag}</Tag>}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </Group>
-      </section>
+                    <span className="flex flex-wrap items-center gap-2">
+                      <TripStatusBadge status={trip.status} />
+                      {trip.openIncidents > 0 && (
+                        <Tag tone="problem">{c.openIncidents(trip.openIncidents)}</Tag>
+                      )}
+                      {trip.delayed && <Tag tone="pending">{c.delayedTag}</Tag>}
+                      {trip.noSignal && <Tag tone="problem">{c.noSignalTag}</Tag>}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Group>
+        </section>
+      )}
     </div>
   );
 }

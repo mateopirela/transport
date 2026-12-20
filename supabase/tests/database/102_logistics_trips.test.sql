@@ -20,7 +20,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(109);
+select plan(111);
 
 create schema tests;
 grant usage on schema tests to authenticated, anon;
@@ -492,6 +492,19 @@ select is((select count(*)::int from claimed_for_l7 where user_id = tests.id(11)
   'the dispatcher does not claim the alert of a deactivated employee');
 select is((select dispatch_error from public.notifications where user_id = tests.id(11) and type = 'incident_reported'),
   'recipient_inactive', 'it closes it instead of sending it');
+
+-- An active employee whose trips.view was taken away gets no trip alert either.
+insert into public.notifications (user_id, type, data)
+values (tests.id(3), 'incident_reported', jsonb_build_object('tripId', tests.val('trip'), 'kind', 'delay'));
+delete from public.logistics_permissions where user_id = tests.id(3) and perm = 'trips.view';
+select set_config('request.jwt.claims', jsonb_build_object('role', 'service_role')::text, true);
+set local role service_role;
+create temp table claimed_for_l7b as select * from public.claim_notifications(500, 60);
+reset role;
+select is((select count(*)::int from claimed_for_l7b where user_id = tests.id(3)), 0,
+  'the dispatcher does not claim the trip alert of an employee who lost trips.view');
+select is((select dispatch_error from public.notifications where user_id = tests.id(3) and type = 'incident_reported'),
+  'recipient_inactive', 'and closes it');
 
 select * from finish();
 rollback;

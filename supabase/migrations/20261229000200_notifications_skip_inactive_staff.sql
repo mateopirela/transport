@@ -46,16 +46,27 @@ begin
     for update skip locked
   );
 
-  -- L7: whoever lost access after an alert was queued (an employee of Logística
-  -- who was deactivated) gets nothing: the alert is closed, never delivered.
+  -- L7: whoever lost access after an alert was queued gets nothing: the alert
+  -- is closed, never delivered. An employee of Logística who was deactivated,
+  -- or who no longer holds `trips.view`, does not get the trip alerts (they
+  -- carry routes and incident details).
   update public.notifications n
   set dispatched_at = now(), dispatch_retry_at = null, dispatch_error = 'recipient_inactive'
   where n.id in (
     select s.id from public.notifications s
     join public.profiles pr on pr.id = s.user_id and pr.role = 'logistics_employee'
     where s.dispatched_at is null
-      and not exists (
-        select 1 from public.logistics_staff ls where ls.user_id = s.user_id and ls.active
+      and (
+        not exists (
+          select 1 from public.logistics_staff ls where ls.user_id = s.user_id and ls.active
+        )
+        or (
+          s.type in ('trip_confirmed_logistics', 'incident_reported')
+          and not exists (
+            select 1 from public.logistics_permissions lp
+            where lp.user_id = s.user_id and lp.perm = 'trips.view'
+          )
+        )
       )
     for update of s skip locked
   );

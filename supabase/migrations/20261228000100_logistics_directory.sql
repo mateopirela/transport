@@ -19,7 +19,7 @@
 --     for an employee), so it is null unless the caller is the principal. The
 --     commission, the margin and the payment terms are never returned. The
 --     files of the documents (path, name) belong to `directory.verify` (L9).
---   * logistics_directory_stats is the shared part: internal, granted to
+--   * logistics_directory_stats is the shared part: internal (security invoker, so it runs with the rights of the RPC that calls it), granted to
 --     nobody.
 -- To revert: drop the three functions and the `directory_views` category.
 
@@ -48,7 +48,6 @@ returns table (
 )
 language plpgsql
 stable
-security definer
 set search_path = ''
 as $$
 #variable_conflict use_column

@@ -4,7 +4,7 @@ import type { NextRequest } from 'next/server';
 
 import { financeSheets } from '@/lib/logistics/finance-export';
 import { loadFinanceReport } from '@/lib/logistics/finance-report';
-import { firstParam } from '@/lib/logistics/finance-url';
+import { financeKindFilter, firstParam } from '@/lib/logistics/finance-url';
 import { logisticsContext } from '@/lib/logistics/context';
 import { buildXlsx, XLSX_MIME } from '@/lib/logistics/xlsx';
 import { paths } from '@/lib/routing';
@@ -29,7 +29,8 @@ export async function GET(request: NextRequest) {
     today,
   );
   const client = firstParam(params.get('cliente') ?? undefined) ?? null;
-  const data = await loadFinanceReport(supabase, period, today, client);
+  const kind = financeKindFilter(firstParam(params.get('tipo') ?? undefined));
+  const data = await loadFinanceReport(supabase, period, today, client, kind);
   const label = period.month === null ? String(period.year) : period.from.slice(0, 7);
   const bytes = buildXlsx(financeSheets(data));
   return new Response(Buffer.from(bytes), {

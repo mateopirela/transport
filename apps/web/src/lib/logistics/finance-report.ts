@@ -4,6 +4,7 @@ import {
   filterTripsByClient,
   financeBudgetMonth,
   financePeriodMonths,
+  type FinanceExpenseKind,
   type FinancePeriod,
 } from '@transport/shared';
 
@@ -29,6 +30,7 @@ export async function loadFinanceReport(
   period: FinancePeriod,
   today: string,
   client: string | null,
+  kind: FinanceExpenseKind | 'fixed_payment' | null = null,
 ): Promise<FinanceReportData> {
   const budgetMonth = financeBudgetMonth(period, today);
   const [accrual, cash, openItems, expenses, fixedCosts, budget, trips, outcomes] =
@@ -36,8 +38,8 @@ export async function loadFinanceReport(
       fetchAccrual(supabase, period),
       fetchCashflow(supabase, period),
       fetchOpenItems(supabase),
-      fetchExpenses(supabase, period, null),
-      fetchFixedCosts(supabase, null),
+      fetchExpenses(supabase, period, kind),
+      fetchFixedCosts(supabase, kind === 'fixed_payment' ? null : kind),
       fetchBudgetVsActual(supabase, budgetMonth),
       fetchTripMargins(supabase, period),
       fetchOutcomes(supabase, period),

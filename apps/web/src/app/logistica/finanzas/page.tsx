@@ -68,6 +68,7 @@ export default async function LogisticsFinancePage({
     mes: period.month === null ? 'todo' : String(period.month),
   });
   if (client && needsTrips) exportQuery.set('cliente', client);
+  if (kind && view === 'expenses') exportQuery.set('tipo', kind);
   // One primary per screen: the cost and budget views have their own (Guardar).
   const hasForm = view === 'expenses' || view === 'budget';
   const context = {

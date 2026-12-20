@@ -22,6 +22,26 @@ import type { Supabase } from '../viewer';
 /** Rows a list asks for at most: Finanzas is one person's screen, not a feed. */
 const LIST_LIMIT = 500;
 
+/** The most rows one API response holds; a longer result is read page by page. */
+const PAGE = 1000;
+
+/** Reads every page of a function that returns many rows (the API caps a response at 1,000). */
+async function allRows<T>(
+  page: (
+    from: number,
+    to: number,
+  ) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
+  what: string,
+): Promise<T[]> {
+  const rows: T[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await page(from, from + PAGE - 1);
+    if (error) throw new Error(`${what} failed: ${error.message}`);
+    rows.push(...(data ?? []));
+    if (!data || data.length < PAGE) return rows;
+  }
+}
+
 export interface AccrualMonth {
   month: string;
   revenueCents: number;
@@ -101,8 +121,10 @@ export interface OpenItem {
 
 /** What is owed to Fulmis and what Fulmis owes, today (it does not depend on the period). */
 export async function fetchOpenItems(supabase: Supabase): Promise<OpenItem[]> {
-  const { data, error } = await supabase.rpc('logistics_finance_open_items');
-  if (error) throw new Error(`logistics_finance_open_items failed: ${error.message}`);
+  const data = await allRows(
+    (from, to) => supabase.rpc('logistics_finance_open_items').range(from, to),
+    'logistics_finance_open_items',
+  );
   return data.map((row) => ({
     kind: row.kind === 'payable' ? 'payable' : 'receivable',
     counterpartyName: row.counterparty_name,
@@ -124,11 +146,13 @@ export async function fetchTripMargins(
   supabase: Supabase,
   period: FinancePeriod,
 ): Promise<TripMarginRow[]> {
-  const { data, error } = await supabase.rpc('logistics_finance_trip_margins', {
-    p_from: period.from,
-    p_to: period.to,
-  });
-  if (error) throw new Error(`logistics_finance_trip_margins failed: ${error.message}`);
+  const data = await allRows(
+    (from, to) =>
+      supabase
+        .rpc('logistics_finance_trip_margins', { p_from: period.from, p_to: period.to })
+        .range(from, to),
+    'logistics_finance_trip_margins',
+  );
   return data.map((row) => ({
     tripId: row.trip_id,
     loadId: row.load_id,
@@ -286,7 +310,7 @@ export async function fetchOutcomes(
       .limit(5000),
     supabase
       .from('loads')
-      .select('cancelled_at')
+      .select('cancelled_at, trips:trips!trips_load_id_fkey(id)')
       .gte('cancelled_at', a)
       .lt('cancelled_at', b)
       .limit(5000),
@@ -299,7 +323,9 @@ export async function fetchOutcomes(
       cancelledAt: row.cancelled_at,
       reasonCode: row.cancellation_reason_code,
     })),
+    // cancel_trip also stamps its load: only a load with no trip was cancelled before hiring.
     loadsCancelled: loads.data.filter((row) => {
+      if (row.trips) return false;
       const month = row.cancelled_at ? financeMonthOf(row.cancelled_at) : null;
       return month !== null && months.has(month);
     }).length,

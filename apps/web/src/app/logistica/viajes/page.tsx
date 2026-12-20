@@ -89,7 +89,11 @@ export default async function LogisticsTripsPage({ searchParams }: PageProps<'/l
       filters.page,
     );
     const statusItems = [
-      { value: 'all', label: f.all, href: withParams(paths.logisticsTrips, { vista: 'incidencias' }, {}) },
+      {
+        value: 'all',
+        label: f.all,
+        href: withParams(paths.logisticsTrips, { vista: 'incidencias' }, {}),
+      },
       {
         value: 'open',
         label: f.open,
@@ -105,11 +109,7 @@ export default async function LogisticsTripsPage({ searchParams }: PageProps<'/l
       <>
         {header}
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-          <Segmented
-            label={f.status}
-            items={statusItems}
-            value={filters.incidentStatus ?? 'all'}
-          />
+          <Segmented label={f.status} items={statusItems} value={filters.incidentStatus ?? 'all'} />
           <p className="text-footnote text-text-dim tabular-nums">{f.count(total)}</p>
         </div>
         {rows.length === 0 ? (

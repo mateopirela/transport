@@ -522,7 +522,29 @@ insert into tests.logistics_ownership values
   ('public.invitations', 't.kind = ''logistics_employee'''),
   ('public.negotiations', 'exists (select 1 from public.loads l where l.id = t.load_id and l.brokered)'),
   ('public.offers', 'exists (select 1 from public.loads l where l.id = t.load_id and l.brokered)'),
-  ('public.trips', 'exists (select 1 from public.loads l where l.id = t.load_id and l.brokered)');
+  ('public.trips', 'exists (select 1 from public.loads l where l.id = t.load_id and l.brokered)'),
+  -- L7: what a brokered trip holds, and the chat of the contracted trip (never a negotiation nor the carrier's).
+  ('public.trip_events', 'exists (select 1 from public.trips x join public.loads l on l.id = x.load_id where x.id = t.trip_id and l.brokered)'),
+  ('public.trip_evidence', 'exists (select 1 from public.trips x join public.loads l on l.id = x.load_id where x.id = t.trip_id and l.brokered)'),
+  ('public.trip_documents', 'exists (select 1 from public.trips x join public.loads l on l.id = x.load_id where x.id = t.trip_id and l.brokered)'),
+  ('public.incidents', 'exists (select 1 from public.trips x join public.loads l on l.id = x.load_id where x.id = t.trip_id and l.brokered)'),
+  ('public.trip_locations', 'exists (select 1 from public.trips x join public.loads l on l.id = x.load_id where x.id = t.trip_id and l.brokered)'),
+  ('public.conversations', 't.kind = ''trip'' and exists (select 1 from public.loads l where l.id = t.load_id and l.brokered)'),
+  ('public.messages', 'exists (select 1 from public.conversations x join public.loads l on l.id = x.load_id
+                        where x.id = t.conversation_id and x.kind = ''trip'' and l.brokered)'),
+  ('public.message_reads', 'exists (select 1 from public.conversations x join public.loads l on l.id = x.load_id
+                        where x.id = t.conversation_id and x.kind = ''trip'' and l.brokered)'),
+  ('storage.objects', $$
+     case t.bucket_id
+       when 'evidence' then exists (select 1 from public.trips x join public.loads l on l.id = x.load_id
+                                    where x.id::text = split_part(t.name, '/', 1) and l.brokered)
+       when 'trip-documents' then exists (select 1 from public.trips x join public.loads l on l.id = x.load_id
+                                          where x.id::text = split_part(t.name, '/', 1) and l.brokered)
+       when 'chat' then exists (select 1 from public.conversations x join public.loads l on l.id = x.load_id
+                                where x.id::text = split_part(t.name, '/', 1) and x.kind = 'trip' and l.brokered)
+       else false
+     end
+  $$);
 
 -- The business unit of a conversation, read as the database owner (the
 -- client helper answers only to the conversation's carrier staff).
@@ -887,6 +909,15 @@ insert into tests.rpc_calls values
   ('logistics_reject_quick_pay', $$ public.logistics_reject_quick_pay(tests.val('trip'), 'x') $$),
   ('logistics_payment_inbox', $$ (select count(*) from public.logistics_payment_inbox()) $$),
   ('logistics_quick_pay_exposure', $$ (select count(*) from public.logistics_quick_pay_exposure()) $$),
+  -- Viajes de Logística (L7, 102_logistics_trips): the principal and an employee with trips.view read the
+  -- trips of a brokered load; cancelling and writing in the chat have their own keys.
+  ('logistics_trips', $$ (select count(*) from public.logistics_trips()) $$),
+  ('logistics_trip_map', $$ (select count(*) from public.logistics_trip_map()) $$),
+  ('logistics_trip_detail', $$ (select count(*) from public.logistics_trip_detail(tests.val('trip'))) $$),
+  ('logistics_incidents', $$ (select count(*) from public.logistics_incidents()) $$),
+  ('logistics_cancel_trip', $$ public.logistics_cancel_trip(tests.val('trip'), 'other', 'Ajeno') $$),
+  ('logistics_post_trip_message', $$ public.logistics_post_trip_message(tests.val('trip'), 'Ajeno') $$),
+  ('trip_chat_supervised', $$ public.trip_chat_supervised(tests.val('trip_conversation')) $$),
   -- X4: only an admin corrects the person type of a company.
   ('admin_set_company_taxpayer_type', $$ public.admin_set_company_taxpayer_type(tests.val('carrier_company'), 'fisica',
        'Ana Pérez') $$),
@@ -921,6 +952,8 @@ insert into tests.self_scoped values
   ('is_admin'), ('is_logistics'),
   -- L1: whether the caller is an active employee with the permission (false for anyone else).
   ('has_logistics_permission'),
+  -- L7: whether the caller reads the trips (or the chat of one) as Logística; false for everyone else.
+  ('logistics_reads_trips'), ('logistics_reads_trip'), ('logistics_reads_trip_chat'),
   ('is_company_approved'), ('has_location_consent'), ('create_company'), ('register_company'),
   ('request_company_review'),
   -- W1: whether the caller's own phone is confirmed (82_identity_base).

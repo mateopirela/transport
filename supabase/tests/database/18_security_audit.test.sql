@@ -296,6 +296,13 @@ select set_eq(
     -- employee with loads.assign names who is in charge of a brokered load; the
     -- principal reads what an employee did (audit_log stays closed).
     'assign_load_responsible', 'logistics_assignees', 'logistics_employee_activity',
+    -- Viajes de Logística (L7, 102_logistics_trips): the helpers the policies ask
+    -- (false for everyone who is not Logística with the key), the lists, the map,
+    -- the detail and the incidents of the brokered trips, cancelling before
+    -- "en tránsito", the notice of the chat and writing in it on an incident.
+    'logistics_reads_trips', 'logistics_reads_trip', 'logistics_reads_trip_chat', 'logistics_trips',
+    'logistics_trip_map', 'logistics_trip_detail', 'logistics_incidents', 'logistics_cancel_trip',
+    'trip_chat_supervised', 'logistics_post_trip_message',
     -- Person type of a company (X4, 93_admin_taxpayer_type): admins only, audited.
     'admin_set_company_taxpayer_type',
     -- Quick pay (I4): the carrier staff read the fee and request it; the
@@ -356,6 +363,8 @@ select set_eq(
     'trip_events_record_dwell',
     -- H1: a message of the internal trip chat.
     'notify_internal_message',
+    -- L7: the notices to Logística of a trip confirmed and of an incident reported.
+    'notify_logistics_trip_confirmed', 'notify_logistics_incident',
     -- A message of the chat with the shipper (trip or negotiation).
     'notify_chat_message',
     -- I1: the cargo insurance notice of a new trip and the terms accepted at sign-up.

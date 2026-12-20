@@ -49,7 +49,9 @@ export const logisticsTripsCopy = {
     empty: 'No hay viajes en carretera.',
     emptyHelp: 'Cuando una unidad salga hacia la recolección, la verás aquí.',
     withoutPosition: (n: number) =>
-      n === 1 ? '1 viaje todavía no manda su ubicación.' : `${n} viajes todavía no mandan su ubicación.`,
+      n === 1
+        ? '1 viaje todavía no manda su ubicación.'
+        : `${n} viajes todavía no mandan su ubicación.`,
     unavailable: 'El mapa no está disponible. Estas son las posiciones de los viajes.',
     positionLabel: (route: string, status: string) => `${route} · ${status}`,
     list: 'Viajes en el mapa',
@@ -178,7 +180,8 @@ export const logisticsTripsCopy = {
   /** Notices of Logística about a trip (L7): in the inbox and by email. */
   notices: {
     confirmedTitle: 'Viaje confirmado',
-    confirmedBody: (route: string) => `Un transportista tomó la carga${route}. El viaje ya está creado.`,
+    confirmedBody: (route: string) =>
+      `Un transportista tomó la carga${route}. El viaje ya está creado.`,
     incidentTitle: 'Incidencia en un viaje',
     incidentBody: (kind: string | null, route: string) =>
       `${kind ?? 'Reportaron una incidencia'} en el viaje${route}.`,

@@ -27,7 +27,8 @@ export async function getChat(supabase: Supabase, conversationId: string, compan
   if (messages.error) throw new Error(`Messages query failed: ${messages.error.message}`);
   if (reads.error) throw new Error(`Reads query failed: ${reads.error.message}`);
   if (colleagues.error) throw new Error(`Profiles query failed: ${colleagues.error.message}`);
-  if (supervised.error) throw new Error(`Chat supervision query failed: ${supervised.error.message}`);
+  if (supervised.error)
+    throw new Error(`Chat supervision query failed: ${supervised.error.message}`);
 
   return {
     messages: messages.data.map(toChatMessage).reverse(),

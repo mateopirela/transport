@@ -74,7 +74,13 @@ export function parseLogisticsTripFilters(
   const status =
     view === 'incidents' ? null : (inView.find((candidate) => candidate === rawStatus) ?? null);
   const incidentStatus =
-    view !== 'incidents' ? null : rawStatus === 'abiertas' ? 'open' : rawStatus === 'resueltas' ? 'resolved' : null;
+    view !== 'incidents'
+      ? null
+      : rawStatus === 'abiertas'
+        ? 'open'
+        : rawStatus === 'resueltas'
+          ? 'resolved'
+          : null;
   const search = first(params.q)?.trim().slice(0, 100) || null;
   const page = Number.parseInt(first(params.p) ?? '', 10);
   return {

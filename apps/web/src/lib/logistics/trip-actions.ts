@@ -1,11 +1,6 @@
 'use server';
 
-import {
-  authErrors,
-  cancelTripSchema,
-  logisticsTripsCopy,
-  uuidField,
-} from '@transport/shared';
+import { authErrors, cancelTripSchema, logisticsTripsCopy, uuidField } from '@transport/shared';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 
@@ -51,7 +46,11 @@ export async function cancelLogisticsTripAction(
 
 const messageSchema = z.object({
   tripId: uuidField,
-  body: z.string().trim().min(1, logisticsTripsCopy.chat.errors.empty).max(4000, logisticsTripsCopy.chat.errors.tooLong),
+  body: z
+    .string()
+    .trim()
+    .min(1, logisticsTripsCopy.chat.errors.empty)
+    .max(4000, logisticsTripsCopy.chat.errors.tooLong),
 });
 
 /** logistics_post_trip_message: text only, while the trip has an open incident. */
@@ -73,7 +72,8 @@ export async function postTripMessageAction(
     p_trip_id: parsed.data.tripId,
     p_body: parsed.data.body,
   });
-  if (error) return { error: postTripMessageErrorMessage(error), values: { body: parsed.data.body } };
+  if (error)
+    return { error: postTripMessageErrorMessage(error), values: { body: parsed.data.body } };
   revalidatePath(logisticsTripPath(parsed.data.tripId));
   return { message: logisticsTripsCopy.chat.sent };
 }

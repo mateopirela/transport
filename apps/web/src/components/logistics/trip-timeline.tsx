@@ -30,7 +30,9 @@ export function TripTimeline({
   incidents: ReadonlyMap<string, { kind: IncidentKind; description: string }>;
 }) {
   if (events.length === 0) {
-    return <p className="border bg-cell px-4 py-3.5 text-subhead text-text-dim">{c.timelineEmpty}</p>;
+    return (
+      <p className="border bg-cell px-4 py-3.5 text-subhead text-text-dim">{c.timelineEmpty}</p>
+    );
   }
   return (
     <ol className="border bg-cell px-5 py-4">
@@ -53,7 +55,9 @@ export function TripTimeline({
               )}
             />
             <div className="space-y-0.5">
-              <p className={cn('text-subhead text-text', current ? 'font-semibold' : 'font-medium')}>
+              <p
+                className={cn('text-subhead text-text', current ? 'font-semibold' : 'font-medium')}
+              >
                 {tripEventTypeLabels[event.event_type]}
               </p>
               <time className="block text-meta text-text-dim" dateTime={event.occurred_at}>

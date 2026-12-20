@@ -225,7 +225,8 @@ export async function getLogisticsTrip(supabase: Supabase, tripId: string) {
     checklist,
     conversation,
   })) {
-    if (result.error) throw new Error(`Logistics trip ${name} query failed: ${result.error.message}`);
+    if (result.error)
+      throw new Error(`Logistics trip ${name} query failed: ${result.error.message}`);
   }
 
   return {
@@ -239,7 +240,11 @@ export async function getLogisticsTrip(supabase: Supabase, tripId: string) {
       unitType: trip.unit_type as UnitType | null,
       operatorName: trip.operator_name,
       origin: { lat: trip.origin_lat, lng: trip.origin_lng, city: trip.origin_city },
-      destination: { lat: trip.destination_lat, lng: trip.destination_lng, city: trip.destination_city },
+      destination: {
+        lat: trip.destination_lat,
+        lng: trip.destination_lng,
+        city: trip.destination_city,
+      },
       pickupStart: trip.pickup_start,
       pickupEnd: trip.pickup_end,
       deliveryStart: trip.delivery_start,

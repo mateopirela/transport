@@ -35,7 +35,14 @@ describe('parseLogisticsTripFilters', () => {
   it('reads the view, a status of that view, the flags, the search and the page', () => {
     expect(
       parseLogisticsTripFilters(
-        { vista: 'historial', estado: 'cancelled', incidencias: '1', retraso: '1', q: ' Monterrey ', p: '3' },
+        {
+          vista: 'historial',
+          estado: 'cancelled',
+          incidencias: '1',
+          retraso: '1',
+          q: ' Monterrey ',
+          p: '3',
+        },
         TRIP_STATUSES,
       ),
     ).toEqual({
@@ -58,24 +65,35 @@ describe('parseLogisticsTripFilters', () => {
     expect(filters.withOpenIncidents).toBe(false);
     expect(filters.page).toBe(1);
     expect(filters.search).toBeNull();
-    expect(parseLogisticsTripFilters({ vista: 'nada', estado: 'x' }, TRIP_STATUSES).view).toBe('active');
+    expect(parseLogisticsTripFilters({ vista: 'nada', estado: 'x' }, TRIP_STATUSES).view).toBe(
+      'active',
+    );
   });
 
   it('reads the incident status only in the incidents view', () => {
-    expect(parseLogisticsTripFilters({ vista: 'incidencias', estado: 'abiertas' }, TRIP_STATUSES)).toMatchObject({
+    expect(
+      parseLogisticsTripFilters({ vista: 'incidencias', estado: 'abiertas' }, TRIP_STATUSES),
+    ).toMatchObject({
       view: 'incidents',
       status: null,
       incidentStatus: 'open',
     });
-    expect(parseLogisticsTripFilters({ vista: 'incidencias', estado: 'resueltas' }, TRIP_STATUSES).incidentStatus).toBe(
-      'resolved',
-    );
-    expect(parseLogisticsTripFilters({ estado: 'abiertas' }, TRIP_STATUSES).incidentStatus).toBeNull();
+    expect(
+      parseLogisticsTripFilters({ vista: 'incidencias', estado: 'resueltas' }, TRIP_STATUSES)
+        .incidentStatus,
+    ).toBe('resolved');
+    expect(
+      parseLogisticsTripFilters({ estado: 'abiertas' }, TRIP_STATUSES).incidentStatus,
+    ).toBeNull();
   });
 
   it('cuts a long search and takes the first of a repeated parameter', () => {
-    expect(parseLogisticsTripFilters({ q: 'a'.repeat(300) }, TRIP_STATUSES).search).toHaveLength(100);
-    expect(parseLogisticsTripFilters({ vista: ['mapa', 'historial'] }, TRIP_STATUSES).view).toBe('map');
+    expect(parseLogisticsTripFilters({ q: 'a'.repeat(300) }, TRIP_STATUSES).search).toHaveLength(
+      100,
+    );
+    expect(parseLogisticsTripFilters({ vista: ['mapa', 'historial'] }, TRIP_STATUSES).view).toBe(
+      'map',
+    );
   });
 });
 
@@ -89,10 +107,23 @@ describe('logisticsTripViewStatuses', () => {
 
 describe('cancelling', () => {
   it('is allowed before the trip is in transit, and never after', () => {
-    for (const status of ['pending_assignment', 'assigned', 'en_route_to_pickup', 'at_pickup', 'loading'] as const) {
+    for (const status of [
+      'pending_assignment',
+      'assigned',
+      'en_route_to_pickup',
+      'at_pickup',
+      'loading',
+    ] as const) {
       expect(canLogisticsCancelTrip(status)).toBe(true);
     }
-    for (const status of ['in_transit', 'at_delivery', 'unloading', 'delivered', 'closed', 'cancelled'] as const) {
+    for (const status of [
+      'in_transit',
+      'at_delivery',
+      'unloading',
+      'delivered',
+      'closed',
+      'cancelled',
+    ] as const) {
       expect(canLogisticsCancelTrip(status)).toBe(false);
     }
   });
@@ -105,7 +136,12 @@ describe('cancelling', () => {
 
 describe('tripClosure', () => {
   it('is ready with every required item done and the costs registered', () => {
-    expect(tripClosure([row({ done_at: '2026-12-20T10:00:00Z' }), row({ code: 'x', required: false })], true)).toEqual({
+    expect(
+      tripClosure(
+        [row({ done_at: '2026-12-20T10:00:00Z' }), row({ code: 'x', required: false })],
+        true,
+      ),
+    ).toEqual({
       pendingEvidence: 0,
       costsRegistered: true,
       ready: true,

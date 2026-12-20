@@ -156,11 +156,12 @@ test('a draft goes to Transport and Logística takes it to a contract', async ({
 
   await test.step('the trip is in its list, and Sofía follows it at her price', async () => {
     await desk.goto('/logistica/viajes');
+    // L7: each trip opens its own screen (the one of the load is a click away from there).
     const row = desk
       .getByRole('row')
-      .filter({ has: desk.locator(`a[href="/logistica/cargas/${loadId}"]`) });
-    await expect(row).toContainText(tripStatusLabels.pending_assignment);
-    await expect(row).toContainText('Monterrey → Guadalajara');
+      .filter({ hasText: 'Monterrey → Guadalajara' })
+      .filter({ hasText: tripStatusLabels.pending_assignment });
+    await expect(row.first()).toBeVisible();
     await desk.close();
 
     const { data: trip } = await logistics.from('trips').select('id').eq('load_id', loadId);
@@ -202,8 +203,6 @@ test('Logística lands in its area, with the second factor and nothing of the ad
     'companies',
     'audit_log',
     'freight_ledgers',
-    'trip_events',
-    'incidents',
     'messages',
   ] as const) {
     const { data } = await logistics.from(table).select('id').limit(1);

@@ -3,7 +3,6 @@ import {
   cancellationText,
   cancelLeavesUnitPending,
   chatSenderLabel,
-  clientTripsCopy,
   evidenceStageLabels,
   formatDateTime,
   formatTime,
@@ -49,7 +48,6 @@ import { cn } from '@/lib/utils';
 
 const c = logisticsTripsCopy;
 const d = c.detail;
-const client = clientTripsCopy;
 
 export const metadata: Metadata = { title: c.title };
 

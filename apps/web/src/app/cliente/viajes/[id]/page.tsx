@@ -437,6 +437,7 @@ export default async function TripPage({ params }: PageProps<'/cliente/viajes/[i
               ownCompanyUserIds={chat.ownCompanyUserIds}
               initialMessages={chat.messages}
               initialReads={chat.reads}
+              supervised={chat.supervised}
             />
           </PageSection>
         )}

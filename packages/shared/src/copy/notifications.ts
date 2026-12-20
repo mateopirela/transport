@@ -5,7 +5,13 @@ import type { NotificationType, TripDocumentKind, TripEventType, TripStatus } fr
 import { formatDistance, formatMxn } from '../formatters';
 import { backhaulCopy } from './backhaul';
 import { PLATFORM_NAME } from './brokered';
-import { tripDocumentKindLabels, tripEventTypeLabels, tripStatusLabels } from './catalogs';
+import {
+  incidentKindLabels,
+  tripDocumentKindLabels,
+  tripEventTypeLabels,
+  tripStatusLabels,
+} from './catalogs';
+import { logisticsTripsCopy } from './logistics-trips';
 import { internalChatCopy } from './internal-chat';
 
 export interface NotificationContent {
@@ -328,6 +334,25 @@ export function notificationContent(type: NotificationType, data: unknown): Noti
         title: 'Tu carga tiene transportista',
         body: `${PLATFORM_NAME} consiguió el transportista de tu carga${route(data)}. El viaje ya está creado.`,
       };
+    // L7 (L-D3): Logística hears that a brokered load has its trip, and of the
+    // incidents reported on the trips of its loads.
+    case 'trip_confirmed_logistics':
+      return {
+        title: logisticsTripsCopy.notices.confirmedTitle,
+        body: logisticsTripsCopy.notices.confirmedBody(route(data)),
+      };
+    case 'incident_reported': {
+      const kind = text(data, 'kind');
+      return {
+        title: logisticsTripsCopy.notices.incidentTitle,
+        body: logisticsTripsCopy.notices.incidentBody(
+          kind && Object.hasOwn(incidentKindLabels, kind)
+            ? incidentKindLabels[kind as keyof typeof incidentKindLabels]
+            : null,
+          route(data),
+        ),
+      };
+    }
     // S1 (D51): the admin's decision on the company, to its staff; a
     // rejection carries the reason the admin wrote.
     case 'company_approved':

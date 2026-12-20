@@ -19,6 +19,7 @@ import {
   carrierUnitPath,
   loadPath,
   logisticsLoadPath,
+  logisticsTripPath,
   negotiationPath,
   paths,
   tripPath,
@@ -62,7 +63,14 @@ export function notificationHref(
   const negotiationId = id(data, 'negotiationId');
   // W3 (D39-E1): all Logística hears of is the loads it quotes and negotiates,
   // each one on its own screen.
-  if (area === 'logistica') return loadId && logisticsLoadPath(loadId);
+  if (area === 'logistica') {
+    // L7: a trip confirmed or an incident reported opens the trip.
+    if (type === 'trip_confirmed_logistics' || type === 'incident_reported') {
+      const tripId = id(data, 'tripId');
+      if (tripId) return logisticsTripPath(tripId);
+    }
+    return loadId && logisticsLoadPath(loadId);
+  }
   if (area === 'transportista') {
     switch (type) {
       case 'offer_received':

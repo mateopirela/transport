@@ -611,6 +611,7 @@ export default async function CarrierTripPage({
               initialReads={chat.reads}
               area="transportista"
               internal={chatTab === 'internal'}
+              supervised={chat.supervised}
             />
           ) : (
             <p className="text-subhead text-text-dim">{d.chatUnavailable}</p>

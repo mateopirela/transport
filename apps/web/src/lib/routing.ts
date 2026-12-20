@@ -133,6 +133,13 @@ export const tripPath = (tripId: string) => `/cliente/viajes/${tripId}`;
 /** Logística (W3, D39-E1): the prices of a brokered load, its offers and its trip. */
 export const logisticsLoadPath = (loadId: string) => `${LOGISTICS_PATH}/cargas/${loadId}`;
 
+/** Logística (L7): one trip, with its map, timeline, incidents, closing list and chat. */
+export const logisticsTripPath = (tripId: string) => `${LOGISTICS_PATH}/viajes/${tripId}`;
+
+/** Logística (L7): the viewer of the photos and documents of a trip it reads. */
+export const logisticsTripFileHref = (kind: 'evidencia' | 'documentos', path: string) =>
+  `${LOGISTICS_PATH}/viajes/archivo?tipo=${kind}&ruta=${encodeURIComponent(path)}`;
+
 /** Equipo (L2): the permissions and the access of one employee. */
 export const logisticsTeamMemberPath = (userId: string) => `${LOGISTICS_PATH}/equipo/${userId}`;
 

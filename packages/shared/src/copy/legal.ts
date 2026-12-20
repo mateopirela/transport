@@ -62,7 +62,7 @@ export const legalCopy = {
 
 export const privacyNotice: LegalText = {
   title: 'Aviso de privacidad integral',
-  version: '0.1 (borrador, octubre 2026)',
+  version: '0.2 (borrador, diciembre 2026)',
   draft: true,
   intro:
     '[RAZÓN SOCIAL DEL RESPONSABLE], con domicilio en [DOMICILIO COMPLETO], es responsable del tratamiento de tus datos personales en la plataforma Transport (aplicación móvil y sitio web), conforme a la Ley Federal de Protección de Datos Personales en Posesión de los Particulares.',
@@ -99,6 +99,7 @@ export const privacyNotice: LegalText = {
       title: 'Con quién compartimos tus datos',
       paragraphs: [
         'Entre las partes de un viaje: el cliente y el transportista ven los datos necesarios para negociar y cumplir el viaje (empresa, contacto, unidad, operador, eventos, evidencias y ubicación mientras el viaje está activo). Esta transferencia es necesaria para cumplir la relación que solicitas, por lo que no requiere un consentimiento adicional.',
+        'Con el equipo de Logística de la plataforma: en las cargas que la plataforma coordina, el responsable de Logística y los empleados que él autorice pueden ver los viajes (eventos, evidencias, documentos, incidencias y ubicación) y leer el chat del viaje contratado entre el cliente y el transportista, y escribir en él cuando hay una incidencia abierta. El chat muestra un aviso permanente cuando Logística puede leerlo. La negociación previa a contratar se hace con ofertas, sin chat entre las partes.',
         'Con autoridades competentes, cuando una ley o una orden lo exija.',
         'Con proveedores que tratan datos por nuestra cuenta (encargados), con obligaciones de confidencialidad: alojamiento y base de datos, envío de notificaciones y correos, mapas y cálculo de rutas, y reporte de errores. Algunos están fuera de México. Lista vigente: [LISTA DE PROVEEDORES].',
       ],

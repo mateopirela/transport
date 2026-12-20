@@ -185,6 +185,9 @@ export interface DirectoryProfile {
   fleet: DirectoryUnit[];
   documents: DirectoryDocument[];
   missingDocuments: string[];
+  /** How many units and documents the company has: the file lists up to 200 and 300. */
+  fleetTotal: number;
+  documentsTotal: number;
 }
 
 function list(value: unknown): Record<string, unknown>[] {
@@ -261,6 +264,8 @@ export function parseDirectoryProfile(raw: unknown): DirectoryProfile | null {
         expiresAt: text(d.expires_at),
         expired: d.expired === true,
       })),
+    fleetTotal: count(root.fleet_total),
+    documentsTotal: count(root.documents_total),
     missingDocuments: Array.isArray(root.missing_documents)
       ? root.missing_documents.filter((n): n is string => typeof n === 'string')
       : [],

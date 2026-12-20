@@ -199,6 +199,11 @@ export default async function LogisticsDirectoryCompanyPage({
                 ))}
               </Table>
             )}
+            {profile.fleet.length < profile.fleetTotal && (
+              <p className="border-t px-5 py-3 text-footnote text-text-dim">
+                {p.shownOf(profile.fleet.length, profile.fleetTotal)}
+              </p>
+            )}
           </Panel>
         )}
 
@@ -254,6 +259,11 @@ export default async function LogisticsDirectoryCompanyPage({
                 </TableRow>
               ))}
             </Table>
+          )}
+          {profile.documents.length < profile.documentsTotal && (
+            <p className="border-t px-5 py-3 text-footnote text-text-dim">
+              {p.shownOf(profile.documents.length, profile.documentsTotal)}
+            </p>
           )}
           <p className="border-t px-5 py-3 text-footnote text-text-dim">{p.filesNote}</p>
         </Panel>

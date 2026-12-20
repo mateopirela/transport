@@ -119,7 +119,8 @@ begin
   cross join (
     select coalesce(sum(case
              when v_company.type = 'shipper' and fl.client_status <> 'cancelled' then fl.client_amount_cents
-             when v_company.type = 'carrier' and fl.carrier_status <> 'cancelled' then fl.carrier_net_cents
+             when v_company.type = 'carrier' and fl.carrier_status <> 'cancelled'
+               then fl.carrier_net_cents - case when fl.quick_pay_approved_at is not null then coalesce(fl.quick_pay_fee_cents, 0) else 0 end
              else 0 end), 0)::bigint as billed,
            coalesce(sum(case
              when v_company.type = 'shipper' and fl.client_status in ('pending', 'invoiced', 'overdue')
@@ -127,6 +128,7 @@ begin
              when v_company.type = 'carrier'
                   and fl.carrier_status in ('pending', 'on_hold', 'quick_pay_requested', 'scheduled')
                then fl.carrier_net_cents - fl.carrier_paid_cents
+                    - case when fl.quick_pay_approved_at is not null then coalesce(fl.quick_pay_fee_cents, 0) else 0 end
              else 0 end), 0)::bigint as pending
     from public.freight_ledgers fl
     join public.trips tr on tr.id = fl.trip_id
@@ -205,24 +207,39 @@ begin
           jsonb_build_object('view', 'list', 'kind', p_kind, 'verification', p_status, 'search', v_search,
                              'expired_only', coalesce(p_expired_only, false)));
 
+  -- Count and page the companies first; the numbers are computed only for the
+  -- page that is shown. The expired-documents filter is a cheap existence check.
   return query
-  select c.id, c.legal_name, c.rfc, c.type, c.status, c.created_at,
+  with matched as (
+    select c.id, c.legal_name, c.rfc, c.type, c.status, c.created_at
+    from public.companies c
+    where c.archived_at is null
+      and (p_kind is null or c.type = p_kind)
+      and (p_status is null or c.status = p_status)
+      and (v_search is null
+           or c.legal_name ilike '%' || replace(replace(replace(v_search, '\', '\\'), '%', '\%'), '_', '\_') || '%'
+           or c.rfc ilike '%' || replace(replace(replace(v_search, '\', '\\'), '%', '\%'), '_', '\_') || '%')
+      and (not coalesce(p_expired_only, false) or exists (
+            select 1 from public.documents dc
+            where dc.company_id = c.id and dc.archived_at is null
+              and (dc.status = 'expired'
+                   or (dc.status = 'approved' and dc.expires_at is not null and dc.expires_at <= now()))))
+  ),
+  paged as (
+    select m.*, count(*) over () as total_count
+    from matched m
+    order by m.legal_name, m.id
+    limit v_limit offset v_offset
+  )
+  select g.id, g.legal_name, g.rfc, g.type, g.status, g.created_at,
          s.trips_total, s.trips_active, s.trips_completed, s.trips_cancelled, s.routes_count, s.last_trip_at,
          s.incidents_total, s.incidents_open, s.fleet_count, s.available_count, s.operators_count,
          s.documents_required, s.documents_missing, s.documents_expired,
          s.billed_cents, s.pending_cents,
-         count(*) over ()
-  from public.companies c
-  cross join lateral public.logistics_directory_stats(c.id, v_money) s
-  where c.archived_at is null
-    and (p_kind is null or c.type = p_kind)
-    and (p_status is null or c.status = p_status)
-    and (v_search is null
-         or c.legal_name ilike '%' || replace(replace(replace(v_search, '\', '\\'), '%', '\%'), '_', '\_') || '%'
-         or c.rfc ilike '%' || replace(replace(replace(v_search, '\', '\\'), '%', '\%'), '_', '\_') || '%')
-    and (not coalesce(p_expired_only, false) or s.documents_expired > 0)
-  order by c.legal_name, c.id
-  limit v_limit offset v_offset;
+         g.total_count
+  from paged g
+  cross join lateral public.logistics_directory_stats(g.id, v_money) s
+  order by g.legal_name, g.id;
 end;
 $$;
 
@@ -353,6 +370,8 @@ begin
       ) dc
       join public.document_requirements r on r.id = dc.requirement_id
     ), '[]'::jsonb),
+    'fleet_total', (select count(*) from public.vehicles v where v.company_id = v_company.id and v.archived_at is null),
+    'documents_total', (select count(*) from public.documents d where d.company_id = v_company.id and d.archived_at is null),
     'missing_documents', coalesce((
       select jsonb_agg(m.name order by m.sort_order, m.code)
       from public.company_missing_requirements(v_company.id) m

@@ -137,7 +137,7 @@ export default async function LogisticsDirectoryPage({
               {c.filters.clear}
             </Link>
           )}
-          {result.ok && (
+          {result.ok && !(result.rows.length === 0 && filters.page > 1) && (
             <p className="text-footnote text-text-dim tabular-nums sm:ml-auto">
               {c.count(result.total)}
             </p>
@@ -148,7 +148,16 @@ export default async function LogisticsDirectoryPage({
       {!result.ok ? (
         <Notice tone="error">{c.loadFailed}</Notice>
       ) : result.rows.length === 0 ? (
-        <Empty title={c.empty} description={c.emptyHelp} />
+        <div className="space-y-4">
+          <Empty title={c.empty} description={c.emptyHelp} />
+          <Pager
+            page={filters.page}
+            pageSize={DIRECTORY_PAGE_SIZE}
+            shown={0}
+            total={0}
+            href={(n) => withParams(paths.logisticsDirectory, current, { p: n })}
+          />
+        </div>
       ) : (
         <div className="space-y-4">
           <Table

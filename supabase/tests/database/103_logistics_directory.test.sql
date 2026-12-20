@@ -17,7 +17,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(90);
+select plan(93);
 
 -- ---------------------------------------------------------------------------
 -- Helpers (rolled back with the transaction)
@@ -174,6 +174,11 @@ insert into public.freight_ledgers (trip_id, client_amount_cents, commission_bps
                                     margin_cents, client_status, client_terms_days, carrier_status)
 values ('f9800000-0000-4000-8000-000000000002', 1000000, 0, 0, 880000, 120000, 'invoiced', 30, 'pending');
 
+-- An approved quick payment: its fee reduces what the carrier is still owed.
+update public.freight_ledgers set quick_pay_requested_at = now(), quick_pay_approved_at = now(),
+       quick_pay_fee_bps = 250, quick_pay_fee_cents = 22000
+where trip_id = 'f9800000-0000-4000-8000-000000000002';
+
 insert into public.incidents (trip_id, kind, description, status, occurred_at, reporter_role, resolution, resolved_at) values
   ('f9800000-0000-4000-8000-000000000002', 'delay', 'Retraso en carretera', 'open', now(), 'manager', null, null),
   ('f9800000-0000-4000-8000-000000000002', 'other', 'Resuelta', 'resolved', now(), 'manager', 'Listo', now());
@@ -267,8 +272,8 @@ select ok(
 -- Money: only the principal
 select is(tests.stat(1, 1, 'billed_cents'), '1000000', 'the principal reads what the client has been billed');
 select is(tests.stat(1, 1, 'pending_cents'), '1000000', 'and what it still owes');
-select is(tests.stat(1, 2, 'billed_cents'), '880000', 'and what the carrier is owed net (not the commission nor the margin)');
-select is(tests.stat(1, 2, 'pending_cents'), '880000', 'and what is pending for it');
+select is(tests.stat(1, 2, 'billed_cents'), '858000', 'and what the carrier is owed net of the approved quick-pay fee (not the commission nor the margin)');
+select is(tests.stat(1, 2, 'pending_cents'), '858000', 'and what is pending for it');
 select is(tests.stat(2, 1, 'billed_cents'), null, 'an employee reads no billed amount');
 select is(tests.stat(2, 1, 'pending_cents'), null, 'nor pending amount');
 select is(tests.stat(2, 2, 'billed_cents'), null, 'of a carrier either');
@@ -349,6 +354,18 @@ select is(
 select is(
   (tests.run(2, format('select public.logistics_directory_company(%L)', tests.cid(2)))::jsonb -> 'documents' -> 0 ->> 'expired'),
   'true', 'a document past its date says so'
+);
+select is(
+  (tests.run(2, format('select public.logistics_directory_company(%L)', tests.cid(2)))::jsonb ->> 'fleet_total'), '2',
+  'the file says how many units there are in all'
+);
+select is(
+  tests.run(1, 'select count(*) from public.logistics_directory_list(p_search => ''L8TEST'', p_limit => 1)')::integer, 1,
+  'a page of one row has one row'
+);
+select is(
+  tests.run(1, 'select total_count from public.logistics_directory_list(p_search => ''L8TEST'', p_limit => 1)')::integer, 3,
+  'and still knows the total'
 );
 select throws_ok(
   $$ select tests.run(1, format('select public.logistics_directory_company(%L)', gen_random_uuid())) $$,

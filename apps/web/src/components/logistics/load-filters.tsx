@@ -5,7 +5,11 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
-import { NO_RESPONSIBLE, type LogisticsLoadFilters } from '@/lib/logistics/load-filters';
+import {
+  logisticsLoadFilterParams,
+  NO_RESPONSIBLE,
+  type LogisticsLoadFilters,
+} from '@/lib/logistics/load-filters';
 import { paths } from '@/lib/routing';
 
 const c = logisticsLoadsCopy.filters;
@@ -29,6 +33,8 @@ export function LoadFilters({
 }) {
   return (
     <form
+      // A new key per set of filters: "Quitar filtros" is a link, and the inputs, which hold their own text, would keep the old values.
+      key={JSON.stringify(logisticsLoadFilterParams(filters))}
       method="get"
       action={paths.logisticsLoads}
       aria-label={c.label}

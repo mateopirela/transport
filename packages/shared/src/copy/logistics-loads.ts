@@ -41,7 +41,7 @@ export const logisticsLoadsCopy = {
   noView: {
     title: 'No puedes ver las cargas',
     description:
-      'Tu cuenta no tiene el permiso para ver cargas. Pídeselo al principal de Logística.',
+      'Para elegir una carga y trabajar con ella hace falta el permiso para ver cargas. Pídeselo al principal de Logística.',
   },
   readOnly: 'Tu permiso solo te deja ver esta carga.',
   cancel: {

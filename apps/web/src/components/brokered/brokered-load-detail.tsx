@@ -128,6 +128,7 @@ export function BrokeredLoadDetail({
   shipperHref,
   loadHref,
   readOnly = false,
+  showMargin = true,
   notice,
   railActions,
 }: {
@@ -140,6 +141,8 @@ export function BrokeredLoadDetail({
   loadHref?: string;
   /** An employee reads the load but quotes and answers offers only through the principal (L4). */
   readOnly?: boolean;
+  /** The margin is a figure of the platform: Logística shows it to the principal and to margin.view (§1.2). */
+  showMargin?: boolean;
   /** What the top of the page says before anything else (the quote the client rejected, L4). */
   notice?: React.ReactNode;
   /** The destructive actions of the rail (cancel, L4). */
@@ -149,7 +152,7 @@ export function BrokeredLoadDetail({
   const quotable =
     !readOnly && (stage === 'toQuote' || stage === 'waitingClient' || stage === 'published');
   const margin =
-    row.client_price_cents !== null && row.agreed_price_cents !== null
+    showMargin && row.client_price_cents !== null && row.agreed_price_cents !== null
       ? brokeredMarginCents(row.client_price_cents, row.agreed_price_cents)
       : null;
   const { offers, trip } = details;

@@ -67,6 +67,7 @@ export default async function LogisticsLoadPage({ params }: PageProps<'/logistic
         back={{ href: paths.logisticsLoads, label: waveWWebCopy.logistics.back }}
         eyebrow={c.area}
         readOnly={!access.principal}
+        showMargin={access.principal || access.permissions.includes('margin.view')}
         notice={
           <>
             {rejected && (

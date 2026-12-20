@@ -1,0 +1,263 @@
+import {
+  companyTypeLabels,
+  directoryCompliance,
+  formatDate,
+  logisticsDirectoryCopy,
+  unitTypeLabels,
+  uuidField,
+  vehicleKindLabels,
+  type UnitType,
+  type VehicleKind,
+} from '@transport/shared';
+import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+
+import { BackLink } from '@/components/page-section';
+import { KpiGrid, KpiTile } from '@/components/ui/kpi-tile';
+import { Notice } from '@/components/ui/notice';
+import { PageHeader } from '@/components/ui/page-header';
+import { Panel } from '@/components/ui/panel';
+import { Pill } from '@/components/ui/pill';
+import { Table, TableCell, TableRow } from '@/components/ui/table';
+import { StatusBadge } from '@/components/verification';
+import { logisticsContext } from '@/lib/logistics/context';
+import { getDirectoryProfile } from '@/lib/logistics/directory';
+import { logisticsDirectoryCompanyPath, paths } from '@/lib/routing';
+
+const c = logisticsDirectoryCopy;
+const p = c.profile;
+
+export const metadata: Metadata = { title: c.title };
+
+function Fact({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="space-y-0.5">
+      <dt className="text-label text-text-dim">{label}</dt>
+      <dd className="text-subhead break-words text-text">{children}</dd>
+    </div>
+  );
+}
+
+/**
+ * The file of a client or a carrier (L8): its data, its numbers, its usual
+ * routes, its fleet and the state of its documents, without the files. It
+ * reads one RPC that checks the caller in Postgres and audits the consult.
+ */
+export default async function LogisticsDirectoryCompanyPage({
+  params,
+}: PageProps<'/logistica/directorio/[id]'>) {
+  const { id } = await params;
+  const companyId = uuidField.safeParse(id);
+  if (!companyId.success) notFound();
+  const { supabase } = await logisticsContext(logisticsDirectoryCompanyPath(companyId.data), [
+    'directory',
+  ]);
+  const profile = await getDirectoryProfile(supabase, companyId.data);
+  if (!profile) notFound();
+  const { company, stats } = profile;
+  const isCarrier = company.type === 'carrier';
+  const compliance = directoryCompliance(stats);
+  const taxpayer = company.taxpayerType
+    ? (p.taxpayerTypes[company.taxpayerType as keyof typeof p.taxpayerTypes] ?? null)
+    : null;
+
+  return (
+    <>
+      <BackLink href={paths.logisticsDirectory}>{p.back}</BackLink>
+      <PageHeader
+        title={company.legalName}
+        description={`${companyTypeLabels[company.type]} · ${company.rfc}`}
+        status={<StatusBadge state={company.status} kind="verification" />}
+      />
+      <p className="-mt-4 mb-6 text-footnote text-text-dim">{p.audited}</p>
+
+      <div className="space-y-6">
+        <KpiGrid>
+          <KpiTile
+            label={p.kpis.trips}
+            value={stats.tripsTotal}
+            hint={p.kpis.tripsHint(stats.tripsCompleted, stats.tripsCancelled)}
+          />
+          <KpiTile label={p.kpis.routes} value={stats.routesCount} />
+          <KpiTile
+            label={p.kpis.incidents}
+            value={stats.incidentsTotal}
+            hint={p.kpis.incidentsHint(stats.incidentsOpen)}
+            attention={stats.incidentsOpen > 0}
+          />
+          <KpiTile
+            label={p.kpis.lastTrip}
+            value={stats.lastTripAt ? formatDate(stats.lastTripAt) : p.kpis.noTrips}
+          />
+        </KpiGrid>
+
+        {stats.billedCents !== null && stats.pendingCents !== null && (
+          <KpiGrid>
+            <KpiTile
+              label={isCarrier ? p.kpis.billedCarrier : p.kpis.billedClient}
+              cents={stats.billedCents}
+              hint={p.kpis.moneyOnlyPrincipal}
+            />
+            <KpiTile
+              label={isCarrier ? p.kpis.pendingCarrier : p.kpis.pendingClient}
+              cents={stats.pendingCents}
+              hint={p.kpis.moneyOnlyPrincipal}
+            />
+          </KpiGrid>
+        )}
+
+        <Panel title={p.company}>
+          <dl className="grid gap-x-8 gap-y-4 p-5 sm:grid-cols-2">
+            <Fact label={p.fields.rfc}>{company.rfc}</Fact>
+            {taxpayer && <Fact label={p.fields.taxpayer}>{taxpayer}</Fact>}
+            {company.isOwnerOperator && <Fact label={p.fields.ownerOperator}>✓</Fact>}
+            {company.legalRepresentativeName && (
+              <Fact label={p.fields.representative}>{company.legalRepresentativeName}</Fact>
+            )}
+            {company.contactName && <Fact label={p.fields.contact}>{company.contactName}</Fact>}
+            {company.contactEmail && <Fact label={p.fields.email}>{company.contactEmail}</Fact>}
+            {company.contactPhone && <Fact label={p.fields.phone}>{company.contactPhone}</Fact>}
+            {company.address && <Fact label={p.fields.address}>{company.address}</Fact>}
+            {company.createdAt && (
+              <Fact label={p.fields.since}>{formatDate(company.createdAt)}</Fact>
+            )}
+          </dl>
+        </Panel>
+
+        <Panel title={p.routes}>
+          {profile.routes.length === 0 ? (
+            <p className="p-5 text-subhead text-text-dim">{p.routesEmpty}</p>
+          ) : (
+            <ul className="divide-y divide-separator">
+              {profile.routes.map((route) => (
+                <li
+                  key={`${route.origin}-${route.destination}`}
+                  className="flex items-center justify-between gap-4 px-5 py-3 text-subhead"
+                >
+                  <span className="min-w-0 truncate font-semibold text-text">
+                    {route.origin} → {route.destination}
+                  </span>
+                  <span className="shrink-0 text-text-dim tabular-nums">
+                    {p.routeTrips(route.trips)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+
+        {isCarrier && (
+          <Panel title={p.fleet}>
+            {profile.fleet.length === 0 ? (
+              <p className="p-5 text-subhead text-text-dim">{p.fleetEmpty}</p>
+            ) : (
+              <Table
+                cards
+                className="border-0"
+                headers={[
+                  p.fleetColumns.plate,
+                  p.fleetColumns.unit,
+                  { label: p.fleetColumns.capacity, align: 'right' },
+                  p.fleetColumns.availability,
+                  p.fleetColumns.documents,
+                ]}
+              >
+                {profile.fleet.map((unit) => (
+                  <TableRow key={unit.id}>
+                    <TableCell primary>
+                      {unit.plate}
+                      {unit.fleetNumber && (
+                        <span className="ml-2 text-footnote font-normal text-text-dim">
+                          {unit.fleetNumber}
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell label={p.fleetColumns.unit}>
+                      {[
+                        unit.unitType ? unitTypeLabels[unit.unitType as UnitType] : null,
+                        unit.kind ? vehicleKindLabels[unit.kind as VehicleKind] : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ') || c.none}
+                    </TableCell>
+                    <TableCell label={p.fleetColumns.capacity} numeric>
+                      {unit.capacityKg ? `${unit.capacityKg.toLocaleString('es-MX')} kg` : c.none}
+                    </TableCell>
+                    <TableCell label={p.fleetColumns.availability}>
+                      {unit.availableCity
+                        ? p.available(unit.availableCity, unit.availableState)
+                        : p.notAvailable}
+                    </TableCell>
+                    <TableCell label={p.fleetColumns.documents}>
+                      {unit.missingDocuments > 0 ? (
+                        <Pill tone="pending">{p.unitDocsMissing(unit.missingDocuments)}</Pill>
+                      ) : (
+                        p.unitDocsOk
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </Table>
+            )}
+          </Panel>
+        )}
+
+        <Panel title={p.compliance}>
+          <div className="space-y-4 p-5">
+            <p className="text-subhead text-text">
+              {compliance
+                ? `${compliance.percent} % · ${p.complianceLine(compliance.met, compliance.required)}`
+                : p.noRequirements}
+            </p>
+            {profile.missingDocuments.length > 0 && (
+              <p className="text-subhead text-text-dim">
+                {p.missing}: {profile.missingDocuments.join(', ')}.
+              </p>
+            )}
+            {stats.documentsExpired > 0 && (
+              <Notice tone="attention">{p.expiredNotice(stats.documentsExpired)}</Notice>
+            )}
+          </div>
+          {profile.documents.length === 0 ? (
+            <p className="border-t px-5 py-4 text-subhead text-text-dim">{p.documentsEmpty}</p>
+          ) : (
+            <Table
+              cards
+              className="border-0 border-t"
+              headers={[
+                p.documentColumns.document,
+                p.documentColumns.owner,
+                p.documentColumns.status,
+                p.documentColumns.expires,
+              ]}
+            >
+              {profile.documents.map((doc) => (
+                <TableRow key={doc.id}>
+                  <TableCell primary>{doc.requirement}</TableCell>
+                  <TableCell label={p.documentColumns.owner}>
+                    {p.owners[doc.ownerType]}
+                    {doc.ownerLabel ? ` · ${doc.ownerLabel}` : ''}
+                  </TableCell>
+                  <TableCell label={p.documentColumns.status}>
+                    {doc.expired ? (
+                      <Pill tone="problem">{p.expired}</Pill>
+                    ) : (
+                      <StatusBadge state={doc.status} kind="verification" />
+                    )}
+                  </TableCell>
+                  <TableCell
+                    label={p.documentColumns.expires}
+                    className="whitespace-nowrap tabular-nums"
+                  >
+                    {doc.expiresAt ? formatDate(doc.expiresAt) : c.none}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </Table>
+          )}
+          <p className="border-t px-5 py-3 text-footnote text-text-dim">{p.filesNote}</p>
+        </Panel>
+      </div>
+    </>
+  );
+}

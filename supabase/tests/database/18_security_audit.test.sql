@@ -308,6 +308,10 @@ select set_eq(
     -- loads.view reads the list, the facts and the offers.
     'reject_brokered_quote', 'logistics_cancel_load', 'logistics_loads', 'logistics_load_facts',
     'logistics_load_offers',
+    -- Directorio (L8, 103_logistics_directory): the principal or an employee with
+    -- directory.view reads the companies with their numbers and a file, audited;
+    -- the numbers of a company are internal (granted to nobody).
+    'logistics_directory_list', 'logistics_directory_company',
     -- Person type of a company (X4, 93_admin_taxpayer_type): admins only, audited.
     'admin_set_company_taxpayer_type',
     -- Quick pay (I4): the carrier staff read the fee and request it; the

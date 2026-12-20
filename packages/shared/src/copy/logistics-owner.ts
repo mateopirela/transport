@@ -64,6 +64,12 @@ export const logisticsOwnerCopy = {
       load_responsibles: 'el responsable de una carga',
       logistics_staff: 'un empleado del equipo',
       logistics_permissions: 'los permisos de un empleado',
+      directory_views: 'el Directorio',
+    } as const,
+    directoryView: {
+      list: 'Consultó la lista del Directorio',
+      profile: 'Consultó la ficha de una empresa',
+      other: 'Consultó el Directorio',
     } as const,
     otherSubject: 'un registro',
     cancelled: (subject: 'loads' | 'trips') =>

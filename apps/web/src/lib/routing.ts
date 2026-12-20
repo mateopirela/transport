@@ -147,6 +147,10 @@ export const logisticsTripFileHref = (kind: 'evidencia' | 'documentos', path: st
 /** Equipo (L2): the permissions and the access of one employee. */
 export const logisticsTeamMemberPath = (userId: string) => `${LOGISTICS_PATH}/equipo/${userId}`;
 
+/** Directorio (L8): the file of one client or carrier. */
+export const logisticsDirectoryCompanyPath = (companyId: string) =>
+  `${LOGISTICS_PATH}/directorio/${companyId}`;
+
 /** Logística (L3): what one employee did, inside Equipo; only the principal opens it. */
 export const logisticsEmployeeActivityPath = (userId: string) =>
   `${LOGISTICS_PATH}/equipo/${userId}/actividad`;

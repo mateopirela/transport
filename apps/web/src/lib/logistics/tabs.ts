@@ -23,6 +23,7 @@ export const BUILT_LOGISTICS_TABS: readonly LogisticsTab[] = [
   'loads',
   'trips',
   'finance',
+  'directory',
   'team',
   'notifications',
 ];

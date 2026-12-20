@@ -79,6 +79,7 @@ export const LOGISTICS_ACTIVITY_SUBJECTS = [
   'load_responsibles',
   'logistics_staff',
   'logistics_permissions',
+  'directory_views',
 ] as const;
 export type LogisticsActivitySubject = (typeof LOGISTICS_ACTIVITY_SUBJECTS)[number];
 

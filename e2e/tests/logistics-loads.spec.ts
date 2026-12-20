@@ -184,7 +184,10 @@ test('Cargas filters the loads of the clients', async ({ page }) => {
     await page.getByRole('button', { name: l.filters.apply }).click();
     await expect(page).toHaveURL(/etapa=published/u);
     await expect(page).toHaveURL(/origen=Apodaca/u);
-    await page.getByRole('link', { name: l.filters.clear }).click();
+    await page
+      .getByRole('form', { name: l.filters.label })
+      .getByRole('link', { name: l.filters.clear })
+      .click();
     await expect(page).toHaveURL(/\/logistica\/cargas\?etapa=published$/u);
   });
 

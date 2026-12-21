@@ -169,4 +169,23 @@ describe('notification email', () => {
       '/logistica/finanzas',
     );
   });
+
+  it('opens Pagos por autorizar from the email of a quick pay request (M1)', () => {
+    expect(notificationWebPath('logistics', { tripId: LOAD }, 'quick_pay_requested')).toBe(
+      '/logistica/finanzas?vista=pagos',
+    );
+    const email = notificationEmail(
+      'quick_pay_requested',
+      { tripId: LOAD },
+      {
+        role: 'logistics',
+        siteUrl: SITE,
+      },
+    );
+    expect(email.text).toContain(`${SITE}/logistica/finanzas?vista=pagos`);
+    // The admin keeps his reconciliation.
+    expect(notificationWebPath('admin', { ledgerId: LOAD }, 'quick_pay_requested')).toBe(
+      '/admin/flete',
+    );
+  });
 });

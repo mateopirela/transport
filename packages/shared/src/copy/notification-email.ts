@@ -110,6 +110,8 @@ export function notificationWebPath(
       return `${LOGISTICS_PATH}/directorio/${documentCompanyId}`;
     }
     if (type === 'freight_overdue') return `${LOGISTICS_PATH}/finanzas`;
+    // M1: a quick pay request opens "Pagos por autorizar", where the principal decides it.
+    if (type === 'quick_pay_requested') return `${LOGISTICS_PATH}/finanzas?vista=pagos`;
     return LOGISTICS_PATH;
   }
   const tripId = uuid(data, 'tripId');

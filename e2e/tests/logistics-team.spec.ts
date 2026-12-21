@@ -3,6 +3,7 @@ import {
   authCopy,
   legalCopy,
   logisticsCopy,
+  logisticsHomeCopy,
   notificationsInboxCopy,
   secondFactorCopy,
 } from '@transport/shared';
@@ -126,6 +127,18 @@ test('the principal invites an employee, gives permissions and deactivates them'
 
   await test.step('the employee sees three tabs and the server refuses the others', async () => {
     await newbie.goto('/logistica');
+    // Inicio (L12): the board draws only what their keys read, and no finance.
+    await expect(
+      newbie.getByRole('link', {
+        name: new RegExp(logisticsHomeCopy.tiles.activeTrips.label, 'u'),
+      }),
+    ).toBeVisible();
+    await expect(
+      newbie.getByRole('link', { name: new RegExp(logisticsHomeCopy.tiles.toQuote.label, 'u') }),
+    ).toHaveCount(0);
+    await expect(
+      newbie.getByRole('link', { name: new RegExp(logisticsHomeCopy.tiles.revenue.label, 'u') }),
+    ).toHaveCount(0);
     await expect(
       newbie.getByRole('link', { name: new RegExp(`^${t.home}`, 'u') }).first(),
     ).toBeVisible();

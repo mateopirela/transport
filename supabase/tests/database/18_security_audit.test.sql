@@ -315,6 +315,8 @@ select set_eq(
     -- Camiones disponibles (L6, 105_logistics_available_trucks): the principal or an employee with
     -- loads.view reads the units the carriers marked as free, without private fleet data.
     'logistics_available_trucks',
+    -- Inicio (L12, 106_logistics_home): the board's counts and urgent loads, each by key.
+    'logistics_home_allowed', 'logistics_home', 'logistics_home_urgent_loads',
     -- Person type of a company (X4, 93_admin_taxpayer_type): admins only, audited.
     'admin_set_company_taxpayer_type',
     -- Quick pay (I4): the carrier staff read the fee and request it; the

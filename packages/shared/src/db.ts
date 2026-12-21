@@ -1545,6 +1545,8 @@ export interface Database {
           load_id: string;
           quoted_at: string | null;
           quoted_by: string | null;
+          rejected_at: string | null;
+          rejection_reason: string | null;
           shipper_company_id: string;
           status: Database['public']['Enums']['brokered_quote_status'];
           target_price_cents: number | null;
@@ -1561,6 +1563,8 @@ export interface Database {
           load_id: string;
           quoted_at?: string | null;
           quoted_by?: string | null;
+          rejected_at?: string | null;
+          rejection_reason?: string | null;
           shipper_company_id: string;
           status?: Database['public']['Enums']['brokered_quote_status'];
           target_price_cents?: number | null;
@@ -1576,6 +1580,8 @@ export interface Database {
           load_id?: string;
           quoted_at?: string | null;
           quoted_by?: string | null;
+          rejected_at?: string | null;
+          rejection_reason?: string | null;
           shipper_company_id?: string;
           status?: Database['public']['Enums']['brokered_quote_status'];
           target_price_cents?: number | null;
@@ -5873,6 +5879,7 @@ export interface Database {
           user_id: string;
         }[];
       };
+      logistics_cancel_load: { Args: { p_load_id: string; p_reason: string }; Returns: undefined };
       logistics_cancel_trip: {
         Args: {
           p_notes: string;
@@ -5994,6 +6001,87 @@ export interface Database {
           total_count: number;
           trip_id: string;
           trip_status: Database['public']['Enums']['trip_status'];
+        }[];
+      };
+      logistics_load_facts: {
+        Args: { p_load_id: string };
+        Returns: {
+          cancellation_reason: string;
+          cargo_type: Database['public']['Enums']['cargo_type'];
+          delivery_window_end: string;
+          delivery_window_start: string;
+          description: string;
+          destination_address: string;
+          destination_city: string;
+          destination_state: string;
+          id: string;
+          notes: string;
+          origin_address: string;
+          origin_city: string;
+          origin_state: string;
+          pickup_window_end: string;
+          pickup_window_start: string;
+          special_requirements: Database['public']['Enums']['special_requirement'][];
+          trip_carrier_name: string;
+          trip_delivered_at: string;
+          trip_estimated_unload_end_at: string;
+          trip_id: string;
+          trip_status: Database['public']['Enums']['trip_status'];
+          unit_type: Database['public']['Enums']['unit_type'];
+          volume_m3: number;
+          weight_kg: number;
+        }[];
+      };
+      logistics_load_offers: {
+        Args: { p_load_id: string };
+        Returns: {
+          amount_cents: number;
+          carrier_company_id: string;
+          carrier_name: string;
+          conditions: string;
+          created_at: string;
+          id: string;
+          side: Database['public']['Enums']['offer_side'];
+          status: Database['public']['Enums']['offer_status'];
+          unit_type: Database['public']['Enums']['unit_type'];
+          vehicle_id: string;
+        }[];
+      };
+      logistics_loads: {
+        Args: {
+          p_destination?: string;
+          p_limit?: number;
+          p_load_id?: string;
+          p_load_statuses?: Database['public']['Enums']['load_status'][];
+          p_offset?: number;
+          p_origin?: string;
+          p_pickup_from?: string;
+          p_pickup_to?: string;
+          p_quote_statuses?: Database['public']['Enums']['brokered_quote_status'][];
+          p_responsible_id?: string;
+          p_shipper?: string;
+          p_unassigned?: boolean;
+        };
+        Returns: {
+          agreed_price_cents: number;
+          carrier_price_cents: number;
+          client_price_cents: number;
+          destination_city: string;
+          load_id: string;
+          load_status: Database['public']['Enums']['load_status'];
+          origin_city: string;
+          pending_offers: number;
+          pickup_window_end: string;
+          pickup_window_start: string;
+          quote_status: Database['public']['Enums']['brokered_quote_status'];
+          rejected_at: string;
+          rejection_reason: string;
+          requested_at: string;
+          responsible_id: string;
+          shipper_company_id: string;
+          shipper_name: string;
+          target_price_cents: number;
+          total_count: number;
         }[];
       };
       logistics_payment_inbox: {
@@ -6457,6 +6545,10 @@ export interface Database {
         Returns: undefined;
       };
       registration_business_unit_names: { Args: { p_units: Json }; Returns: string[] };
+      reject_brokered_quote: {
+        Args: { p_client_price_cents: number; p_load_id: string; p_reason?: string };
+        Returns: undefined;
+      };
       reject_offer: { Args: { p_offer_id: string; p_reason?: string }; Returns: undefined };
       release_vehicle: {
         Args: {
@@ -7074,7 +7166,7 @@ export interface Database {
     };
     Enums: {
       availability_source: 'manual' | 'trip_estimate' | 'release';
-      brokered_quote_status: 'requested' | 'quoted' | 'approved';
+      brokered_quote_status: 'requested' | 'quoted' | 'approved' | 'rejected';
       cargo_type:
         | 'general'
         | 'palletized'
@@ -7158,7 +7250,8 @@ export interface Database {
         | 'trip_route_resumed'
         | 'brokered_quote_approved'
         | 'trip_confirmed_logistics'
-        | 'incident_reported';
+        | 'incident_reported'
+        | 'brokered_quote_rejected';
       offer_side: 'shipper' | 'carrier';
       offer_status: 'pending' | 'accepted' | 'rejected' | 'countered' | 'withdrawn' | 'expired';
       pipeline_status:
@@ -7398,7 +7491,7 @@ export const Constants = {
   public: {
     Enums: {
       availability_source: ['manual', 'trip_estimate', 'release'],
-      brokered_quote_status: ['requested', 'quoted', 'approved'],
+      brokered_quote_status: ['requested', 'quoted', 'approved', 'rejected'],
       cargo_type: [
         'general',
         'palletized',
@@ -7496,6 +7589,7 @@ export const Constants = {
         'brokered_quote_approved',
         'trip_confirmed_logistics',
         'incident_reported',
+        'brokered_quote_rejected',
       ],
       offer_side: ['shipper', 'carrier'],
       offer_status: ['pending', 'accepted', 'rejected', 'countered', 'withdrawn', 'expired'],

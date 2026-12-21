@@ -7,7 +7,7 @@
 -- audit_log (L-D4). Nothing is approved on its own (D10-E1, L-D5): the
 -- automatic signals only order the queue.
 --
---   * verification_status 'correction_requested' (20261231000400): a document
+--   * verification_status 'correction_requested' (20261231000600): a document
 --     the reviewer sent back with a reason. A company never takes it.
 --   * verification_reviews: the immutable history of every review (document or
 --     company), whoever made it: a trigger on documents and companies writes it,

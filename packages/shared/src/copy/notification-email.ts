@@ -103,6 +103,13 @@ export function notificationWebPath(
     }
     // L9: a company in review opens the queue of the Directorio.
     if (type === 'verification_pending') return `${LOGISTICS_PATH}/directorio/verificacion`;
+    // L13: a document about to expire opens the file of its company; an overdue
+    // payment, Finanzas.
+    const documentCompanyId = uuid(data, 'companyId');
+    if (type === 'document_expiring' && documentCompanyId) {
+      return `${LOGISTICS_PATH}/directorio/${documentCompanyId}`;
+    }
+    if (type === 'freight_overdue') return `${LOGISTICS_PATH}/finanzas`;
     return LOGISTICS_PATH;
   }
   const tripId = uuid(data, 'tripId');

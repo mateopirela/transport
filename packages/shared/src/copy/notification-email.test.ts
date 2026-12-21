@@ -157,4 +157,16 @@ describe('notification email', () => {
     expect(email.html).toContain(`${SITE}/cuenta-en-revision`);
     expect(email.text).toContain('Motivo: <script>alert(1)</script>');
   });
+
+  it('links the transversal notices of Logística to the file of the company and to Finanzas (L13)', () => {
+    for (const role of ['logistics', 'logistics_employee'] as const) {
+      expect(notificationWebPath(role, { companyId: LOAD }, 'document_expiring')).toBe(
+        `/logistica/directorio/${LOAD}`,
+      );
+      expect(notificationWebPath(role, { companyId: 'x' }, 'document_expiring')).toBe('/logistica');
+    }
+    expect(notificationWebPath('logistics', { tripId: LOAD }, 'freight_overdue')).toBe(
+      '/logistica/finanzas',
+    );
+  });
 });

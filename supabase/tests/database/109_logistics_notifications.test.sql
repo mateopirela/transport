@@ -15,12 +15,13 @@
 --   * the dispatcher (claim_notifications) closes, without sending, the notices
 --     of an employee who lost the key or was deactivated, and still sends the
 --     others;
+--   * taking the role of principal away deletes his notices of Logística;
 --   * nobody calls the internal routing functions.
 -- freight_overdue to the principal and not to an employee: 53_freight_ledger.
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(37);
+select plan(40);
 
 create schema tests;
 grant usage on schema tests to authenticated, anon;
@@ -217,8 +218,28 @@ select is(
   'the deactivated one and the one with no key get nothing');
 
 -- ---------------------------------------------------------------------------
+-- Taking the role of principal away
+-- ---------------------------------------------------------------------------
+select tests.new_user(9, 'shipper');
+update public.profiles set role = 'admin' where id = tests.id(9);
+insert into public.notifications (user_id, type, data) values (tests.id(1), 'freight_overdue', '{}'::jsonb);
+select tests.run(9, format('select public.admin_set_logistics(%L, false)', tests.id(1))::text);
+select is(
+  (select count(*)::integer from public.notifications
+   where user_id = tests.id(1) and type in ('document_expiring', 'freight_overdue', 'brokered_load_requested')),
+  0, 'when the admin takes the role away, the former principal keeps none of the notices of Logística');
+
+-- ---------------------------------------------------------------------------
 -- Internal functions
 -- ---------------------------------------------------------------------------
+select set_config('request.jwt.claims', '', true);
+select throws_ok(
+  format('select public.logistics_notice_allowed(%L, %L)', tests.id(2), 'document_expiring'),
+  '42501', 'logistics_notice_allowed answers only about the caller',
+  'the helper refuses to answer about another person unless it is the dispatcher');
+select is(
+  (select public.logistics_notice_perm('document_expiring')), 'directory.view',
+  'and the routing table stays readable');
 select ok(
   not has_function_privilege('authenticated', 'public.logistics_notice_allowed(uuid, public.notification_type)', 'execute')
   and not has_function_privilege('anon', 'public.logistics_notice_allowed(uuid, public.notification_type)', 'execute')

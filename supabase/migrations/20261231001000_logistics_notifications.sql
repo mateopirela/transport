@@ -62,12 +62,18 @@ grant execute on function public.logistics_notice_perm(public.notification_type)
 -- another person's permissions.
 create function public.logistics_notice_allowed(p_user_id uuid, p_type public.notification_type)
 returns boolean
-language sql
+language plpgsql
 stable
 security definer
 set search_path = ''
 as $$
-  select exists (
+begin
+  -- Only about oneself (the policy) or from the dispatcher (the service role);
+  -- no API role has the grant either.
+  if p_user_id is distinct from (select auth.uid()) and (select auth.role()) is distinct from 'service_role' then
+    raise exception 'logistics_notice_allowed answers only about the caller' using errcode = '42501';
+  end if;
+  return exists (
     select 1
     from public.logistics_staff s
     join public.profiles p on p.id = s.user_id and p.role = 'logistics_employee'
@@ -82,6 +88,7 @@ as $$
         )
       )
   );
+end;
 $$;
 
 revoke all on function public.logistics_notice_allowed(uuid, public.notification_type)
@@ -301,6 +308,75 @@ begin
   end loop;
 
   return cardinality(v_overdue) + cardinality(v_held);
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Taking the role of principal away also takes the notices of Logística that
+-- were written for him (company files, payments, trips, margins, reviews): the
+-- account may join a company next. Same as 20261211000200_logistics.sql, except
+-- for the notices it deletes.
+-- ---------------------------------------------------------------------------
+create or replace function public.admin_set_logistics(p_user_id uuid, p_on boolean)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_profile public.profiles%rowtype;
+  v_role public.user_role;
+begin
+  if not public.is_admin() then
+    raise exception 'only admins set the logistics role' using errcode = '42501';
+  end if;
+  if p_on is null then
+    raise exception 'p_on is required' using errcode = '22023';
+  end if;
+  select * into v_profile from public.profiles where id = p_user_id for update;
+  if not found then
+    raise exception 'user not found' using errcode = 'P0002';
+  end if;
+  if p_on = (v_profile.role = 'logistics') then
+    return;
+  end if;
+
+  if p_on then
+    if v_profile.role not in ('shipper', 'manager', 'coordinator') then
+      raise exception 'role % cannot be logistics', v_profile.role
+        using errcode = '55000', detail = 'logistics_role_not_allowed';
+    end if;
+    if v_profile.company_id is not null
+       or exists (select 1 from public.operators o where o.profile_id = v_profile.id) then
+      raise exception 'logistics is only for an account without a company'
+        using errcode = '55000', detail = 'logistics_has_company';
+    end if;
+    v_role := 'logistics';
+    update public.profiles set role = v_role, role_before_logistics = v_profile.role where id = v_profile.id;
+  else
+    v_role := v_profile.role_before_logistics;
+    update public.profiles set role = v_role, role_before_logistics = null where id = v_profile.id;
+    -- The account may register or join a company next: it does not keep the
+    -- notices with the clients' prices, the carriers' offers, the files of other
+    -- companies or the payments (L13 adds the last two and the trip, margin and
+    -- review notices).
+    delete from public.notifications n
+    where n.user_id = v_profile.id
+      and (
+        n.type::text in (
+          'brokered_load_requested', 'brokered_quote_approved', 'brokered_quote_rejected',
+          'trip_confirmed_logistics', 'incident_reported', 'margin_approval_requested',
+          'margin_approval_decided', 'verification_pending', 'freight_overdue'
+        )
+        or n.data ->> 'brokered' = 'true'
+        or n.data ->> 'logistics' = 'true'
+      );
+  end if;
+
+  insert into public.audit_log (actor_id, action, table_name, record_id, old_data, new_data)
+  values ((select auth.uid()), 'update', 'profiles', v_profile.id,
+          jsonb_build_object('id', v_profile.id, 'role', v_profile.role),
+          jsonb_build_object('id', v_profile.id, 'role', v_role));
 end;
 $$;
 

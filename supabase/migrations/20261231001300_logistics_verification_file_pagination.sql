@@ -43,8 +43,9 @@ as $$
 declare
   v_uid uuid := (select auth.uid());
   v_type public.company_type;
-  v_offset integer := p_offset;
-  v_position bigint;
+  v_offset integer;
+  v_found boolean;
+  v_total bigint;
   v_items jsonb;
 begin
   if v_uid is null then
@@ -68,62 +69,62 @@ begin
   perform public.logistics_directory_record_view(v_uid, 'verification_company', p_company_id,
                                                  jsonb_build_object('kind', v_type));
 
-  -- The 0-based position of the target among the documents of this company only.
-  if p_document_id is not null then
-    select t.pos into v_position
-    from (
-      select dc.id,
-             row_number() over (
-               order by (dc.status = 'pending_review') desc, dc.owner_type, r.sort_order,
-                        dc.created_at desc, dc.id
-             ) - 1 as pos
-      from public.documents dc
-      join public.document_requirements r on r.id = dc.requirement_id
-      where dc.company_id = p_company_id and dc.archived_at is null
-    ) t
-    where t.id = p_document_id;
-    if v_position is not null then
-      v_offset := (v_position / p_limit)::integer * p_limit;
-    end if;
-  end if;
-
-  select coalesce(jsonb_agg(jsonb_build_object(
-    'id', q.id,
-    'requirement_code', q.code,
-    'requirement_name', q.name,
-    'requires_expiry', q.requires_expiry,
-    'owner_type', q.owner_type,
-    'owner_label', case q.owner_type
-      when 'vehicle' then (select v.plate from public.vehicles v where v.id = q.owner_id)
-      when 'operator' then (select op.full_name from public.operators op where op.id = q.owner_id)
-    end,
-    'status', q.status,
-    'review_notes', q.review_notes,
-    'review_source', q.review_source,
-    'expires_at', q.expires_at,
-    'submitted_at', q.created_at,
-    'file_name', q.file_name,
-    'ine_qr_url', q.ine_qr_url,
-    'csf_qr_url', q.csf_qr_url
-  ) order by (q.status = 'pending_review') desc, q.owner_type, q.sort_order, q.created_at desc, q.id), '[]'::jsonb)
-  into v_items
-  from (
-    select dc.id, r.code, r.name, r.requires_expiry, r.sort_order, dc.owner_type, dc.owner_id,
-           dc.status, dc.review_notes, dc.review_source, dc.expires_at, dc.created_at,
-           dc.file_name, dc.ine_qr_url, dc.csf_qr_url
+  -- One statement, so one snapshot: the rank of every document of this company, the
+  -- 0-based position of the target among them (this company only), the start of the page
+  -- that holds it (else p_offset) and the rows of that page all come from the same rows,
+  -- even if another reviewer decides a document meanwhile.
+  with ranked as (
+    select dc.id, r.code, r.name, r.requires_expiry, dc.owner_type, dc.owner_id, dc.status,
+           dc.review_notes, dc.review_source, dc.expires_at, dc.created_at, dc.file_name,
+           dc.ine_qr_url, dc.csf_qr_url,
+           row_number() over (
+             order by (dc.status = 'pending_review') desc, dc.owner_type, r.sort_order,
+                      dc.created_at desc, dc.id
+           ) - 1 as pos
     from public.documents dc
     join public.document_requirements r on r.id = dc.requirement_id
     where dc.company_id = p_company_id and dc.archived_at is null
-    order by (dc.status = 'pending_review') desc, dc.owner_type, r.sort_order, dc.created_at desc, dc.id
-    limit p_limit offset v_offset
-  ) q;
+  ),
+  target as (
+    select t.pos from ranked t where t.id = p_document_id
+  ),
+  win as (
+    select coalesce((select (t.pos / p_limit) * p_limit from target t), p_offset)::integer as off
+  )
+  select coalesce((
+           select jsonb_agg(jsonb_build_object(
+             'id', q.id,
+             'requirement_code', q.code,
+             'requirement_name', q.name,
+             'requires_expiry', q.requires_expiry,
+             'owner_type', q.owner_type,
+             'owner_label', case q.owner_type
+               when 'vehicle' then (select v.plate from public.vehicles v where v.id = q.owner_id)
+               when 'operator' then (select op.full_name from public.operators op where op.id = q.owner_id)
+             end,
+             'status', q.status,
+             'review_notes', q.review_notes,
+             'review_source', q.review_source,
+             'expires_at', q.expires_at,
+             'submitted_at', q.created_at,
+             'file_name', q.file_name,
+             'ine_qr_url', q.ine_qr_url,
+             'csf_qr_url', q.csf_qr_url
+           ) order by q.pos)
+           from ranked q where q.pos >= w.off and q.pos < w.off + p_limit
+         ), '[]'::jsonb),
+         w.off,
+         exists (select 1 from target),
+         (select count(*) from ranked)
+  into v_items, v_offset, v_found, v_total
+  from win w;
 
   return jsonb_build_object(
     'items', v_items,
-    'total', (select count(*) from public.documents d where d.company_id = p_company_id and d.archived_at is null),
+    'total', v_total,
     'limit', p_limit,
     'offset', v_offset,
-    'target_found', v_position is not null
+    'target_found', v_found
   );
 end;
 $$;

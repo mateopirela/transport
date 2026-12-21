@@ -75,11 +75,15 @@ export default async function LogisticsDirectoryCompanyPage({
   // names the document (`doc`) and the database finds its page.
   const reviewParams = parseVerificationFileParams(query);
   const canVerify = canVerifyDirectory(access);
-  const [profile, verification, reviewDocuments] = await Promise.all([
+  const [profile, verification] = await Promise.all([
     canView ? getDirectoryProfile(supabase, companyId.data) : null,
     canVerify ? getVerificationCompany(supabase, companyId.data) : null,
-    canVerify ? getVerificationDocumentsPage(supabase, companyId.data, reviewParams) : null,
   ]);
+  // After the file, not beside it: the file writes its audit row on every call and the page
+  // writes one per 10 minutes, so side by side a single visit could leave two.
+  const reviewDocuments = canVerify
+    ? await getVerificationDocumentsPage(supabase, companyId.data, reviewParams)
+    : null;
   const filePath = logisticsDirectoryCompanyPath(companyId.data);
   const reviewHref = (current: Record<string, string | undefined>) => (n: number) =>
     `${withParams(filePath, current, { revision: n > 1 ? n : undefined, doc: undefined })}#revision`;
@@ -118,6 +122,9 @@ export default async function LogisticsDirectoryCompanyPage({
   const current = {
     unidades: pages.fleet > 1 ? String(pages.fleet) : undefined,
     documentos: pages.documents > 1 ? String(pages.documents) : undefined,
+    // The page of the review documents the reviewer is on (also when `doc` chose it).
+    revision:
+      reviewDocuments && reviewDocuments.page > 1 ? String(reviewDocuments.page) : undefined,
   };
   const isCarrier = company.type === 'carrier';
   const compliance = directoryCompliance(stats);

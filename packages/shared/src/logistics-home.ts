@@ -22,7 +22,7 @@ export interface LogisticsHomeFinance {
   marginBps: number | null;
 }
 
-export type LogisticsHomeGroup = 'loads' | 'trips' | 'finance';
+export type LogisticsHomeGroup = 'loads' | 'trips' | 'payments' | 'finance';
 
 export type LogisticsHomeTileKey =
   | 'toQuote'
@@ -30,6 +30,7 @@ export type LogisticsHomeTileKey =
   | 'pendingOffers'
   | 'activeTrips'
   | 'openIncidents'
+  | 'pendingPayments'
   | 'revenue'
   | 'margin';
 
@@ -54,6 +55,11 @@ export function logisticsHomeTiles(input: {
   principal: boolean;
   counts: LogisticsHomeCounts;
   finance: LogisticsHomeFinance | null;
+  /**
+   * The quick pay requests waiting for the principal's decision (M1), or null
+   * when they were not read. Only the principal gets the tile (L-D2).
+   */
+  pendingPayments?: number | null;
 }): LogisticsHomeTile[] {
   const { counts } = input;
   const tiles: LogisticsHomeTile[] = [];
@@ -71,6 +77,9 @@ export function logisticsHomeTiles(input: {
   add('pendingOffers', 'loads', counts.pendingOffers, true);
   add('activeTrips', 'trips', counts.activeTrips, (counts.delayedTrips ?? 0) > 0);
   add('openIncidents', 'trips', counts.openIncidents, true);
+  if (input.principal && input.pendingPayments !== undefined) {
+    add('pendingPayments', 'payments', input.pendingPayments, true);
+  }
   if (input.principal && input.finance) {
     tiles.push(
       {

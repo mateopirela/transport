@@ -315,7 +315,13 @@ describe('the transversal notices of Logística (L13)', () => {
     expect(notificationHref('freight_overdue', { tripId: LOAD }, 'logistica')).toBe(
       '/logistica/finanzas',
     );
+    // M1: a quick pay request opens "Pagos por autorizar" for the principal.
+    expect(notificationHref('quick_pay_requested', { tripId: LOAD }, 'logistica')).toBe(
+      '/logistica/finanzas?vista=pagos',
+    );
     // The client's and the carrier's screens do not change.
     expect(notificationHref('freight_overdue', { tripId: LOAD })).toBe('/cliente/cartera');
+    expect(notificationHref('quick_pay_requested', { tripId: LOAD })).toBeNull();
+    expect(notificationHref('quick_pay_requested', { tripId: LOAD }, 'transportista')).toBeNull();
   });
 });

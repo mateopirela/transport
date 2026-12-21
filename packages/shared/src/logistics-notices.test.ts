@@ -45,12 +45,13 @@ describe('who of Logística hears a notice', () => {
     expect(logisticsNoticeReaches('margin_approval_decided', employee([], false))).toBe(false);
   });
 
-  it('never gives an employee the overdue payment or the margin approval to decide', () => {
+  it('never gives an employee the overdue payment, the quick pay request or the margin approval to decide', () => {
     const all = employee(['loads.view', 'trips.view', 'directory.view', 'directory.verify']);
     for (const type of LOGISTICS_PRINCIPAL_ONLY_NOTICES) {
       expect(logisticsNoticeReaches(type, all)).toBe(false);
     }
     expect(logisticsNoticeReaches('freight_overdue', all)).toBe(false);
+    expect(logisticsNoticeReaches('quick_pay_requested', all)).toBe(false);
     expect(logisticsNoticeReaches('company_approved', all)).toBe(false);
     expect(logisticsNoticeReaches('toString', all)).toBe(false);
   });

@@ -31,6 +31,10 @@ describe('financeHref', () => {
     );
   });
 
+  it('has its own address for the payments to authorize (M1)', () => {
+    expect(financeHref({ view: 'payments' })).toBe('/logistica/finanzas?vista=pagos');
+  });
+
   it('leaves out what is empty', () => {
     expect(financeHref({ year: '', client: undefined })).toBe('/logistica/finanzas');
   });
@@ -40,6 +44,7 @@ describe('address parameters', () => {
   it('reads the view, falling back to the panel', () => {
     expect(financeViewFromParam('presupuesto')).toBe('budget');
     expect(financeViewFromParam('reportes')).toBe('reports');
+    expect(financeViewFromParam('pagos')).toBe('payments');
     expect(financeViewFromParam('otra')).toBe('panel');
     expect(financeViewFromParam(undefined)).toBe('panel');
   });

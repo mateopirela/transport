@@ -42,6 +42,7 @@ export const logisticsFinanceCopy = {
     budget: 'Presupuesto',
     profitability: 'Rentabilidad',
     reports: 'Reportes',
+    payments: 'Pagos',
   },
   filters: {
     label: 'Filtros',

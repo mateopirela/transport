@@ -33,6 +33,46 @@ const finance: LogisticsHomeFinance = {
 const keys = (tiles: { key: string }[]) => tiles.map((tile) => tile.key);
 
 describe('logisticsHomeTiles', () => {
+  it('draws the payments to authorize for the principal alone, asking for attention when some wait (M1)', () => {
+    const tiles = logisticsHomeTiles({
+      principal: true,
+      counts: all,
+      finance,
+      pendingPayments: 2,
+    });
+    expect(keys(tiles)).toEqual([
+      'toQuote',
+      'quotesWaiting',
+      'pendingOffers',
+      'activeTrips',
+      'openIncidents',
+      'pendingPayments',
+      'revenue',
+      'margin',
+    ]);
+    expect(tiles.find((tile) => tile.key === 'pendingPayments')).toEqual({
+      key: 'pendingPayments',
+      group: 'payments',
+      count: 2,
+      cents: null,
+      attention: true,
+    });
+    const none0 = logisticsHomeTiles({ principal: true, counts: all, finance, pendingPayments: 0 });
+    expect(none0.find((tile) => tile.key === 'pendingPayments')?.attention).toBe(false);
+  });
+
+  it('never draws the payments tile for an employee, nor when they were not read', () => {
+    expect(
+      keys(logisticsHomeTiles({ principal: false, counts: all, finance, pendingPayments: 5 })),
+    ).not.toContain('pendingPayments');
+    expect(
+      keys(logisticsHomeTiles({ principal: true, counts: all, finance, pendingPayments: null })),
+    ).not.toContain('pendingPayments');
+    expect(keys(logisticsHomeTiles({ principal: true, counts: all, finance }))).not.toContain(
+      'pendingPayments',
+    );
+  });
+
   it('draws everything for the principal when finance exists', () => {
     expect(keys(logisticsHomeTiles({ principal: true, counts: all, finance }))).toEqual([
       'toQuote',

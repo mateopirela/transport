@@ -455,6 +455,8 @@ Migración `20261215000000_amazon_location_route.sql`, stack `TransportLocation`
 
 `pnpm audit` no cubre las Edge Functions (Deno). Su código importa el del repo y una sola dependencia remota: `npm:@sentry/deno@11.7.0` (B25). Se carga solo si hay `SENTRY_DSN`, con la versión exacta fijada y su árbol bloqueado con integridad en `supabase/functions/*/deno.lock`. Para actualizarla hay que revisar sus avisos (`npm audit` de `@sentry/deno` en esa versión, o GitHub Advisories) y regenerar los `deno.lock` en el mismo PR. Las acciones de CI están fijadas por SHA.
 
+`plist` (por `xcode` y `simple-plist`, en la configuración de Expo) se subió a 5.2.2 con un override el 2026-12-21: corrige GHSA-rwwr-mcmf-whxp (alto). Es solo ESM, y `simple-plist` lo carga con `require` gracias a Node 24.
+
 `node-forge` (por la CLI de Expo) se actualizó a 1.4.3 el 2026-11-10: corrige GHSA-86w9-cpqp-85rv, que estaba aceptado, y los avisos altos publicados después (GHSA-7wch-p9px-956x, GHSA-jc66-7q78-782g, GHSA-8hrf-8g6f-7xwp, GHSA-hqq3-7jhf-c5jx y GHSA-5x38-2vff-x55p).
 
 ## Hallazgos

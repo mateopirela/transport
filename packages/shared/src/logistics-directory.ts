@@ -25,7 +25,7 @@ export interface DirectoryFilePages {
 /**
  * The pages of the file of a company from an untrusted query string: `unidades`
  * for the fleet and `documentos` for the documents. Each is at least 1 and at
- * most 1000; anything else is the first page.
+ * most 1,000,000; anything else is the first page.
  */
 export function parseDirectoryFilePages(params: Record<string, Param>): DirectoryFilePages {
   return {

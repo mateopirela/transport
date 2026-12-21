@@ -1,8 +1,12 @@
 // Page math shared by the lists that read one page at a time from an RPC
 // (the Directorio's file and the verification queue, M2). Pure: Vitest covers it.
 
-/** The highest page a URL can ask for; anything above is cut to it. */
-export const MAX_LIST_PAGE = 1000;
+/**
+ * The highest page a URL can ask for; anything above is cut to it. High enough
+ * that every row is reachable (a million pages of 25 rows), low enough that the
+ * offset (at most 100 rows a page) stays far inside the integer the RPCs take.
+ */
+export const MAX_LIST_PAGE = 1_000_000;
 
 type Param = string | string[] | undefined;
 

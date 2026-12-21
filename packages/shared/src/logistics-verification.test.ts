@@ -552,9 +552,9 @@ describe('the pages of the queue (M2)', () => {
       documents: 1,
       companies: 1,
     });
-    expect(parseVerificationQueuePages({ documentos: ['4', '9'], empresas: '99999' })).toEqual({
+    expect(parseVerificationQueuePages({ documentos: ['4', '9'], empresas: '99999999' })).toEqual({
       documents: 4,
-      companies: 1000,
+      companies: 1_000_000,
     });
   });
 });

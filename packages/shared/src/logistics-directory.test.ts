@@ -263,9 +263,9 @@ describe('the pages of the file of a company (M2)', () => {
       fleet: 1,
       documents: 1,
     });
-    expect(parseDirectoryFilePages({ unidades: ['3', '4'], documentos: '1000000' })).toEqual({
+    expect(parseDirectoryFilePages({ unidades: ['3', '4'], documentos: '99999999' })).toEqual({
       fleet: 3,
-      documents: 1000,
+      documents: 1_000_000,
     });
   });
 

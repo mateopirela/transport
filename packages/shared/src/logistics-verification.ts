@@ -191,7 +191,7 @@ export interface VerificationQueuePages {
 
 /**
  * The pages of the queue from an untrusted query string: `documentos` and
- * `empresas`. Each is at least 1 and at most 1000; anything else is the first.
+ * `empresas`. Each is at least 1 and at most 1,000,000; anything else is the first.
  */
 export function parseVerificationQueuePages(
   params: Record<string, string | string[] | undefined>,

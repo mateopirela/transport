@@ -18,8 +18,14 @@ describe('parsePageParam', () => {
 
   it('takes the first of a repeated parameter and cuts at the maximum', () => {
     expect(parsePageParam(['2', '9'])).toBe(2);
-    expect(parsePageParam('999999')).toBe(MAX_LIST_PAGE);
+    expect(parsePageParam('99999999')).toBe(MAX_LIST_PAGE);
     expect(parsePageParam('50', 10)).toBe(10);
+  });
+
+  it('reaches pages past 1000, so every row of a long list can be opened', () => {
+    expect(parsePageParam('1001')).toBe(1001);
+    expect(parsePageParam('60000')).toBe(60_000);
+    expect(pageOffset(parsePageParam('1001'), 25)).toBe(25_000);
   });
 });
 
@@ -35,8 +41,8 @@ describe('pageOffset', () => {
     expect(pageOffset(-3, 25)).toBe(0);
   });
 
-  it('stays within what the RPCs accept for the largest page of the URL', () => {
-    expect(pageOffset(MAX_LIST_PAGE, 100)).toBe(99_900);
+  it('stays within the integer the RPCs take for the largest page of the URL', () => {
+    expect(pageOffset(MAX_LIST_PAGE, 100)).toBeLessThan(2 ** 31 - 1);
   });
 });
 

@@ -19,7 +19,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(146);
+select plan(149);
 
 -- ---------------------------------------------------------------------------
 -- Helpers (rolled back with the transaction)
@@ -566,6 +566,27 @@ select ok(
   (tests.run(1, format('select count(*) > 0 from public.logistics_employee_activity(%L, %L) where table_name = ''directory_views''',
                        tests.id(8), 'directory'))::boolean),
   'the history of an employee (L3) lists the views under "directory"'
+);
+
+-- The window of 10 minutes: a view older than that does not count, a recent one does.
+-- (The fixture rows are written as postgres; audit_log cannot be edited afterwards.)
+insert into public.audit_log (occurred_at, actor_id, action, table_name, record_id, company_id, new_data) values
+  (now() - interval '11 minutes', tests.id(1), 'insert', 'directory_views', tests.cid(1), tests.cid(1), '{"view":"profile","kind":"shipper"}'),
+  (now() - interval '5 minutes', tests.id(1), 'insert', 'directory_views', tests.cid(3), tests.cid(3), '{"view":"profile","kind":"carrier"}');
+select lives_ok(
+  $$ select tests.run(1, format('select public.logistics_directory_company_summary(%L)::text', tests.cid(1))),
+            tests.run(1, format('select public.logistics_directory_company_summary(%L)::text', tests.cid(3))) $$,
+  'a file read after an old view and one read after a recent view'
+);
+select is(
+  (select count(*)::integer from public.audit_log where table_name = 'directory_views' and actor_id = tests.id(1)
+     and company_id = tests.cid(1)),
+  2, 'a view 11 minutes after the last one is a new row'
+);
+select is(
+  (select count(*)::integer from public.audit_log where table_name = 'directory_views' and actor_id = tests.id(1)
+     and company_id = tests.cid(3)),
+  1, 'a view 5 minutes after the last one is not'
 );
 
 select * from finish();

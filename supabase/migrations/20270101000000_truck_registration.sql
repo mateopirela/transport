@@ -212,7 +212,43 @@ drop trigger vehicles_redraw_truck_routes on public.vehicles;
 create trigger vehicles_redraw_truck_routes
 after update on public.vehicles
 for each row
-when ((old.kind, old.unit_type, old.axle_count, old.height_cm, old.width_cm, old.length_cm, old.tare_kg, old.max_gross_kg)
+when ((old.kind, old.unit_type, old.axle_count, old.axle_configuration, old.double_trailer, old.height_cm, old.width_cm, old.length_cm, old.tare_kg, old.max_gross_kg)
       is distinct from
-      (new.kind, new.unit_type, new.axle_count, new.height_cm, new.width_cm, new.length_cm, new.tare_kg, new.max_gross_kg))
+      (new.kind, new.unit_type, new.axle_count, new.axle_configuration, new.double_trailer, new.height_cm, new.width_cm, new.length_cm, new.tare_kg, new.max_gross_kg))
 execute function public.vehicles_redraw_truck_routes();
+
+-- As X6 (20261221000000_vehicle_dimensions.sql), plus what the configuration
+-- says that the number of axles does not: the axles of a rigid truck alone, and
+-- how many trailers the unit pulls. Only when recorded, so the truck of a unit
+-- registered before N1 is the same JSON and no stored route changes.
+create or replace function public.trip_route_truck(p_trip_id uuid)
+returns jsonb
+language sql
+stable
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'kind', v.kind,
+    'unitType', coalesce(v.unit_type, l.unit_type),
+    'axles', substr(public.vehicle_toll_class(t.vehicle_id)::text, 2)::integer,
+    'cargoKg', l.weight_kg,
+    'hazmat', 'hazmat_permit' = any (l.special_requirements)
+  ) || jsonb_strip_nulls(jsonb_build_object(
+    'truckAxles', case when v.kind = 'rigid' then c.truck_axles end,
+    'trailers', case
+      when v.kind = 'rigid' then case when c.trailer_axles > 0 then 1 when c.trailer_axles = 0 then 0 end
+      when v.double_trailer then 2
+      when not v.double_trailer then 1
+    end,
+    'heightCm', v.height_cm,
+    'widthCm', v.width_cm,
+    'lengthCm', v.length_cm,
+    'tareKg', v.tare_kg,
+    'maxGrossKg', v.max_gross_kg
+  ))
+  from public.trips t
+  join public.loads l on l.id = t.load_id
+  left join public.vehicles v on v.id = t.vehicle_id
+  left join public.axle_configurations c on c.code = v.axle_configuration
+  where t.id = p_trip_id;
+$$;

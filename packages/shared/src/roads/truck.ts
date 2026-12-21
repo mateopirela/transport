@@ -41,6 +41,18 @@ export function parseTruckMeasures(value: unknown): TruckMeasures {
   return measures;
 }
 
+/** What the trip's JSON says of the unit's configuration (N1), without what is not valid. */
+export function parseTruckConfiguration(
+  value: unknown,
+): Pick<TripTruck, 'truckAxles' | 'trailers'> {
+  if (typeof value !== 'object' || value === null) return {};
+  const { truckAxles, trailers } = value as Record<string, unknown>;
+  return {
+    ...(truckAxles === 2 || truckAxles === 3 ? { truckAxles } : {}),
+    ...(trailers === 0 || trailers === 1 || trailers === 2 ? { trailers } : {}),
+  };
+}
+
 /** Whether any measure of the truck was recorded in Flota. */
 export function hasTruckMeasures(value: unknown): boolean {
   return Object.keys(parseTruckMeasures(value)).length > 0;
@@ -54,6 +66,10 @@ export interface TripTruck extends TruckMeasures {
   unitType: string | null;
   /** Axles of the combination, 2 to 9 (the number of its toll class). */
   axles: number;
+  /** Axles of a rigid truck alone, when its configuration is recorded (N1). */
+  truckAxles?: number;
+  /** Trailers it pulls, 0 to 2, when recorded (N1); otherwise its axles tell. */
+  trailers?: number;
   /** Weight of the load in kg; null when unknown (the maximum applies). */
   cargoKg: number | null;
   /** The load needs a hazardous materials permit. */
@@ -126,21 +142,30 @@ export const RIGID_TRUCKS: ReadonlyMap<string, RigidSpec> = new Map([
 
 /**
  * The usual empty weight of a unit as it travels, for one whose own is not
- * recorded: `body` is its unit_type, `truckAxles` those of the truck alone and
- * `trailers` how many it pulls.
+ * recorded. The unit form checks its capacity with it and the route is asked
+ * for with it, so both speak of the same truck. `body` is its unit_type and
+ * `axles` all of them; without the axles of the truck alone or the trailers,
+ * they come from `axles`.
  */
 export function typicalTareKg(unit: {
   rigid: boolean;
   body: string | null;
-  truckAxles: number;
-  trailers: number;
+  axles: number;
+  truckAxles?: number | undefined;
+  trailers?: number | undefined;
 }): number {
   if (unit.rigid) {
-    const truck = RIGID_TRUCKS.get(unit.body ?? '') ?? (unit.truckAxles === 2 ? RABON : TORTON);
-    return truck.tareKg + unit.trailers * FURTHER_TRAILER_TARE_KG;
+    const trailers = unit.trailers ?? (unit.axles > 3 ? 1 : 0);
+    // A trailer of its own has two axles or more.
+    const truckAxles = unit.truckAxles ?? (trailers > 0 ? unit.axles - 2 : unit.axles);
+    const truck = RIGID_TRUCKS.get(unit.body ?? '') ?? (truckAxles === 2 ? RABON : TORTON);
+    return truck.tareKg + trailers * FURTHER_TRAILER_TARE_KG;
   }
   const body = TRAILER_BODIES.get(unit.body ?? '') ?? UNKNOWN_BODY;
-  return body.tareKg + (unit.trailers > 1 ? FURTHER_TRAILER_TARE_KG : 0);
+  return (
+    body.tareKg +
+    ((unit.trailers ?? (unit.axles >= DOUBLE_FROM_AXLES ? 2 : 1)) > 1 ? FURTHER_TRAILER_TARE_KG : 0)
+  );
 }
 
 /** Gross weight a combination may have, by its axles (NOM-012, table B-2, ET and A). */
@@ -213,10 +238,16 @@ export function truckProfile(truck: TripTruck): TruckProfile {
   if (named || truck.kind === 'rigid' || axles === 2) {
     const base = named ?? (axles === 2 ? RABON : TORTON);
     // More axles than the kind has: a truck with a trailer of its own.
-    const pulls = axles > 3;
+    const pulls = truck.trailers === undefined ? axles > 3 : truck.trailers > 0;
     const gross = measuredGrossKg(
       truck,
-      base.tareKg + (pulls ? FURTHER_TRAILER_TARE_KG : 0),
+      typicalTareKg({
+        rigid: true,
+        body: truck.unitType,
+        axles,
+        truckAxles: truck.truckAxles,
+        trailers: pulls ? 1 : 0,
+      }),
       pulls ? (COMBINATION_MAX_GROSS_KG.get(axles) ?? MAX_GROSS_KG) : base.maxGrossKg,
     );
     return {
@@ -232,10 +263,10 @@ export function truckProfile(truck: TripTruck): TruckProfile {
     };
   }
   const body = TRAILER_BODIES.get(truck.unitType ?? '') ?? UNKNOWN_BODY;
-  const double = axles >= DOUBLE_FROM_AXLES;
+  const double = truck.trailers === undefined ? axles >= DOUBLE_FROM_AXLES : truck.trailers > 1;
   const gross = measuredGrossKg(
     truck,
-    body.tareKg + (double ? FURTHER_TRAILER_TARE_KG : 0),
+    typicalTareKg({ rigid: false, body: truck.unitType, axles, trailers: double ? 2 : 1 }),
     COMBINATION_MAX_GROSS_KG.get(axles) ?? MAX_GROSS_KG,
   );
   return {

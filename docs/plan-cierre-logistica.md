@@ -23,6 +23,8 @@ La de [plan-v1.md](plan-v1.md) §0.3 y la de [plan-logistica.md](plan-logistica.
 
 M0, luego M1 y M2 en paralelo, luego M3 y M4 cuando JP confirme, y M5 al final.
 
+M1 y M2 empiezan sin esperar a JP, y eso es una excepción a [plan-logistica.md](plan-logistica.md) §0.4. Dependen de L-D2, L-D1 y L-D4, que siguen como propuestas pero ya están construidas y en producción desde la ola L. Ninguno de los dos agrega una política: M1 pone una pantalla sobre funciones de L10 que ya solo le contestan al principal, y M2 pagina datos que el Directorio y la cola ya muestran a las mismas personas. Si JP cambia una de esas tres decisiones, M1 o M2 se revierte junto con el bloque de la ola L al que pertenece. Lo único de M1 que sí es nuevo, registrar cobros y pagos, queda fuera hasta que confirme M-D1.
+
 | Bloque | Decisiones de las que depende |
 |---|---|
 | M1 | L-D2; M-D1 solo para registrar pagos |
@@ -72,7 +74,7 @@ Este documento, M-D1 a M-D3 en `decisiones.md` y el enlace en `plan-v1.md`. Solo
 #### M3 🔒 · Validación automática
 
 - Depende de M-D3.
-- Alcance: (a) una función del servidor lee la URL del QR de la constancia, comprueba que sea del dominio oficial (`packages/shared/src/official-url.ts`), consulta la fuente y compara RFC, nombre y situación. Guarda el resultado. Si la fuente no responde queda como "no se pudo comprobar". (b) Una RPC interna aprueba con `review_source = 'automatic'` solo si el requisito tiene `auto_review_eligible`, la comprobación pasó, el dígito del RFC pasa y `logistics_sat_state` da `clear`. Queda en `verification_reviews` y en `audit_log`. (c) Un interruptor en la configuración y un botón para que quien verifica revierta una aprobación automática. (d) La cola marca lo que se aprobó solo.
+- Alcance: (a) una función del servidor lee la URL del QR de la constancia, comprueba que sea del dominio oficial (`packages/shared/src/official-url.ts`), consulta la fuente y compara RFC, nombre y situación. Guarda el resultado. Si la fuente no responde queda como "no se pudo comprobar". La URL sale del archivo subido: el servidor lee el QR del PDF o de la imagen guardada y no usa la que mandó quien lo subió (hoy `attach_csf_qr` recibe la URL aparte del archivo y no lee el archivo). Además compara el RFC y el nombre impresos en el archivo con lo que contesta la fuente. Si el servidor no puede leer el QR del archivo, o algo no coincide, el documento se queda en la cola manual. (b) Una RPC interna aprueba con `review_source = 'automatic'` solo si el requisito tiene `auto_review_eligible`, la comprobación pasó sobre el archivo subido, el dígito del RFC pasa y `logistics_sat_state` da `clear`. Queda en `verification_reviews` y en `audit_log`. (c) Un interruptor en la configuración y un botón para que quien verifica revierta una aprobación automática. (d) La cola marca lo que se aprobó solo.
 - Riesgo: que el SAT no atienda desde la región del proyecto, como ya se anotó para las listas ([release.md](release.md) §3.10). Se prueba primero. Si no responde, el bloque se queda en (a) como señal de la cola y nada se aprueba solo.
 - La aprobación de la empresa sigue siendo manual.
 
@@ -81,6 +83,8 @@ Este documento, M-D1 a M-D3 en `decisiones.md` y el enlace en `plan-v1.md`. Solo
 - Depende de M-D2.
 - Alcance: tabla `web_push_subscriptions` con RLS (cada quien lee y borra las suyas) y RPC para registrar y borrar. Service worker en `apps/web/public/` y botón "Activar avisos en este dispositivo" en `/logistica/notificaciones`. Tercer canal en `dispatch-notifications` (`web_push_state`) con el mismo reclamo y los mismos reintentos que push y correo, así respeta el ruteo por permiso de L13 y a los empleados desactivados.
 - Variables: `VAPID_PUBLIC_KEY` y `VAPID_PRIVATE_KEY`. Si faltan, el canal se omite y el botón no aparece.
+- La suscripción es de la cuenta que la activó. Al cerrar sesión, la web la borra del servidor y del navegador antes de terminar la sesión, como hace la app con su token de push (`apps/mobile/src/lib/push-session.ts`). Si otra cuenta entra en el mismo navegador, la suscripción anterior se borra y la nueva cuenta tiene que activarla de nuevo. El envío comprueba que la suscripción siga siendo de quien recibe el aviso.
+- Pruebas: pgTAP de la tabla y e2e con dos cuentas en el mismo navegador (la segunda no recibe los avisos de la primera, y después de cerrar sesión no llega ninguno).
 - Límite: en iPhone solo funciona si la persona agrega la web a la pantalla de inicio.
 
 #### M5 · Cierre

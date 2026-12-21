@@ -17,7 +17,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(93);
+select plan(97);
 
 -- ---------------------------------------------------------------------------
 -- Helpers (rolled back with the transaction)
@@ -370,6 +370,19 @@ select is(
 select throws_ok(
   $$ select tests.run(1, format('select public.logistics_directory_company(%L)', gen_random_uuid())) $$,
   'P0002', 'company not found', 'an unknown company is not found'
+);
+
+-- A renewal clears the warning: an approved, in-date document of the same
+-- requirement and owner replaces the one that expired.
+select is(tests.stat(2, 2, 'documents_expired'), '1', 'before the renewal the carrier has one expired document');
+insert into public.documents (company_id, requirement_id, owner_type, owner_id, storage_path, status, expires_at)
+select company_id, requirement_id, owner_type, owner_id, 'secret/path/renewed.pdf', 'approved', now() + interval '1 year'
+from public.documents where company_id = tests.cid(2) and owner_type = 'vehicle' and status = 'approved' limit 1;
+select is(tests.stat(2, 2, 'documents_expired'), '0', 'a renewed document no longer counts as expired');
+select is(tests.dir(1, 'p_expired_only => true, p_search => ''L8TEST'''), 0, 'nor does it keep the company in the expired-only filter');
+select is(
+  (tests.run(2, format('select public.logistics_directory_company(%L)', tests.cid(2)))::jsonb -> 'documents' @? '$[*] ? (@.expired == true)')::text,
+  'false', 'nor is it flagged in the file'
 );
 
 -- ---------------------------------------------------------------------------

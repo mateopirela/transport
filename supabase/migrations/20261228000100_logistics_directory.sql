@@ -24,6 +24,34 @@
 -- To revert: drop the three functions and the `directory_views` category.
 
 -- ---------------------------------------------------------------------------
+-- Whether a document counts as expired: it is past its date (or marked expired)
+-- and nothing current replaces it. A renewal leaves the old row behind (the
+-- expiry job marks it `expired`; approving the new one does not archive it), so
+-- a newer approved, in-date document of the same requirement and owner clears it.
+-- Internal: runs with the rights of the RPC that calls it, granted to nobody.
+-- ---------------------------------------------------------------------------
+create function public.logistics_directory_doc_expired(p_document_id uuid)
+returns boolean
+language sql
+stable
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.documents d
+    where d.id = p_document_id and d.archived_at is null
+      and (d.status = 'expired' or (d.status = 'approved' and d.expires_at is not null and d.expires_at <= now()))
+      and not exists (
+        select 1 from public.documents n
+        where n.id <> d.id and n.archived_at is null
+          and n.requirement_id = d.requirement_id and n.owner_type = d.owner_type and n.owner_id = d.owner_id
+          and n.status = 'approved' and (n.expires_at is null or n.expires_at > now())
+      )
+  );
+$$;
+
+revoke all on function public.logistics_directory_doc_expired(uuid) from public, anon, authenticated, service_role;
+
+-- ---------------------------------------------------------------------------
 -- The numbers of one company (internal). Same definitions in the list and in
 -- the file, so the two never disagree. p_money false returns null amounts.
 -- ---------------------------------------------------------------------------
@@ -112,8 +140,7 @@ begin
            (select count(*) from public.company_missing_requirements(v_company.id))::integer as missing,
            (select count(*) from public.documents dc
             where dc.company_id = v_company.id and dc.archived_at is null
-              and (dc.status = 'expired'
-                   or (dc.status = 'approved' and dc.expires_at is not null and dc.expires_at <= now())))::integer as expired
+              and public.logistics_directory_doc_expired(dc.id))::integer as expired
   ) d
   cross join (
     select coalesce(sum(case
@@ -221,8 +248,7 @@ begin
       and (not coalesce(p_expired_only, false) or exists (
             select 1 from public.documents dc
             where dc.company_id = c.id and dc.archived_at is null
-              and (dc.status = 'expired'
-                   or (dc.status = 'approved' and dc.expires_at is not null and dc.expires_at <= now()))))
+              and public.logistics_directory_doc_expired(dc.id)))
   ),
   paged as (
     select m.*, count(*) over () as total_count
@@ -358,8 +384,7 @@ begin
         end,
         'status', dc.status,
         'expires_at', dc.expires_at,
-        'expired', dc.status = 'expired'
-                   or (dc.status = 'approved' and dc.expires_at is not null and dc.expires_at <= now()),
+        'expired', public.logistics_directory_doc_expired(dc.id),
         'submitted_at', dc.created_at
       ) order by dc.owner_type, r.sort_order, dc.created_at desc)
       from (

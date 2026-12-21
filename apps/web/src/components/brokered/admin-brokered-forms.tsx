@@ -100,7 +100,16 @@ export function QuoteForm({
  * Transport's answer to a carrier's pending offer on a brokered load:
  * accept, reject or counter (never over the client's price).
  */
-export function OfferResponseForm({ loadId, offerId }: { loadId: string; offerId: string }) {
+export function OfferResponseForm({
+  loadId,
+  offerId,
+  canAccept = true,
+}: {
+  loadId: string;
+  offerId: string;
+  /** False once the principal turned down accepting it under the minimum margin (L5). */
+  canAccept?: boolean;
+}) {
   const id = useId();
   const [state, action, pending] = useActionState(respondBrokeredOfferAction, {});
   return (
@@ -109,17 +118,19 @@ export function OfferResponseForm({ loadId, offerId }: { loadId: string; offerId
       <form action={action} className="flex flex-wrap justify-end gap-2">
         <input type="hidden" name="loadId" value={loadId} />
         <input type="hidden" name="offerId" value={offerId} />
-        <ConfirmSubmit
-          name="intent"
-          value="accept"
-          size="sm"
-          loading={pending}
-          title={k.acceptBrokeredOffer.title}
-          description={k.acceptBrokeredOffer.body}
-          confirmLabel={k.acceptBrokeredOffer.confirm}
-        >
-          {c.accept}
-        </ConfirmSubmit>
+        {canAccept && (
+          <ConfirmSubmit
+            name="intent"
+            value="accept"
+            size="sm"
+            loading={pending}
+            title={k.acceptBrokeredOffer.title}
+            description={k.acceptBrokeredOffer.body}
+            confirmLabel={k.acceptBrokeredOffer.confirm}
+          >
+            {c.accept}
+          </ConfirmSubmit>
+        )}
         <ConfirmSubmit
           name="intent"
           value="reject"

@@ -105,3 +105,22 @@ export function brokeredAdminStage(
   }
   return 'contracted';
 }
+
+/**
+ * Whether a margin is under the minimum (L5): an employee of Logística who
+ * accepts such an offer needs the principal's approval. A margin equal to the
+ * minimum is enough. The same rule is in Postgres (logistics_accept_offer).
+ */
+export function marginBelowMinimum(marginCents: number, minMarginCents: number): boolean {
+  for (const value of [marginCents, minMarginCents]) {
+    if (!Number.isSafeInteger(value) || value < 0) {
+      throw new RangeError(`margins must be non-negative integers of cents: ${String(value)}`);
+    }
+  }
+  return marginCents < minMarginCents;
+}
+
+/** How much a margin falls short of the minimum, in cents (0 when it reaches it). */
+export function marginShortfallCents(marginCents: number, minMarginCents: number): number {
+  return marginBelowMinimum(marginCents, minMarginCents) ? minMarginCents - marginCents : 0;
+}

@@ -14,6 +14,7 @@ import { Notice } from '@/components/ui/notice';
 import { PageSection } from '@/components/page-section';
 import { canReadLoads } from '@/lib/logistics/access';
 import { logisticsContext } from '@/lib/logistics/context';
+import { getLoadMarginApprovals } from '@/lib/logistics/margin';
 import {
   getLogisticsLoad,
   getLogisticsLoadDetails,
@@ -45,11 +46,12 @@ export default async function LogisticsLoadPage({ params }: PageProps<'/logistic
   if (!canReadLoads(access)) notFound();
   const row = await getLogisticsLoad(supabase, id);
   if (!row) notFound();
-  const [details, assignees, assigned, canAssign] = await Promise.all([
+  const [details, assignees, assigned, canAssign, approvals] = await Promise.all([
     getLogisticsLoadDetails(supabase, id),
     listAssignees(supabase),
     responsibleByLoad(supabase, [id]),
     canAssignResponsible(supabase),
+    getLoadMarginApprovals(supabase, id),
   ]);
   if (!details) notFound();
   const currentId = assigned.get(id);
@@ -58,6 +60,8 @@ export default async function LogisticsLoadPage({ params }: PageProps<'/logistic
   const canCancel =
     (access.principal || access.permissions.includes('loads.cancel')) &&
     isCancellableLoad(row.load_status);
+  // The principal answers the offers, and so does an employee with offers.respond (L5).
+  const canRespond = access.principal || access.permissions.includes('offers.respond');
   const rejected = row.quote_status === 'rejected' && row.load_status === 'draft';
   return (
     <>
@@ -67,6 +71,8 @@ export default async function LogisticsLoadPage({ params }: PageProps<'/logistic
         back={{ href: paths.logisticsLoads, label: waveWWebCopy.logistics.back }}
         eyebrow={c.area}
         readOnly={!access.principal}
+        canRespond={canRespond}
+        approvals={approvals}
         showMargin={access.principal || access.permissions.includes('margin.view')}
         notice={
           <>
@@ -83,7 +89,9 @@ export default async function LogisticsLoadPage({ params }: PageProps<'/logistic
                 </Notice>
               </div>
             )}
-            {!access.principal && <Notice tone="info">{l.readOnly}</Notice>}
+            {!access.principal && (
+              <Notice tone="info">{canRespond ? l.readOnlyRespond : l.readOnly}</Notice>
+            )}
             {row.load_status === 'cancelled' && details.load.cancellation_reason && (
               <div data-testid="cancellation-reason">
                 <Notice tone="info">

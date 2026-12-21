@@ -317,6 +317,10 @@ select set_eq(
     'logistics_available_trucks',
     -- Inicio (L12, 106_logistics_home): the board's counts and urgent loads, each by key.
     'logistics_home_allowed', 'logistics_home', 'logistics_home_urgent_loads',
+    -- Margen mínimo y aprobaciones (L5, 107_logistics_margin): an employee with offers.respond
+    -- accepts under their minimum margin; the principal sets the minimum and answers the requests.
+    'logistics_accept_offer', 'logistics_decide_margin_approval', 'logistics_margin_approvals_inbox',
+    'logistics_load_margin_approvals', 'logistics_min_margin', 'set_logistics_min_margin',
     -- Person type of a company (X4, 93_admin_taxpayer_type): admins only, audited.
     'admin_set_company_taxpayer_type',
     -- Quick pay (I4): the carrier staff read the fee and request it; the
@@ -414,7 +418,9 @@ select set_eq(
     -- P5: recovery closes a stuck request only if it did not move (74_pipeline_jobs).
     'pipeline_recovery_close',
     -- AWS6: the storage-signer Lambda registers a file it found in S3 (88_s3_storage_access).
-    'storage_register_object_service'
+    'storage_register_object_service',
+    -- L5: an offer that leaves closes the request of margin approval waiting on it (trigger).
+    'void_margin_approvals_of_offer'
   ])
   -- AWS22: on AWS only (infra/postgres/compat/10_cognito_invitations.sql), what
   -- redeem-invitation does with the accounts in Cognito. They check the JWT

@@ -44,6 +44,7 @@ export const logisticsLoadsCopy = {
       'Para elegir una carga y trabajar con ella hace falta el permiso para ver cargas. Pídeselo al principal de Logística.',
   },
   readOnly: 'Tu permiso solo te deja ver esta carga.',
+  readOnlyRespond: 'Puedes responder las ofertas de esta carga; cotizarla es del principal.',
   cancel: {
     button: 'Cancelar la carga',
     title: 'Cancelar la carga',

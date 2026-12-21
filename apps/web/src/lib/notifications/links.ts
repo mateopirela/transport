@@ -164,6 +164,8 @@ export function notificationHref(
       case 'trip_confirmed_logistics':
       case 'incident_reported':
       case 'brokered_quote_rejected':
+      case 'margin_approval_requested':
+      case 'margin_approval_decided':
       case 'brokered_load_quoted':
       case 'brokered_load_contracted':
       case 'quick_pay_requested':
@@ -225,6 +227,8 @@ export function notificationHref(
     case 'trip_confirmed_logistics':
     case 'incident_reported':
     case 'brokered_quote_rejected':
+    case 'margin_approval_requested':
+    case 'margin_approval_decided':
       return null;
     // S1 (D51): the review of the company, as for the carrier.
     case 'company_approved':

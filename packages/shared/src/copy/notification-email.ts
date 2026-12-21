@@ -93,7 +93,14 @@ export function notificationWebPath(
     if ((type === 'trip_confirmed_logistics' || type === 'incident_reported') && logisticsTripId) {
       return `${LOGISTICS_PATH}/viajes/${logisticsTripId}`;
     }
-    if (type === 'brokered_quote_rejected' && loadId) return `${LOGISTICS_PATH}/cargas/${loadId}`;
+    if (
+      (type === 'brokered_quote_rejected' ||
+        type === 'margin_approval_requested' ||
+        type === 'margin_approval_decided') &&
+      loadId
+    ) {
+      return `${LOGISTICS_PATH}/cargas/${loadId}`;
+    }
     return LOGISTICS_PATH;
   }
   const tripId = uuid(data, 'tripId');

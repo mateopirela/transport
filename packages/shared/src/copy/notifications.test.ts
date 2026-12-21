@@ -259,4 +259,21 @@ describe('notification content', () => {
       notificationContent('offer_received', { amountMxn: 1000 }),
     );
   });
+
+  it("gives the employee the principal's note, approved or not (L5)", () => {
+    const approved = notificationContent('margin_approval_decided', {
+      approved: true,
+      note: 'Cliente frecuente',
+    });
+    expect(approved.body).toContain('se contrató');
+    expect(approved.body).toContain('Cliente frecuente');
+    const rejected = notificationContent('margin_approval_decided', {
+      approved: false,
+      note: 'Pide más',
+    });
+    expect(rejected.body).toContain('Pide más');
+    expect(notificationContent('margin_approval_decided', { approved: true }).body).not.toContain(
+      'Nota',
+    );
+  });
 });

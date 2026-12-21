@@ -1,7 +1,8 @@
-import { formatDateTime, logisticsCopy } from '@transport/shared';
+import { formatDateTime, logisticsCopy, logisticsMarginCopy } from '@transport/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
+import { MinMarginForm } from '@/components/logistics/margin-forms';
 import { RevokeInvitationForm, EmployeeInviteForm } from '@/components/logistics/team-forms';
 import { Empty } from '@/components/ui/empty';
 import { PageHeader } from '@/components/ui/page-header';
@@ -9,10 +10,12 @@ import { Panel, rowLink } from '@/components/ui/panel';
 import { Pill } from '@/components/ui/pill';
 import { Table, TableCell, TableRow } from '@/components/ui/table';
 import { logisticsContext } from '@/lib/logistics/context';
+import { getMinMarginCents } from '@/lib/logistics/margin';
 import { listPendingInvitations, listTeam } from '@/lib/logistics/team';
 import { logisticsTeamMemberPath, paths } from '@/lib/routing';
 
 const c = logisticsCopy.team;
+const margin = logisticsMarginCopy.policy;
 
 export const metadata: Metadata = { title: c.title };
 
@@ -24,7 +27,11 @@ export const metadata: Metadata = { title: c.title };
  */
 export default async function LogisticsTeamPage() {
   const { supabase } = await logisticsContext(paths.logisticsTeam, ['team']);
-  const [team, pending] = await Promise.all([listTeam(supabase), listPendingInvitations(supabase)]);
+  const [team, pending, minMarginCents] = await Promise.all([
+    listTeam(supabase),
+    listPendingInvitations(supabase),
+    getMinMarginCents(supabase),
+  ]);
   return (
     <>
       <PageHeader title={c.title} description={c.description} />
@@ -37,6 +44,12 @@ export default async function LogisticsTeamPage() {
             </div>
           </div>
         </Panel>
+
+        {minMarginCents !== null && (
+          <Panel title={margin.title}>
+            <MinMarginForm minMarginCents={minMarginCents} />
+          </Panel>
+        )}
 
         {pending.length > 0 && (
           <Panel title={c.pending.title}>

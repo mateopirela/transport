@@ -1861,6 +1861,99 @@ export interface Database {
           },
         ];
       };
+      logistics_margin_approvals: {
+        Row: {
+          amount_cents: number;
+          client_price_cents: number;
+          created_at: string;
+          decided_at: string | null;
+          decided_by: string | null;
+          decision_note: string | null;
+          id: string;
+          load_id: string;
+          margin_cents: number;
+          min_margin_cents: number;
+          offer_id: string;
+          requested_by: string;
+          status: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          amount_cents: number;
+          client_price_cents: number;
+          created_at?: string;
+          decided_at?: string | null;
+          decided_by?: string | null;
+          decision_note?: string | null;
+          id?: string;
+          load_id: string;
+          margin_cents: number;
+          min_margin_cents: number;
+          offer_id: string;
+          requested_by: string;
+          status?: string;
+        };
+        Update: {
+          amount_cents?: number;
+          client_price_cents?: number;
+          created_at?: string;
+          decided_at?: string | null;
+          decided_by?: string | null;
+          decision_note?: string | null;
+          id?: string;
+          load_id?: string;
+          margin_cents?: number;
+          min_margin_cents?: number;
+          offer_id?: string;
+          requested_by?: string;
+          status?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'logistics_margin_approvals_load_id_fkey';
+            columns: ['load_id'];
+            isOneToOne: false;
+            referencedRelation: 'kpi_load_times';
+            referencedColumns: ['load_id'];
+          },
+          {
+            foreignKeyName: 'logistics_margin_approvals_load_id_fkey';
+            columns: ['load_id'];
+            isOneToOne: false;
+            referencedRelation: 'loads';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'logistics_margin_approvals_offer_id_fkey';
+            columns: ['offer_id'];
+            isOneToOne: false;
+            referencedRelation: 'offers';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      logistics_margin_policy: {
+        Row: {
+          min_margin_cents: number;
+          singleton: boolean;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          min_margin_cents?: number;
+          singleton?: boolean;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          min_margin_cents?: number;
+          singleton?: boolean;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [];
+      };
       logistics_permission_keys: {
         Row: {
           description: string;
@@ -5840,6 +5933,14 @@ export interface Database {
           isSetofReturn: false;
         };
       };
+      logistics_accept_offer: {
+        Args: { p_offer_id: string };
+        Returns: {
+          approval: string;
+          outcome: string;
+          trip: string;
+        }[];
+      };
       logistics_activity_category: {
         Args: { p_new: Json; p_old: Json; p_table: string };
         Returns: string;
@@ -5905,6 +6006,10 @@ export interface Database {
           p_trip_id: string;
         };
         Returns: undefined;
+      };
+      logistics_decide_margin_approval: {
+        Args: { p_approval_id: string; p_approve: boolean; p_note?: string };
+        Returns: string;
       };
       logistics_delete_budget: { Args: { p_kind: string; p_month: string }; Returns: undefined };
       logistics_delete_expense: { Args: { p_id: string }; Returns: undefined };
@@ -6134,6 +6239,21 @@ export interface Database {
           weight_kg: number;
         }[];
       };
+      logistics_load_margin_approvals: {
+        Args: { p_load_id: string };
+        Returns: {
+          approval_id: string;
+          created_at: string;
+          decided_at: string;
+          decision_note: string;
+          margin_cents: number;
+          min_margin_cents: number;
+          offer_id: string;
+          requested_by: string;
+          requester_name: string;
+          status: string;
+        }[];
+      };
       logistics_load_offers: {
         Args: { p_load_id: string };
         Returns: {
@@ -6186,6 +6306,30 @@ export interface Database {
           total_count: number;
         }[];
       };
+      logistics_margin_approvals_inbox: {
+        Args: { p_limit?: number };
+        Returns: {
+          amount_cents: number;
+          approval_id: string;
+          carrier_name: string;
+          client_price_cents: number;
+          created_at: string;
+          decided_at: string;
+          decision_note: string;
+          destination_city: string;
+          load_id: string;
+          margin_cents: number;
+          min_margin_cents: number;
+          offer_id: string;
+          origin_city: string;
+          requested_by: string;
+          requester_name: string;
+          shipper_name: string;
+          status: string;
+        }[];
+      };
+      logistics_min_margin: { Args: Record<PropertyKey, never>; Returns: number };
+      logistics_min_margin_for: { Args: { p_user_id: string }; Returns: number };
       logistics_payment_inbox: {
         Args: Record<PropertyKey, never>;
         Returns: {
@@ -6797,6 +6941,7 @@ export interface Database {
         Args: { p_perms: string[]; p_user_id: string };
         Returns: undefined;
       };
+      set_logistics_min_margin: { Args: { p_min_margin_cents: number }; Returns: undefined };
       set_provider_status: {
         Args: {
           p_carrier_company_id: string;
@@ -7353,7 +7498,9 @@ export interface Database {
         | 'brokered_quote_approved'
         | 'trip_confirmed_logistics'
         | 'incident_reported'
-        | 'brokered_quote_rejected';
+        | 'brokered_quote_rejected'
+        | 'margin_approval_requested'
+        | 'margin_approval_decided';
       offer_side: 'shipper' | 'carrier';
       offer_status: 'pending' | 'accepted' | 'rejected' | 'countered' | 'withdrawn' | 'expired';
       pipeline_status:
@@ -7692,6 +7839,8 @@ export const Constants = {
         'trip_confirmed_logistics',
         'incident_reported',
         'brokered_quote_rejected',
+        'margin_approval_requested',
+        'margin_approval_decided',
       ],
       offer_side: ['shipper', 'carrier'],
       offer_status: ['pending', 'accepted', 'rejected', 'countered', 'withdrawn', 'expired'],

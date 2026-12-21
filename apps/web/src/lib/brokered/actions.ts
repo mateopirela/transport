@@ -4,6 +4,7 @@ import {
   authErrors,
   brokeredCopy,
   brokeredQuoteProblem,
+  logisticsMarginCopy,
   parsePesosToCents,
   uuidField,
 } from '@transport/shared';
@@ -83,6 +84,22 @@ export async function respondBrokeredOfferAction(
 
   let error;
   if (intent === 'accept') {
+    // An employee of Logística accepts through their own RPC, which applies
+    // their minimum margin (L5): accept_offer refuses them.
+    const { data: employee } = await supabase.rpc('has_logistics_permission', {
+      p_perm: 'offers.respond',
+    });
+    if (employee === true) {
+      const { data, error: acceptError } = await supabase.rpc('logistics_accept_offer', {
+        p_offer_id: offerId.data,
+      });
+      if (acceptError) return { error: brokeredAdminErrorMessage(acceptError) };
+      refresh(loadId.data);
+      revalidatePath(paths.adminFreight);
+      return data?.[0]?.outcome === 'waiting'
+        ? { message: logisticsMarginCopy.accepted.waiting }
+        : { message: logisticsMarginCopy.accepted.contracted };
+    }
     ({ error } = await supabase.rpc('accept_offer', { p_offer_id: offerId.data }));
   } else if (intent === 'reject') {
     ({ error } = await supabase.rpc('reject_offer', { p_offer_id: offerId.data }));

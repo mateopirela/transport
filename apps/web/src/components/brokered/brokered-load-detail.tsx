@@ -5,7 +5,9 @@ import {
   brokeredMarginCents,
   cargoTypeLabels,
   formatDateTime,
+  formatMoney,
   loadsCopy,
+  logisticsMarginCopy,
   offerStatusLabels,
   specialRequirementLabels,
   uiCopy,
@@ -15,6 +17,7 @@ import {
 import Link from 'next/link';
 
 import { OfferResponseForm, QuoteForm } from '@/components/brokered/admin-brokered-forms';
+import { MarginDecisionForm } from '@/components/logistics/margin-forms';
 import { BrokeredStagePill } from '@/components/brokered/brokered-stage-pill';
 import { BackLink, PageSection, textLink } from '@/components/page-section';
 import { TripStatusBadge } from '@/components/trips/trip-status-badge';
@@ -27,6 +30,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { Pill } from '@/components/ui/pill';
 import { Table, TableCell, TableRow } from '@/components/ui/table';
 import type { AdminBrokeredLoad, BrokeredLoadDetails } from '@/lib/brokered/queries';
+import type { LoadMarginApproval } from '@/lib/logistics/margin';
 import { offerStatusTone } from '@/lib/status-tones';
 
 /**
@@ -56,6 +60,7 @@ const c = brokeredCopy.admin;
 const p = adminPanelCopy.brokered;
 const w = waveWWebCopy.logistics;
 const d = loadsCopy.detail;
+const mc = logisticsMarginCopy.offer;
 const number = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 2 });
 
 function Price({ cents }: { cents: number | null }) {
@@ -114,6 +119,50 @@ function LoadFacts({ load }: { load: BrokeredLoadDetails['load'] }) {
 }
 
 /**
+ * What Logística does with a carrier's pending offer (L5). Without a request
+ * of approval, the answer buttons; with one waiting, the principal decides it
+ * (decides) and an employee only reads that it waits; one the principal turned
+ * down cannot be accepted again by the employee (counter or reject it), while
+ * the principal, who needs no approval, still can.
+ */
+function OfferAnswer({
+  loadId,
+  offerId,
+  approval,
+  decides,
+}: {
+  loadId: string;
+  offerId: string;
+  approval: LoadMarginApproval | undefined;
+  decides: boolean;
+}) {
+  if (approval?.status === 'pending') {
+    return (
+      <div className="space-y-1 text-right" data-testid={`margin-waiting-${offerId}`}>
+        <Pill tone="pending">{mc.waitingPill}</Pill>
+        <p className="ml-auto max-w-56 whitespace-normal text-footnote text-text-dim">
+          {decides ? mc.see : mc.waitingBody}
+        </p>
+      </div>
+    );
+  }
+  const denied = approval?.status === 'rejected';
+  return (
+    <div className="space-y-2">
+      {denied && (
+        <p
+          className="ml-auto max-w-64 whitespace-normal text-footnote text-text-dim"
+          data-testid="margin-denied"
+        >
+          {mc.rejectedBody(approval.note)}
+        </p>
+      )}
+      <OfferResponseForm loadId={loadId} offerId={offerId} canAccept={!denied || decides} />
+    </div>
+  );
+}
+
+/**
  * One brokered load (I6, D39), for the admin and for Logística (W3), in two
  * columns (docs/plan-fulmis.md §1.5). On the left its prices (the client's,
  * and the carriers' rate, which only the carriers see), the carriers' offers,
@@ -128,6 +177,8 @@ export function BrokeredLoadDetail({
   shipperHref,
   loadHref,
   readOnly = false,
+  canRespond = !readOnly,
+  approvals,
   showMargin = true,
   notice,
   railActions,
@@ -141,6 +192,16 @@ export function BrokeredLoadDetail({
   loadHref?: string;
   /** An employee reads the load but quotes and answers offers only through the principal (L4). */
   readOnly?: boolean;
+  /**
+   * Whether the viewer answers the carriers' offers: the principal, and an
+   * employee with offers.respond (L5), who may not quote.
+   */
+  canRespond?: boolean;
+  /**
+   * The requests of approval of the load by offer (L5): an offer with one
+   * waiting is answered by the principal's decision, not by accepting.
+   */
+  approvals?: ReadonlyMap<string, LoadMarginApproval>;
   /** The margin is a figure of the platform: Logística shows it to the principal and to margin.view (§1.2). */
   showMargin?: boolean;
   /** What the top of the page says before anything else (the quote the client rejected, L4). */
@@ -156,6 +217,12 @@ export function BrokeredLoadDetail({
       ? brokeredMarginCents(row.client_price_cents, row.agreed_price_cents)
       : null;
   const { offers, trip } = details;
+  const pendingApprovals = offers.flatMap((offer) => {
+    const approval = approvals?.get(offer.id);
+    return approval?.status === 'pending' && offer.status === 'pending'
+      ? [{ approval, offer }]
+      : [];
+  });
 
   const rail = (
     <DetailRail>
@@ -258,6 +325,38 @@ export function BrokeredLoadDetail({
           </PageSection>
         )}
 
+        {!readOnly && pendingApprovals.length > 0 && (
+          <PageSection title={mc.sectionTitle} description={mc.sectionHint}>
+            <ul className="space-y-3" data-testid="margin-requests">
+              {pendingApprovals.map(({ approval, offer }) => (
+                <li
+                  key={approval.id}
+                  className="space-y-3 border bg-cell p-5"
+                  data-testid={`margin-request-${offer.id}`}
+                >
+                  <p className="text-subhead text-text">
+                    <span className="font-semibold">{offer.carrierName}</span>{' '}
+                    <Money cents={offer.amount_cents} />
+                    <span className="block text-footnote text-text-dim">
+                      {mc.requestedBy(approval.requesterName)}
+                      {approval.marginCents !== null && approval.minMarginCents !== null && (
+                        <>
+                          {' '}
+                          {mc.shortfall(
+                            formatMoney(approval.marginCents),
+                            formatMoney(approval.minMarginCents),
+                          )}
+                        </>
+                      )}
+                    </span>
+                  </p>
+                  <MarginDecisionForm approvalId={approval.id} loadId={row.load_id} />
+                </li>
+              ))}
+            </ul>
+          </PageSection>
+        )}
+
         <PageSection title={c.offersTitle}>
           {offers.length === 0 ? (
             <Empty title={c.noOffers} />
@@ -308,11 +407,16 @@ export function BrokeredLoadDetail({
                     </Pill>
                   </TableCell>
                   <TableCell action>
-                    {!readOnly &&
+                    {canRespond &&
                       stage === 'published' &&
                       offer.status === 'pending' &&
                       offer.side === 'carrier' && (
-                        <OfferResponseForm loadId={row.load_id} offerId={offer.id} />
+                        <OfferAnswer
+                          loadId={row.load_id}
+                          offerId={offer.id}
+                          approval={approvals?.get(offer.id)}
+                          decides={!readOnly}
+                        />
                       )}
                   </TableCell>
                 </TableRow>

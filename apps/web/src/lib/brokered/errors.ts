@@ -1,4 +1,4 @@
-import { brokeredCopy, loadsCopy } from '@transport/shared';
+import { brokeredCopy, loadsCopy, logisticsMarginCopy } from '@transport/shared';
 
 type PostgrestLikeError = { code?: string | null; message?: string | null } | null | undefined;
 
@@ -17,6 +17,16 @@ export function brokeredAdminErrorMessage(error: PostgrestLikeError): string {
   }
   if (message.startsWith('the client already approved its price')) return e.clientApproved;
   if (message.startsWith('cannot quote a load')) return e.notQuotable;
+  // L5: the minimum margin of an employee of Logística.
+  if (message.includes('the counteroffer leaves the margin under the minimum')) {
+    return logisticsMarginCopy.errors.belowMinimum;
+  }
+  if (message.includes('the principal did not approve this margin')) {
+    return logisticsMarginCopy.errors.notApproved;
+  }
+  if (error?.code === '42501' && message.includes('not allowed to answer offers')) {
+    return logisticsMarginCopy.errors.notAllowed;
+  }
   if (message.includes('pickup window already ended')) return loadsCopy.errors.pickupEnded;
   if (error?.code === '55000') return loadsCopy.errors.invalidStatus;
   return e.generic;

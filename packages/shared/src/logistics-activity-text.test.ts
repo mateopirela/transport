@@ -89,4 +89,34 @@ describe('describeActivity', () => {
     const line = describeActivity({ ...base, table_name: 'something_else', category: 'other' });
     expect(line).toEqual({ title: 'Cambió un registro', details: [] });
   });
+
+  it('names a consult of the Directorio, not as something created', () => {
+    const list = describeActivity({
+      action: 'insert',
+      table_name: 'directory_views',
+      category: 'directory',
+      before_data: null,
+      after_data: { view: 'list' },
+    });
+    expect(list.title).toBe('Consultó la lista del Directorio');
+    expect(list.details).toEqual([]);
+    expect(
+      describeActivity({
+        action: 'insert',
+        table_name: 'directory_views',
+        category: 'directory',
+        before_data: null,
+        after_data: { view: 'profile' },
+      }).title,
+    ).toBe('Consultó la ficha de una empresa');
+    expect(
+      describeActivity({
+        action: 'insert',
+        table_name: 'directory_views',
+        category: 'directory',
+        before_data: null,
+        after_data: null,
+      }).title,
+    ).toBe('Consultó el Directorio');
+  });
 });

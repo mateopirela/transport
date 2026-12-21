@@ -55,9 +55,15 @@ export function describeActivity(
 
   const cancelled =
     entry.category === 'cancellation' && (subject === 'loads' || subject === 'trips');
-  const title = cancelled
-    ? c.cancelled(subject)
-    : `${c.actions[entry.action]} ${subject ? c.subjects[subject] : c.otherSubject}`;
+  const view = text(after, 'view');
+  const title =
+    subject === 'directory_views'
+      ? view === 'list' || view === 'profile'
+        ? c.directoryView[view]
+        : c.directoryView.other
+      : cancelled
+        ? c.cancelled(subject)
+        : `${c.actions[entry.action]} ${subject ? c.subjects[subject] : c.otherSubject}`;
 
   const labels = subject ? STATUS_LABELS[subject] : undefined;
   const statusAfter = text(after, 'status');

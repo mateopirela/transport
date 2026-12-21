@@ -36,6 +36,7 @@ export * from './loads';
 export * from './logistics';
 export * from './logistics-finance';
 export * from './logistics-loads';
+export * from './logistics-directory';
 export * from './logistics-owner';
 export * from './logistics-trips';
 export * from './manager-company';

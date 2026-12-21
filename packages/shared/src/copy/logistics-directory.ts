@@ -1,0 +1,127 @@
+// Spanish copy of the Directorio of Logística (L8, ola L). Its own file so the
+// blocks of the wave do not collide in logistics.ts.
+import type { DirectoryAttention } from '../logistics-directory';
+
+export const logisticsDirectoryCopy = {
+  title: 'Directorio',
+  description:
+    'Clientes y transportistas con su verificación y sus números. Cada consulta que haces queda registrada.',
+  search: 'Buscar',
+  searchLabel: 'Buscar por nombre o RFC',
+  searchPlaceholder: 'Nombre o RFC',
+  filters: {
+    kind: 'Tipo',
+    status: 'Verificación',
+    all: 'Todas',
+    allKinds: 'Todos',
+    expired: 'Con documentos vencidos',
+    clear: 'Quitar filtros',
+  },
+  kinds: { shipper: 'Clientes', carrier: 'Transportistas' } as const,
+  count: (total: number) => (total === 1 ? '1 empresa' : `${total} empresas`),
+  empty: 'No hay empresas con esos filtros.',
+  emptyHelp: 'Cambia la búsqueda o quita los filtros.',
+  loadFailed: 'No pudimos cargar el Directorio. Inténtalo de nuevo.',
+  columns: {
+    company: 'Empresa',
+    type: 'Tipo',
+    verification: 'Verificación',
+    trips: 'Viajes',
+    routes: 'Rutas',
+    incidents: 'Incidencias',
+    fleet: 'Flota',
+    compliance: 'Cumplimiento',
+    expired: 'Docs. vencidos',
+    billed: 'Facturación',
+    pending: 'Pendiente',
+  },
+  open: 'Ver ficha',
+  /** What a cell says when it has nothing to count. */
+  none: '—',
+  tripsCell: (total: number, active: number) =>
+    active > 0 ? `${total} (${active} en curso)` : String(total),
+  incidentsCell: (total: number, open: number) =>
+    open > 0 ? `${total} (${open} abiertas)` : String(total),
+  fleetCell: (fleet: number, available: number) =>
+    fleet === 0 ? '—' : `${fleet} (${available} disponibles)`,
+  complianceCell: (met: number, required: number, percent: number) =>
+    `${percent} % (${met} de ${required})`,
+  noRequirements: 'Sin requisitos',
+  attention: {
+    expired_documents: 'Documentos vencidos',
+    open_incidents: 'Incidencias abiertas',
+    missing_documents: 'Documentos pendientes',
+  } satisfies Record<DirectoryAttention, string>,
+  profile: {
+    back: 'Directorio',
+    notFound: 'No encontramos esa empresa.',
+    audited: 'Esta consulta quedó registrada en la bitácora.',
+    company: 'Datos de la empresa',
+    fields: {
+      rfc: 'RFC',
+      taxpayer: 'Tipo de persona',
+      representative: 'Representante legal',
+      contact: 'Contacto',
+      email: 'Correo',
+      phone: 'Celular',
+      address: 'Domicilio fiscal',
+      since: 'En la plataforma desde',
+      ownerOperator: 'Hombre-camión',
+    },
+    taxpayerTypes: { moral: 'Persona moral', fisica: 'Persona física' } as const,
+    numbers: 'Números',
+    kpis: {
+      trips: 'Viajes',
+      tripsHint: (completed: number, cancelled: number) =>
+        `${completed} completados · ${cancelled} cancelados`,
+      routes: 'Rutas distintas',
+      incidents: 'Incidencias',
+      incidentsHint: (open: number) => (open === 1 ? '1 abierta' : `${open} abiertas`),
+      billedClient: 'Facturado al cliente',
+      billedCarrier: 'Por pagar al transportista',
+      pendingClient: 'Por cobrar',
+      pendingCarrier: 'Pendiente de pago',
+      moneyOnlyPrincipal: 'Solo lo ve el responsable de Logística.',
+      lastTrip: 'Último viaje',
+      noTrips: 'Sin viajes',
+    },
+    routes: 'Rutas más usadas',
+    routesEmpty: 'Todavía no tiene viajes.',
+    routeTrips: (n: number) => (n === 1 ? '1 viaje' : `${n} viajes`),
+    fleet: 'Flota y disponibilidad',
+    shownOf: (shown: number, total: number) => `Se muestran ${shown} de ${total}.`,
+    fleetEmpty: 'No tiene unidades registradas.',
+    fleetColumns: {
+      plate: 'Placas',
+      unit: 'Unidad',
+      capacity: 'Capacidad',
+      availability: 'Disponibilidad',
+      documents: 'Documentos',
+    },
+    available: (city: string, state: string | null) => (state ? `${city}, ${state}` : city),
+    notAvailable: 'No disponible',
+    unitDocsOk: 'Al corriente',
+    unitDocsMissing: (n: number) => (n === 1 ? 'Falta 1' : `Faltan ${n}`),
+    compliance: 'Cumplimiento y documentos',
+    complianceLine: (met: number, required: number) =>
+      `${met} de ${required} documentos requeridos al corriente`,
+    noRequirements: 'No tiene documentos requeridos.',
+    missing: 'Le faltan',
+    documentsEmpty: 'No ha subido documentos.',
+    documentColumns: {
+      document: 'Documento',
+      owner: 'De',
+      status: 'Estado',
+      expires: 'Vence',
+    },
+    owners: { company: 'Empresa', vehicle: 'Unidad', operator: 'Operador' } as const,
+    expired: 'Vencido',
+    expiredNotice: (n: number) =>
+      n === 1 ? 'Tiene 1 documento vencido.' : `Tiene ${n} documentos vencidos.`,
+    filesNote: 'Los archivos de los documentos los revisa quien verifica (próximamente).',
+  },
+  errors: {
+    notAllowed: 'Tu cuenta no tiene permiso para ver el Directorio.',
+    generic: 'No pudimos cargar la empresa. Inténtalo de nuevo.',
+  },
+} as const;

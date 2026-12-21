@@ -317,6 +317,8 @@ select set_eq(
     'logistics_directory_company_summary', 'logistics_directory_company_vehicles',
     'logistics_directory_company_documents', 'logistics_verification_queue_documents',
     'logistics_verification_queue_companies',
+    -- M2b (112_logistics_verification_file_pagination): the documents of the reviewer's file, paged.
+    'logistics_verification_company_documents',
     -- Camiones disponibles (L6, 105_logistics_available_trucks): the principal or an employee with
     -- loads.view reads the units the carriers marked as free, without private fleet data.
     'logistics_available_trucks',

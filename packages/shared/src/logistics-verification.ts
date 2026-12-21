@@ -14,7 +14,7 @@ import {
 } from './enums';
 import { ineQrState } from './ine-qr';
 import { rfcReviewIssue, type RfcKind } from './rfc';
-import { parsePageParam, type PageOf } from './paging';
+import { pageFromOffset, parsePageParam, type PageOf } from './paging';
 import type { SatListingRow } from './sat-lists';
 
 /** What an automatic check found: it holds, it fails, or it could not be checked. */
@@ -375,6 +375,40 @@ export interface VerificationCompanyFile {
 const isStatus = (value: unknown): value is VerificationStatus =>
   (VERIFICATION_STATUSES as readonly unknown[]).includes(value);
 
+/** The documents of a file out of the json of an RPC (the file or one of its pages). */
+function verificationDocuments(raw: unknown): VerificationDocument[] {
+  return list(raw).flatMap((d): VerificationDocument[] => {
+    const id = text(d.id);
+    const submittedAt = text(d.submitted_at);
+    if (
+      !id ||
+      !submittedAt ||
+      !isStatus(d.status) ||
+      !['company', 'vehicle', 'operator'].includes(String(d.owner_type))
+    ) {
+      return [];
+    }
+    return [
+      {
+        id,
+        requirementCode: text(d.requirement_code) ?? '',
+        requirementName: text(d.requirement_name) ?? '—',
+        requiresExpiry: d.requires_expiry === true,
+        ownerType: d.owner_type as VerificationOwnerType,
+        ownerLabel: text(d.owner_label),
+        status: d.status,
+        reviewNotes: text(d.review_notes),
+        reviewSource: text(d.review_source),
+        expiresAt: text(d.expires_at),
+        submittedAt,
+        fileName: text(d.file_name),
+        ineQrUrl: text(d.ine_qr_url),
+        csfQrUrl: text(d.csf_qr_url),
+      },
+    ];
+  });
+}
+
 /** The file out of the json of logistics_verification_company; null if it is not one. */
 export function parseVerificationCompany(raw: unknown): VerificationCompanyFile | null {
   if (typeof raw !== 'object' || raw === null) return null;
@@ -405,36 +439,7 @@ export function parseVerificationCompany(raw: unknown): VerificationCompanyFile 
       address: text(company.address),
       missingFields: strings(company.missing_fields),
     },
-    documents: list(root.documents).flatMap((d): VerificationDocument[] => {
-      const id = text(d.id);
-      const submittedAt = text(d.submitted_at);
-      if (
-        !id ||
-        !submittedAt ||
-        !isStatus(d.status) ||
-        !['company', 'vehicle', 'operator'].includes(String(d.owner_type))
-      ) {
-        return [];
-      }
-      return [
-        {
-          id,
-          requirementCode: text(d.requirement_code) ?? '',
-          requirementName: text(d.requirement_name) ?? '—',
-          requiresExpiry: d.requires_expiry === true,
-          ownerType: d.owner_type as VerificationOwnerType,
-          ownerLabel: text(d.owner_label),
-          status: d.status,
-          reviewNotes: text(d.review_notes),
-          reviewSource: text(d.review_source),
-          expiresAt: text(d.expires_at),
-          submittedAt,
-          fileName: text(d.file_name),
-          ineQrUrl: text(d.ine_qr_url),
-          csfQrUrl: text(d.csf_qr_url),
-        },
-      ];
-    }),
+    documents: verificationDocuments(root.documents),
     documentsTotal: count(root.documents_total),
     missingDocuments: strings(root.missing_documents),
     satListings: list(root.sat_listings).flatMap((row): SatListingRow[] =>
@@ -479,6 +484,63 @@ export function parseVerificationCompany(raw: unknown): VerificationCompanyFile 
         },
       ];
     }),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The documents of the file, a page at a time (M2b)
+// ---------------------------------------------------------------------------
+
+// The edge functions import this module, so it takes no schema library: a plain pattern.
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Documents per page of the reviewer's file. */
+export const VERIFICATION_FILE_PAGE_SIZE = 25;
+
+/** Which page of the documents of the file the URL asks for, and which document it points to. */
+export interface VerificationFileParams {
+  page: number;
+  /** A document to land on (a queue link): its page wins over `page`. */
+  documentId: string | null;
+}
+
+/**
+ * The page and the target document from an untrusted query string: `revision`
+ * (1 to 1,000,000, else the first) and `doc` (a UUID, else none).
+ */
+export function parseVerificationFileParams(
+  params: Record<string, string | string[] | undefined>,
+): VerificationFileParams {
+  const raw = Array.isArray(params.doc) ? params.doc[0] : params.doc;
+  return {
+    page: parsePageParam(params.revision),
+    documentId: raw !== undefined && UUID_PATTERN.test(raw) ? raw.toLowerCase() : null,
+  };
+}
+
+/** One page of the documents of the file, and where it starts. */
+export interface VerificationDocumentsPage extends PageOf<VerificationDocument> {
+  /** 1-based page the rows belong to (the one the target document is on, when there is one). */
+  page: number;
+  /** Whether the document the URL pointed to is in this company. */
+  targetFound: boolean;
+}
+
+/**
+ * One page out of the json of logistics_verification_company_documents; null
+ * if it is not one. The page number comes from the offset the RPC used, which
+ * is the start of the page of the target document when there is one.
+ */
+export function parseVerificationDocumentsFilePage(raw: unknown): VerificationDocumentsPage | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const root = raw as Record<string, unknown>;
+  if (!Array.isArray(root.items)) return null;
+  const items = verificationDocuments(root.items);
+  return {
+    items,
+    total: Math.max(count(root.total), items.length),
+    page: pageFromOffset(count(root.offset), Math.max(count(root.limit), 1)),
+    targetFound: root.target_found === true,
   };
 }
 

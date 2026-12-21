@@ -2,10 +2,12 @@ import 'server-only';
 
 import {
   COMPANY_INVITATION_KINDS,
+  VERIFICATION_FILE_PAGE_SIZE,
   VERIFICATION_PAGE_SIZE,
   pageOffset,
   parseVerificationCompaniesPage,
   parseVerificationCompany,
+  parseVerificationDocumentsFilePage,
   parseVerificationDocumentsPage,
   type CompanyInvitationKind,
   type CompanyInvitationRow,
@@ -13,6 +15,8 @@ import {
   type QueueCompany,
   type QueueDocument,
   type VerificationCompanyFile,
+  type VerificationDocumentsPage,
+  type VerificationFileParams,
   type VerificationQueuePages,
 } from '@transport/shared';
 
@@ -71,6 +75,34 @@ export async function getVerificationCompany(
     throw new Error(`logistics_verification_company failed: ${error.message}`);
   }
   return parseVerificationCompany(data);
+}
+
+/**
+ * One page of the documents of the file of a company (M2b): every document, not
+ * the first 300. With `documentId` the database picks the page that holds it
+ * (the page of the answer says which); otherwise the page of the URL. The RPC
+ * checks the caller (the principal or `directory.verify`) and audits the
+ * consult once per 10 minutes.
+ */
+export async function getVerificationDocumentsPage(
+  supabase: Supabase,
+  companyId: string,
+  params: VerificationFileParams,
+): Promise<VerificationDocumentsPage | null> {
+  const { data, error } = await supabase.rpc('logistics_verification_company_documents', {
+    p_company_id: companyId,
+    p_limit: VERIFICATION_FILE_PAGE_SIZE,
+    p_offset: pageOffset(params.page, VERIFICATION_FILE_PAGE_SIZE),
+    p_document_id: params.documentId ?? undefined,
+  });
+  if (error) {
+    if (error.code === 'P0002') return null;
+    throw new Error(`logistics_verification_company_documents failed: ${error.message}`);
+  }
+  const page = parseVerificationDocumentsFilePage(data);
+  if (!page)
+    throw new Error('logistics_verification_company_documents returned an unexpected shape');
+  return page;
 }
 
 /** The links sent to clients and carriers, the latest 100 (never the token). */

@@ -10,17 +10,20 @@ import {
   ineQrState,
   logisticsCompanyDecisions,
   logisticsVerificationCopy,
+  VERIFICATION_FILE_PAGE_SIZE,
   rfcReviewCopy,
   rfcReviewIssue,
   toMexicoCityDate,
   verificationStatusLabels,
   type CompanyFiscalColumn,
   type VerificationCompanyFile,
+  type VerificationDocumentsPage,
   type VerificationDocument,
 } from '@transport/shared';
 import { ExternalLink } from 'lucide-react';
 
 import { DocumentSignals } from '@/components/admin/document-signals';
+import { Pager } from '@/components/pager';
 import { SatListingAlerts, SatListings } from '@/components/admin/sat-listings';
 import { textLink } from '@/components/page-section';
 import { Notice } from '@/components/ui/notice';
@@ -28,6 +31,7 @@ import { Panel } from '@/components/ui/panel';
 import { Table, TableCell, TableRow } from '@/components/ui/table';
 import { StatusBadge } from '@/components/verification';
 import { groupRow } from '@/components/ui/variants';
+import { ScrollToDocument } from '@/components/logistics/scroll-to-document';
 import {
   LogisticsCompanyDecisionForm,
   LogisticsDocumentDecisionForm,
@@ -135,7 +139,22 @@ function DocumentRow({
  * of it comes from one RPC that checks the caller in Postgres and audits the
  * consult; the decisions are RPCs too. Nothing is approved on its own.
  */
-export function CompanyVerification({ file }: { file: VerificationCompanyFile }) {
+export function CompanyVerification({
+  file,
+  documents,
+  targetId,
+  targetMissing,
+  pageHref,
+}: {
+  file: VerificationCompanyFile;
+  /** The page of documents to show: all of them are reachable (M2b). */
+  documents: VerificationDocumentsPage;
+  /** The document the URL pointed to, when it is on this page. */
+  targetId: string | null;
+  /** The URL pointed to a document that is not of this company. */
+  targetMissing: boolean;
+  pageHref: (page: number) => string;
+}) {
   const { company } = file;
   const decisions = logisticsCompanyDecisions(company.status);
   const missingFiscal = company.missingFields
@@ -190,27 +209,41 @@ export function CompanyVerification({ file }: { file: VerificationCompanyFile })
         </div>
       </Panel>
 
-      <Panel title={f.sectionDocuments}>
-        {file.documents.length === 0 ? (
-          <p className="p-5 text-subhead text-text-dim">{f.documentsEmpty}</p>
-        ) : (
-          <ul>
-            {file.documents.map((document) => (
-              <DocumentRow
-                key={document.id}
-                document={document}
-                companyId={company.id}
-                companyRfc={company.rfc}
+      <div id="revision" className="scroll-mt-24">
+        <Panel title={f.sectionDocuments}>
+          {targetId && documents.targetFound && <ScrollToDocument documentId={targetId} />}
+          {targetMissing && (
+            <div className="p-4 pb-0">
+              <Notice tone="attention">{f.targetMissing}</Notice>
+            </div>
+          )}
+          {documents.total === 0 ? (
+            <p className="p-5 text-subhead text-text-dim">{f.documentsEmpty}</p>
+          ) : documents.items.length === 0 ? null : (
+            <ul>
+              {documents.items.map((document) => (
+                <DocumentRow
+                  key={document.id}
+                  document={document}
+                  companyId={company.id}
+                  companyRfc={company.rfc}
+                />
+              ))}
+            </ul>
+          )}
+          {documents.total > 0 && (
+            <div className="border-t p-3 empty:hidden">
+              <Pager
+                page={documents.page}
+                pageSize={VERIFICATION_FILE_PAGE_SIZE}
+                shown={documents.items.length}
+                total={documents.total}
+                href={pageHref}
               />
-            ))}
-          </ul>
-        )}
-        {file.documents.length < file.documentsTotal && (
-          <p className="border-t px-5 py-3 text-footnote text-text-dim">
-            {f.shownOf(file.documents.length, file.documentsTotal)}
-          </p>
-        )}
-      </Panel>
+            </div>
+          )}
+        </Panel>
+      </div>
 
       <SatListings rows={file.satListings} />
 

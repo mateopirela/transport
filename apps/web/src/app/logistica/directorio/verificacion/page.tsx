@@ -25,7 +25,11 @@ import { canInviteToDirectory, canVerifyDirectory, canViewDirectory } from '@/li
 import { logisticsContext } from '@/lib/logistics/context';
 import { getVerificationQueuePage } from '@/lib/logistics/verification';
 import { withParams } from '@/lib/pagination';
-import { logisticsDirectoryCompanyPath, paths } from '@/lib/routing';
+import {
+  logisticsDirectoryCompanyPath,
+  logisticsVerificationDocumentPath,
+  paths,
+} from '@/lib/routing';
 
 const c = logisticsVerificationCopy;
 const col = c.queue.columns;
@@ -119,7 +123,7 @@ export default async function LogisticsVerificationPage({
                           </TableCell>
                           <TableCell action>
                             <Link
-                              href={`${logisticsDirectoryCompanyPath(doc.companyId)}#doc-${doc.id}`}
+                              href={logisticsVerificationDocumentPath(doc.companyId, doc.id)}
                               className={rowLink}
                             >
                               {c.queue.review}

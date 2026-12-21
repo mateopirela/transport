@@ -157,6 +157,13 @@ describe('the configuration of the unit (N1)', () => {
     });
   });
 
+  it('leaves the truck of a unit registered before N1 as it was', () => {
+    const before = [2, 3, 4, 5, 6].map(
+      (axles) => truckProfile(truck({ kind: 'rigid', axles })).grossWeightKg,
+    );
+    expect(before).toEqual([28_000, 31_000, 40_000, 40_000, 40_000]);
+  });
+
   it('gives the route the same truck the unit form accepted, within its limit', () => {
     for (const c of AXLE_CONFIGURATIONS) {
       const truckType = c.truckTypes[c.truckTypes.length - 1] ?? 'other';

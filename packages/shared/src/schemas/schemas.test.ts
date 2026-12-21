@@ -356,8 +356,9 @@ describe('vehicleFormSchema', () => {
       over('37.5', '17', '20.5', true),
     );
     const typed = { ...twoAxles, axleConfiguration: 'other', axleCount: 4, maxGrossKg: 37_500 };
-    expect(vehicleFormSchema.safeParse({ ...typed, capacityKg: 20_500 }).success).toBe(true);
-    expect(issues(vehicleFormSchema, { ...typed, axleCount: 5, capacityKg: 20_500 })).toEqual(
+    // Without a configuration nothing says how its axles split: the heavier truck.
+    expect(vehicleFormSchema.safeParse({ ...typed, capacityKg: 17_500 }).success).toBe(true);
+    expect(issues(vehicleFormSchema, { ...typed, capacityKg: 17_501 })).toEqual(
       over('37.5', '20', '17.5', true),
     );
   });

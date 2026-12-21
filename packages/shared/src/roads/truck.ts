@@ -156,8 +156,8 @@ export function typicalTareKg(unit: {
 }): number {
   if (unit.rigid) {
     const trailers = unit.trailers ?? (unit.axles > 3 ? 1 : 0);
-    // A trailer of its own has two axles or more.
-    const truckAxles = unit.truckAxles ?? (trailers > 0 ? unit.axles - 2 : unit.axles);
+    // Two axles only when recorded: a truck of over three in all counts as the heavier one.
+    const truckAxles = unit.truckAxles ?? unit.axles;
     const truck = RIGID_TRUCKS.get(unit.body ?? '') ?? (truckAxles === 2 ? RABON : TORTON);
     return truck.tareKg + trailers * FURTHER_TRAILER_TARE_KG;
   }

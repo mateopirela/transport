@@ -1,5 +1,6 @@
 {
   "imports": {
+    "../../../packages/shared/src/axle-configurations": "../../../packages/shared/src/axle-configurations.ts",
     "../../../packages/shared/src/constants": "../../../packages/shared/src/constants.ts",
     "../../../packages/shared/src/copy/auth": "../../../packages/shared/src/copy/auth.ts",
     "../../../packages/shared/src/copy/backhaul": "../../../packages/shared/src/copy/backhaul.ts",

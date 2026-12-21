@@ -167,7 +167,7 @@ export interface VehicleSummary extends VehicleRow, Pick<Tables<'vehicles'>, 'bu
 }
 
 const VEHICLE_COLUMNS =
-  'id, kind, plate, fleet_number, model_year, unit_type, capacity_kg, capacity_m3, features, axle_count, height_cm, width_cm, length_cm, tare_kg, max_gross_kg, business_unit_id, business_units(name, is_default)';
+  'id, kind, plate, fleet_number, model_year, unit_type, capacity_kg, capacity_m3, features, truck_type, body_type, body_length_ft, double_trailer, axle_configuration, axle_count, has_camera, has_gps, height_cm, width_cm, length_cm, tare_kg, max_gross_kg, business_unit_id, business_units(name, is_default)';
 
 export async function listVehicles(
   client: Supabase,

@@ -2,16 +2,20 @@
 // format and the comparison of its tolls with the catalog's.
 import { describe, expect, it } from 'vitest';
 
+import { AXLE_CONFIGURATIONS, configurationAxles, grossCeilingKg } from '../axle-configurations';
 import { UNIT_TYPES } from '../enums';
+import { vehicleFormSchema } from '../schemas/vehicle';
 import { decodeFlexiblePolyline, simplifyPath } from './flexible-polyline';
 import { tollDifferences, tollsDifferMuch } from './toll-differences';
 import {
   hasTruckMeasures,
+  parseTruckConfiguration,
   parseTruckMeasures,
   RIGID_TRUCKS,
   TRAILER_BODIES,
   truckProfile,
   truckProfileKey,
+  typicalTareKg,
   type TripTruck,
 } from './truck';
 
@@ -119,6 +123,80 @@ describe('truckProfile', () => {
       }),
     );
     expect(new Set([truckProfileKey(base), ...changed]).size).toBe(changed.length + 1);
+  });
+});
+
+describe('the configuration of the unit (N1)', () => {
+  it('is read from the JSON of the trip, without what is not valid', () => {
+    expect(parseTruckConfiguration({ truckAxles: 2, trailers: 1 })).toEqual({
+      truckAxles: 2,
+      trailers: 1,
+    });
+    expect(parseTruckConfiguration({ truckAxles: 3, trailers: 0 })).toEqual({
+      truckAxles: 3,
+      trailers: 0,
+    });
+    for (const none of [null, 'C2', {}, { truckAxles: 7, trailers: 3 }, { truckAxles: '2' }]) {
+      expect(parseTruckConfiguration(none)).toEqual({});
+    }
+  });
+
+  it('tells the weight and the trailers that the axles alone do not', () => {
+    const other = { kind: 'rigid', axles: 5, cargoKg: 20_000 };
+    expect(truckProfile(truck({ ...other, truckAxles: 2, trailers: 1 })).grossWeightKg).toBe(
+      37_000,
+    );
+    expect(truckProfile(truck({ ...other, truckAxles: 3, trailers: 1 })).grossWeightKg).toBe(
+      40_000,
+    );
+    // A full of five axles is as long as one of nine.
+    expect(truckProfile(truck({ trailers: 2 }))).toMatchObject({
+      trailers: 2,
+      lengthCm: 3100,
+      grossWeightKg: 45_000,
+    });
+  });
+
+  it('leaves the truck of a unit registered before N1 as it was', () => {
+    const before = [2, 3, 4, 5, 6].map(
+      (axles) => truckProfile(truck({ kind: 'rigid', axles })).grossWeightKg,
+    );
+    expect(before).toEqual([28_000, 31_000, 40_000, 40_000, 40_000]);
+  });
+
+  it('gives the route the same truck the unit form accepted, within its limit', () => {
+    for (const c of AXLE_CONFIGURATIONS) {
+      const truckType = c.truckTypes[c.truckTypes.length - 1] ?? 'other';
+      const rigid = truckType !== 'fifth_wheel';
+      const trailers = rigid ? Number(c.trailerAxles > 0) : c.doubleTrailer ? 2 : 1;
+      const axles = configurationAxles(c);
+      const unit = { rigid, body: 'dry_van', axles, truckAxles: c.truckAxles, trailers };
+      const capacityKg = grossCeilingKg(c) - typicalTareKg(unit);
+      const form = {
+        kind: rigid ? 'rigid' : 'trailer',
+        truckType,
+        plate: 'ABC1234',
+        bodyType: 'dry_van',
+        bodyLengthFt: 40,
+        doubleTrailer: c.doubleTrailer,
+        axleConfiguration: c.code,
+        hasCamera: true,
+        hasGps: true,
+      };
+      const accepts = (kg: number) =>
+        vehicleFormSchema.safeParse({ ...form, capacityKg: kg }).success;
+      expect([accepts(capacityKg), accepts(capacityKg + 1)], c.code).toEqual([true, false]);
+      const profile = truckProfile(
+        truck({
+          kind: rigid ? 'rigid' : 'trailer',
+          axles,
+          trailers,
+          ...(rigid ? { truckAxles: c.truckAxles } : {}),
+          cargoKg: capacityKg,
+        }),
+      );
+      expect(profile.grossWeightKg, c.code).toBe(grossCeilingKg(c));
+    }
   });
 });
 

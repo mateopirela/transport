@@ -68,6 +68,37 @@ export interface Database {
         };
         Relationships: [];
       };
+      axle_configurations: {
+        Row: {
+          axles: number | null;
+          code: string;
+          double_trailer: boolean;
+          max_gross_kg: number;
+          trailer_axles: number;
+          truck_axles: number;
+          truck_types: Database['public']['Enums']['truck_type'][];
+        };
+        ComputedFields: never;
+        Insert: {
+          axles?: never;
+          code: string;
+          double_trailer: boolean;
+          max_gross_kg: number;
+          trailer_axles: number;
+          truck_axles: number;
+          truck_types: Database['public']['Enums']['truck_type'][];
+        };
+        Update: {
+          axles?: never;
+          code?: string;
+          double_trailer?: boolean;
+          max_gross_kg?: number;
+          trailer_axles?: number;
+          truck_axles?: number;
+          truck_types?: Database['public']['Enums']['truck_type'][];
+        };
+        Relationships: [];
+      };
       billing_events: {
         Row: {
           company_id: string | null;
@@ -4633,15 +4664,21 @@ export interface Database {
       vehicles: {
         Row: {
           archived_at: string | null;
+          axle_configuration: string | null;
           axle_count: number | null;
+          body_length_ft: number | null;
+          body_type: Database['public']['Enums']['unit_type'] | null;
           business_unit_id: string;
           capacity_kg: number | null;
           capacity_m3: number | null;
           company_id: string;
           created_at: string;
           current_operator_id: string | null;
+          double_trailer: boolean | null;
           features: Database['public']['Enums']['special_requirement'][];
           fleet_number: string | null;
+          has_camera: boolean | null;
+          has_gps: boolean | null;
           height_cm: number | null;
           id: string;
           kind: Database['public']['Enums']['vehicle_kind'];
@@ -4650,6 +4687,7 @@ export interface Database {
           model_year: number | null;
           plate: string;
           tare_kg: number | null;
+          truck_type: Database['public']['Enums']['truck_type'] | null;
           unit_type: Database['public']['Enums']['unit_type'] | null;
           updated_at: string;
           width_cm: number | null;
@@ -4657,15 +4695,21 @@ export interface Database {
         ComputedFields: never;
         Insert: {
           archived_at?: string | null;
+          axle_configuration?: string | null;
           axle_count?: number | null;
+          body_length_ft?: number | null;
+          body_type?: Database['public']['Enums']['unit_type'] | null;
           business_unit_id: string;
           capacity_kg?: number | null;
           capacity_m3?: number | null;
           company_id: string;
           created_at?: string;
           current_operator_id?: string | null;
+          double_trailer?: boolean | null;
           features?: Database['public']['Enums']['special_requirement'][];
           fleet_number?: string | null;
+          has_camera?: boolean | null;
+          has_gps?: boolean | null;
           height_cm?: number | null;
           id?: string;
           kind: Database['public']['Enums']['vehicle_kind'];
@@ -4674,21 +4718,28 @@ export interface Database {
           model_year?: number | null;
           plate: string;
           tare_kg?: number | null;
+          truck_type?: Database['public']['Enums']['truck_type'] | null;
           unit_type?: Database['public']['Enums']['unit_type'] | null;
           updated_at?: string;
           width_cm?: number | null;
         };
         Update: {
           archived_at?: string | null;
+          axle_configuration?: string | null;
           axle_count?: number | null;
+          body_length_ft?: number | null;
+          body_type?: Database['public']['Enums']['unit_type'] | null;
           business_unit_id?: string;
           capacity_kg?: number | null;
           capacity_m3?: number | null;
           company_id?: string;
           created_at?: string;
           current_operator_id?: string | null;
+          double_trailer?: boolean | null;
           features?: Database['public']['Enums']['special_requirement'][];
           fleet_number?: string | null;
+          has_camera?: boolean | null;
+          has_gps?: boolean | null;
           height_cm?: number | null;
           id?: string;
           kind?: Database['public']['Enums']['vehicle_kind'];
@@ -4697,11 +4748,19 @@ export interface Database {
           model_year?: number | null;
           plate?: string;
           tare_kg?: number | null;
+          truck_type?: Database['public']['Enums']['truck_type'] | null;
           unit_type?: Database['public']['Enums']['unit_type'] | null;
           updated_at?: string;
           width_cm?: number | null;
         };
         Relationships: [
+          {
+            foreignKeyName: 'vehicles_axle_configuration_fkey';
+            columns: ['axle_configuration'];
+            isOneToOne: false;
+            referencedRelation: 'axle_configurations';
+            referencedColumns: ['code'];
+          },
           {
             foreignKeyName: 'vehicles_business_unit_fkey';
             columns: ['company_id', 'business_unit_id'];
@@ -7724,6 +7783,7 @@ export interface Database {
         | 'closed'
         | 'cancelled';
       trip_stop: 'pickup' | 'delivery';
+      truck_type: 'fifth_wheel' | 'torton' | 'rabon' | 'pickup_3_5t' | 'other';
       unit_type:
         | 'dry_van'
         | 'refrigerated'
@@ -8085,6 +8145,7 @@ export const Constants = {
         'cancelled',
       ],
       trip_stop: ['pickup', 'delivery'],
+      truck_type: ['fifth_wheel', 'torton', 'rabon', 'pickup_3_5t', 'other'],
       unit_type: [
         'dry_van',
         'refrigerated',

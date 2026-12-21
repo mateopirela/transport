@@ -357,6 +357,7 @@ insert into tests.ownership values
   ('public.trip_evidence_requirements', 'true'),
   ('public.trip_document_requirements', 'true'),
   ('public.license_unit_compatibility', 'true'),
+  ('public.axle_configurations', 'true'),
   -- Road catalog (H4): reference data, written only by admins.
   ('public.road_segments', 'true'),
   ('public.road_segment_tolls', 'true'),

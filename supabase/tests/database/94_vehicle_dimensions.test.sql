@@ -11,7 +11,7 @@ create extension if not exists pgtap with schema extensions;
 -- This file publishes direct loads (W2, D39-E1: off by default).
 update public.platform_settings set value = 'true' where key = 'loads.direct_publishing';
 
-select plan(33);
+select plan(37);
 
 -- I1: the cargo insurance takes no part in this test.
 update public.trip_document_requirements set is_required = false, blocks_departure = false where kind = 'cargo_insurance';
@@ -380,6 +380,26 @@ select is(tests.redraw('here', 'width_cm = 250'), 'true true approximate', 'as w
 select is(tests.redraw('aws', 'length_cm = 1250'), 'true true approximate', 'its length, drawn by Amazon Location');
 select is(tests.redraw('here', 'max_gross_kg = 26000'), 'true true approximate', 'its gross weight');
 select is(tests.redraw('aws', 'tare_kg = null'), 'true true approximate', 'or one removed');
+-- N1: what the configuration says beyond the number of axles.
+create function tests.truck_configuration(p_set text)
+returns text
+language plpgsql
+as $$
+declare
+  v text;
+begin
+  v := tests.edit(p_set);
+  return v || ' ' || (
+    select coalesce(j ->> 'axles', '-') || ' ' || coalesce(j ->> 'truckAxles', '-') || ' ' || coalesce(j ->> 'trailers', '-')
+    from (select public.trip_route_truck(tests.val('trip1')) as j) s
+  );
+end;
+$$;
+select is(tests.truck_configuration($$axle_configuration = 'C2-R2'$$), 'true 4 2 1', 'a truck of two axles with its trailer');
+select is(tests.truck_configuration($$axle_configuration = 'C2-R3'$$), 'true 5 2 1', 'of five axles in all');
+select is(tests.redraw('here', $$axle_configuration = 'C3-R2'$$), 'true true approximate',
+  'the same axles split another way draw the route again');
+select is(tests.truck_configuration($$axle_configuration = 'C3-10'$$), 'true 3 3 0', 'a truck alone');
 select is(tests.store('aws', public.trip_route_truck(tests.val('trip1')), null, null), 'true', 'drawn once more');
 select is(tests.edit($$fleet_number = 'T-1', height_cm = 398$$), 'true', 'saved with the same dimensions');
 select is(split_part(tests.trace(), ',', 1), 'road', 'the route stays');

@@ -32,3 +32,4 @@ pnpm lint && pnpm typecheck && pnpm test
 ```
 
 Convenciones y flujo de PR: [CONTRIBUTING.md](CONTRIBUTING.md). Instrucciones para agentes: [CLAUDE.md](CLAUDE.md).
+<!-- Cloud agent merge test -->

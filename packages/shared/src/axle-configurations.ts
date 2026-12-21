@@ -94,7 +94,7 @@ export const axleConfiguration = (code: string | null | undefined): AxleConfigur
 
 export const configurationAxles = (c: AxleConfiguration): number => c.truckAxles + c.trailerAxles;
 
-/** The configurations a truck may have; `doubleTrailer` only narrows a fifth wheel. */
+/** The configurations a truck may have, fewer axles first; `doubleTrailer` only narrows a fifth wheel. */
 export function configurationsFor(
   truckType: TruckType,
   doubleTrailer: boolean,
@@ -103,7 +103,7 @@ export function configurationsFor(
     (c) =>
       c.truckTypes.includes(truckType) &&
       c.doubleTrailer === (truckType === 'fifth_wheel' && doubleTrailer),
-  );
+  ).sort((a, b) => configurationAxles(a) - configurationAxles(b));
 }
 
 /**

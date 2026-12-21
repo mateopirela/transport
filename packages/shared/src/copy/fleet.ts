@@ -74,7 +74,7 @@ export const fleetCopy = {
     double: 'Full (dos remolques)',
     axlesLabel: 'Ejes totales',
     axlesHint:
-      'Entre paréntesis, los del camión más los del remolque. El peso es el bruto máximo de referencia de la NOM-012 para caminos ET y A: camión, remolque y carga juntos.',
+      'En los ejes, el paréntesis separa los del camión y los del remolque. El peso es el bruto máximo de referencia de la NOM-012 para caminos ET y A: camión, remolque y carga juntos.',
     axlesOther: 'Otra configuración',
     axlesOtherLabel: 'Número de ejes totales',
     cameraLabel: '¿Cuenta con cámara?',

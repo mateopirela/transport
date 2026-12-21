@@ -65,8 +65,8 @@ describe('the catalog (NOM-012, table B-2)', () => {
     expect(codes(configurationsFor('fifth_wheel', false))).toEqual([
       'T2-S1',
       'T2-S2',
-      'T2-S3',
       'T3-S1',
+      'T2-S3',
       'T3-S2',
       'T3-S3',
     ]);

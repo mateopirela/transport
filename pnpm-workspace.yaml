@@ -45,6 +45,9 @@ overrides:
   ws@>=7.0.0 <7.5.14: ^7.5.14
   ws@>=8.0.0 <8.23.0: ^8.23.0
   js-yaml@>=4.0.0 <4.3.2: ^4.3.2
+  # GHSA-rwwr-mcmf-whxp (high), through xcode > simple-plist in the Expo config
+  # tooling. plist 5 is ESM-only: simple-plist loads it with Node's require(esm).
+  plist@<5.0.1: ^5.0.1
 
 # B24: advisories reviewed in docs/seguridad.md ("Dependencias"). Both are in
 # development tooling, never in what the apps ship, and have no patched

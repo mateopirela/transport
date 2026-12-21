@@ -16,12 +16,15 @@ import {
 /** Who performs a transition: a signed-in role, or the backend (RPC side effects, crons). */
 export type Actor = UserRole | 'system';
 
+/** A company never takes `correction_requested`: only its documents do (L9). */
+type CompanyStatus = Exclude<VerificationStatus, 'correction_requested'>;
+
 interface StatusByEntity {
   load: LoadStatus;
   offer: OfferStatus;
   trip: TripStatus;
   document: VerificationStatus;
-  company: VerificationStatus;
+  company: CompanyStatus;
 }
 export type Entity = keyof StatusByEntity;
 export type StatusOf<E extends Entity> = StatusByEntity[E];
@@ -82,12 +85,20 @@ const TRIP_RULES: readonly Rule<TripStatus>[] = [
   { from: ['loading', 'in_transit', 'at_delivery', 'unloading'], to: 'cancelled', by: ['admin'] },
 ];
 
+/**
+ * Who reviews by hand (L9): the admin, and Logística (the principal and the
+ * employees with `directory.verify`, who decide through logistics_review_*).
+ * Nobody else, and nothing is approved on its own (D10-E1).
+ */
+const REVIEWERS: readonly Actor[] = ['admin', 'logistics', 'logistics_employee'];
+
 /** Builds verification rules; `owners` are the roles that submit or resubmit. */
-function verificationRules(owners: readonly Actor[]): readonly Rule<VerificationStatus>[] {
+function verificationRules(owners: readonly Actor[]): readonly Rule<CompanyStatus>[] {
   return [
-    { from: ['pending_review'], to: 'approved', by: ['admin'] },
-    { from: ['pending_review'], to: 'rejected', by: ['admin'] },
+    { from: ['pending_review'], to: 'approved', by: REVIEWERS },
+    { from: ['pending_review'], to: 'rejected', by: REVIEWERS },
     { from: ['approved'], to: 'expired', by: ['system'] },
+    // Suspending and reactivating stay the admin's (logistics_review_company never does).
     { from: ['approved', 'expired'], to: 'suspended', by: ['admin'] },
     // Reactivation after a suspension (producto §3, Admin: suspend and reactivate).
     { from: ['suspended'], to: 'approved', by: ['admin'] },
@@ -97,15 +108,25 @@ function verificationRules(owners: readonly Actor[]): readonly Rule<Verification
 }
 
 // Operator documents (license) may be uploaded by the operator or their manager.
-const DOCUMENT_RULES = verificationRules(['shipper', 'manager', 'operator']);
-const COMPANY_RULES = verificationRules(['shipper', 'manager']);
+const DOCUMENT_RULES: readonly Rule<VerificationStatus>[] = [
+  ...verificationRules(['shipper', 'manager', 'operator']),
+  // A reviewer sends a document back with its reason, and a new submission answers it (L9).
+  { from: ['pending_review'], to: 'correction_requested', by: REVIEWERS },
+  { from: ['correction_requested'], to: 'pending_review', by: ['shipper', 'manager', 'operator'] },
+];
+const COMPANY_RULES: readonly Rule<CompanyStatus>[] = [
+  ...verificationRules(['shipper', 'manager']),
+  { from: ['rejected'], to: 'approved', by: ['logistics', 'logistics_employee'] },
+];
 
 const STATUSES: { [E in Entity]: readonly StatusOf<E>[] } = {
   load: LOAD_STATUSES,
   offer: OFFER_STATUSES,
   trip: TRIP_STATUSES,
   document: VERIFICATION_STATUSES,
-  company: VERIFICATION_STATUSES,
+  company: VERIFICATION_STATUSES.filter(
+    (status): status is CompanyStatus => status !== 'correction_requested',
+  ),
 };
 
 const RULES: { [E in Entity]: readonly Rule<StatusOf<E>>[] } = {

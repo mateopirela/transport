@@ -2,6 +2,7 @@ import {
   CARGO_INSURANCE_POLICY_CODE,
   companyAddressCopy,
   shipperCompanyCopy,
+  isSentBack,
 } from '@transport/shared';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
@@ -54,7 +55,7 @@ export default async function ShipperCompanyPage() {
           }
           const renewable =
             requirement.code === CARGO_INSURANCE_POLICY_CODE && state === 'approved';
-          if (state !== 'missing' && state !== 'rejected' && state !== 'expired' && !renewable) {
+          if (state !== 'missing' && !isSentBack(state) && state !== 'expired' && !renewable) {
             return null;
           }
           return (

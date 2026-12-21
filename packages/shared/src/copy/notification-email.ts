@@ -101,6 +101,8 @@ export function notificationWebPath(
     ) {
       return `${LOGISTICS_PATH}/cargas/${loadId}`;
     }
+    // L9: a company in review opens the queue of the Directorio.
+    if (type === 'verification_pending') return `${LOGISTICS_PATH}/directorio/verificacion`;
     return LOGISTICS_PATH;
   }
   const tripId = uuid(data, 'tripId');

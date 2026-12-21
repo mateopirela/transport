@@ -321,6 +321,14 @@ select set_eq(
     -- accepts under their minimum margin; the principal sets the minimum and answers the requests.
     'logistics_accept_offer', 'logistics_decide_margin_approval', 'logistics_margin_approvals_inbox',
     'logistics_load_margin_approvals', 'logistics_min_margin', 'set_logistics_min_margin',
+    -- Verificación e invitaciones del Directorio (L9, 106_logistics_verification): the
+    -- principal or an employee with directory.verify reviews (documents, companies, the
+    -- file of a document, the queue); directory.invite sends, lists and revokes the links
+    -- of clients and carriers; a registered company takes its link.
+    'logistics_verification_queue', 'logistics_verification_company', 'logistics_review_document',
+    'logistics_review_company', 'logistics_document_file', 'create_logistics_company_invitation',
+    'revoke_logistics_company_invitation', 'logistics_company_invitations',
+    'accept_company_invitation',
     -- Person type of a company (X4, 93_admin_taxpayer_type): admins only, audited.
     'admin_set_company_taxpayer_type',
     -- Quick pay (I4): the carrier staff read the fee and request it; the
@@ -370,6 +378,8 @@ select set_eq(
     'handle_new_user', 'audit_admin_action',
     'fleet_block_archive_with_trips', 'open_conversation', 'notify_offer', 'notify_trip_event',
     'notify_document_review', 'notify_load_match', 'vehicles_end_availability',
+    -- L9: the history of every review, and the notice that something waits for it.
+    'record_verification_review', 'notify_verification_pending',
     'companies_create_default_business_unit', 'default_business_unit', 'require_active_business_unit',
     -- T1 (D19-E1): keep the internal business unit alone and without coordinators
     -- (76_own_business_units); they write only is_default of the row's own company.

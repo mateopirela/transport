@@ -41,6 +41,8 @@ export const invitationKindLabels: Record<InvitationKind, string> = {
   operator: 'Invitación de operador',
   operator_access_reset: 'Restablecer acceso de operador',
   logistics_employee: 'Invitación de empleado de Logística',
+  client_company: 'Invitación de cliente',
+  carrier_company: 'Invitación de transportista',
 };
 
 export const verificationStatusLabels: Record<VerificationStatus, string> = {
@@ -49,6 +51,7 @@ export const verificationStatusLabels: Record<VerificationStatus, string> = {
   rejected: 'Rechazado',
   expired: 'Vencido',
   suspended: 'Suspendido',
+  correction_requested: 'Corrección solicitada',
 };
 
 export const loadStatusLabels: Record<LoadStatus, string> = {

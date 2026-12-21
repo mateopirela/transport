@@ -94,7 +94,9 @@ function statusOf(progress: AccountProgress, todo: boolean): AccountStatus {
       return progress.companyStatus;
     case 'approved':
       return todo ? 'incomplete' : 'approved';
+    // A company never takes `correction_requested` (only documents do): same as in review.
     case 'pending_review':
+    case 'correction_requested':
       return todo ? 'incomplete' : 'in_review';
     case null:
       return 'incomplete';
@@ -181,6 +183,7 @@ export function accountBlock(
     case 'suspended':
       return { reason: accountBlockCopy.reason[progress.companyStatus](what), step: current };
     case 'pending_review':
+    case 'correction_requested':
       return current === 'verification'
         ? { reason: accountBlockCopy.reason.in_review(what), step: current }
         : { reason: accountBlockCopy.reason.incomplete(what), step: current };

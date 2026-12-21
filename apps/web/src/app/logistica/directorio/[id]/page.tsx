@@ -3,6 +3,7 @@ import {
   directoryCompliance,
   formatDate,
   logisticsDirectoryCopy,
+  logisticsVerificationCopy,
   unitTypeLabels,
   uuidField,
   vehicleKindLabels,
@@ -20,8 +21,11 @@ import { Panel } from '@/components/ui/panel';
 import { Pill } from '@/components/ui/pill';
 import { Table, TableCell, TableRow } from '@/components/ui/table';
 import { StatusBadge } from '@/components/verification';
+import { CompanyVerification } from '@/components/logistics/company-verification';
+import { canVerifyDirectory, canViewDirectory } from '@/lib/logistics/access';
 import { logisticsContext } from '@/lib/logistics/context';
 import { getDirectoryProfile } from '@/lib/logistics/directory';
+import { getVerificationCompany } from '@/lib/logistics/verification';
 import { logisticsDirectoryCompanyPath, paths } from '@/lib/routing';
 
 const c = logisticsDirectoryCopy;
@@ -49,11 +53,35 @@ export default async function LogisticsDirectoryCompanyPage({
   const { id } = await params;
   const companyId = uuidField.safeParse(id);
   if (!companyId.success) notFound();
-  const { supabase } = await logisticsContext(logisticsDirectoryCompanyPath(companyId.data), [
-    'directory',
+  const { supabase, access } = await logisticsContext(
+    logisticsDirectoryCompanyPath(companyId.data),
+    ['directory'],
+  );
+  // The file needs `directory.view`; the verification of the company, `directory.verify`
+  // (L9). Each one is an RPC that checks its own permission in Postgres.
+  const canView = canViewDirectory(access);
+  const [profile, verification] = await Promise.all([
+    canView ? getDirectoryProfile(supabase, companyId.data) : null,
+    canVerifyDirectory(access) ? getVerificationCompany(supabase, companyId.data) : null,
   ]);
-  const profile = await getDirectoryProfile(supabase, companyId.data);
-  if (!profile) notFound();
+  if (!profile) {
+    // An employee who only verifies sees the company through its verification.
+    if (!verification) notFound();
+    return (
+      <>
+        <BackLink href={paths.logisticsVerification}>
+          {logisticsVerificationCopy.nav.verification}
+        </BackLink>
+        <PageHeader
+          title={verification.company.legalName}
+          description={`${companyTypeLabels[verification.company.type]} · ${verification.company.rfc}`}
+          status={<StatusBadge state={verification.company.status} kind="verification" />}
+        />
+        <p className="-mt-4 mb-6 text-footnote text-text-dim">{p.audited}</p>
+        <CompanyVerification file={verification} />
+      </>
+    );
+  }
   const { company, stats } = profile;
   const isCarrier = company.type === 'carrier';
   const compliance = directoryCompliance(stats);
@@ -267,6 +295,8 @@ export default async function LogisticsDirectoryCompanyPage({
           )}
           <p className="border-t px-5 py-3 text-footnote text-text-dim">{p.filesNote}</p>
         </Panel>
+
+        {verification && <CompanyVerification file={verification} />}
       </div>
     </>
   );

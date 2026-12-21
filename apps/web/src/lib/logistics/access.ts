@@ -102,3 +102,24 @@ export async function requireSoonTab(pathname: string, tab: LogisticsTab): Promi
 export function canReadLoads(access: Pick<LogisticsAccess, 'principal' | 'permissions'>): boolean {
   return access.principal || access.permissions.includes('loads.view');
 }
+
+/** Whether the account reads the Directorio: the principal, or an employee with `directory.view` (L8). */
+export function canViewDirectory(
+  access: Pick<LogisticsAccess, 'principal' | 'permissions'>,
+): boolean {
+  return access.principal || access.permissions.includes('directory.view');
+}
+
+/** Whether the account reviews documents and companies: the principal, or an employee with `directory.verify` (L9). */
+export function canVerifyDirectory(
+  access: Pick<LogisticsAccess, 'principal' | 'permissions'>,
+): boolean {
+  return access.principal || access.permissions.includes('directory.verify');
+}
+
+/** Whether the account invites clients and carriers: the principal, or an employee with `directory.invite` (L9). */
+export function canInviteToDirectory(
+  access: Pick<LogisticsAccess, 'principal' | 'permissions'>,
+): boolean {
+  return access.principal || access.permissions.includes('directory.invite');
+}

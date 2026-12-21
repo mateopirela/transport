@@ -23,6 +23,7 @@ describe('generated database types (B01)', () => {
       'rejected',
       'expired',
       'suspended',
+      'correction_requested',
     ]);
   });
 

@@ -226,6 +226,9 @@ export function DocumentList({
                 state === 'rejected' && document?.review_notes
                   ? copy.rejectionReason(document.review_notes)
                   : null,
+                state === 'correction_requested' && document?.review_notes
+                  ? copy.correctionReason(document.review_notes)
+                  : null,
                 state === 'approved' && document?.expires_at
                   ? copy.validUntil(formatDate(document.expires_at))
                   : null,

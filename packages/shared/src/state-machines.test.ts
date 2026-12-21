@@ -121,13 +121,45 @@ describe('trip state machine', () => {
 });
 
 describe('verification state machines (documents and companies)', () => {
-  it('only the admin reviews', () => {
+  it('only the admin and Logística review (L9)', () => {
+    const reviewers = ['admin', 'logistics', 'logistics_employee'] as const;
     for (const entity of ['document', 'company'] as const) {
-      expect(nextStatuses(entity, 'pending_review', 'admin')).toEqual(['approved', 'rejected']);
-      for (const actor of ACTORS.filter((a) => a !== 'admin')) {
+      for (const actor of reviewers) {
+        // A document can also be sent back with its reason; a company cannot.
+        expect(nextStatuses(entity, 'pending_review', actor)).toEqual(
+          entity === 'document'
+            ? ['approved', 'rejected', 'correction_requested']
+            : ['approved', 'rejected'],
+        );
+      }
+      for (const actor of ACTORS.filter((a) => !(reviewers as readonly string[]).includes(a))) {
         expect(nextStatuses(entity, 'pending_review', actor)).toEqual([]);
       }
     }
+  });
+
+  it('keeps suspending and reactivating with the admin alone', () => {
+    for (const actor of ['logistics', 'logistics_employee'] as const) {
+      expect(canTransition('company', 'approved', 'suspended', actor)).toBe(false);
+      expect(canTransition('company', 'suspended', 'approved', actor)).toBe(false);
+    }
+  });
+
+  it('lets Logística approve a company it had rejected, and the owner answer a correction', () => {
+    expect(canTransition('company', 'rejected', 'approved', 'logistics')).toBe(true);
+    expect(canTransition('company', 'rejected', 'approved', 'admin')).toBe(false);
+    expect(canTransition('document', 'correction_requested', 'pending_review', 'manager')).toBe(
+      true,
+    );
+    expect(canTransition('document', 'correction_requested', 'pending_review', 'logistics')).toBe(
+      false,
+    );
+    expect(canTransition('document', 'correction_requested', 'approved', 'logistics')).toBe(false);
+  });
+
+  it('gives a company no state of correction', () => {
+    expect(statusesOf('company')).not.toContain('correction_requested');
+    expect(statusesOf('document')).toContain('correction_requested');
   });
 
   it('expires by the system, suspends and reactivates by the admin', () => {

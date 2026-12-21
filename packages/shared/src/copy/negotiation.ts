@@ -32,6 +32,7 @@ export const offersCopy = {
     rejected: 'No verificado',
     expired: 'Documentos vencidos',
     suspended: 'Suspendido',
+    correction_requested: 'En revisión',
   },
   negotiation: {
     back: 'Volver a la carga',

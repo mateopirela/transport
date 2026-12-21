@@ -9,6 +9,7 @@ import {
   verificationSummary,
   type OnboardingProfile,
   type OnboardingStep,
+  isSentBack,
 } from '@transport/shared';
 
 import type { StatusGroup } from '../lib/onboarding';
@@ -77,7 +78,7 @@ function StatusGroupSection({
             key={item.requirement.id}
             title={item.requirement.name}
             lines={[
-              item.state === 'rejected' ? item.document?.review_notes : null,
+              isSentBack(item.state) ? item.document?.review_notes : null,
               documentNextAction(item),
             ]}
             pill={{

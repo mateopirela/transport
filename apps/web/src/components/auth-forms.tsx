@@ -7,6 +7,7 @@ import {
   fiscalFieldsFor,
   legalCopy,
   logisticsCopy,
+  logisticsVerificationCopy,
   MX_STATES,
   RFC_MAX_LENGTH,
   rfcCopy,
@@ -39,6 +40,7 @@ import {
   acceptTerms,
   completeCompany,
   joinCompany,
+  acceptCompanyInvitation,
   joinLogisticsTeam,
   openInvitation,
   requestPasswordReset,
@@ -924,6 +926,16 @@ export function JoinTeamForm({ token }: { token: string }) {
   const c = logisticsCopy.employeeInvitation;
   return (
     <ActionForm action={joinLogisticsTeam} submit={c.join} pending={c.joinPending}>
+      {() => <input type="hidden" name="token" value={token} />}
+    </ActionForm>
+  );
+}
+
+/** /invitacion/[token] (L9): the account of a registered company takes the link of Logística. */
+export function LinkCompanyForm({ token }: { token: string }) {
+  const c = logisticsVerificationCopy.invitations.landing;
+  return (
+    <ActionForm action={acceptCompanyInvitation} submit={c.link} pending={c.linkPending}>
       {() => <input type="hidden" name="token" value={token} />}
     </ActionForm>
   );

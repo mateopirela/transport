@@ -120,6 +120,14 @@ export function taxpayerTypeChange<R extends Requirement>(
 /** What the owner still has to do for a requirement. */
 export type RequirementState = 'missing' | VerificationStatus;
 
+/**
+ * A document a reviewer sent back, rejected or with a correction asked (L9):
+ * its owner uploads a new version, and the reviewer's reason is shown with it.
+ */
+export function isSentBack(state: RequirementState): state is 'rejected' | 'correction_requested' {
+  return state === 'rejected' || state === 'correction_requested';
+}
+
 export interface RequirementProgress<R extends Requirement, D extends SubmittedDocument> {
   requirement: R;
   /** Latest active submission, if any. */
@@ -274,6 +282,7 @@ export function companyDecisions(status: VerificationStatus): CompanyDecision[] 
       // Reactivating is an approval (review_company 'approve').
       return ['reactivate'];
     case 'expired':
+    case 'correction_requested':
       return [];
   }
 }

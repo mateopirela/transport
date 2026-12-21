@@ -1,4 +1,4 @@
-import { carrierWebCopy } from '@transport/shared';
+import { carrierWebCopy, isSentBack } from '@transport/shared';
 
 import { DocumentUpload } from '@/components/document-upload';
 import { PendingIneQr } from '@/components/ine-qr-reader';
@@ -43,7 +43,7 @@ export function FleetDocuments({
           {document && readableDocumentQr(requirement.code, document) === 'ine' && (
             <PendingIneQr documentId={document.id} scanned={documentQrScanned('ine', document)} />
           )}
-          {(state === 'missing' || state === 'rejected' || state === 'expired') && (
+          {(state === 'missing' || isSentBack(state) || state === 'expired') && (
             <DocumentUpload
               companyId={companyId}
               ownerType={owner.type}

@@ -36,6 +36,7 @@ export const fleetCopy = {
     required: 'Obligatorio',
     optional: 'Opcional',
     rejectionReason: (reason: string) => `Motivo del rechazo: ${reason}`,
+    correctionReason: (reason: string) => `Qué corregir: ${reason}`,
     validUntil: (date: string) => `Vigente hasta el ${date}`,
     expiresOnLabel: 'Fecha de vencimiento (AAAA-MM-DD)',
     expiresOnHint: 'La que aparece en el documento.',

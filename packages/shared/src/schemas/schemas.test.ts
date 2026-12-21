@@ -349,6 +349,17 @@ describe('vehicleFormSchema', () => {
     expect(issues(vehicleFormSchema, { ...torton, axleConfiguration: 'C3-R2' })).toEqual(
       over('44.5', '20', '24.5', true),
     );
+    // Another truck weighs by its own axles, not by those of its trailer.
+    const twoAxles = { ...torton, truckType: 'other', axleConfiguration: 'C2-R2' };
+    expect(vehicleFormSchema.safeParse({ ...twoAxles, capacityKg: 20_500 }).success).toBe(true);
+    expect(issues(vehicleFormSchema, { ...twoAxles, capacityKg: 20_501 })).toEqual(
+      over('37.5', '17', '20.5', true),
+    );
+    const typed = { ...twoAxles, axleConfiguration: 'other', axleCount: 4, maxGrossKg: 37_500 };
+    expect(vehicleFormSchema.safeParse({ ...typed, capacityKg: 20_500 }).success).toBe(true);
+    expect(issues(vehicleFormSchema, { ...typed, axleCount: 5, capacityKg: 20_500 })).toEqual(
+      over('37.5', '20', '17.5', true),
+    );
   });
 
   it('rejects body data on a tractor, bad plates and years', () => {

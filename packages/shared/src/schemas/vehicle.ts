@@ -148,15 +148,16 @@ export const vehicleFormSchema = z
         vehicle.maxGrossKg ?? Number.POSITIVE_INFINITY,
       );
       const rigid = vehicle.kind === 'rigid';
-      const axles = configuration ? configurationAxles(configuration) : (vehicle.axleCount ?? 5);
-      // Without a configuration, a rigid truck of over three axles pulls a trailer.
+      // Without a configuration, a rigid truck of over three axles pulls a trailer of two or more.
+      const axles = vehicle.axleCount ?? 3;
       const pulls = configuration ? configuration.trailerAxles > 0 : axles > 3;
+      const truckAxles = configuration?.truckAxles ?? (pulls ? axles - 2 : axles);
       const tare =
         vehicle.tareKg ??
         typicalTareKg({
           rigid,
           body: matchingUnitType(vehicle.truckType, vehicle.bodyType) ?? null,
-          axles,
+          truckAxles,
           trailers: rigid ? Number(pulls) : vehicle.doubleTrailer ? 2 : 1,
         });
       if (vehicle.capacityKg + tare > ceiling) {

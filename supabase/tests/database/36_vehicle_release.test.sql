@@ -14,8 +14,10 @@
 --     waits adds no task.
 begin;
 create extension if not exists pgtap with schema extensions;
--- This file publishes direct loads (W2, D39-E1: off by default).
-update public.platform_settings set value = 'true' where key = 'loads.direct_publishing';
+-- This file has direct loads, as those published before N-D4 closed
+-- publish_load: the owner of the tables publishes them.
+create function pg_temp.publish_direct(p_load_id uuid) returns void language sql security definer set search_path = ''
+as $$ update public.loads set status = 'published', published_at = now() where id = p_load_id $$;
 
 select plan(50);
 
@@ -121,7 +123,7 @@ declare
 begin
   perform tests.login('a3300000-0000-4000-8000-000000000001');
   v_load := public.create_load(tests.payload(p_days));
-  perform public.publish_load(v_load);
+  perform pg_temp.publish_direct(v_load);
   perform tests.login('a3300000-0000-4000-8000-000000000003');
   v_offer := public.make_offer(v_load, 3000000, null, p_vehicle_id);
   perform tests.login('a3300000-0000-4000-8000-000000000001');
@@ -323,7 +325,7 @@ values ('c3300000-0000-4000-8000-000000000002', 'e3300000-0000-4000-8000-0000000
 set local role authenticated;
 select tests.login('a3300000-0000-4000-8000-000000000001');
 insert into tests.vals select 'load_pre', public.create_load(tests.payload(3));
-select public.publish_load(tests.val('load_pre'));
+select pg_temp.publish_direct(tests.val('load_pre'));
 select tests.login('a3300000-0000-4000-8000-000000000003');
 insert into tests.vals
 select 'offer_pre', public.make_offer(tests.val('load_pre'), 3000000, null, 'e3300000-0000-4000-8000-00000000000a');
@@ -367,7 +369,7 @@ select is(
 set local role authenticated;
 select tests.login('a3300000-0000-4000-8000-000000000001');
 insert into tests.vals select 'load3', public.create_load(tests.payload(2));
-select public.publish_load(tests.val('load3'));
+select pg_temp.publish_direct(tests.val('load3'));
 select tests.login('a3300000-0000-4000-8000-000000000003');
 select throws_ok(
   $$ select public.set_vehicle_availability('e3300000-0000-4000-8000-00000000000a', now(), 25.69, -100.32,
@@ -497,7 +499,7 @@ reset role;
 -- Published without the load_match trigger noise: only the release's recommendations count.
 delete from public.notifications where type = 'load_match';
 set local role authenticated;
-select public.publish_load(tests.val('load4'));
+select pg_temp.publish_direct(tests.val('load4'));
 reset role;
 delete from public.notifications where type = 'load_match';
 -- As someone outside the staff, so nobody is left out as the caller.

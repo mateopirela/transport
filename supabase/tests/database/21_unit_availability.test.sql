@@ -10,8 +10,10 @@
 --   * matching carries the delay of a late trip through every booked trip.
 begin;
 create extension if not exists pgtap with schema extensions;
--- This file publishes direct loads (W2, D39-E1: off by default).
-update public.platform_settings set value = 'true' where key = 'loads.direct_publishing';
+-- This file has direct loads, as those published before N-D4 closed
+-- publish_load: the owner of the tables publishes them.
+create function pg_temp.publish_direct(p_load_id uuid) returns void language sql security definer set search_path = ''
+as $$ update public.loads set status = 'published', published_at = now() where id = p_load_id $$;
 
 select plan(33);
 
@@ -121,7 +123,7 @@ declare
 begin
   perform tests.login('af500000-0000-4000-8000-000000000001');
   v_load := public.create_load(tests.payload(p_reverse, p_days));
-  perform public.publish_load(v_load);
+  perform pg_temp.publish_direct(v_load);
   perform tests.login('af500000-0000-4000-8000-000000000002');
   v_offer := public.make_offer(v_load, 3000000, null, p_vehicle_id);
   perform tests.login('af500000-0000-4000-8000-000000000001');
@@ -239,9 +241,9 @@ update public.trips set estimated_unload_end_at = now() + interval '5 days' wher
 set local role authenticated;
 select tests.login('af500000-0000-4000-8000-000000000001');
 insert into tests.vals select 'load_late', public.create_load(tests.payload(false, 5));
-select public.publish_load(tests.val('load_late'));
+select pg_temp.publish_direct(tests.val('load_late'));
 insert into tests.vals select 'load_later', public.create_load(tests.payload(false, 9));
-select public.publish_load(tests.val('load_later'));
+select pg_temp.publish_direct(tests.val('load_later'));
 reset role;
 select results_eq(
   $$ select start_city, available_from, is_return_trip
@@ -504,7 +506,7 @@ select public.record_trip_event(tests.val('trip_p'), 'departed', now() + interva
 select tests.contract('trip_q', true, 1, 'ef500000-0000-4000-8000-000000000001');
 select tests.contract('trip_r', false, 3, 'ef500000-0000-4000-8000-000000000001');
 insert into tests.vals select 'load_far', public.create_load(tests.payload(true, 14));
-select public.publish_load(tests.val('load_far'));
+select pg_temp.publish_direct(tests.val('load_far'));
 reset role;
 update public.trips set estimated_unload_end_at = now() + interval '10 days' where id = tests.val('trip_p');
 select results_eq(

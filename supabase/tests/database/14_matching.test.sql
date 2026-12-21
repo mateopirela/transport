@@ -3,8 +3,10 @@
 -- route_distance_cache (service role only).
 begin;
 create extension if not exists pgtap with schema extensions;
--- This file publishes direct loads (W2, D39-E1: off by default).
-update public.platform_settings set value = 'true' where key = 'loads.direct_publishing';
+-- This file has direct loads, as those published before N-D4 closed
+-- publish_load: the owner of the tables publishes them.
+create function pg_temp.publish_direct(p_load_id uuid) returns void language sql security definer set search_path = ''
+as $$ update public.loads set status = 'published', published_at = now() where id = p_load_id $$;
 
 select plan(45);
 
@@ -64,7 +66,7 @@ begin
     'unitType', p_unit, 'specialRequirements', p_requirements, 'proposedPriceCents', 3900000
   ));
   if p_publish then
-    perform public.publish_load(v_id);
+    perform pg_temp.publish_direct(v_id);
   end if;
   insert into tests.vals values (p_name, v_id);
   return v_id;
@@ -397,7 +399,7 @@ reset role;
 -- Publishing a draft later notifies too.
 set local role authenticated;
 select tests.login('a8000000-0000-4000-8000-000000000001');
-select public.publish_load(tests.val('l6'));
+select pg_temp.publish_direct(tests.val('l6'));
 reset role;
 select is(
   (select count(*)::int from public.notifications where type = 'load_match' and user_id::text like 'a8000000-%' and data ->> 'loadId' = tests.val('l6')::text),

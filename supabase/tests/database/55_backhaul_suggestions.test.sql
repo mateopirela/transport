@@ -17,8 +17,10 @@
 --     client writes.
 begin;
 create extension if not exists pgtap with schema extensions;
--- This file publishes direct loads (W2, D39-E1: off by default).
-update public.platform_settings set value = 'true' where key = 'loads.direct_publishing';
+-- This file has direct loads, as those published before N-D4 closed
+-- publish_load: the owner of the tables publishes them.
+create function pg_temp.publish_direct(p_load_id uuid) returns void language sql security definer set search_path = ''
+as $$ update public.loads set status = 'published', published_at = now() where id = p_load_id $$;
 
 select plan(36);
 
@@ -55,7 +57,7 @@ language sql
 stable
 as $$ select id from tests.vals where name = p_name $$;
 
--- A published load of the shipper (create_load + publish_load, as S).
+-- A published load of the shipper (created as S).
 create function tests.load(p_name text, p_from jsonb, p_to jsonb, p_unit text, p_pickup_days integer)
 returns void
 language plpgsql
@@ -71,7 +73,7 @@ begin
     'cargoType', 'palletized', 'description', 'Tarimas', 'weightKg', 12000, 'unitType', p_unit,
     'specialRequirements', jsonb_build_array(), 'proposedPriceCents', 3500000
   ));
-  perform public.publish_load(tests.val(p_name));
+  perform pg_temp.publish_direct(tests.val(p_name));
 end;
 $$;
 

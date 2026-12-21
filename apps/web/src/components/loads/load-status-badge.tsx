@@ -1,32 +1,12 @@
-import {
-  brokeredClientStage,
-  brokeredCopy,
-  loadStatusLabels,
-  type BrokeredQuoteStatus,
-  type LoadStatus,
-} from '@transport/shared';
+import { loadStatusLabels, type LoadStatus } from '@transport/shared';
 
 import { Pill } from '@/components/ui/pill';
 import { loadStatusTone } from '@/lib/status-tones';
 
 /**
- * The status of a load as a pill (§1.6). A load sent to the platform (I6)
- * shows where its quote is until Transport finds the carrier.
+ * The status of a load as a pill (§1.6), for the carriers and the admin. The
+ * client reads its own words: ClientStateBadge.
  */
-export function LoadStatusBadge({
-  status,
-  quoteStatus = null,
-}: {
-  status: LoadStatus;
-  quoteStatus?: BrokeredQuoteStatus | null;
-}) {
-  const stage = brokeredClientStage(quoteStatus, status);
-  if (stage) {
-    return (
-      <Pill tone={stage === 'quoted' ? 'attention' : 'progress'}>
-        {brokeredCopy.shipper.stage[stage]}
-      </Pill>
-    );
-  }
+export function LoadStatusBadge({ status }: { status: LoadStatus }) {
   return <Pill tone={loadStatusTone(status)}>{loadStatusLabels[status]}</Pill>;
 }

@@ -267,34 +267,40 @@ async function adminSignIn(status) {
   return session.access_token;
 }
 
-/** The admin's session of the platform settings, one per run (each sign-in spends a code). */
-let settingsAdmin;
-
-/**
- * The shipper publishes its draft directly to the carriers. Since W2 (D39-E1)
- * every load goes through Logística unless the admin opens it, so it is open
- * only for the call.
- */
-async function publishDirectly(status, shipper, loadId) {
-  settingsAdmin ??= await adminSignIn(status);
-  const open = (value) =>
-    api(status, '/rest/v1/rpc/admin_set_platform_setting', {
-      token: settingsAdmin,
-      body: { p_key: 'loads.direct_publishing', p_value: value },
-    });
-  await open(true);
-  try {
-    await api(status, '/rest/v1/rpc/publish_load', {
-      token: shipper,
-      body: { p_load_id: loadId },
-    });
-  } finally {
-    await open(false);
-  }
+/** The admin's session, one per run (each sign-in spends a code). */
+let adminSession;
+async function adminToken(status) {
+  adminSession ??= await adminSignIn(status);
+  return adminSession;
 }
 
 /**
- * G5: Sofía publishes a MTY → Apodaca torton load, Héctor offers TT-01, she
+ * A load of the client that the carriers can already offer on (N-D4): the
+ * client sends it to Logística, the admin quotes it at the price of the load,
+ * the same for the client and the carriers, and the client approves.
+ */
+async function loadWithCarriers(status, shipper, load) {
+  const loadId = await api(status, '/rest/v1/rpc/request_brokered_load', {
+    token: shipper,
+    body: { p_load: load },
+  });
+  await api(status, '/rest/v1/rpc/admin_quote_brokered_load', {
+    token: await adminToken(status),
+    body: {
+      p_load_id: loadId,
+      p_client_price_cents: load.proposedPriceCents,
+      p_carrier_price_cents: load.proposedPriceCents,
+    },
+  });
+  await api(status, '/rest/v1/rpc/approve_brokered_quote', {
+    token: shipper,
+    body: { p_load_id: loadId, p_client_price_cents: load.proposedPriceCents },
+  });
+  return loadId;
+}
+
+/**
+ * G5: Sofía sends a MTY → Apodaca torton load, Héctor offers TT-01, the admin
  * accepts, he assigns Raúl, Raúl sets off and Sofía cancels the trip: TT-01
  * waits for Héctor to release it (10-coordinator-release.yaml).
  */
@@ -303,42 +309,36 @@ async function tripCancelledOnTheWay(status) {
     [RELEASE_SHIPPER, RELEASE_COORDINATOR, RELEASE_OPERATOR].map((email) => signIn(status, email)),
   );
   const at = (hours) => new Date(Date.now() + hours * 3_600_000).toISOString();
-  const loadId = await api(status, '/rest/v1/rpc/create_load', {
-    token: shipper,
-    body: {
-      p_load: {
-        origin: {
-          address: 'Av. Constitución 100',
-          city: 'Monterrey',
-          state: 'Nuevo León',
-          lat: 25.6866,
-          lng: -100.3161,
-        },
-        destination: {
-          address: 'Carretera Miguel Alemán 500',
-          city: 'Apodaca',
-          state: 'Nuevo León',
-          lat: 25.7817,
-          lng: -100.1886,
-        },
-        pickupWindow: { start: at(2), end: at(6) },
-        deliveryWindow: { start: at(8), end: at(12) },
-        cargoType: 'palletized',
-        description: 'Tarimas (E2E G5)',
-        weightKg: 9000,
-        unitType: 'torton',
-        specialRequirements: [],
-        proposedPriceCents: 1_200_000,
-      },
+  const loadId = await loadWithCarriers(status, shipper, {
+    origin: {
+      address: 'Av. Constitución 100',
+      city: 'Monterrey',
+      state: 'Nuevo León',
+      lat: 25.6866,
+      lng: -100.3161,
     },
+    destination: {
+      address: 'Carretera Miguel Alemán 500',
+      city: 'Apodaca',
+      state: 'Nuevo León',
+      lat: 25.7817,
+      lng: -100.1886,
+    },
+    pickupWindow: { start: at(2), end: at(6) },
+    deliveryWindow: { start: at(8), end: at(12) },
+    cargoType: 'palletized',
+    description: 'Tarimas (E2E G5)',
+    weightKg: 9000,
+    unitType: 'torton',
+    specialRequirements: [],
+    proposedPriceCents: 1_200_000,
   });
-  await publishDirectly(status, shipper, loadId);
   const offerId = await api(status, '/rest/v1/rpc/make_offer', {
     token: coordinator,
     body: { p_load_id: loadId, p_amount_cents: 1_200_000, p_vehicle_id: TORTON },
   });
   const tripId = await api(status, '/rest/v1/rpc/accept_offer', {
-    token: shipper,
+    token: await adminToken(status),
     body: { p_offer_id: offerId },
   });
   await api(status, '/rest/v1/rpc/assign_trip', {
@@ -365,62 +365,55 @@ async function tripCancelledOnTheWay(status) {
 }
 
 /**
- * A published load of Sofía (Empaques Plásticos Regios): Monterrey → Saltillo,
+ * A load of Sofía with the carriers (Empaques Plásticos Regios): Monterrey → Saltillo,
  * or the `origin` and `destination` given, delivered `transitHours` after the
  * pickup opens.
  */
-async function sofiaPublishes(
+function loadOfSofia(
   status,
   shipper,
   { unitType, description, startsIn, origin, destination, transitHours = 6 },
 ) {
   const at = (hours) => new Date(Date.now() + hours * 3_600_000).toISOString();
-  const loadId = await api(status, '/rest/v1/rpc/create_load', {
-    token: shipper,
-    body: {
-      p_load: {
-        origin: origin ?? {
-          address: 'Av. Constitución 100',
-          city: 'Monterrey',
-          state: 'Nuevo León',
-          lat: 25.6866,
-          lng: -100.3161,
-        },
-        destination: destination ?? {
-          address: 'Blvd. Venustiano Carranza 2000',
-          city: 'Saltillo',
-          state: 'Coahuila',
-          lat: 25.4383,
-          lng: -100.9737,
-        },
-        pickupWindow: { start: at(startsIn), end: at(startsIn + 4) },
-        deliveryWindow: {
-          start: at(startsIn + transitHours),
-          end: at(startsIn + transitHours + 4),
-        },
-        cargoType: 'palletized',
-        description,
-        weightKg: 8000,
-        unitType,
-        specialRequirements: [],
-        proposedPriceCents: 900_000,
-      },
+  return loadWithCarriers(status, shipper, {
+    origin: origin ?? {
+      address: 'Av. Constitución 100',
+      city: 'Monterrey',
+      state: 'Nuevo León',
+      lat: 25.6866,
+      lng: -100.3161,
     },
+    destination: destination ?? {
+      address: 'Blvd. Venustiano Carranza 2000',
+      city: 'Saltillo',
+      state: 'Coahuila',
+      lat: 25.4383,
+      lng: -100.9737,
+    },
+    pickupWindow: { start: at(startsIn), end: at(startsIn + 4) },
+    deliveryWindow: {
+      start: at(startsIn + transitHours),
+      end: at(startsIn + transitHours + 4),
+    },
+    cargoType: 'palletized',
+    description,
+    weightKg: 8000,
+    unitType,
+    specialRequirements: [],
+    proposedPriceCents: 900_000,
   });
-  await publishDirectly(status, shipper, loadId);
-  return loadId;
 }
 
 /**
- * G9: Sofía publishes a refrigerated Monterrey → Saltillo load, Héctor offers
- * RF53-01, she accepts and he assigns Iván Garza, the operator who signs in
+ * G9: Sofía sends a refrigerated Monterrey → Saltillo load, Héctor offers
+ * RF53-01, the admin accepts and he assigns Iván Garza, the operator who signs in
  * with his phone (12-operator-phone.yaml).
  */
 async function tripForIvan(status) {
   const [shipper, coordinator] = await Promise.all(
     [RELEASE_SHIPPER, RELEASE_COORDINATOR].map((email) => signIn(status, email)),
   );
-  const loadId = await sofiaPublishes(status, shipper, {
+  const loadId = await loadOfSofia(status, shipper, {
     unitType: 'refrigerated',
     description: 'Lácteos refrigerados (E2E G9)',
     startsIn: 8,
@@ -430,7 +423,7 @@ async function tripForIvan(status) {
     body: { p_load_id: loadId, p_amount_cents: 900_000, p_vehicle_id: REEFER },
   });
   const tripId = await api(status, '/rest/v1/rpc/accept_offer', {
-    token: shipper,
+    token: await adminToken(status),
     body: { p_offer_id: offerId },
   });
   await api(status, '/rest/v1/rpc/assign_trip', {
@@ -446,7 +439,7 @@ async function tripForIvan(status) {
  */
 async function ownerOperatorLoad(status) {
   const shipper = await signIn(status, RELEASE_SHIPPER);
-  await sofiaPublishes(status, shipper, {
+  await loadOfSofia(status, shipper, {
     unitType: 'torton',
     description: OWNER_OPERATOR_LOAD,
     startsIn: 14,
@@ -454,29 +447,29 @@ async function ownerOperatorLoad(status) {
     destination: CORRIDOR_DESTINATION,
     transitHours: 20,
   });
-  console.log(`${RELEASE_SHIPPER} published the Santa Catarina → Tonalá load for JSM-01.`);
+  console.log(`${RELEASE_SHIPPER} sent the Santa Catarina → Tonalá load for JSM-01.`);
 }
 
-/** G9: Sofía accepts José's offer on that load (13-owner-operator-offer.yaml). */
-async function shipperAcceptsOwnerOperator(status) {
-  const shipper = await signIn(status, RELEASE_SHIPPER);
+/** G9: Logística (the admin) accepts José's offer on that load (13-owner-operator-offer.yaml). */
+async function staffAcceptsOwnerOperator(status) {
+  const admin = await adminToken(status);
   const loads = await api(
     status,
     `/rest/v1/loads?select=id&description=eq.${encodeURIComponent(OWNER_OPERATOR_LOAD)}`,
-    { token: shipper },
+    { token: admin },
   );
   if (loads.length !== 1) throw new Error(`expected 1 hombre-camión load, got ${loads.length}`);
   const offers = await api(
     status,
     `/rest/v1/offers?select=id&load_id=eq.${loads[0].id}&side=eq.carrier&status=eq.pending`,
-    { token: shipper },
+    { token: admin },
   );
   if (offers.length !== 1) throw new Error(`expected 1 pending offer, got ${offers.length}`);
   await api(status, '/rest/v1/rpc/accept_offer', {
-    token: shipper,
+    token: admin,
     body: { p_offer_id: offers[0].id },
   });
-  console.log(`${RELEASE_SHIPPER} accepted the hombre-camión's offer.`);
+  console.log(`${ADMIN} accepted the hombre-camión's offer.`);
 }
 
 /**
@@ -591,9 +584,8 @@ async function confirmCarrierSignUp(status) {
 
 /** W4 (D15-E4): the admin turns the confirmation of phones by SMS on or off. */
 async function phoneVerification(status, on) {
-  settingsAdmin ??= await adminSignIn(status);
   await api(status, '/rest/v1/rpc/admin_set_platform_setting', {
-    token: settingsAdmin,
+    token: await adminToken(status),
     body: { p_key: 'auth.phone_verification', p_value: on },
   });
   phoneVerificationOn = on;
@@ -717,7 +709,7 @@ const steps = [
   {
     name: 'owner-operator-accepted',
     needs: '13-owner-operator-offer',
-    run: (status) => shipperAcceptsOwnerOperator(status),
+    run: (status) => staffAcceptsOwnerOperator(status),
   },
   {
     name: '14-owner-operator-trip',

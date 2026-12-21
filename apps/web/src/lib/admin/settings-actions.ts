@@ -6,7 +6,6 @@ import {
   APP_VERSION_SETTING_KEYS,
   appVersionSettingsCopy,
   authErrors,
-  DIRECT_PUBLISHING_SETTING,
   FULMIS_SETTING_KEYS,
   freightInvoicesCopy,
   normalizeFulmisSetting,
@@ -28,7 +27,6 @@ import { revalidatePath } from 'next/cache';
 
 import type { FormState } from '../forms';
 import { createClient } from '../supabase/server';
-import { directPublishingDone, parseSwitchValue } from './direct-publishing';
 
 // Server actions of /admin/ajustes (I2): the support number and hours; and
 // (I5) Fulmis' fiscal data. admin_set_platform_setting checks the admin and
@@ -107,20 +105,6 @@ export async function setPhoneVerificationAction(
   const state = await setSetting(PHONE_VERIFICATION_SETTING, on === 'true', c.errors.generic);
   const { onDone, offDone } = waveWWebCopy.phoneSetting;
   return state.error ? state : { message: on === 'true' ? onDone : offDone };
-}
-
-/**
- * Whether the clients publish their loads directly to the carriers (X3,
- * D39-E1). Off, as it ships, every load goes through Logística.
- */
-export async function setDirectPublishingAction(
-  _prev: FormState,
-  formData: FormData,
-): Promise<FormState> {
-  const on = parseSwitchValue(formData.get('on'));
-  if (on === null) return { error: c.errors.generic };
-  const state = await setSetting(DIRECT_PUBLISHING_SETTING, on, c.errors.generic);
-  return state.error ? state : { message: directPublishingDone(on) };
 }
 
 /** One of Fulmis' fiscal data (I5), normalized as Postgres saves it, or with "Quitar", none. */

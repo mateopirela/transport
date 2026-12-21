@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest';
 import {
   centsToPesosText,
   fieldForPath,
-  isBrokeredForm,
   loadToFormValues,
   newLoadIntent,
   parseBrokeredLoadForm,
@@ -77,26 +76,14 @@ describe('parseBrokeredLoadForm (I6)', () => {
       expect(result.state.values?.specialRequirements).toBe('tarp');
     }
   });
-
-  it('only applies when the checkbox is on', () => {
-    expect(isBrokeredForm({ brokered: 'on' })).toBe(true);
-    expect(isBrokeredForm({})).toBe(false);
-    expect(isBrokeredForm({ brokered: 'off' })).toBe(false);
-  });
 });
 
-describe('a new load that goes to the platform (W2, D39-E1)', () => {
-  it('is sent by any button but "Guardar borrador"', () => {
-    const entries = { brokered: 'on' };
+describe('a new load (N-D4)', () => {
+  it('is sent to Logística by any button but "Guardar borrador"', () => {
     for (const intent of ['send', 'publish', '', null, undefined]) {
-      expect(newLoadIntent(entries, intent)).toBe('send');
+      expect(newLoadIntent(intent)).toBe('send');
     }
-    expect(newLoadIntent(entries, 'draft')).toBe('draft');
-  });
-
-  it('is published only by the form of direct publishing', () => {
-    expect(newLoadIntent({}, 'publish')).toBe('publish');
-    expect(newLoadIntent({}, 'draft')).toBe('draft');
+    expect(newLoadIntent('draft')).toBe('draft');
   });
 
   it('keeps a draft with a price, and says how to go on without one', () => {

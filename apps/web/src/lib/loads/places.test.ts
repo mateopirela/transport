@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { loadErrorMessage } from './errors';
 import { placeFromGoogle, placeFromPreset } from './places';
-import { parseStatusFilter, shipperLoadActions } from './status';
+import { shipperLoadActions } from './status';
 
 const component = (longText: string, ...types: string[]) => ({ longText, types });
 
@@ -81,21 +81,18 @@ describe('placeFromPreset', () => {
 
 describe('shipperLoadActions', () => {
   it('follows the load state machine', () => {
-    expect(shipperLoadActions('draft')).toEqual({ edit: true, publish: true, cancel: true });
-    expect(shipperLoadActions('negotiating')).toEqual({ edit: true, publish: false, cancel: true });
+    expect(shipperLoadActions('draft')).toEqual({ edit: true, send: true, cancel: true });
+    expect(shipperLoadActions('negotiating')).toEqual({ edit: true, send: false, cancel: true });
     expect(shipperLoadActions('contracted')).toEqual({
       edit: false,
-      publish: false,
+      send: false,
       cancel: false,
     });
-    expect(shipperLoadActions('cancelled')).toEqual({ edit: false, publish: false, cancel: false });
+    expect(shipperLoadActions('cancelled')).toEqual({ edit: false, send: false, cancel: false });
   });
 
-  it('parses the status filter', () => {
-    expect(parseStatusFilter('published')).toBe('published');
-    expect(parseStatusFilter(['draft', 'x'])).toBe('draft');
-    expect(parseStatusFilter('bogus')).toBeNull();
-    expect(parseStatusFilter(undefined)).toBeNull();
+  it('leaves a load already sent to Logística to it', () => {
+    expect(shipperLoadActions('draft', true)).toEqual({ edit: false, send: false, cancel: true });
   });
 });
 

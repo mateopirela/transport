@@ -13,9 +13,10 @@ import {
 import {
   acceptOffer,
   assignTrip,
+  deskClient,
   findTrip,
+  loadWithCarriers,
   makeOffer,
-  publishLoad,
   recordTripEvent,
   signInAs,
 } from '../support/actors';
@@ -41,13 +42,13 @@ test('a trip without cargo insurance cannot leave until the annual policy is app
   let tripId = '';
 
   await test.step("José takes Luis's load with JSM-01, and cannot leave", async () => {
-    const loadId = await publishLoad(luis, { unitType: 'torton', weightKg: 9000 });
+    const loadId = await loadWithCarriers(luis, { unitType: 'torton', weightKg: 9000 });
     const offerId = await makeOffer(jose, {
       loadId,
       amountCents: 2_500_000,
       vehicleId: ids.jsmUnit,
     });
-    await acceptOffer(luis, offerId);
+    await acceptOffer(await deskClient(), offerId);
     tripId = (await findTrip(jose, { loadId })).id;
     await assignTrip(jose, { tripId, vehicleId: ids.jsmUnit, operatorId: ids.joseOperator });
     await expect(

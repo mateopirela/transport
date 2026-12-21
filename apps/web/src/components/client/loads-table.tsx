@@ -7,7 +7,7 @@ import {
 } from '@transport/shared';
 import Link from 'next/link';
 
-import { LoadStatusBadge } from '@/components/loads/load-status-badge';
+import { ClientLoadBadge } from '@/components/client/client-state-badge';
 import { Money } from '@/components/ui/money';
 import { Table, TableCell, TableRow } from '@/components/ui/table';
 import type { ClientLoadListRow } from '@/lib/loads/queries';
@@ -62,7 +62,7 @@ export function LoadsTable({
             )}
           </TableCell>
           <TableCell label={c.status}>
-            <LoadStatusBadge status={load.status} quoteStatus={load.brokered_status} />
+            <ClientLoadBadge load={load} />
           </TableCell>
         </TableRow>
       ))}

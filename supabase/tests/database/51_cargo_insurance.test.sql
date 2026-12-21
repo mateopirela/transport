@@ -15,8 +15,10 @@
 --     accept_terms; per user, immutable, own rows only (admins all).
 begin;
 create extension if not exists pgtap with schema extensions;
--- This file publishes direct loads (W2, D39-E1: off by default).
-update public.platform_settings set value = 'true' where key = 'loads.direct_publishing';
+-- This file has direct loads, as those published before N-D4 closed
+-- publish_load: the owner of the tables publishes them.
+create function pg_temp.publish_direct(p_load_id uuid) returns void language sql security definer set search_path = ''
+as $$ update public.loads set status = 'published', published_at = now() where id = p_load_id $$;
 
 select plan(60);
 
@@ -122,7 +124,7 @@ declare
 begin
   perform tests.login('a5100000-0000-4000-8000-000000000001');
   v_load := public.create_load(tests.payload(p_hours));
-  perform public.publish_load(v_load);
+  perform pg_temp.publish_direct(v_load);
   perform tests.login('a5100000-0000-4000-8000-000000000002');
   v_offer := public.make_offer(v_load, 3000000, null, p_vehicle);
   perform tests.login('a5100000-0000-4000-8000-000000000001');

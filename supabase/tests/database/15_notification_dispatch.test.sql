@@ -4,8 +4,10 @@
 -- the stale-location reminder.
 begin;
 create extension if not exists pgtap with schema extensions;
--- This file publishes direct loads (W2, D39-E1: off by default).
-update public.platform_settings set value = 'true' where key = 'loads.direct_publishing';
+-- This file has direct loads, as those published before N-D4 closed
+-- publish_load: the owner of the tables publishes them.
+create function pg_temp.publish_direct(p_load_id uuid) returns void language sql security definer set search_path = ''
+as $$ update public.loads set status = 'published', published_at = now() where id = p_load_id $$;
 
 select plan(60);
 
@@ -80,7 +82,7 @@ begin
     'cargoType', 'palletized', 'description', 'Tarimas', 'weightKg', 18000, 'volumeM3', 60,
     'unitType', 'dry_van', 'specialRequirements', '[]'::jsonb, 'proposedPriceCents', 3900000
   ));
-  perform public.publish_load(v_id);
+  perform pg_temp.publish_direct(v_id);
   insert into tests.vals values (p_name, v_id);
   return v_id;
 end;

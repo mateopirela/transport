@@ -1,8 +1,6 @@
 // Spanish copy of the web of wave W (W3, docs/plan-ola-w.md): the texts W1
 // and W2 did not leave in identity.ts and brokered.ts. In a file of its own so
 // the web (W3) and the app (W4) do not edit the same files in parallel.
-import { PLATFORM_NAME } from './brokered';
-
 export const waveWWebCopy = {
   /** The switch of /admin/ajustes (D15-E4). */
   phoneSetting: {
@@ -69,7 +67,7 @@ export const waveWWebCopy = {
       open: 'Abrir carga',
     },
   },
-  /** The client's loads and trips, without direct publishing (D39-E1). */
+  /** The client's loads and trips, which only Logística negotiates (N-D4). */
   clientLoads: {
     quotedAt: 'Cotizada',
     /** The first indicator of the start page when no carrier's offer waits. */
@@ -81,7 +79,8 @@ export const waveWWebCopy = {
           ? '1 carga espera su precio'
           : `${waiting} cargas esperan su precio`,
     activeHelp: 'Envía una carga y aquí verás su cotización y su estado.',
-    tripsHelp: `Cuando ${PLATFORM_NAME} asigna un transportista a tu carga, el viaje aparece aquí con su avance.`,
+    tripsHelp:
+      'Cuando Logística asigna un transportista a tu carga, el viaje aparece aquí con su avance.',
     noTrips: 'No tienes viajes activos.',
   },
 } as const;

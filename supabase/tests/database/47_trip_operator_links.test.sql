@@ -9,8 +9,10 @@
 -- revoked link fails like an unknown one.
 begin;
 create extension if not exists pgtap with schema extensions;
--- This file publishes direct loads (W2, D39-E1: off by default).
-update public.platform_settings set value = 'true' where key = 'loads.direct_publishing';
+-- This file has direct loads, as those published before N-D4 closed
+-- publish_load: the owner of the tables publishes them.
+create function pg_temp.publish_direct(p_load_id uuid) returns void language sql security definer set search_path = ''
+as $$ update public.loads set status = 'published', published_at = now() where id = p_load_id $$;
 
 select plan(51);
 
@@ -223,11 +225,11 @@ where v.company_id = 'c4700000-0000-4000-8000-000000000003'
 set local role authenticated;
 select tests.login('a4700000-0000-4000-8000-000000000001');
 insert into tests.vals select 'load1', public.create_load(tests.payload(1));
-select public.publish_load(tests.val('load1'));
+select pg_temp.publish_direct(tests.val('load1'));
 insert into tests.vals select 'load2', public.create_load(tests.payload(2));
-select public.publish_load(tests.val('load2'));
+select pg_temp.publish_direct(tests.val('load2'));
 insert into tests.vals select 'load3', public.create_load(tests.payload(3));
-select public.publish_load(tests.val('load3'));
+select pg_temp.publish_direct(tests.val('load3'));
 select tests.login('a4700000-0000-4000-8000-000000000004');
 insert into tests.vals
 select 'offer1', public.make_offer(tests.val('load1'), 3000000, null, 'e4700000-0000-4000-8000-00000000000a');

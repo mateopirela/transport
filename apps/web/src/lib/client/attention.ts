@@ -1,5 +1,4 @@
 import {
-  brokeredClientStage,
   type BrokeredQuoteStatus,
   type FreightClientStatus,
   type LoadStatus,
@@ -92,7 +91,7 @@ const OPEN: readonly LoadStatus[] = ['published', 'negotiating'];
 /**
  * Everything that asks the client to act, in order: the carriers' offers
  * (newest first), the prices to approve, the deliveries to confirm, what is
- * overdue in the portfolio, and the drafts not yet published. An offer counts
+ * overdue in the portfolio, and the drafts not yet sent. An offer counts
  * only on an open load the client negotiates itself (a load sent to the
  * platform is negotiated by it); a trip only once delivered.
  */
@@ -130,7 +129,8 @@ export function clientAttention({
 
   for (const load of loads) {
     if (
-      brokeredClientStage(load.brokered_status, load.status) === 'quoted' &&
+      load.status === 'draft' &&
+      load.brokered_status === 'quoted' &&
       load.proposed_price_cents !== null
     ) {
       items.push({

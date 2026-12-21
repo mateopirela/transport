@@ -13,7 +13,7 @@ import Link from 'next/link';
 import { ShipperAttention } from '@/components/client/attention-list';
 import { LoadsTable } from '@/components/client/loads-table';
 import { Panel, panelLink } from '@/components/ui/panel';
-import { TripStatusBadge } from '@/components/trips/trip-status-badge';
+import { ClientTripBadge } from '@/components/client/client-state-badge';
 import { buttonVariants } from '@/components/ui/button';
 import { ValueRow } from '@/components/ui/cell';
 import { Empty } from '@/components/ui/empty';
@@ -58,14 +58,14 @@ export default async function ShipperHomePage() {
       />
 
       <KpiGrid aria-label={c.summary} className="mb-8">
-        {/* The carriers' offers are the client's only on a load published before
-            W2, or with direct publishing open; otherwise, its quotes (D39-E1). */}
+        {/* The carriers' offers are the client's only on a load published
+            directly before N4; otherwise, its quotes. */}
         {kpis.offers > 0 ? (
           <KpiTile
             label={c.kpis.offers}
             value={kpis.offers}
             hint={c.kpis.offersHint(kpis.offerLoads)}
-            href={`${paths.shipperLoads}?estado=negotiating`}
+            href={`${paths.shipperLoads}?estado=searching`}
             attention
           />
         ) : (
@@ -78,10 +78,10 @@ export default async function ShipperHomePage() {
           />
         )}
         <KpiTile
-          label={c.kpis.published}
-          value={kpis.published}
-          hint={c.kpis.publishedHint(kpis.published, kpis.waiting)}
-          href={paths.shipperLoads}
+          label={c.kpis.searching}
+          value={kpis.searching}
+          hint={c.kpis.searchingHint(kpis.searching)}
+          href={`${paths.shipperLoads}?estado=searching`}
         />
         <KpiTile
           label={c.kpis.trips}
@@ -153,7 +153,7 @@ export default async function ShipperHomePage() {
             {currentTrip ? (
               <div className="space-y-5 px-5 py-4">
                 <div className="space-y-2">
-                  <TripStatusBadge status={currentTrip.status} />
+                  <ClientTripBadge status={currentTrip.status} />
                   <p className="text-title3 text-text">{currentTrip.route}</p>
                   {currentTrip.carrierName && (
                     <p className="text-footnote text-text-dim">{currentTrip.carrierName}</p>

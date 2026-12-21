@@ -20,8 +20,10 @@
 -- operators, invitations, availability of a unit).
 begin;
 create extension if not exists pgtap with schema extensions;
--- This file publishes direct loads (W2, D39-E1: off by default).
-update public.platform_settings set value = 'true' where key = 'loads.direct_publishing';
+-- This file has direct loads, as those published before N-D4 closed
+-- publish_load: the owner of the tables publishes them.
+create function pg_temp.publish_direct(p_load_id uuid) returns void language sql security definer set search_path = ''
+as $$ update public.loads set status = 'published', published_at = now() where id = p_load_id $$;
 
 select plan(147);
 
@@ -238,7 +240,7 @@ begin
   -- A load published now recommends nothing to the carrier (match_pairs).
   perform tests.login('a7100000-0000-4000-8000-000000000004');
   v_load := public.create_load(tests.payload(1));
-  perform public.publish_load(v_load);
+  perform pg_temp.publish_direct(v_load);
   return next is(
     tests.match_notices('a7100000-0000-4000-8000-000000000002', v_load), 0,
     p_status || ': the carrier is not recommended a new load, even with a free unit');
@@ -407,9 +409,9 @@ set local role authenticated;
 select tests.login('a7100000-0000-4000-8000-000000000001');
 insert into tests.vals select 'sara_draft', public.create_load(tests.payload(2));
 insert into tests.vals select 'sara_published', public.create_load(tests.payload(3));
-select public.publish_load(tests.val('sara_published'));
+select pg_temp.publish_direct(tests.val('sara_published'));
 insert into tests.vals select 'sara_negotiating', public.create_load(tests.payload(4));
-select public.publish_load(tests.val('sara_negotiating'));
+select pg_temp.publish_direct(tests.val('sara_negotiating'));
 insert into tests.vals select 'sara_brokered', public.request_brokered_load(tests.payload(5), 3000000);
 select tests.login('a7100000-0000-4000-8000-000000000005');
 insert into tests.vals
@@ -420,11 +422,11 @@ select 'marta_offer', public.make_offer(tests.val('sara_negotiating'), 3200000, 
 -- Mario never touched.
 select tests.login('a7100000-0000-4000-8000-000000000004');
 insert into tests.vals select 'silvia_negotiating', public.create_load(tests.payload(6));
-select public.publish_load(tests.val('silvia_negotiating'));
+select pg_temp.publish_direct(tests.val('silvia_negotiating'));
 insert into tests.vals select 'silvia_won', public.create_load(tests.payload(7));
-select public.publish_load(tests.val('silvia_won'));
+select pg_temp.publish_direct(tests.val('silvia_won'));
 insert into tests.vals select 'silvia_published', public.create_load(tests.payload(8));
-select public.publish_load(tests.val('silvia_published'));
+select pg_temp.publish_direct(tests.val('silvia_published'));
 select tests.login('a7100000-0000-4000-8000-000000000002');
 insert into tests.vals
 select 'mario_offer', public.make_offer(tests.val('silvia_negotiating'), 3000000, null, 'e7100000-0000-4000-8000-000000000001');
@@ -442,7 +444,7 @@ insert into tests.vals select 'mario_trip', public.accept_offer(tests.val('mario
 
 -- Control: while approved, Mario is recommended a load that fits his unit.
 insert into tests.vals select 'control_load', public.create_load(tests.payload(1));
-select public.publish_load(tests.val('control_load'));
+select pg_temp.publish_direct(tests.val('control_load'));
 select is(
   tests.match_notices('a7100000-0000-4000-8000-000000000002', tests.val('control_load')), 1,
   'control: an approved carrier with a free unit is recommended the load'
@@ -490,8 +492,8 @@ select tests.set_status('approved');
 set local role authenticated;
 select tests.login('a7100000-0000-4000-8000-000000000001');
 select lives_ok(
-  $$ select public.publish_load(tests.val('sara_draft')) $$,
-  'approved again: the shipper publishes the draft'
+  $$ select public.request_brokered_draft(tests.val('sara_draft'), 3000000) $$,
+  'approved again: the shipper sends the draft to Logística'
 );
 select tests.login('a7100000-0000-4000-8000-000000000002');
 select lives_ok(

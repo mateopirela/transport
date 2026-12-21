@@ -50,7 +50,7 @@ describe('brokeredAdminErrorMessage', () => {
 });
 
 describe('loadErrorMessage for brokered loads', () => {
-  it('sends the client to Transport when direct publishing is closed (W2)', () => {
+  it('sends the client to Logística: direct publishing is closed (N-D4)', () => {
     expect(
       loadErrorMessage({
         code: '55000',

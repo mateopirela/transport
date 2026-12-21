@@ -3,8 +3,10 @@
 -- refactored accept_offer, and the KPI views (admin only, computed values).
 begin;
 create extension if not exists pgtap with schema extensions;
--- This file publishes direct loads (W2, D39-E1: off by default).
-update public.platform_settings set value = 'true' where key = 'loads.direct_publishing';
+-- This file has direct loads, as those published before N-D4 closed
+-- publish_load: the owner of the tables publishes them.
+create function pg_temp.publish_direct(p_load_id uuid) returns void language sql security definer set search_path = ''
+as $$ update public.loads set status = 'published', published_at = now() where id = p_load_id $$;
 
 select plan(42);
 
@@ -120,9 +122,9 @@ select tests.login('a1600000-0000-4000-8000-000000000001');
 insert into tests.vals select 'load1', public.create_load(tests.payload());
 insert into tests.vals select 'load2', public.create_load(tests.payload());
 insert into tests.vals select 'load3', public.create_load(tests.payload(true));
-select public.publish_load(tests.val('load1'));
-select public.publish_load(tests.val('load2'));
-select public.publish_load(tests.val('load3'));
+select pg_temp.publish_direct(tests.val('load1'));
+select pg_temp.publish_direct(tests.val('load2'));
+select pg_temp.publish_direct(tests.val('load3'));
 
 -- ---------------------------------------------------------------------------
 -- Manual contracting: admins only

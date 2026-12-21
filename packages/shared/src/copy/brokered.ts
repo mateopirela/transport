@@ -15,44 +15,39 @@ export const brokeredCopy = {
   carrierChatClosed: `${PLATFORM_NAME} responde tus ofertas aquí; esta negociación no tiene chat.`,
   /** Shipper (web): the new load form, the list and the detail. */
   shipper: {
-    toggle: 'Que la plataforma consiga el transportista',
-    toggleHint: `${PLATFORM_NAME} fija tu precio, publica la carga y negocia con los transportistas por ti.`,
     targetPrice: 'Precio objetivo (MXN, opcional)',
     targetPriceHint: 'Sin IVA. Déjalo vacío para pedir cotización.',
-    submit: `Enviar a ${PLATFORM_NAME}`,
+    submit: 'Enviar carga a Logística',
     submitting: 'Enviando…',
-    /** Every load goes through Logística (W2, D39-E1): there is no choice to make. */
-    formDescription: `Describe tu carga y envíala a ${PLATFORM_NAME}: te responde con tu precio y, cuando lo aceptas, la publica a los transportistas. También puedes guardarla como borrador.`,
+    /** Every load goes through Logística (N-D4): there is no choice to make. */
+    formDescription:
+      'Describe tu carga y envíala a Logística. Te responde con un precio y, cuando lo aceptas, busca al transportista. También puedes guardarla como borrador.',
     /** The price of a draft: its target once it is sent. */
     draftTargetPrice: 'Precio objetivo (MXN)',
-    draftTargetPriceHint: `Sin IVA. ${PLATFORM_NAME} lo toma en cuenta al cotizar.`,
-    draftPrice: `Escribe un precio para guardar el borrador. Para pedir cotización sin precio, envíala a ${PLATFORM_NAME}.`,
-    draftNotice: `Esta carga es un borrador. Envíala a ${PLATFORM_NAME} para recibir tu precio.`,
+    draftTargetPriceHint: 'Sin IVA. Logística lo toma en cuenta al cotizar.',
+    draftPrice:
+      'Escribe un precio para guardar el borrador. Para pedir cotización sin precio, envíala a Logística.',
+    draftNotice: 'Esta carga es un borrador. Envíala a Logística para recibir tu precio.',
     toQuote: 'Por cotizar',
-    stage: {
-      requested: `Enviada a ${PLATFORM_NAME}`,
-      quoted: 'Esperando tu aprobación',
-      rejected: 'Precio rechazado',
-      searching: 'Buscando transportista',
-    },
+    /** What each state means, under the title of a load Logística handles. */
     stageHelp: {
-      requested: `${PLATFORM_NAME} revisa tu carga y te envía el precio.`,
-      quoted: `${PLATFORM_NAME} cotizó tu carga. Acepta el precio para publicarla a los transportistas.`,
-      rejected: `Rechazaste el precio. ${PLATFORM_NAME} revisa tu carga y te envía otro.`,
-      searching: `${PLATFORM_NAME} publicó tu carga y negocia con los transportistas. Te avisamos cuando haya transportista asignado.`,
+      requested: 'Logística revisa tu carga y te envía el precio.',
+      quoted: 'Logística cotizó tu carga. Acepta el precio para que busque al transportista.',
+      rejected: 'Rechazaste el precio. Logística revisa tu carga y te envía otro.',
+      searching: 'Logística negocia con los transportistas. Te avisamos cuando haya uno asignado.',
     },
-    title: `Gestionada por ${PLATFORM_NAME}`,
+    title: 'Gestionada por Logística',
     targetLabel: 'Tu precio objetivo',
     priceLabel: 'Tu precio',
     approve: (price: string) => `Aceptar ${price}`,
     approving: 'Aceptando…',
-    approved: 'Precio aceptado: la carga ya está publicada.',
     cancelHint: 'Si no te conviene el precio, puedes rechazarlo o cancelar la carga.',
-    /** L4: the client turns the price down; Transport quotes the load again. */
+    /** L4: the client turns the price down; Logística quotes the load again. */
     reject: 'Rechazar el precio',
     rejecting: 'Rechazando…',
     rejectTitle: 'Rechazar el precio',
-    rejectDescription: `${PLATFORM_NAME} verá tu motivo y te enviará otro precio. La carga sigue en tu lista.`,
+    rejectDescription:
+      'Logística verá tu motivo y te enviará otro precio. La carga sigue en tu lista.',
     rejectReason: 'Motivo (opcional)',
     rejectReasonHint: 'Por ejemplo: el precio es más alto de lo que esperabas.',
     rejectConfirm: 'Rechazar precio',
@@ -122,15 +117,15 @@ export const brokeredCopy = {
     carrierOverClient: 'La tarifa al transportista no puede ser mayor que el precio al cliente.',
     overClientPrice: 'El monto no puede ser mayor que el precio al cliente.',
     amount: 'Escribe un monto válido.',
-    quoteChanged: `${PLATFORM_NAME} cambió el precio. Revisa el nuevo precio antes de aceptarlo.`,
+    quoteChanged: 'Logística cambió el precio. Revisa el nuevo precio antes de aceptarlo.',
     clientApproved: 'El cliente ya aceptó su precio: solo puedes cambiar la tarifa.',
     notRejectable: 'Esta cotización ya no se puede rechazar: revisa el estado de la carga.',
     reasonTooLong: 'El motivo es demasiado largo (máximo 1000 caracteres).',
     notQuotable: 'Esta carga ya no admite cambios de precio.',
     noQuote: 'Esta carga no tiene una cotización por aceptar.',
-    directPublishingClosed: `Tu carga ya no se publica directo: envíala a ${PLATFORM_NAME} para recibir tu precio.`,
-    alreadySent: `Esta carga ya se envió a ${PLATFORM_NAME}.`,
-    notEditable: `Las cargas gestionadas por ${PLATFORM_NAME} no se editan. Cancélala y envía una nueva.`,
+    directPublishingClosed: 'Envía tu carga a Logística para recibir tu precio.',
+    alreadySent: 'Esta carga ya se envió a Logística.',
+    notEditable: 'Las cargas enviadas a Logística no se editan. Cancélala y envía una nueva.',
     generic: 'No pudimos guardar el cambio. Intenta de nuevo.',
   },
 } as const;

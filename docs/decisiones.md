@@ -188,7 +188,7 @@ Salen de las solicitudes que JP mandó el 2026-12-18 desde `/logistica` y de su 
 
 ## Enmiendas del 2026-12-21
 
-Salen de comparar las solicitudes de JP del 2026-12-18 con lo que la ola L dejó en `main`: cuatro cosas no quedaron como las pidió (autorizar pagos, push, validación automática y los topes del Directorio). Las tres son propuestas pendientes de confirmar con JP y se pueden revertir sin migraciones destructivas. Plan de construcción: [plan-cierre-logistica.md](plan-cierre-logistica.md) (bloques M1 a M5).
+Salen de comparar las solicitudes de JP del 2026-12-18 con lo que la ola L dejó en `main`: cuatro cosas no quedaron como las pidió (autorizar pagos, push, validación automática y los topes del Directorio). Las tres nacieron como propuestas y se pueden revertir sin migraciones destructivas. Plan de construcción: [plan-cierre-logistica.md](plan-cierre-logistica.md) (bloques M1 a M5).
 
 | # | Decisión o enmienda | Estado |
 |---|---|---|

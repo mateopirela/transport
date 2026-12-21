@@ -494,7 +494,7 @@ Formato de cada bloque: **objetivo · depende de · alcance · fuera de alcance 
 
 > **Ola L (perfil Logística, solicitudes de JP del 2026-12-18):** [plan-logistica.md](plan-logistica.md): Logística como centro de operaciones con siete pestañas y permisos por empleado. Permisos y equipo (L1, L2, L3), cargas con cancelar y rechazo de cotización (L4), margen mínimo (L5), camiones disponibles (L6), viajes y supervisión de chats (L7), Directorio y verificación (L8, L9), Finanzas (L10, L11), Inicio (L12), avisos (L13) y demo (L14). Decisiones propuestas L-D1 a L-D8, pendientes de confirmar con JP el 19-dic.
 
-> **Ola M (cierre de Logística, 2026-12-21):** [plan-cierre-logistica.md](plan-cierre-logistica.md): lo que la ola L no dejó como JP lo pidió. Pantalla para autorizar pagos (M1), Directorio y cola de verificación sin topes (M2), validación automática de la constancia (M3), push web (M4) y cierre (M5). Decisiones propuestas M-D1 a M-D3, pendientes de confirmar con JP.
+> **Ola M (cierre de Logística, 2026-12-21):** [plan-cierre-logistica.md](plan-cierre-logistica.md): lo que la ola L no dejó como JP lo pidió. Pantalla para autorizar pagos (M1), Directorio y cola de verificación sin topes (M2), validación automática de la constancia (M3), push web (M4) y cierre (M5). JP confirmó M-D2 y M-D3 el 2026-12-21; falta M-D1.
 >
 > **Ola N (respuestas de JP, 2026-12-21):** [plan-ola-n.md](plan-ola-n.md): registro de camiones con su configuración, perfil Cliente que solo trata con Logística, evaluaciones y equipo del cliente. Desbloquea M3 y M4.
 

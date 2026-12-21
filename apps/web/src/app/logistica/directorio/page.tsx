@@ -91,7 +91,11 @@ export default async function LogisticsDirectoryPage({
             },
           ]}
         />
-        <form className="flex flex-wrap items-end gap-x-4 gap-y-3" role="search">
+        <form
+          key={`${filters.kind}|${filters.status}|${filters.search}|${filters.expiredOnly}`}
+          className="flex flex-wrap items-end gap-x-4 gap-y-3"
+          role="search"
+        >
           {filters.kind && <input type="hidden" name="tipo" value={filters.kind} />}
           <div className="w-full max-w-md space-y-1.5">
             <Label htmlFor="directory-q">{c.searchLabel}</Label>

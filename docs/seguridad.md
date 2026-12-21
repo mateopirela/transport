@@ -689,3 +689,14 @@ Migraciones `20261229000000` y `20261229000100`, suite 102, la 83, la 18 y la ma
 - **Cancelar** (`logistics_cancel_trip`, `trips.cancel` o el principal): solo antes de `in_transit`, con motivo; el lado registrado es `admin` (la plataforma) y el actor queda en la línea de tiempo y en `audit_log`.
 - **Chat (L-D8):** se lee solo el chat `trip` (nunca el interno del transportista ni una negociación) con `trips.chats`; se escribe solo con una incidencia abierta (`logistics_post_trip_message`, auditado). El cliente y el transportista ven un aviso permanente (`trip_chat_supervised`) y el aviso de privacidad lo dice (borrador; la revisión legal es de JP). `TERMS_VERSION` no se subió: subirla obliga a todas las cuentas a aceptar de nuevo y se decide con el texto legal revisado.
 - **Avisos:** `trip_confirmed_logistics` e `incident_reported` van al principal y a los empleados con `trips.view`, no a quien hizo la acción.
+
+## Demo y matriz de permisos de Logística (L14)
+
+Sin migraciones. Cierra la ola L con la prueba de todo el modelo, empleado por empleado (`supabase/seed-tests/security_matrix.test.sql`, `e2e/tests/logistics-demo.spec.ts`).
+
+- **Matriz de la base.** Un empleado de prueba tiene, una corrida a la vez, cada clave sola, las dieciséis, ninguna, las dieciséis ya desactivado y las dieciséis con una sesión `aal1`. Cada sonda (una RPC de lectura o una tabla que debe mostrar filas) dice qué claves la abren; la respuesta del empleado debe ser exactamente esa. Una clave nueva en `logistics_permission_keys` entra sola a la corrida: si abriera algo que el plan no dice, la prueba falla. El principal es el oráculo de lo suyo.
+- **Lo que ninguna clave abre.** Equipo, el margen mínimo, la bandeja de pagos y Finanzas (`logistics_team`, `logistics_min_margin`, `logistics_payment_inbox`, `logistics_finance_*`), y las tablas de cargas, precios al cliente, ofertas, libro del flete, gastos y aprobaciones de margen: el empleado entra a lo intermediado solo por las RPC de su pestaña, nunca por las tablas.
+- **Sin segundo factor, desactivado o sin clave:** nada, aunque el token siga vigente (`has_logistics_permission` lee `active` en vivo y exige `aal2`).
+- **Recorrido completo (E2E).** El cliente envía una carga, Logística recibe el aviso y cotiza, el cliente acepta, el transportista oferta, Logística negocia y contrata, el coordinador asigna, el operador carga y entrega con fotos, Logística sigue el viaje y Finanzas da ingreso, costo y margen. En el camino el cliente nunca lee ofertas ni la tarifa, el transportista nunca el precio al cliente, y ninguno de los dos llama una RPC de Logística.
+- **Empleados en la web.** Cuatro perfiles (cargas, viajes, directorio, sin permisos) abren exactamente sus pestañas; el servidor lleva al resto de las rutas a otra pantalla (o al aviso de "sin acceso"), el margen es una cifra solo con `margin.view` y desactivar a alguien corta sus RPC de inmediato.
+- **Pasos para Mateo:** ninguno en el panel.

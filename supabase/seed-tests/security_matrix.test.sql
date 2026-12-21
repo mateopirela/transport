@@ -21,7 +21,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(42);
+select plan(48);
 
 create schema tests;
 grant usage on schema tests to anon, authenticated;
@@ -1331,6 +1331,159 @@ end;
 $$;
 select is_empty($$ select * from tests.review_source_writers() $$,
   'every persona''s update of review_source is refused');
+
+-- ---------------------------------------------------------------------------
+-- L14: the permission matrix of the Logística team, employee by employee
+-- ---------------------------------------------------------------------------
+-- Plan of Logística §1.1 and §1.2. The matrix's employee (Elena) holds, one
+-- run at a time, each key alone, all of them, none, and all of them after
+-- being deactivated or on a session without the second factor. Every probe
+-- below (a read RPC, or a table that must show rows) says which keys open it;
+-- the employee's answer must be exactly that. The principal is the oracle of
+-- the cells that are theirs: what is never delegated (Equipo, Finanzas, the
+-- minimum margin) has an empty list of keys, so not even all sixteen open it.
+-- The seed's trip becomes a brokered one first (as the owner, at the end of
+-- the file: nothing above depends on it), so the tables have rows to leak.
+update public.loads set brokered = true
+where id = (select load_id from public.trips where id = tests.val('trip'));
+
+create table tests.employee_probes (
+  name text primary key,
+  kind text not null check (kind in ('rpc', 'rows')),
+  call text not null,
+  needs text[] not null,
+  principal boolean not null default true
+);
+insert into tests.employee_probes (name, kind, call, needs, principal) values
+  -- Inicio
+  ('logistics_home', 'rpc', 'select count(*) from public.logistics_home()', '{home.view}', true),
+  -- Cargas
+  ('logistics_loads', 'rpc', 'select count(*) from public.logistics_loads()', '{loads.view}', true),
+  ('logistics_load_facts', 'rpc',
+   $$ select count(*) from public.logistics_load_facts('5eed0005-0000-4000-8000-000000000026') $$, '{loads.view}', true),
+  ('logistics_load_offers', 'rpc',
+   $$ select count(*) from public.logistics_load_offers('5eed0005-0000-4000-8000-000000000026') $$, '{loads.view}', true),
+  ('logistics_available_trucks', 'rpc', 'select count(*) from public.logistics_available_trucks()', '{loads.view}', true),
+  ('logistics_load_margin_approvals', 'rpc',
+   $$ select count(*) from public.logistics_load_margin_approvals('5eed0005-0000-4000-8000-000000000026') $$,
+   '{loads.view}', true),
+  -- Viajes
+  ('logistics_trips', 'rpc', 'select count(*) from public.logistics_trips()', '{trips.view}', true),
+  ('logistics_trip_map', 'rpc', 'select count(*) from public.logistics_trip_map()', '{trips.view}', true),
+  ('logistics_trip_detail', 'rpc',
+   format('select count(*) from public.logistics_trip_detail(%L)', tests.val('trip')), '{trips.view}', true),
+  ('trips (rows)', 'rows', 'select count(*) from public.trips', '{trips.view}', true),
+  ('trip_events (rows)', 'rows', 'select count(*) from public.trip_events', '{trips.view}', true),
+  ('trip_locations (rows)', 'rows', 'select count(*) from public.trip_locations', '{trips.view}', true),
+  ('conversations (rows)', 'rows', 'select count(*) from public.conversations', '{trips.chats}', true),
+  ('messages (rows)', 'rows', 'select count(*) from public.messages', '{trips.chats}', true),
+  -- Directorio
+  ('logistics_directory_list', 'rpc', 'select count(*) from public.logistics_directory_list()', '{directory.view}', true),
+  ('logistics_directory_company', 'rpc',
+   format('select public.logistics_directory_company(%L)', tests.val('carrier_company')), '{directory.view}', true),
+  ('logistics_verification_queue', 'rpc', 'select public.logistics_verification_queue()', '{directory.verify}', true),
+  ('verification_reviews (rows)', 'rows', 'select count(*) from public.verification_reviews', '{directory.verify}', true),
+  ('logistics_company_invitations', 'rpc', 'select count(*) from public.logistics_company_invitations()',
+   '{directory.invite}', true),
+  -- Never delegated, and the tables the employee never reads directly (the RPCs above are their door).
+  ('logistics_team', 'rpc', 'select count(*) from public.logistics_team()', '{}', true),
+  ('logistics_min_margin', 'rpc', 'select public.logistics_min_margin()', '{}', true),
+  ('logistics_finance_accrual', 'rpc',
+   'select count(*) from public.logistics_finance_accrual(current_date - 30, current_date)', '{}', true),
+  ('logistics_payment_inbox', 'rpc', 'select count(*) from public.logistics_payment_inbox()', '{}', true),
+  ('finance_expenses (rows)', 'rows', 'select count(*) from public.finance_expenses', '{}', true),
+  ('logistics_margin_approvals (rows)', 'rows', 'select count(*) from public.logistics_margin_approvals', '{}', true),
+  ('loads (rows)', 'rows', 'select count(*) from public.loads', '{}', true),
+  ('load_client_prices (rows)', 'rows', 'select count(*) from public.load_client_prices', '{}', true),
+  ('offers (rows)', 'rows', 'select count(*) from public.offers', '{}', true),
+  ('audit_log (rows)', 'rows', 'select count(*) from public.audit_log', '{}', false),
+  ('companies (rows)', 'rows', 'select count(*) from public.companies', '{}', false),
+  ('documents (rows)', 'rows', 'select count(*) from public.documents', '{}', false),
+  ('freight_ledgers (rows)', 'rows', 'select count(*) from public.freight_ledgers', '{}', false);
+grant select on tests.employee_probes to authenticated;
+
+-- What the probes open for `p_uid` with `p_aal`: "allowed" when the call does
+-- not fail (a "rows" probe: and shows a row), "denied" on 42501 or no row.
+-- Any other error is the probe's own, and is reported as such.
+create function tests.probe_outcomes(p_uid uuid, p_aal text)
+returns table (name text, outcome text)
+language plpgsql
+as $$
+declare
+  r record;
+  v_result text;
+begin
+  for r in select * from tests.employee_probes order by name loop
+    name := r.name;
+    begin
+      perform set_config('request.jwt.claims',
+        json_build_object('sub', p_uid, 'role', 'authenticated', 'aal', p_aal)::text, true);
+      set local role authenticated;
+      execute r.call into v_result;
+      reset role;
+      outcome := case when r.kind = 'rows' and coalesce(v_result::bigint, 0) = 0 then 'denied' else 'allowed' end;
+    exception
+      when insufficient_privilege then
+        reset role;
+        outcome := 'denied';
+      when others then
+        reset role;
+        outcome := 'error ' || sqlstate || ' ' || left(sqlerrm, 60);
+    end;
+    return next;
+  end loop;
+end;
+$$;
+
+-- The probes that disagree with the plan's matrix for an employee holding `p_perms`
+-- (as the owner this sets their keys, so every call here runs in the test's transaction).
+create function tests.employee_diff(p_perms text[], p_active boolean default true, p_aal text default 'aal2')
+returns setof text
+language plpgsql
+as $$
+declare
+  v_uid constant uuid := 'b2400000-0000-4000-8000-000000000005';
+begin
+  delete from public.logistics_permissions where user_id = v_uid;
+  insert into public.logistics_permissions (user_id, perm, granted_by)
+  select v_uid, k, '5eed0001-0000-4000-8000-000000000015' from unnest(p_perms) k;
+  update public.logistics_staff
+  set active = p_active, deactivated_at = case when p_active then null else now() end
+  where user_id = v_uid;
+  return query
+  select format('%s: %s (expected %s)', o.name, o.outcome,
+                case when p.needs && p_perms and p_active and p_aal = 'aal2' then 'allowed' else 'denied' end)
+  from tests.probe_outcomes(v_uid, p_aal) o
+  join tests.employee_probes p on p.name = o.name
+  where o.outcome <> case when p.needs && p_perms and p_active and p_aal = 'aal2' then 'allowed' else 'denied' end;
+end;
+$$;
+
+select is_empty(
+  $$ select k.perm || ' -> ' || d
+     from public.logistics_permission_keys k
+     cross join lateral tests.employee_diff(array[k.perm]) d $$,
+  'matrix: an employee holding one key alone opens exactly what that key opens (Inicio, Cargas, Viajes, chats, Directorio)'
+);
+select is_empty(
+  $$ select * from tests.employee_diff(array(select perm from public.logistics_permission_keys)) $$,
+  'matrix: an employee with all sixteen keys opens no Finanzas, Equipo, minimum margin or table of the principal'
+);
+select is_empty($$ select * from tests.employee_diff('{}') $$,
+  'matrix: an employee without keys opens nothing');
+select is_empty(
+  $$ select * from tests.employee_diff(array(select perm from public.logistics_permission_keys), false) $$,
+  'matrix: a deactivated employee opens nothing, even with the keys and the token still valid');
+select is_empty(
+  $$ select * from tests.employee_diff(array(select perm from public.logistics_permission_keys), true, 'aal1') $$,
+  'matrix: an employee without the second factor (aal1) opens nothing (L-D7)');
+select is_empty(
+  $$ select o.name || ': ' || o.outcome
+     from tests.probe_outcomes('5eed0001-0000-4000-8000-000000000015', 'aal2') o
+     join tests.employee_probes p on p.name = o.name
+     where o.outcome <> case when p.principal then 'allowed' else 'denied' end $$,
+  'matrix: the principal opens every probe that is theirs (Finanzas, Equipo, margin) and not the admin''s tables'
+);
 
 select * from finish();
 rollback;

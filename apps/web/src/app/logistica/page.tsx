@@ -41,7 +41,7 @@ const TILE_HREFS: Record<LogisticsHomeTileKey, string> = {
   quotesWaiting: `${paths.logisticsLoads}?etapa=waitingClient`,
   pendingOffers: `${paths.logisticsLoads}?etapa=published`,
   activeTrips: paths.logisticsTrips,
-  openIncidents: `${paths.logisticsTrips}?vista=incidencias`,
+  openIncidents: `${paths.logisticsTrips}?vista=incidencias&estado=abiertas`,
   revenue: paths.logisticsFinance,
   margin: paths.logisticsFinance,
 };

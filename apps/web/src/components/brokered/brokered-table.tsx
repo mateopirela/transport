@@ -3,6 +3,7 @@ import {
   brokeredAdminStage,
   brokeredCopy,
   formatDate,
+  logisticsLoadsCopy,
   uiCopy,
 } from '@transport/shared';
 import Link from 'next/link';
@@ -33,9 +34,12 @@ function Price({ cents }: { cents: number | null }) {
 export function BrokeredTable({
   rows,
   hrefFor,
+  responsibles,
 }: {
-  rows: readonly AdminBrokeredLoad[];
+  rows: readonly (AdminBrokeredLoad & { responsible_id?: string | null })[];
   hrefFor?: (loadId: string) => string;
+  /** Cargas (L4) shows who is in charge: the names by person id. */
+  responsibles?: ReadonlyMap<string, string>;
 }) {
   return (
     <Table
@@ -47,6 +51,7 @@ export function BrokeredTable({
         { label: adminPanelCopy.brokered.clientPrice, align: 'right' },
         { label: adminPanelCopy.brokered.carrierPrice, align: 'right' },
         adminPanelCopy.brokered.stage,
+        ...(responsibles ? [logisticsLoadsCopy.columns.responsible] : []),
         ...(hrefFor ? [{ label: uiCopy.actions, srOnly: true }] : []),
       ]}
     >
@@ -66,11 +71,21 @@ export function BrokeredTable({
           <TableCell label={adminPanelCopy.brokered.stage}>
             <span className="flex flex-wrap items-center gap-2">
               <BrokeredStagePill stage={brokeredAdminStage(row.quote_status, row.load_status)} />
+              {row.quote_status === 'rejected' && row.load_status === 'draft' && (
+                <Tag tone="attention">{c.rejectedQuote}</Tag>
+              )}
               {row.pending_offers > 0 && (
                 <Tag tone="attention">{c.pendingOffers(row.pending_offers)}</Tag>
               )}
             </span>
           </TableCell>
+          {responsibles && (
+            <TableCell label={logisticsLoadsCopy.columns.responsible}>
+              {(row.responsible_id && responsibles.get(row.responsible_id)) || (
+                <span className="text-text-dim">{logisticsLoadsCopy.noResponsible}</span>
+              )}
+            </TableCell>
+          )}
           {hrefFor && (
             <TableCell action>
               <Link

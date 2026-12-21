@@ -146,6 +146,34 @@ export async function approveBrokeredQuote(
   return {};
 }
 
+/**
+ * Rejects the price Transport quoted (L4): the one the client saw, with an
+ * optional reason. The load stays a draft and is quoted again.
+ */
+export async function rejectBrokeredQuote(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const loadId = loadIdOf(formData);
+  const price = Number(formData.get('priceCents'));
+  if (!loadId || !Number.isSafeInteger(price) || price <= 0) {
+    return { error: loadsCopy.errors.notFound };
+  }
+  const reason = formData.get('reason');
+  const text = typeof reason === 'string' ? reason.trim() : '';
+  if (text.length > 1000) return { fieldErrors: { reason: validationMessages.tooLong(1000) } };
+  const supabase = await createClient();
+  if (!supabase) return notConfigured;
+  const { error } = await supabase.rpc('reject_brokered_quote', {
+    p_load_id: loadId,
+    p_client_price_cents: price,
+    p_reason: text || undefined,
+  });
+  revalidatePath(paths.shipper, 'layout');
+  if (error) return { error: loadErrorMessage(error) };
+  return {};
+}
+
 /** Publishes a draft (draft → published). */
 export async function publishLoad(_prev: FormState, formData: FormData): Promise<FormState> {
   const loadId = loadIdOf(formData);

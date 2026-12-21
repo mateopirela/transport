@@ -37,7 +37,8 @@ export interface AdminBrokeredLoad {
 const cents = (value: number | null | undefined) =>
   value === null || value === undefined ? null : toCents(value);
 
-function toRow(row: Record<string, unknown>): AdminBrokeredLoad {
+/** A row of admin_brokered_loads (or of logistics_loads, which has more columns) with its cents checked. */
+export function toRow(row: Record<string, unknown>): AdminBrokeredLoad {
   const raw = row as unknown as AdminBrokeredLoad;
   return {
     ...raw,
@@ -65,7 +66,7 @@ export async function loadAdminBrokeredAttention(supabase: Supabase): Promise<Ad
   const { data, error } = await supabase
     .rpc('admin_brokered_loads')
     .or(
-      'and(load_status.eq.draft,quote_status.eq.requested),and(load_status.in.(published,negotiating),pending_offers.gt.0)',
+      'and(load_status.eq.draft,quote_status.in.(requested,rejected)),and(load_status.in.(published,negotiating),pending_offers.gt.0)',
     );
   if (error) throw new Error(`Brokered attention query failed: ${error.message}`);
   return data.map((row) => toRow(row));

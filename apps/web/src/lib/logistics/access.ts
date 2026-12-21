@@ -97,3 +97,8 @@ export async function requireSoonTab(pathname: string, tab: LogisticsTab): Promi
   if (!access.principal) notFound();
   return viewer;
 }
+
+/** Whether the account reads the loads: the principal, or an employee with `loads.view` (L4). */
+export function canReadLoads(access: Pick<LogisticsAccess, 'principal' | 'permissions'>): boolean {
+  return access.principal || access.permissions.includes('loads.view');
+}

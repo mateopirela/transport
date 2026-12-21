@@ -1,12 +1,24 @@
-import { brokeredCopy, logisticsOwnerCopy, waveWWebCopy } from '@transport/shared';
+import {
+  brokeredCopy,
+  logisticsLoadsCopy,
+  logisticsOwnerCopy,
+  waveWWebCopy,
+} from '@transport/shared';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
 import { BrokeredLoadDetail } from '@/components/brokered/brokered-load-detail';
+import { LogisticsCancelLoadForm } from '@/components/logistics/cancel-load-form';
 import { ResponsibleControl } from '@/components/logistics/responsible-control';
+import { Notice } from '@/components/ui/notice';
 import { PageSection } from '@/components/page-section';
-import { getAdminBrokered, getBrokeredDetails } from '@/lib/brokered/queries';
+import { canReadLoads } from '@/lib/logistics/access';
 import { logisticsContext } from '@/lib/logistics/context';
+import {
+  getLogisticsLoad,
+  getLogisticsLoadDetails,
+  isCancellableLoad,
+} from '@/lib/logistics/loads';
 import {
   canAssignResponsible,
   listAssignees,
@@ -15,39 +27,73 @@ import {
 import { logisticsLoadPath, paths } from '@/lib/routing';
 
 const c = brokeredCopy.logistics;
+const l = logisticsLoadsCopy;
 const owner = logisticsOwnerCopy.responsible;
 
 export const metadata: Metadata = { title: c.title };
 
 /**
- * Logística (W3, D39-E1): one load of a client. It quotes it, changes the
- * carriers' rate, answers their offers and follows its trip. It links to
- * nothing of the admin's.
+ * Logística (W3, D39-E1, L4): one load of a client. The principal quotes it,
+ * changes the carriers' rate and answers their offers; an employee reads it
+ * with `loads.view` (the prices and offers come from RPCs of Logística, never
+ * from the tables). Whoever holds `loads.cancel` can cancel it, with a reason,
+ * before it is contracted.
  */
 export default async function LogisticsLoadPage({ params }: PageProps<'/logistica/cargas/[id]'>) {
   const { id } = await params;
   const { supabase, access } = await logisticsContext(logisticsLoadPath(id), ['home', 'loads']);
-  // The prices and offers come from RPCs of the principal; L4 opens them to
-  // the employees' permissions (loads.view, ...).
-  if (!access.principal) notFound();
-  const [row, details, assignees, assigned, canAssign] = await Promise.all([
-    getAdminBrokered(supabase, id),
-    getBrokeredDetails(supabase, id),
+  if (!canReadLoads(access)) notFound();
+  const row = await getLogisticsLoad(supabase, id);
+  if (!row) notFound();
+  const [details, assignees, assigned, canAssign] = await Promise.all([
+    getLogisticsLoadDetails(supabase, id),
     listAssignees(supabase),
     responsibleByLoad(supabase, [id]),
     canAssignResponsible(supabase),
   ]);
-  if (!row || !details) notFound();
+  if (!details) notFound();
   const currentId = assigned.get(id);
   const current = currentId ? (assignees?.find((a) => a.userId === currentId) ?? null) : null;
   const currentOption = current ? { userId: current.userId, name: current.name } : null;
+  const canCancel =
+    (access.principal || access.permissions.includes('loads.cancel')) &&
+    isCancellableLoad(row.load_status);
+  const rejected = row.quote_status === 'rejected' && row.load_status === 'draft';
   return (
     <>
       <BrokeredLoadDetail
         row={row}
         details={details}
-        back={{ href: paths.logistics, label: waveWWebCopy.logistics.back }}
+        back={{ href: paths.logisticsLoads, label: waveWWebCopy.logistics.back }}
         eyebrow={c.area}
+        readOnly={!access.principal}
+        showMargin={access.principal || access.permissions.includes('margin.view')}
+        notice={
+          <>
+            {rejected && (
+              <div data-testid="quote-rejected">
+                <Notice tone="attention">
+                  <strong className="block font-semibold">{l.rejected.title}</strong>
+                  <span className="block">
+                    {row.rejection_reason
+                      ? l.rejected.reason(row.rejection_reason)
+                      : l.rejected.noReason}
+                  </span>
+                  {access.principal && <span className="block">{l.rejected.body}</span>}
+                </Notice>
+              </div>
+            )}
+            {!access.principal && <Notice tone="info">{l.readOnly}</Notice>}
+            {row.load_status === 'cancelled' && details.load.cancellation_reason && (
+              <div data-testid="cancellation-reason">
+                <Notice tone="info">
+                  {l.cancel.cancelledReason(details.load.cancellation_reason)}
+                </Notice>
+              </div>
+            )}
+          </>
+        }
+        railActions={canCancel ? <LogisticsCancelLoadForm loadId={id} /> : undefined}
       />
       {assignees && (canAssign || currentOption) && (
         <PageSection title={owner.title} description={owner.description} className="mt-8">

@@ -66,6 +66,11 @@ describe('brokeredClientStage', () => {
     expect(brokeredClientStage('approved', 'negotiating')).toBe('searching');
   });
 
+  it('shows a rejected quote while the load waits to be quoted again (L4)', () => {
+    expect(brokeredClientStage('rejected', 'draft')).toBe('rejected');
+    expect(brokeredClientStage('rejected', 'cancelled')).toBeNull();
+  });
+
   it('leaves the rest to the load status', () => {
     expect(brokeredClientStage('approved', 'contracted')).toBeNull();
     expect(brokeredClientStage('quoted', 'cancelled')).toBeNull();
@@ -77,6 +82,8 @@ describe('brokeredAdminStage', () => {
   it('sorts the inbox', () => {
     expect(brokeredAdminStage('requested', 'draft')).toBe('toQuote');
     expect(brokeredAdminStage('quoted', 'draft')).toBe('waitingClient');
+    // The client rejected the price: it is Logística's to quote again (L4).
+    expect(brokeredAdminStage('rejected', 'draft')).toBe('toQuote');
     expect(brokeredAdminStage('approved', 'negotiating')).toBe('published');
     expect(brokeredAdminStage('approved', 'in_progress')).toBe('contracted');
     expect(brokeredAdminStage('requested', 'cancelled')).toBe('closed');
@@ -106,6 +113,26 @@ describe('brokered notifications', () => {
     expect(notificationWebPath('admin', ROUTE, 'brokered_load_requested')).toBe(
       `/admin/intermediadas/${LOAD}`,
     );
+  });
+
+  it('tell the admins and Logística that the client rejected its price, with the reason', () => {
+    const data = { ...ROUTE, amountCents: 1_200_000, brokered: true };
+    expect(notificationContent('brokered_quote_rejected', data)).toEqual({
+      title: 'El cliente rechazó el precio',
+      body: 'Rechazó el precio de $12,000.00 de la carga Apodaca → Zapopan. Hay que cotizarla de nuevo.',
+    });
+    expect(
+      notificationContent('brokered_quote_rejected', { ...data, reason: 'Muy caro' }).body,
+    ).toContain('Motivo: Muy caro');
+    expect(notificationWebPath('admin', data, 'brokered_quote_rejected')).toBe(
+      `/admin/intermediadas/${LOAD}`,
+    );
+    // Logística opens the load itself, the principal and the employees alike.
+    for (const role of ['logistics', 'logistics_employee'] as const) {
+      expect(notificationWebPath(role, data, 'brokered_quote_rejected')).toBe(
+        `/logistica/cargas/${LOAD}`,
+      );
+    }
   });
 
   it('tell the admins and Logística that the client accepted its price', () => {

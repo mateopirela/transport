@@ -5,7 +5,14 @@ import { useActionState } from 'react';
 
 import { Notice } from '@/components/auth-forms';
 import { Button } from '@/components/ui/button';
-import { approveBrokeredQuote, sendDraftToPlatform } from '@/lib/loads/actions';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { Field, fieldHelpId } from '@/components/ui/field';
+import { Textarea } from '@/components/ui/textarea';
+import {
+  approveBrokeredQuote,
+  rejectBrokeredQuote,
+  sendDraftToPlatform,
+} from '@/lib/loads/actions';
 
 const c = brokeredCopy.shipper;
 
@@ -24,6 +31,49 @@ export function ApproveQuoteButton({ loadId, priceCents }: { loadId: string; pri
         {pending ? c.approving : c.approve(formatMoney(priceCents))}
       </Button>
     </form>
+  );
+}
+
+/**
+ * Rejects the price Transport quoted (L4): the secondary next to accepting it.
+ * It asks first and takes an optional reason; the price on screen goes with
+ * it, so a price changed meanwhile is refused.
+ */
+export function RejectQuoteButton({ loadId, priceCents }: { loadId: string; priceCents: number }) {
+  const [state, action, pending] = useActionState(rejectBrokeredQuote, {});
+  const reasonError = state.fieldErrors?.reason;
+  return (
+    <ConfirmDialog
+      trigger={
+        <Button variant="secondary" className="w-full" data-testid="reject-quote">
+          {c.reject}
+        </Button>
+      }
+      title={c.rejectTitle}
+      description={c.rejectDescription}
+      confirmLabel={pending ? c.rejecting : c.rejectConfirm}
+      action={action}
+      pending={pending}
+      error={state.error}
+    >
+      <input type="hidden" name="loadId" value={loadId} />
+      <input type="hidden" name="priceCents" value={priceCents} />
+      <Field
+        label={c.rejectReason}
+        htmlFor="reject-quote-reason"
+        hint={c.rejectReasonHint}
+        error={reasonError}
+      >
+        <Textarea
+          id="reject-quote-reason"
+          name="reason"
+          rows={2}
+          maxLength={1000}
+          aria-invalid={reasonError ? true : undefined}
+          aria-describedby={reasonError ? fieldHelpId('reject-quote-reason') : undefined}
+        />
+      </Field>
+    </ConfirmDialog>
   );
 }
 

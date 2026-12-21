@@ -303,6 +303,11 @@ select set_eq(
     'logistics_reads_trips', 'logistics_reads_trip', 'logistics_reads_trip_chat', 'logistics_trips',
     'logistics_trip_map', 'logistics_trip_detail', 'logistics_incidents', 'logistics_cancel_trip',
     'trip_chat_supervised', 'logistics_post_trip_message',
+    -- Cargas (L4, 103_logistics_loads): the client rejects its own quote; the principal or an
+    -- employee with loads.cancel cancels with a reason; the principal or an employee with
+    -- loads.view reads the list, the facts and the offers.
+    'reject_brokered_quote', 'logistics_cancel_load', 'logistics_loads', 'logistics_load_facts',
+    'logistics_load_offers',
     -- Person type of a company (X4, 93_admin_taxpayer_type): admins only, audited.
     'admin_set_company_taxpayer_type',
     -- Quick pay (I4): the carrier staff read the fee and request it; the

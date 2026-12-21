@@ -70,11 +70,12 @@ export function brokeredMarginCents(clientPriceCents: number, carrierPriceCents:
 
 /**
  * Where a brokered load is, as its client follows it: sent to Transport,
- * priced and waiting for the client's approval, or published while Transport
- * looks for the carrier. Null once contracted, cancelled or expired (the
+ * priced and waiting for the client's approval, rejected by the client (L4:
+ * Transport quotes it again), or published while Transport looks for the
+ * carrier. Null once contracted, cancelled or expired (the
  * load's own status says it then) and for a load that is not brokered.
  */
-export type BrokeredClientStage = 'requested' | 'quoted' | 'searching';
+export type BrokeredClientStage = 'requested' | 'quoted' | 'rejected' | 'searching';
 
 export function brokeredClientStage(
   quoteStatus: BrokeredQuoteStatus | null | undefined,
@@ -98,6 +99,9 @@ export function brokeredAdminStage(
 ): BrokeredAdminStage {
   if (loadStatus === 'cancelled' || loadStatus === 'expired') return 'closed';
   if (loadStatus === 'published' || loadStatus === 'negotiating') return 'published';
-  if (loadStatus === 'draft') return quoteStatus === 'requested' ? 'toQuote' : 'waitingClient';
+  // A quote the client rejected goes back to Logística to be quoted again (L4).
+  if (loadStatus === 'draft') {
+    return quoteStatus === 'requested' || quoteStatus === 'rejected' ? 'toQuote' : 'waitingClient';
+  }
   return 'contracted';
 }

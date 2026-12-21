@@ -18,7 +18,11 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
 import { Notice } from '@/components/auth-forms';
-import { ApproveQuoteButton, SendDraftButton } from '@/components/loads/brokered-quote';
+import {
+  ApproveQuoteButton,
+  RejectQuoteButton,
+  SendDraftButton,
+} from '@/components/loads/brokered-quote';
 import { CancelLoadForm, PublishLoadButton } from '@/components/loads/load-actions';
 import { LoadStatusBadge } from '@/components/loads/load-status-badge';
 import { LoadRouteMap } from '@/components/loads/load-route-map';
@@ -203,7 +207,10 @@ export default async function LoadDetailPage({
             )}
             {actions.publish && !sendToPlatform && <PublishLoadButton loadId={load.id} />}
             {stage === 'quoted' && load.proposed_price_cents !== null && (
-              <ApproveQuoteButton loadId={load.id} priceCents={load.proposed_price_cents} />
+              <>
+                <RejectQuoteButton loadId={load.id} priceCents={load.proposed_price_cents} />
+                <ApproveQuoteButton loadId={load.id} priceCents={load.proposed_price_cents} />
+              </>
             )}
           </>
         }

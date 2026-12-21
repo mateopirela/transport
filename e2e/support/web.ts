@@ -66,9 +66,17 @@ export async function waitForHydration(field: Locator): Promise<void> {
  * On a negotiation page: accepts the carrier's pending offer, confirming it.
  * The success notice may be replaced by the "contracted" state as soon as the
  * page revalidates, so either one counts.
+ *
+ * It waits for the address of the negotiation first. The board of the load,
+ * where "Negociar y chatear" is, has its own "Aceptar" on each offer: right
+ * after the click on that link the board is still on screen, "Aceptar" opens
+ * the board's confirmation, and that dialog goes away with the board when the
+ * negotiation arrives (X15: return-trip.spec.ts timed out on CI waiting for
+ * a button that was no longer there).
  */
 export async function acceptPendingOffer(page: Page): Promise<void> {
   const actions = offersCopy.actions;
+  await expect(page).toHaveURL(/\/negociaciones\//u);
   const confirm = page.getByRole('button', { name: actions.acceptConfirm });
   // A click that lands before the page hydrates opens nothing (seen on CI
   // after T2/T3): click "Aceptar" again until the dialog is open.

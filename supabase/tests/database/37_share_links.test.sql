@@ -9,7 +9,7 @@ create extension if not exists pgtap with schema extensions;
 -- This file publishes direct loads (W2, D39-E1: off by default).
 update public.platform_settings set value = 'true' where key = 'loads.direct_publishing';
 
-select plan(83);
+select plan(84);
 
 -- R4 (D45): the units and operators this test creates come with every
 -- required document approved and current, so the trip document gate lets
@@ -696,6 +696,23 @@ select is(
 select is(
   public.public_shared_trip(tests.token('trip1_pub')) ->> 'status', 'delivered',
   'the status keeps updating'
+);
+reset role;
+
+-- X15: events of one instant (same occurred_at and recorded_at, as when one
+-- transaction writes them: both are now()) come out in the order of the
+-- lifecycle, not in the physical order of their rows. Written here last to
+-- first, as the owner. "created" and "assigned" above tie the same way.
+insert into public.trip_events (trip_id, event_type, from_status, to_status, occurred_at)
+values (tests.val('trip1'), 'loading_finished', 'loading', 'in_transit', now() - interval '1 hour'),
+       (tests.val('trip1'), 'loading_started', 'at_pickup', 'loading', now() - interval '1 hour'),
+       (tests.val('trip1'), 'arrived_at_pickup', 'en_route_to_pickup', 'at_pickup', now() - interval '1 hour');
+set local role anon;
+select tests.anon();
+select is(
+  (select jsonb_agg(e ->> 'type') from jsonb_array_elements(public.public_shared_trip(tests.token('trip1_pub')) -> 'timeline') e),
+  '["departed", "arrived_at_pickup", "loading_started", "loading_finished", "created", "assigned"]'::jsonb,
+  'events of the same instant follow the lifecycle, whatever the order of their rows'
 );
 reset role;
 

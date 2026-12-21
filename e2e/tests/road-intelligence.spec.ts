@@ -107,10 +107,14 @@ test('the suggested road shows the catalog tolls, follows the admin and the avoi
 
   await test.step('clearing the preference brings the main road back', async () => {
     await page.goto('/transportista/rutas');
-    await route
-      .getByRole('button', { name: `${roadsCopy.preferences.remove}: Saltillo – Matehuala` })
-      .click();
-    await expect(route.getByRole('button', { name: roadsCopy.preferences.save })).toBeVisible();
+    const remove = route.getByRole('button', {
+      name: `${roadsCopy.preferences.remove}: Saltillo – Matehuala`,
+    });
+    await remove.click();
+    // The segment leaves the list once the action has answered. Leaving the
+    // page before that cancels the request and the preference stays (X15:
+    // "Guardar tramo", which this step used to wait for, is always there).
+    await expect(remove).toHaveCount(0);
     await openLoad(page);
     await expect(page.getByText(MAIN, { exact: true })).toBeVisible();
   });

@@ -7,7 +7,7 @@ import { signInOnWeb } from '../support/web';
 // Inicio de Logística (L12, L-D1, L-D2). The principal lands on the board with
 // the counts of loads and trips, the urgent loads and the month's finance
 // figures; each tile leads to its list already filtered. What an employee sees
-// by key (counts null, no finance) is in the pgTAP suite 104 and, for the
+// by key (counts null, no finance) is in the pgTAP suite 105 and, for the
 // employee who reads trips, in logistics-team.spec.ts.
 
 const c = logisticsHomeCopy;

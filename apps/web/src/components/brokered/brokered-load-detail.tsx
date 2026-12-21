@@ -122,7 +122,8 @@ function LoadFacts({ load }: { load: BrokeredLoadDetails['load'] }) {
  * What Logística does with a carrier's pending offer (L5). Without a request
  * of approval, the answer buttons; with one waiting, the principal decides it
  * (decides) and an employee only reads that it waits; one the principal turned
- * down cannot be accepted again (counter or reject it).
+ * down cannot be accepted again by the employee (counter or reject it), while
+ * the principal, who needs no approval, still can.
  */
 function OfferAnswer({
   loadId,
@@ -156,7 +157,7 @@ function OfferAnswer({
           {mc.rejectedBody(approval.note)}
         </p>
       )}
-      <OfferResponseForm loadId={loadId} offerId={offerId} canAccept={!denied} />
+      <OfferResponseForm loadId={loadId} offerId={offerId} canAccept={!denied || decides} />
     </div>
   );
 }

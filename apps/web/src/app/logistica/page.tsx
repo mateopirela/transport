@@ -23,7 +23,13 @@ import { Panel, panelLink } from '@/components/ui/panel';
 import { Pill } from '@/components/ui/pill';
 import { canReadLoads } from '@/lib/logistics/access';
 import { logisticsContext } from '@/lib/logistics/context';
-import { loadHomeCounts, loadHomeFinance, loadUrgentLoads } from '@/lib/logistics/home';
+import {
+  loadHomeCounts,
+  loadHomeFinance,
+  loadPendingPayments,
+  loadUrgentLoads,
+} from '@/lib/logistics/home';
+import { financeHref } from '@/lib/logistics/finance-url';
 import { logisticsLoadPath, paths } from '@/lib/routing';
 
 const c = logisticsHomeCopy;
@@ -42,6 +48,7 @@ const TILE_HREFS: Record<LogisticsHomeTileKey, string> = {
   pendingOffers: `${paths.logisticsLoads}?etapa=published`,
   activeTrips: paths.logisticsTrips,
   openIncidents: `${paths.logisticsTrips}?vista=incidencias&estado=abiertas`,
+  pendingPayments: financeHref({ view: 'payments' }),
   revenue: paths.logisticsFinance,
   margin: paths.logisticsFinance,
 };
@@ -57,10 +64,12 @@ const TILE_HREFS: Record<LogisticsHomeTileKey, string> = {
  */
 export default async function LogisticsPage() {
   const { supabase, access } = await logisticsContext(paths.logistics, ['home']);
-  const [counts, finance] = await Promise.all([
+  const [counts, finance, pendingPayments] = await Promise.all([
     optional(loadHomeCounts(supabase)),
     // Only the principal reads Finanzas (§1.1); an employee's board never asks.
     access.principal ? optional(loadHomeFinance(supabase)) : Promise.resolve(null),
+    // The same for the payments he authorizes (M1): undefined asks for no tile.
+    access.principal ? loadPendingPayments(supabase) : Promise.resolve(undefined),
   ]);
   if (!counts) {
     return (
@@ -72,7 +81,12 @@ export default async function LogisticsPage() {
   }
   const reads = counts.urgentLoads !== null;
   const urgent = reads ? await optional(loadUrgentLoads(supabase)) : null;
-  const tiles = logisticsHomeTiles({ principal: access.principal, counts, finance });
+  const tiles = logisticsHomeTiles({
+    principal: access.principal,
+    counts,
+    finance,
+    ...(pendingPayments === undefined ? {} : { pendingPayments }),
+  });
   if (logisticsHomeIsEmpty(tiles, counts.urgentLoads)) {
     return (
       <>
@@ -186,6 +200,9 @@ export default async function LogisticsPage() {
         )}
         {group('trips').length > 0 && (
           <PageSection title={c.sections.trips}>{grid('trips')}</PageSection>
+        )}
+        {group('payments').length > 0 && (
+          <PageSection title={c.sections.payments}>{grid('payments')}</PageSection>
         )}
         {group('finance').length > 0 && (
           <PageSection title={c.sections.finance}>{grid('finance')}</PageSection>

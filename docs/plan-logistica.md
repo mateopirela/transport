@@ -306,6 +306,7 @@ Logística recibe avisos en la app (`/logistica/notificaciones`) y por correo. N
 | Corrección solicitada | `correction_requested` | Es de la empresa, no de Logística | | L9 |
 | Documento por vencer | `document_expiring` (con la empresa) | Sí | `directory.view` | L13 |
 | Pago vencido | `freight_overdue` | Sí | No (Finanzas no se delega) | L13 |
+| Transportista pide pago rápido | `quick_pay_requested` | Sí | No (Finanzas no se delega) | M1 |
 
 Los avisos se crean una vez por persona al ocurrir el evento; el documento por vencer avisa a 30 y a 7 días, y el pago vencido, el día después de la fecha de pago (cron diario).
 

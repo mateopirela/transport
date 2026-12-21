@@ -2,6 +2,7 @@ import 'server-only';
 
 import {
   financeToday,
+  pendingRequestCount,
   toCents,
   type BrokeredQuoteStatus,
   type LoadStatus,
@@ -10,6 +11,7 @@ import {
 } from '@transport/shared';
 
 import type { Supabase } from '../viewer';
+import { fetchPaymentInbox } from './payments';
 
 // What Inicio reads (L12): two RPCs that answer each count only to who holds
 // its key (null for the rest), and, for the principal alone, the month's row of
@@ -88,4 +90,18 @@ export async function loadHomeFinance(supabase: Supabase): Promise<LogisticsHome
     marginCents: toCents(row.margin_cents),
     marginBps: row.margin_bps,
   };
+}
+
+/**
+ * How many quick pay requests wait for the principal's decision (M1): the count
+ * of the inbox, read on the server for him alone (the function answers nobody
+ * else). Null when it cannot be read: the board then draws no tile and says
+ * nothing about it.
+ */
+export async function loadPendingPayments(supabase: Supabase): Promise<number | null> {
+  try {
+    return pendingRequestCount(await fetchPaymentInbox(supabase));
+  } catch {
+    return null;
+  }
 }

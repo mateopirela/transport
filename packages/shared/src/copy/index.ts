@@ -39,6 +39,7 @@ export * from './logistics-home';
 export * from './logistics-loads';
 export * from './logistics-directory';
 export * from './logistics-margin';
+export * from './logistics-payments';
 export * from './logistics-verification';
 export * from './logistics-notices';
 export * from './logistics-owner';

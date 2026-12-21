@@ -10,6 +10,7 @@ export const logisticsHomeCopy = {
   sections: {
     loads: 'Cargas',
     trips: 'Viajes',
+    payments: 'Pagos',
     finance: 'Finanzas del mes',
   },
   tiles: {
@@ -18,6 +19,10 @@ export const logisticsHomeCopy = {
     pendingOffers: { label: 'Ofertas pendientes', hint: 'Ofertas de transportistas sin responder' },
     activeTrips: { label: 'Viajes activos', hint: 'Viajes que no han cerrado' },
     openIncidents: { label: 'Incidencias abiertas', hint: 'Sin resolver' },
+    pendingPayments: {
+      label: 'Pagos por autorizar',
+      hint: 'Solicitudes de pago rápido esperando tu decisión',
+    },
     revenue: { label: 'Ingresos del mes', hint: 'Lo facturado a clientes por viajes entregados' },
     margin: { label: 'Margen del mes', hint: 'Ingresos menos costos directos' },
   } satisfies Record<LogisticsHomeTileKey, { label: string; hint: string }>,

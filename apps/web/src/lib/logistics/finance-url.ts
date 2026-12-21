@@ -8,12 +8,20 @@ import {
 import { paths } from '../routing';
 
 /** The views of Finanzas, in the order of its bar. They live in the URL (`vista`). */
-export const FINANCE_VIEWS = ['panel', 'expenses', 'budget', 'profitability', 'reports'] as const;
+export const FINANCE_VIEWS = [
+  'panel',
+  'payments',
+  'expenses',
+  'budget',
+  'profitability',
+  'reports',
+] as const;
 export type FinanceView = (typeof FINANCE_VIEWS)[number];
 
 /** The `vista` values in the address, in Spanish. */
 const VIEW_PARAMS: Record<FinanceView, string> = {
   panel: 'panel',
+  payments: 'pagos',
   expenses: 'gastos',
   budget: 'presupuesto',
   profitability: 'rentabilidad',

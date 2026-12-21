@@ -11,6 +11,7 @@ import {
   type NotificationType,
 } from '@transport/shared';
 
+import { financeHref } from '../logistics/finance-url';
 import {
   carrierLoadPath,
   carrierNegotiationPath,
@@ -79,6 +80,8 @@ export function notificationHref(
       return companyId && logisticsDirectoryCompanyPath(companyId);
     }
     if (type === 'freight_overdue') return paths.logisticsFinance;
+    // M1: a quick pay request opens "Pagos por autorizar", where the principal decides it.
+    if (type === 'quick_pay_requested') return financeHref({ view: 'payments' });
     return loadId && logisticsLoadPath(loadId);
   }
   if (area === 'transportista') {

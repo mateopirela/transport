@@ -16,6 +16,7 @@ import {
   ProfitabilityView,
   ReportsView,
 } from '@/components/logistics/finance-views';
+import { PaymentsView } from '@/components/logistics/payments-view';
 import { buttonVariants } from '@/components/ui/button';
 import { PageHeader } from '@/components/ui/page-header';
 import { logisticsContext } from '@/lib/logistics/context';
@@ -33,7 +34,7 @@ const c = logisticsFinanceCopy;
 export const metadata: Metadata = { title: c.title };
 
 /**
- * Finanzas (L11, L-D2): the principal's alone. A panel, the costs, the budget,
+ * Finanzas (L11, L-D2): the principal's alone. A panel, the payments to authorize (M1), the costs, the budget,
  * the profit of each trip and the reports, with a filter by year, month,
  * client and type of expense, and the Excel file of what it shows. Every
  * figure is a function or a table of L10 that answers only the principal; the
@@ -83,15 +84,18 @@ export default async function LogisticsFinancePage({
         title={c.title}
         description={c.description}
         action={
-          <a
-            href={`${paths.logisticsFinance}/exportar?${exportQuery.toString()}`}
-            download
-            title={c.export.hint}
-            className={buttonVariants({ variant: hasForm ? 'secondary' : 'primary' })}
-          >
-            <Download aria-hidden />
-            {c.export.label}
-          </a>
+          // The payments to authorize have no period to export; their buttons are the screen's primaries.
+          view === 'payments' ? undefined : (
+            <a
+              href={`${paths.logisticsFinance}/exportar?${exportQuery.toString()}`}
+              download
+              title={c.export.hint}
+              className={buttonVariants({ variant: hasForm ? 'secondary' : 'primary' })}
+            >
+              <Download aria-hidden />
+              {c.export.label}
+            </a>
+          )
         }
       />
       <FinanceViewBar
@@ -102,16 +106,19 @@ export default async function LogisticsFinancePage({
           client: needsTrips ? client : undefined,
         }}
       />
-      <FinanceFilters
-        view={view}
-        period={period}
-        currentYear={currentYear}
-        showClient={needsTrips}
-        clients={clients}
-        client={client}
-        showKind={view === 'expenses'}
-        kind={kind}
-      />
+      {view !== 'payments' && (
+        <FinanceFilters
+          view={view}
+          period={period}
+          currentYear={currentYear}
+          showClient={needsTrips}
+          clients={clients}
+          client={client}
+          showKind={view === 'expenses'}
+          kind={kind}
+        />
+      )}
+      {view === 'payments' && <PaymentsView supabase={supabase} />}
       {view === 'panel' && <PanelView supabase={supabase} period={period} />}
       {view === 'expenses' && (
         <ExpensesView

@@ -5,6 +5,7 @@ import {
   formatDateTime,
   internalChatCopy,
   locationMessage,
+  logisticsTripsCopy,
   MAX_MESSAGE_LENGTH,
   mergeMessages,
   QUICK_REPORTS,
@@ -18,6 +19,7 @@ import { Linking, StyleSheet, Text, View } from 'react-native';
 
 import {
   chatAttachmentUrl,
+  isChatSupervised,
   listMessages,
   markRead,
   sendMessage,
@@ -72,6 +74,8 @@ export function ChatPanel({
   const userId = session?.user.id;
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loadFailed, setLoadFailed] = useState(false);
+  // Logística reads the trip chat of a brokered load (L-D8): a permanent notice.
+  const [supervised, setSupervised] = useState(false);
   // The latest messages came in: until then (or after a failed reload), what
   // Realtime shows may skip older ones the viewer has not seen.
   const [loaded, setLoaded] = useState(false);
@@ -100,6 +104,16 @@ export function ChatPanel({
       void markRead(client, conversationId, newestShown).catch(() => undefined);
     }
   }, [focused, newestShown, client, conversationId]);
+
+  useEffect(() => {
+    let active = true;
+    isChatSupervised(client, conversationId)
+      .then((value) => active && setSupervised(value))
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [client, conversationId]);
 
   const add = useCallback((incoming: ChatMessage[]) => {
     setMessages((current) => mergeMessages(current, incoming));
@@ -285,6 +299,11 @@ export function ChatPanel({
 
   return (
     <>
+      {supervised ? (
+        <Notice tone="info">
+          {logisticsTripsCopy.chatNotice.title}. {logisticsTripsCopy.chatNotice.body}
+        </Notice>
+      ) : null}
       {loadFailed ? <Notice tone="danger">{carrierLoadsCopy.errors.generic}</Notice> : null}
       <Group>
         {messages.length === 0 && !loadFailed ? (

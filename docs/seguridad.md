@@ -643,3 +643,13 @@ Límites:
 - La marca se busca con `ListUsers`. AWS no garantiza que aparezca al instante, así que alguien que entre con el número anterior y la contraseña correcta justo después del cambio podría recrear ese acceso, mientras Supabase siga encendido.
 - Después de vaciar el secreto de Supabase ya no se puede ver si el número es de un operador que nunca entró a Cognito. En ese caso el cambio se hace en Cognito y `auth.users` conserva el correo anterior.
 - `AUTH_BACKEND=cognito` con los datos en Supabase no confirma teléfonos en Postgres (ya era así desde AWS7).
+
+## Viajes de Logística (L7, L-D1, L-D3, L-D8)
+
+Migraciones `20261229000000` y `20261229000100`, suite 102, la 83, la 18 y la matriz. Revierte, solo para Logística y solo en viajes de cargas intermediadas, lo que W2 cerró.
+
+- **Lectura:** el principal (`is_logistics()`) y el empleado con `trips.view` leen el viaje, sus eventos, evidencias, incidencias, posiciones, documentos y archivos (`logistics_reads_trip`, `can_see_trip`). Los viajes de cargas directas siguen siendo del admin. Sin `aal2`, empleado desactivado o sin la clave: nada.
+- **Listas y detalle por RPC** (`logistics_trips`, `logistics_trip_map`, `logistics_trip_detail`, `logistics_incidents`): solo nombres de las dos empresas, unidad y operador; nunca precios ni documentos de empresa. `costs_registered` es un booleano.
+- **Cancelar** (`logistics_cancel_trip`, `trips.cancel` o el principal): solo antes de `in_transit`, con motivo; el lado registrado es `admin` (la plataforma) y el actor queda en la línea de tiempo y en `audit_log`.
+- **Chat (L-D8):** se lee solo el chat `trip` (nunca el interno del transportista ni una negociación) con `trips.chats`; se escribe solo con una incidencia abierta (`logistics_post_trip_message`, auditado). El cliente y el transportista ven un aviso permanente (`trip_chat_supervised`) y el aviso de privacidad lo dice (borrador; la revisión legal es de JP). `TERMS_VERSION` no se subió: subirla obliga a todas las cuentas a aceptar de nuevo y se decide con el texto legal revisado.
+- **Avisos:** `trip_confirmed_logistics` e `incident_reported` van al principal y a los empleados con `trips.view`, no a quien hizo la acción.

@@ -5873,6 +5873,14 @@ export interface Database {
           user_id: string;
         }[];
       };
+      logistics_cancel_trip: {
+        Args: {
+          p_notes: string;
+          p_reason_code: Database['public']['Enums']['trip_cancellation_reason'];
+          p_trip_id: string;
+        };
+        Returns: undefined;
+      };
       logistics_delete_budget: { Args: { p_kind: string; p_month: string }; Returns: undefined };
       logistics_delete_expense: { Args: { p_id: string }; Returns: undefined };
       logistics_employee_activity: {
@@ -5966,6 +5974,28 @@ export interface Database {
           trip_id: string;
         }[];
       };
+      logistics_incidents: {
+        Args: {
+          p_limit?: number;
+          p_offset?: number;
+          p_status?: Database['public']['Enums']['incident_status'];
+        };
+        Returns: {
+          carrier_name: string;
+          description: string;
+          destination_city: string;
+          incident_id: string;
+          kind: Database['public']['Enums']['incident_kind'];
+          occurred_at: string;
+          origin_city: string;
+          resolution: string;
+          resolved_at: string;
+          status: Database['public']['Enums']['incident_status'];
+          total_count: number;
+          trip_id: string;
+          trip_status: Database['public']['Enums']['trip_status'];
+        }[];
+      };
       logistics_payment_inbox: {
         Args: Record<PropertyKey, never>;
         Returns: {
@@ -5982,6 +6012,7 @@ export interface Database {
           trip_id: string;
         }[];
       };
+      logistics_post_trip_message: { Args: { p_body: string; p_trip_id: string }; Returns: string };
       logistics_quick_pay_exposure: {
         Args: Record<PropertyKey, never>;
         Returns: {
@@ -5990,6 +6021,9 @@ export interface Database {
           limit_cents: number;
         }[];
       };
+      logistics_reads_trip: { Args: { p_trip_id: string }; Returns: boolean };
+      logistics_reads_trip_chat: { Args: { p_trip_id: string }; Returns: boolean };
+      logistics_reads_trips: { Args: Record<PropertyKey, never>; Returns: boolean };
       logistics_recipients: { Args: { p_perm: string }; Returns: string[] };
       logistics_reject_quick_pay: {
         Args: { p_reason: string; p_trip_id: string };
@@ -6012,6 +6046,95 @@ export interface Database {
           phone: string;
           rate_change_limit_cents: number;
           user_id: string;
+        }[];
+      };
+      logistics_trip_detail: {
+        Args: { p_trip_id: string };
+        Returns: {
+          cancellation_reason: string;
+          cancellation_reason_code: Database['public']['Enums']['trip_cancellation_reason'];
+          cancelled_at: string;
+          carrier_name: string;
+          carrier_status: Database['public']['Enums']['verification_status'];
+          closed_at: string;
+          costs_registered: boolean;
+          created_at: string;
+          delayed: boolean;
+          delivered_at: string;
+          delivery_end: string;
+          delivery_start: string;
+          destination_city: string;
+          destination_lat: number;
+          destination_lng: number;
+          destination_state: string;
+          estimated_unload_end_at: string;
+          load_id: string;
+          operator_name: string;
+          origin_city: string;
+          origin_lat: number;
+          origin_lng: number;
+          origin_state: string;
+          pickup_end: string;
+          pickup_start: string;
+          plate: string;
+          shipper_name: string;
+          started_at: string;
+          status: Database['public']['Enums']['trip_status'];
+          trip_id: string;
+          unit_type: Database['public']['Enums']['unit_type'];
+        }[];
+      };
+      logistics_trip_map: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          carrier_name: string;
+          delayed: boolean;
+          destination_city: string;
+          destination_lat: number;
+          destination_lng: number;
+          last_latitude: number;
+          last_located_at: string;
+          last_longitude: number;
+          open_incidents: number;
+          origin_city: string;
+          origin_lat: number;
+          origin_lng: number;
+          plate: string;
+          status: Database['public']['Enums']['trip_status'];
+          trip_id: string;
+        }[];
+      };
+      logistics_trips: {
+        Args: {
+          p_delayed?: boolean;
+          p_limit?: number;
+          p_offset?: number;
+          p_search?: string;
+          p_statuses?: Database['public']['Enums']['trip_status'][];
+          p_with_open_incidents?: boolean;
+        };
+        Returns: {
+          carrier_name: string;
+          created_at: string;
+          delayed: boolean;
+          delivery_end_at: string;
+          destination_city: string;
+          destination_state: string;
+          last_latitude: number;
+          last_located_at: string;
+          last_longitude: number;
+          load_id: string;
+          open_incidents: number;
+          operator_name: string;
+          origin_city: string;
+          origin_state: string;
+          pickup_at: string;
+          plate: string;
+          shipper_name: string;
+          status: Database['public']['Enums']['trip_status'];
+          total_count: number;
+          trip_id: string;
+          unit_type: Database['public']['Enums']['unit_type'];
         }[];
       };
       logistics_update_expense: {
@@ -6697,6 +6820,7 @@ export interface Database {
         }[];
       };
       trip_cargo_insured: { Args: { p_trip_id: string }; Returns: boolean };
+      trip_chat_supervised: { Args: { p_conversation_id: string }; Returns: boolean };
       trip_checklist: {
         Args: { p_trip_id: string };
         Returns: {
@@ -7032,7 +7156,9 @@ export interface Database {
         | 'company_rejected'
         | 'trip_route_deviation'
         | 'trip_route_resumed'
-        | 'brokered_quote_approved';
+        | 'brokered_quote_approved'
+        | 'trip_confirmed_logistics'
+        | 'incident_reported';
       offer_side: 'shipper' | 'carrier';
       offer_status: 'pending' | 'accepted' | 'rejected' | 'countered' | 'withdrawn' | 'expired';
       pipeline_status:
@@ -7368,6 +7494,8 @@ export const Constants = {
         'trip_route_deviation',
         'trip_route_resumed',
         'brokered_quote_approved',
+        'trip_confirmed_logistics',
+        'incident_reported',
       ],
       offer_side: ['shipper', 'carrier'],
       offer_status: ['pending', 'accepted', 'rejected', 'countered', 'withdrawn', 'expired'],

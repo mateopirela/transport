@@ -8,6 +8,7 @@ import {
   chatSenderLabel,
   formatDateTime,
   internalChatCopy,
+  logisticsTripsCopy,
   MAX_MESSAGE_LENGTH,
   sharedLocationUrl,
   type Tables,
@@ -65,6 +66,7 @@ export function ChatPanel({
   initialReads,
   area = 'cliente',
   internal = false,
+  supervised = false,
 }: {
   conversationId: string;
   viewerId: string;
@@ -75,6 +77,8 @@ export function ChatPanel({
   area?: WebArea;
   /** The carrier's internal chat of a trip (H1): the staff is told apart by role. */
   internal?: boolean;
+  /** Logística reads this chat (L-D8): a permanent notice, so nobody writes without knowing. */
+  supervised?: boolean;
 }) {
   // What arrived after the server render (Realtime, catch-up, own sends);
   // merged with the server data, so a refresh of the page adds to it too.
@@ -269,6 +273,14 @@ export function ChatPanel({
 
   return (
     <section className="flex flex-col overflow-hidden border bg-cell">
+      {supervised && (
+        <div role="note" className="space-y-0.5 border-b bg-bg px-4 py-3">
+          <p className="text-subhead font-semibold text-text">
+            {logisticsTripsCopy.chatNotice.title}
+          </p>
+          <p className="text-footnote text-text-dim">{logisticsTripsCopy.chatNotice.body}</p>
+        </div>
+      )}
       <ol
         ref={listRef}
         className="max-h-112 min-h-48 space-y-2 overflow-y-auto p-4"

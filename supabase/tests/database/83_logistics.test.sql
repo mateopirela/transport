@@ -16,7 +16,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(95);
+select plan(97);
 
 -- ---------------------------------------------------------------------------
 -- Helpers (rolled back with the transaction)
@@ -456,18 +456,26 @@ select ok(
 );
 create table tests.closed (tbl text);
 insert into tests.closed values
-  ('documents'), ('companies'), ('vehicles'), ('operators'), ('business_units'), ('audit_log'), ('conversations'),
-  ('messages'), ('freight_ledgers'), ('freight_payments'), ('freight_invoices'), ('trip_events'), ('trip_evidence'),
-  ('trip_documents'), ('trip_locations'), ('trip_routes'), ('incidents'), ('invitations'), ('product_events'),
+  ('documents'), ('companies'), ('vehicles'), ('operators'), ('business_units'), ('audit_log'),
+  ('freight_ledgers'), ('freight_payments'), ('freight_invoices'), ('trip_routes'),
+  ('invitations'), ('product_events'),
   ('share_links'), ('document_shares');
-select is(tests.sees(4, 'select 1 from storage.objects'), 0, 'logistics opens no file');
+select is(tests.sees(4, 'select 1 from storage.objects'), 2,
+  'logistics opens only the photo and the document of the trip it follows (L7)');
+select results_eq(
+  $$ select tests.run(4, 'select string_agg(distinct kind::text, '','') from public.conversations') $$,
+  $$ values ('trip') $$,
+  'of the chats, logistics reads only the one of the trip with the client (L7): no negotiation, no internal one'
+);
+select is(tests.sees(4, $$ select 1 from public.conversations where kind <> 'trip' $$), 0,
+  'and none of another kind');
 select is(
   array[tests.sees(4, 'select 1 from public.shipper_freight_ledger()'), tests.sees(4, 'select 1 from public.carrier_freight_ledger()')],
   array[0, 0], 'nor anyone''s Cartera or Cobranza'
 );
 select is_empty(
   $$ select tbl from tests.closed where tests.sees(4, 'select 1 from public.' || tbl) <> 0 $$,
-  'logistics reads no document, company, unit, operator, audit log, chat, money, nor the detail of a trip'
+  'logistics reads no document, company, unit, operator, audit log, money, nor the route of a trip'
 );
 select results_eq($$ select tests.run(4, 'select string_agg(id::text, '','') from public.profiles') $$,
   $$ values (tests.id(4)::text) $$, 'of the users, only itself');

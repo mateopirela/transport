@@ -108,9 +108,15 @@ describe('tabs by account', () => {
     expect(
       visibleLogisticsTabs({
         principal: false,
-        permissions: ['notifications.view', 'trips.chats', 'loads.view'],
+        permissions: ['notifications.view', 'trips.view', 'loads.view'],
       }),
     ).toEqual(['loads', 'trips', 'notifications']);
+  });
+
+  it('Viajes asks for trips.view: cancelling or the chat alone do not open it (L7)', () => {
+    expect(
+      visibleLogisticsTabs({ principal: false, permissions: ['trips.chats', 'trips.cancel'] }),
+    ).toEqual([]);
   });
 
   it('an employee never opens Finanzas or Equipo, whatever they hold', () => {

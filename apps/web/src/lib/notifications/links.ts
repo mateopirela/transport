@@ -19,6 +19,7 @@ import {
   carrierUnitPath,
   loadPath,
   logisticsLoadPath,
+  logisticsTripPath,
   negotiationPath,
   paths,
   tripPath,
@@ -62,7 +63,14 @@ export function notificationHref(
   const negotiationId = id(data, 'negotiationId');
   // W3 (D39-E1): all Logística hears of is the loads it quotes and negotiates,
   // each one on its own screen.
-  if (area === 'logistica') return loadId && logisticsLoadPath(loadId);
+  if (area === 'logistica') {
+    // L7: a trip confirmed or an incident reported opens the trip.
+    if (type === 'trip_confirmed_logistics' || type === 'incident_reported') {
+      const tripId = id(data, 'tripId');
+      if (tripId) return logisticsTripPath(tripId);
+    }
+    return loadId && logisticsLoadPath(loadId);
+  }
   if (area === 'transportista') {
     switch (type) {
       case 'offer_received':
@@ -153,6 +161,8 @@ export function notificationHref(
       case 'freight_overdue':
       case 'brokered_load_requested':
       case 'brokered_quote_approved':
+      case 'trip_confirmed_logistics':
+      case 'incident_reported':
       case 'brokered_load_quoted':
       case 'brokered_load_contracted':
       case 'quick_pay_requested':
@@ -211,6 +221,8 @@ export function notificationHref(
     }
     case 'brokered_load_requested':
     case 'brokered_quote_approved':
+    case 'trip_confirmed_logistics':
+    case 'incident_reported':
       return null;
     // S1 (D51): the review of the company, as for the carrier.
     case 'company_approved':

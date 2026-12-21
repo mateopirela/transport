@@ -35,6 +35,15 @@ export async function listMessages(client: Supabase, conversationId: string) {
   return data.map(toChatMessage).reverse();
 }
 
+/** Whether Logística reads this chat (L-D8): the notice the participants see. */
+export async function isChatSupervised(client: Supabase, conversationId: string) {
+  const { data, error } = await client.rpc('trip_chat_supervised', {
+    p_conversation_id: conversationId,
+  });
+  if (error) throw error;
+  return data === true;
+}
+
 /** An uploaded file to attach (send_message checks it was uploaded by the sender). */
 export interface OutgoingAttachment {
   path: string;

@@ -54,6 +54,7 @@ export * from './logistics-activity-text';
 export * from './logistics-finance';
 export * from './logistics-finance-reports';
 export * from './logistics-permissions';
+export * from './logistics-trips';
 export * from './roles';
 export * from './registration-errors';
 export * from './resend-cooldown';

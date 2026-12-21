@@ -156,11 +156,12 @@ test('a draft goes to Transport and Logística takes it to a contract', async ({
 
   await test.step('the trip is in its list, and Sofía follows it at her price', async () => {
     await desk.goto('/logistica/viajes');
+    // L7: each trip opens its own screen (the one of the load is a click away from there).
     const row = desk
       .getByRole('row')
-      .filter({ has: desk.locator(`a[href="/logistica/cargas/${loadId}"]`) });
-    await expect(row).toContainText(tripStatusLabels.pending_assignment);
-    await expect(row).toContainText('Monterrey → Guadalajara');
+      .filter({ hasText: 'Monterrey → Guadalajara' })
+      .filter({ hasText: tripStatusLabels.pending_assignment });
+    await expect(row.first()).toBeVisible();
     await desk.close();
 
     const { data: trip } = await logistics.from('trips').select('id').eq('load_id', loadId);
@@ -197,19 +198,15 @@ test('Logística lands in its area, with the second factor and nothing of the ad
   const { data: loads } = await logistics.from('loads').select('brokered');
   expect(loads?.length).toBeGreaterThan(0);
   expect(loads?.every((load) => load.brokered)).toBe(true);
-  for (const table of [
-    'documents',
-    'companies',
-    'audit_log',
-    'freight_ledgers',
-    'trip_events',
-    'incidents',
-    'messages',
-  ] as const) {
+  for (const table of ['documents', 'companies', 'audit_log', 'freight_ledgers'] as const) {
     const { data } = await logistics.from(table).select('id').limit(1);
     expect(data ?? [], table).toEqual([]);
   }
   expect((await logistics.rpc('admin_freight_ledger')).error?.code).toBe('42501');
+  // L7 (L-D8): the trip chat of a brokered load is readable, never a negotiation
+  // nor the carrier's internal chat.
+  const { data: chats } = await logistics.from('conversations').select('kind');
+  expect((chats ?? []).every((chat) => chat.kind === 'trip')).toBe(true);
 
   // Without the second factor, not even the brokered loads.
   const password = await signInAs('logistica');

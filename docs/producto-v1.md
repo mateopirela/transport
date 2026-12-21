@@ -131,10 +131,16 @@
 - Hace todo lo del Gerente y del Operador: buscar cargas, ofertar, aceptar viajes, compartir ubicación y subir evidencias. Como Gerente, lleva su propia Cobranza (D53). No paga suscripción (D24-E2).
 
 ### Logística (web)
-- `/logistica`: las cargas que envían los clientes, por etapa. Les pone el **precio al cliente** y la **tarifa al transportista**; cuando el cliente acepta su precio, la carga se publica con la tarifa.
-- Responde las ofertas en nombre de Transport (aceptar, rechazar o contraofertar, nunca por encima del precio al cliente), sin chat.
-- Sigue el estado de los viajes de esas cargas, sin su detalle (posición, fotos, incidencias ni chats), y recibe los avisos de cada paso.
-- No ve cargas directas, documentos, usuarios, ajustes ni la bitácora. Entra con segundo factor.
+Logística es el centro de operaciones de la plataforma: siete pestañas en `/logistica` (propuesta del 18-dic, pendiente de confirmar con JP; ver [plan-logistica.md](plan-logistica.md)). Entra con segundo factor.
+- **Inicio:** el tablero con lo que espera acción (por cotizar, ofertas por responder, cargas urgentes, viajes en curso y con retraso, incidencias abiertas) y, solo para el principal, los mosaicos de ingresos y margen del mes.
+- **Cargas:** las cargas que envían los clientes, por etapa y con filtros (cliente, ruta, fecha, responsable). Les pone el **precio al cliente** y la **tarifa al transportista**; cuando el cliente acepta su precio, la carga se publica con la tarifa. Responde las ofertas en nombre de Transport (aceptar, rechazar o contraofertar, nunca por encima del precio al cliente), sin chat, con un margen mínimo: por debajo, la oferta espera la aprobación del principal. Puede asignar un responsable, cancelar con motivo y ver los camiones disponibles.
+- **Viajes:** lista, mapa general y detalle de cada viaje (transportista, unidad y operador, línea de tiempo, evidencias, documentos, incidencias y lista de cierre), el seguimiento de incidencias, la lectura del chat del viaje contratado (con aviso a los participantes), escribir mientras hay una incidencia abierta y cancelar antes de "en tránsito".
+- **Directorio:** clientes y transportistas con su ficha, flota y cumplimiento; verificación manual de documentos y empresas; invitaciones por enlace.
+- **Finanzas (solo el principal):** panel, gastos y costos fijos, presupuesto, rentabilidad por viaje (ingreso, costo del transportista, gastos del viaje y margen), reportes y Excel.
+- **Equipo (solo el principal):** invita a sus empleados, les da permisos clave por clave (el empleado nunca ve Finanzas ni Equipo), fija sus límites y su margen mínimo, ve su historial y los desactiva (pierden el acceso al instante).
+- **Notificaciones:** cada quien recibe y ve solo los avisos de lo que puede ver.
+- **Un empleado ve solo las pestañas de sus permisos.** El margen (precio al cliente menos tarifa) es una cifra de la plataforma: solo el principal la ve, y un empleado únicamente si el principal le da `margin.view` (apagado por defecto). La matriz completa de qué ve cada quien está en [plan-logistica.md](plan-logistica.md) §1.2 y se prueba en `supabase/seed-tests/security_matrix.test.sql` y en `e2e/tests/logistics-demo.spec.ts`.
+- No ve cargas directas, documentos de empresas fuera del Directorio, usuarios, ajustes ni la bitácora del admin.
 
 ### Admin (web)
 - Cola de verificación de empresas, documentos, unidades y operadores: aprobar o rechazar con motivo. En una INE, "Abrir en el INE" si trae su QR; en una empresa, lo que dicen de su RFC las listas del SAT.

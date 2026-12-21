@@ -70,6 +70,21 @@ Enlaces de invitación demo de TRN (G2, token fijo, **solo local** y de un solo 
 - **Toda carga de un cliente pasa por Logística (W2, D39-E1):** el formulario y los borradores dicen "Enviar a Transport". El borrador de Sofía sirve para probarlo. Para volver a ver "Publicar carga", un admin prende **Publicación directa** en `/admin/ajustes` (`loads.direct_publishing`); o en local, `update public.platform_settings set value = 'true' where key = 'loads.direct_publishing';`.
 - **Recorrido de Logística (W3):** Sofía abre su borrador y toca "Enviar a Transport"; `logistica@demo.test` lo encuentra en `/logistica` y fija el precio al cliente y la tarifa; Sofía acepta el precio; José oferta; Logística responde la oferta y ve el viaje en `/logistica/viajes`. El admin puede hacer lo mismo en `/admin/intermediadas`. En `/admin/usuarios` da o quita el rol de Logística, solo a una cuenta sin empresa (por ejemplo, un cliente recién registrado).
 
+### Demo de Logística para JP (L14)
+
+El recorrido que pidió JP, con las cuentas de la seed (todas con `Demo1234`; Logística y el admin piden además el código de su clave de prueba, ver arriba). Abre cada rol en una ventana distinta (o en una de incógnito) y deja `supabase db reset` para volver al punto de partida.
+
+1. **El cliente envía.** `sofia.trevino@demo.test` abre `/cliente/cargas/nueva` (o su borrador) y toca "Enviar a Transport" con un precio objetivo.
+2. **Aviso y cotización.** `logistica@demo.test` abre `/logistica/notificaciones`, entra a la carga desde el aviso y fija **precio al cliente** y **tarifa al transportista** (por ejemplo $22,000 y $19,500).
+3. **El cliente acepta.** Sofía ve "Esperando tu aprobación", acepta el precio y la carga se publica. Nunca ve la tarifa.
+4. **Oferta y negociación.** `jose.sanchez@demo.test` (o `hector.ibarra@demo.test`, con `RF53-01`, si la carga es refrigerada) oferta desde la app o `/transportista`; Logística contraoferta y acepta la respuesta. El margen sale en la carga, solo para el principal.
+5. **El coordinador asigna.** `hector.ibarra@demo.test` (o `andrea.cavazos@demo.test` en su unidad) asigna unidad y operador en `/transportista/viajes`.
+6. **Seguimiento.** En el teléfono, el operador (`raul.mendez@demo.test` con `RF53-01`) registra salida, llegada, carga, fotos y entrega. Logística lo ve en `/logistica/viajes` (lista, mapa, línea de tiempo y evidencias) y, si hay una incidencia, en el seguimiento y en el chat del viaje.
+7. **Dinero.** En `/logistica/finanzas` (solo el principal): registra un gasto del viaje, y en "Rentabilidad" el viaje entregado muestra ingreso, costo del transportista, gastos y margen.
+8. **Equipo y permisos.** En `/logistica/equipo` el principal invita a un empleado (la seed no trae ninguno): el enlace se abre en otra ventana, la persona se registra con un correo cualquiera, **confirma con el correo que llega a Mailpit** (`http://127.0.0.1:54324`, o el puerto de Mailpit de tu stack), toca "Unirme al equipo" y configura su app autenticadora en `/segundo-factor` (en local sirve la clave manual que muestra la pantalla). Con sus permisos en blanco no abre nada; el principal le da, por ejemplo, Cargas y Viajes y la persona ve solo esas pestañas, y el margen aparece únicamente si se le da "Ver el margen". Desactivarlo le quita el acceso al instante.
+
+Las pruebas automáticas hacen lo mismo con cuatro empleados (`e2e/tests/logistics-demo.spec.ts`).
+
 ### Ruta de camión (W5)
 
 En local no hay `HERE_API_KEY` ni `GOOGLE_ROUTES_API_KEY`: la ruta de un corredor se dibuja con el trazo aproximado y avisa que no considera restricciones para camión, y un viaje sin corredor dice que su ruta todavía no está disponible (D31-E4). Con la llave de HERE en `supabase/functions/.env` y `supabase functions serve`, un viaje asignado que no haya salido muestra "Ruta para camión" y las casetas de HERE.

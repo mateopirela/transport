@@ -503,8 +503,12 @@ create temp table claimed_for_l7b as select * from public.claim_notifications(50
 reset role;
 select is((select count(*)::int from claimed_for_l7b where user_id = tests.id(3)), 0,
   'the dispatcher does not claim the trip alert of an employee who lost trips.view');
-select is((select dispatch_error from public.notifications where user_id = tests.id(3) and type = 'incident_reported'),
-  'recipient_inactive', 'and closes it');
+select ok(
+  exists (select 1 from public.notifications where user_id = tests.id(3) and type = 'incident_reported'
+          and dispatch_error = 'recipient_inactive')
+  and not exists (select 1 from public.notifications where user_id = tests.id(3) and type = 'incident_reported'
+                  and dispatched_at is null),
+  'and closes them');
 
 select * from finish();
 rollback;

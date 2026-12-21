@@ -925,7 +925,7 @@ insert into tests.rpc_calls values
   ('logistics_cancel_trip', $$ public.logistics_cancel_trip(tests.val('trip'), 'other', 'Ajeno') $$),
   ('logistics_post_trip_message', $$ public.logistics_post_trip_message(tests.val('trip'), 'Ajeno') $$),
   ('trip_chat_supervised', $$ public.trip_chat_supervised(tests.val('trip_conversation')) $$),
-  -- Directorio (L8, 103_logistics_directory): the principal, or an employee with directory.view.
+  -- Directorio (L8, 104_logistics_directory): the principal, or an employee with directory.view.
   ('logistics_directory_list', $$ (select count(*) from public.logistics_directory_list()) $$),
   ('logistics_directory_company', $$ (select public.logistics_directory_company(tests.val('carrier_company')) is not null) $$),
   -- X4: only an admin corrects the person type of a company.
@@ -1098,8 +1098,7 @@ select results_eq(
             ('logistics_reject_quick_pay'), ('logistics_quick_pay_exposure'),
             ('create_logistics_employee_invitation'), ('deactivate_logistics_employee'), ('load_is_brokered'),
             ('logistics_assignees'), ('logistics_cancel_load'), ('logistics_load_facts'),
-            ('logistics_loads'), ('logistics_team'),
-            ('logistics_assignees'), ('logistics_directory_company'), ('logistics_directory_list'), ('logistics_team'),
+            ('logistics_loads'), ('logistics_team'), ('logistics_directory_company'), ('logistics_directory_list'),
             ('revoke_logistics_employee_invitation'), ('set_logistics_employee_limits'),
             ('set_logistics_employee_permissions') ) v(n) order by 1 $$,
   'RPCs: logistics reaches the brokered load of the seed and, as the principal, the team (and Finanzas) (nothing else answers it)'

@@ -202,6 +202,16 @@ describe('AssignedRouteSection', () => {
     expect(root.findAll((n) => is(n, 'Marker'))).toHaveLength(2);
     expect(texts(root)).toContain(roadsCopy.map.noRoad);
   });
+
+  it.each(['operator', 'staff'] as const)(
+    'labels the route as "Ruta sugerida por Logística" for the %s viewer',
+    async (viewer) => {
+      const root = await render(
+        <AssignedRouteSection route={route} pickup={MTY} delivery={GDL} viewer={viewer} />,
+      );
+      expect(texts(root)).toContain('Ruta sugerida por Logística');
+    },
+  );
 });
 
 const hereRoute: AssignedRoute = {

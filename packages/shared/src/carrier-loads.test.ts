@@ -6,6 +6,8 @@ import {
   chainEndLoads,
   committedUnit,
   wazeUrl,
+  carrierCanSeeLoad,
+  managerNotesFor,
   type CommittedTrip,
   carrierOfferErrorText,
   directionsUrl,
@@ -352,5 +354,70 @@ describe('committed trips (vehicle_trip_chain_end, F5)', () => {
       }),
     ]);
     expect(ends.get('v1')).toBe('late');
+  });
+});
+
+describe('carrierCanSeeLoad (compatibility by type, size, axles and weight)', () => {
+  const load = {
+    status: 'published' as const,
+    equipmentType: 'platform',
+    trailerLengthFt: 40,
+    trailerAxles: 3,
+    tractorAxles: 3,
+    weightKg: 20_000,
+  };
+  const unit = {
+    equipmentType: 'platform',
+    trailerLengthFt: 40,
+    trailerAxles: 3,
+    tractorAxles: 3,
+    capacityKg: 30_000,
+  };
+
+  it('shows a published load when a unit of the fleet matches', () => {
+    expect(carrierCanSeeLoad(load, [unit])).toBe(true);
+  });
+
+  it('hides loads that are not published', () => {
+    expect(carrierCanSeeLoad({ ...load, status: 'pending_logistics' as never }, [unit])).toBe(
+      false,
+    );
+  });
+
+  it('hides the load when no unit has the same type', () => {
+    expect(carrierCanSeeLoad(load, [{ ...unit, equipmentType: 'dry_van' }])).toBe(false);
+  });
+
+  it('hides the load when the trailer size differs', () => {
+    expect(carrierCanSeeLoad(load, [{ ...unit, trailerLengthFt: 48 }])).toBe(false);
+  });
+
+  it('hides the load when the trailer axles differ', () => {
+    expect(carrierCanSeeLoad(load, [{ ...unit, trailerAxles: 2 }])).toBe(false);
+  });
+
+  it('hides the load when the weight exceeds the unit capacity', () => {
+    expect(carrierCanSeeLoad({ ...load, weightKg: 35_000 }, [unit])).toBe(false);
+  });
+
+  it('shows the load if at least one unit of the fleet is compatible', () => {
+    expect(carrierCanSeeLoad(load, [{ ...unit, trailerAxles: 2 }, unit])).toBe(true);
+  });
+
+  it('hides the load for a company without units', () => {
+    expect(carrierCanSeeLoad(load, [])).toBe(false);
+  });
+});
+
+describe('managerNotesFor (notes visibility rule)', () => {
+  it('shows the notes only to the carrier manager', () => {
+    expect(managerNotesFor('manager', 'Llamar al llegar')).toBe('Llamar al llegar');
+    expect(managerNotesFor('coordinator', 'Llamar al llegar')).toBeNull();
+    expect(managerNotesFor('operator', 'Llamar al llegar')).toBeNull();
+  });
+
+  it('returns null when there are no notes', () => {
+    expect(managerNotesFor('manager', null)).toBeNull();
+    expect(managerNotesFor('manager', '')).toBeNull();
   });
 });

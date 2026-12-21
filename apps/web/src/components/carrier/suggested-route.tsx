@@ -60,6 +60,9 @@ export function SuggestedRoute({
       description={road.corridor.name}
       action={<MandatoryRouteTag />}
     >
+      <p className="text-footnote font-semibold text-text" data-testid="suggested-by-logistics">
+        {roadsCopy.suggestedByLogistics}
+      </p>
       <p className="text-subhead text-text-dim">
         {roadsCopy.mandatoryHint} {roadsCopy.beforeAssignment}
       </p>

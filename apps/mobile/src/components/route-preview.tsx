@@ -27,6 +27,9 @@ import { Cell, Footnote, Group } from './ui';
 
 const copy = carrierLoadsCopy.detail;
 
+/** Legend for any route shown to a carrier: the route is Logística's suggestion. */
+const SUGGESTED_ROUTE_LEGEND = 'Ruta sugerida por Logística';
+
 interface Stop extends LatLng {
   city: string;
   state: string;
@@ -166,6 +169,7 @@ export function RoutePreview({
       </Group>
       {navigates ? (
         <Footnote>
+          {`${SUGGESTED_ROUTE_LEGEND}. `}
           {forTruck
             ? roadsCopy.map.navigationNotForTrucks
             : `${roadsCopy.truck.unchecked} ${roadsCopy.map.navigationNotForTrucks}`}

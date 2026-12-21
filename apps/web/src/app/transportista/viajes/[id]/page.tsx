@@ -19,6 +19,7 @@ import {
   incidentStatusLabels,
   isRouteAvailable,
   isTruckRoute,
+  loadRequirementsCopy,
   openRouteDeviation,
   roadsCopy,
   ROUTE_DEVIATIONS_SECTION_ID,
@@ -540,6 +541,25 @@ export default async function CarrierTripPage({
             <TripEndRow estimate={endEstimate} />
           </Group>
           <LoadDetails load={load} />
+          {/* Extra requirements reach the manager and the coordinator of the company;
+              the notes are for the manager only (RLS also hides them from other roles). */}
+          {load.extra_requirements && (
+            <Group label={loadRequirementsCopy.extraRequirements}>
+              <p className="px-4 py-3 text-subhead whitespace-pre-line text-text">
+                {load.extra_requirements}
+              </p>
+            </Group>
+          )}
+          {isManager && load.manager_notes && (
+            <Group label={loadRequirementsCopy.managerNotes}>
+              <p className="px-4 py-3 text-subhead whitespace-pre-line text-text">
+                {load.manager_notes}
+              </p>
+              <p className={`${groupRow} px-4 py-2.5 text-footnote text-text-dim`}>
+                {loadRequirementsCopy.managerNotesVisibility}
+              </p>
+            </Group>
+          )}
         </PageSection>
 
         <PageSection id={SECTION.incidents} title={d.incidents}>

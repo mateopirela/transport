@@ -106,3 +106,60 @@ export async function getMinMarginCents(supabase: Supabase): Promise<number | nu
   if (error || data === null) return null;
   return Number(data);
 }
+
+/**
+ * The minimum margin is disabled by default but configurable: a null or zero
+ * value means "no minimum", so nothing is blocked or sent for approval.
+ */
+export function isMinMarginEnabled(minMarginCents: number | null): boolean {
+  return minMarginCents !== null && minMarginCents > 0;
+}
+
+/** The result of checking a quote or a publication against the minimum margin. */
+export interface MarginCheck {
+  enabled: boolean;
+  marginCents: number;
+  minMarginCents: number;
+  /** Always true when the minimum margin is disabled. */
+  meetsMinimum: boolean;
+}
+
+/**
+ * Apply the minimum margin to a client price (excluding VAT) against the carrier
+ * amount. Used by Logística when sending a quote and when publishing a load.
+ * The result is for Logística only and must never be sent to the client.
+ */
+export function checkMargin(
+  clientPriceCents: number,
+  carrierAmountCents: number,
+  minMarginCents: number | null,
+): MarginCheck {
+  const marginCents = clientPriceCents - carrierAmountCents;
+  const enabled = isMinMarginEnabled(minMarginCents);
+  const min = enabled && minMarginCents !== null ? minMarginCents : 0;
+  return {
+    enabled,
+    marginCents,
+    minMarginCents: min,
+    meetsMinimum: !enabled || marginCents >= min,
+  };
+}
+
+/** What the client may see of a quote: the price excluding VAT, VAT and tolls. */
+export interface ClientQuoteView {
+  amountCents: number;
+  vatCents: number;
+  tollsCents: number;
+}
+
+/**
+ * Strip a quote down to the client-safe fields. Carrier rate and margin are
+ * dropped by construction (explicit pick), whatever extra fields the input has.
+ */
+export function toClientQuoteView(quote: ClientQuoteView): ClientQuoteView {
+  return {
+    amountCents: quote.amountCents,
+    vatCents: quote.vatCents,
+    tollsCents: quote.tollsCents,
+  };
+}

@@ -91,7 +91,18 @@ export function cardRoad(road: RoadSuggestion | undefined): {
   return { tolls, risky: road.highRiskCount > 0 };
 }
 
+/** Legend shown next to any route the carrier sees: Logística proposes it, it does not certify it. */
+export const suggestedRouteLegend = 'Ruta sugerida por Logística';
+
+/** Disclaimer next to the legend: the suggestion does not guarantee the roads are suitable for trucks. */
+export const suggestedRouteDisclaimer =
+  'Ruta sugerida por Logística. No garantiza que las carreteras sean aptas para camiones; sigue los señalamientos y las restricciones para camión.';
+
 export const roadsCopy = {
+  /** Legend of the route suggested by Logística (carrier views). */
+  suggestedLegend: suggestedRouteLegend,
+  /** Note that the suggested route does not guarantee roads suitable for trucks. */
+  suggestedDisclaimer: suggestedRouteDisclaimer,
   /** D31-E1: the route is assigned by the platform, not a suggestion. */
   section: 'Ruta asignada',
   /** The label next to the title: the operator must follow it. */

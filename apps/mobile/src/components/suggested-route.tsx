@@ -50,6 +50,7 @@ export function SuggestedRoute({
   return (
     <>
       <SectionHeader title={roadsCopy.section} />
+      <Footnote>{roadsCopy.suggestedByLogistics}</Footnote>
       {road.usesAvoided ? <Notice tone="warning">{roadsCopy.usesAvoided}</Notice> : null}
       <Group>
         <ValueRow label={roadsCopy.tolls} value={tollsAmount(road)} strong />

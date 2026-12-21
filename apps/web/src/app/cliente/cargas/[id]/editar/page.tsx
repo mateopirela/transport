@@ -1,5 +1,6 @@
 import { loadsCopy } from '@transport/shared';
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 
 import { LoadForm } from '@/components/loads/load-form';
@@ -29,14 +30,31 @@ export default async function EditLoadPage({ params }: PageProps<'/cliente/carga
   // A load already published directly keeps its price; a draft's is the target
   // it will be sent with (W2, D39-E1).
   const directPublishing = load.status !== 'draft' || (await directPublishingOpen(supabase));
+  // Once the client accepts the Logística quote, load/unload times can only be
+  // changed by Logística (the DB enforces it too); the client sends a request.
+  const { count: acceptedQuotes } = await supabase
+    .from('load_quotes')
+    .select('id', { count: 'exact', head: true })
+    .eq('load_id', load.id)
+    .eq('status', 'accepted');
+  const timesLocked = (acceptedQuotes ?? 0) > 0;
   return (
     <>
       <PageHeader title={c.editTitle} description={c.editDescription} />
+      {timesLocked ? (
+        <p role="note" className="mb-4 text-sm text-muted-foreground">
+          {c.timesLockedNote}{' '}
+          <Link href={loadPath(load.id)} className="underline">
+            {c.timesLockedRequest}
+          </Link>
+        </p>
+      ) : null}
       <LoadForm
         loadId={load.id}
         initialValues={loadToFormValues(load)}
         roadFactor={serverRoadFactor()}
         directPublishing={directPublishing}
+        timesReadOnly={timesLocked}
       />
     </>
   );

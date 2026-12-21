@@ -52,6 +52,9 @@ import { spacing, useTheme } from '../../../theme';
 
 const copy = carrierLoadsCopy.detail;
 
+const mxn = (cents: number) =>
+  (cents / 100).toLocaleString('es-MX', { style: 'currency', currency: 'MXN' });
+
 /**
  * Load detail for the carrier (B19): the route and its freight first, the
  * negotiation with its next step ("Aceptar el precio propuesto", the offer)
@@ -167,6 +170,9 @@ function LoadBody({
     onChanged: reload,
   });
   const route = `${l.origin_city} → ${l.destination_city}`;
+  // Manager notes are for the carrier manager only (the query already omits
+  // them for other roles; this guards the screen as well).
+  const isManager = carrier.role === 'manager';
   // H4, X13: the suggested road, for the kind of unit the load asks for (its axles
   // pick the toll class), the same the map's road is drawn for.
   const roadAxles = loadAxleCount(l.unit_type);
@@ -254,7 +260,27 @@ function LoadBody({
               value={l.special_requirements.map((r) => specialRequirementLabels[r]).join(', ')}
             />
           ) : null}
-          {l.notes ? <DetailRow label={copy.notes} value={l.notes} /> : null}
+          {l.extra_requirements ? (
+            <DetailRow label={copy.extraRequirements} value={l.extra_requirements} />
+          ) : null}
+          {l.loading_minutes != null ? (
+            <DetailRow label={copy.loadingMinutes} value={`${l.loading_minutes} min`} />
+          ) : null}
+          {l.unloading_minutes != null ? (
+            <DetailRow label={copy.unloadingMinutes} value={`${l.unloading_minutes} min`} />
+          ) : null}
+          {l.include_tolls && l.toll_estimate_cents != null ? (
+            <DetailRow label={copy.tolls} value={mxn(l.toll_estimate_cents)} />
+          ) : null}
+          {l.declared_value_cents != null ? (
+            <DetailRow label={copy.declaredValue} value={mxn(l.declared_value_cents)} />
+          ) : null}
+          {l.insurance_requirements ? (
+            <DetailRow label={copy.insuranceRequirements} value={l.insurance_requirements} />
+          ) : null}
+          {isManager && l.manager_notes ? (
+            <DetailRow label={copy.managerNotes} value={l.manager_notes} />
+          ) : null}
         </Group>
         <ShareWithTeamButton client={carrier.client} loadId={l.id} route={route} />
 

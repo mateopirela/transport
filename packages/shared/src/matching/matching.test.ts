@@ -131,6 +131,63 @@ describe('scoreCandidate', () => {
   });
 });
 
+describe('unit compatibility restrictions', () => {
+  const requirements = {
+    equipmentType: 'platform',
+    trailerLengthFt: 40,
+    trailerAxles: 3,
+    tractorAxles: 3,
+    weightKg: 28_000,
+  };
+  const vehicle = {
+    equipmentType: 'platform',
+    trailerLengthFt: 40,
+    trailerAxles: 3,
+    tractorAxles: 3,
+    capacityKg: 30_000,
+  };
+  const withUnit = (unit: Partial<typeof vehicle> = {}, load: Partial<typeof requirements> = {}) =>
+    candidate({
+      requirements: { ...requirements, ...load },
+      vehicle: { ...vehicle, ...unit },
+    });
+  const score = (c: MatchCandidate) =>
+    scoreCandidate(c, estimates(c), DEFAULT_MATCHING_WEIGHTS, NOW);
+
+  it('accepts a unit that matches type, size, axles and weight', () => {
+    expect(score(withUnit())).not.toBeNull();
+  });
+
+  it('drops a unit of a different equipment type', () => {
+    expect(score(withUnit({ equipmentType: 'box' }))).toBeNull();
+  });
+
+  it('drops a unit with a different trailer size', () => {
+    expect(score(withUnit({ trailerLengthFt: 48 }))).toBeNull();
+  });
+
+  it('drops a unit with a different axle configuration', () => {
+    expect(score(withUnit({ trailerAxles: 2 }))).toBeNull();
+    expect(score(withUnit({ tractorAxles: 2 }))).toBeNull();
+  });
+
+  it('drops a unit whose capacity is below the load weight', () => {
+    expect(score(withUnit({ capacityKg: 20_000 }))).toBeNull();
+  });
+
+  it('keeps only compatible candidates when recommending', async () => {
+    const ranked = await recommend(
+      [
+        { ...withUnit(), loadId: 'ok' },
+        { ...withUnit({ equipmentType: 'box' }), loadId: 'wrong-type' },
+        { ...withUnit({ capacityKg: 1_000 }), loadId: 'too-heavy' },
+      ],
+      { now: NOW },
+    );
+    expect(ranked.map((m) => m.candidate.loadId)).toEqual(['ok']);
+  });
+});
+
 describe('ranking with corridor fixtures', () => {
   // The unit unloading in Guadalajara (return-trip mode, base in Monterrey).
   const returnUnit = { start: GDL, isReturnTrip: true };

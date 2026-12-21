@@ -167,6 +167,71 @@ describe('parseLoadForm', () => {
   });
 });
 
+describe('client load requirements (truck configuration, times, tolls, insurance)', () => {
+  const requirements: Record<string, string> = {
+    ...valid,
+    equipmentType: 'platform',
+    trailerLengthFt: '40',
+    trailerAxles: '3',
+    tractorAxles: '3',
+  };
+
+  it('accepts a valid type, size and axle combination', () => {
+    const result = parseLoadForm(requirements, []);
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data).toMatchObject({
+      equipmentType: 'platform',
+      trailerLengthFt: 40,
+      trailerAxles: 3,
+      tractorAxles: 3,
+    });
+  });
+
+  it('rejects trailer axles that do not exist for the type and size', () => {
+    const result = parseLoadForm({ ...requirements, trailerAxles: '9' }, []);
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    expect(result.state.fieldErrors?.trailerAxles).toBeTruthy();
+  });
+
+  it('rejects a size that is not offered for the equipment type', () => {
+    const result = parseLoadForm({ ...requirements, trailerLengthFt: '5' }, []);
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    expect(result.state.fieldErrors?.trailerLengthFt).toBeTruthy();
+  });
+
+  it('rejects an unknown equipment type', () => {
+    const result = parseLoadForm({ ...requirements, equipmentType: 'spaceship' }, []);
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    expect(result.state.fieldErrors?.equipmentType).toBeTruthy();
+  });
+
+  it('keeps the typed configuration when another field fails', () => {
+    const result = parseLoadForm({ ...requirements, trailerAxles: '9', weightKg: 'x' }, []);
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    expect(result.state.values?.equipmentType).toBe('platform');
+    expect(result.state.values?.trailerLengthFt).toBe('40');
+  });
+
+  it('rejects negative loading and unloading times', () => {
+    const result = parseLoadForm({ ...requirements, loadingMinutes: '-5' }, []);
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    expect(result.state.fieldErrors?.loadingMinutes).toBeTruthy();
+  });
+
+  it('rejects a malformed declared value', () => {
+    const result = parseLoadForm({ ...requirements, declaredValue: '12.345' }, []);
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    expect(result.state.fieldErrors?.declaredValue).toBeTruthy();
+  });
+});
+
 describe('fieldForPath', () => {
   it('maps schema paths to form fields', () => {
     expect(fieldForPath(['origin', 'lat'])).toBe('origin');

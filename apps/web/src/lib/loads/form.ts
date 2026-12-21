@@ -6,6 +6,7 @@ import {
   loadFormSchema,
   mexicoCityDateTime,
   mexicoCityParts,
+  isValidTruckConfig,
   parsePesosToCents,
   toCents,
   type LoadFormInput,
@@ -94,8 +95,128 @@ export function fieldForPath(path: readonly PropertyKey[]): string {
   return head ?? '';
 }
 
+/** Client requirements of a load (equipment, times, tolls, insurance, notes). */
+export type LoadRequirementsValues = {
+  equipmentType: string;
+  trailerLengthFt: number;
+  trailerAxles: number;
+  tractorAxles: number;
+  extraRequirements: string | null;
+  managerNotes: string | null;
+  priceExcludesVat: boolean;
+  loadingMinutes: number | null;
+  unloadingMinutes: number | null;
+  includeTolls: boolean;
+  tollEstimateCents: number | null;
+  declaredValueCents: number | null;
+  insuranceRequirements: string | null;
+};
+
+// UI texts of these validations live next to the form fields they describe.
+const REQUIREMENT_ERRORS = {
+  equipmentType: 'Selecciona el tipo de unidad.',
+  trailerLengthFt: 'Selecciona un tamaño válido para el tipo de unidad.',
+  trailerAxles: 'Esa combinación de tipo, tamaño y ejes no es válida.',
+  tractorAxles: 'Indica los ejes del tractor.',
+  minutes: 'Indica un tiempo en minutos entre 0 y 1440.',
+  amount: 'Monto no válido.',
+  text: 'El texto es demasiado largo (máximo 2000 caracteres).',
+} as const;
+
+const MAX_TEXT_LENGTH = 2000;
+const MAX_MINUTES = 24 * 60;
+
+type RequirementsResult =
+  | { success: true; data: LoadRequirementsValues }
+  | { success: false; errors: Record<string, string> };
+
+function toPositiveInt(value: string | undefined): number | undefined {
+  const number = toNumber(value);
+  return number !== undefined && Number.isInteger(number) && number > 0 ? number : undefined;
+}
+
+/** Validates the fields a client adds on top of loadFormSchema. */
+export function parseRequirements(entries: Record<string, string>): RequirementsResult {
+  const errors: Record<string, string> = {};
+
+  const equipmentType = entries.equipmentType?.trim() ?? '';
+  const trailerLengthFt = toPositiveInt(entries.trailerLengthFt);
+  const trailerAxles = toPositiveInt(entries.trailerAxles);
+  const tractorAxles = toPositiveInt(entries.tractorAxles);
+  if (!equipmentType) errors.equipmentType = REQUIREMENT_ERRORS.equipmentType;
+  if (trailerLengthFt === undefined) errors.trailerLengthFt = REQUIREMENT_ERRORS.trailerLengthFt;
+  if (trailerAxles === undefined) errors.trailerAxles = REQUIREMENT_ERRORS.trailerAxles;
+  if (tractorAxles === undefined) errors.tractorAxles = REQUIREMENT_ERRORS.tractorAxles;
+  if (
+    equipmentType &&
+    trailerLengthFt !== undefined &&
+    trailerAxles !== undefined &&
+    tractorAxles !== undefined &&
+    !isValidTruckConfig({ equipmentType, trailerLengthFt, trailerAxles, tractorAxles })
+  ) {
+    errors.trailerAxles = REQUIREMENT_ERRORS.trailerAxles;
+  }
+
+  const minutes = (field: 'loadingMinutes' | 'unloadingMinutes'): number | null => {
+    const number = toNumber(entries[field]);
+    if (number === undefined) return null;
+    if (!Number.isInteger(number) || number < 0 || number > MAX_MINUTES) {
+      errors[field] = REQUIREMENT_ERRORS.minutes;
+      return null;
+    }
+    return number;
+  };
+  const loadingMinutes = minutes('loadingMinutes');
+  const unloadingMinutes = minutes('unloadingMinutes');
+
+  const cents = (field: 'tollEstimate' | 'declaredValue'): number | null => {
+    const text = entries[field]?.trim() ?? '';
+    if (!text) return null;
+    const value = parsePesosToCents(text);
+    if (value === null || value < 0) {
+      errors[field] = REQUIREMENT_ERRORS.amount;
+      return null;
+    }
+    return value;
+  };
+  const includeTolls = entries.includeTolls === 'on';
+  const tollEstimateCents = includeTolls ? cents('tollEstimate') : null;
+  const declaredValueCents = cents('declaredValue');
+
+  const text = (field: 'extraRequirements' | 'managerNotes' | 'insuranceRequirements') => {
+    const value = entries[field]?.trim() ?? '';
+    if (value.length > MAX_TEXT_LENGTH) errors[field] = REQUIREMENT_ERRORS.text;
+    return value === '' ? null : value;
+  };
+  const extraRequirements = text('extraRequirements');
+  const managerNotes = text('managerNotes');
+  const insuranceRequirements = text('insuranceRequirements');
+
+  if (Object.keys(errors).length > 0) return { success: false, errors };
+  return {
+    success: true,
+    data: {
+      equipmentType,
+      trailerLengthFt: trailerLengthFt as number,
+      trailerAxles: trailerAxles as number,
+      tractorAxles: tractorAxles as number,
+      extraRequirements,
+      managerNotes,
+      // Rates are always quoted without VAT unless the form says otherwise.
+      priceExcludesVat: entries.priceExcludesVat !== 'off',
+      loadingMinutes,
+      unloadingMinutes,
+      includeTolls,
+      tollEstimateCents,
+      declaredValueCents,
+      insuranceRequirements,
+    },
+  };
+}
+
 export type ParsedLoadForm =
-  { success: true; data: LoadFormValues } | { success: false; state: FormState };
+  | { success: true; data: LoadFormValues; requirements: LoadRequirementsValues }
+  | { success: false; state: FormState };
 
 /** Validates the submitted entries. `values` refill the form on error. */
 export function parseLoadForm(
@@ -103,11 +224,21 @@ export function parseLoadForm(
   specialRequirements: readonly string[],
 ): ParsedLoadForm {
   const parsed = loadFormSchema.safeParse(toLoadInput(entries, specialRequirements));
-  if (parsed.success) return { success: true, data: parsed.data };
+  const requirements = parseRequirements(entries);
+  if (parsed.success && requirements.success) {
+    return { success: true, data: parsed.data, requirements: requirements.data };
+  }
   const fieldErrors: Record<string, string> = {};
-  for (const issue of parsed.error.issues) {
-    const key = fieldForPath(issue.path);
-    if (key) fieldErrors[key] ??= issue.message;
+  if (!parsed.success) {
+    for (const issue of parsed.error.issues) {
+      const key = fieldForPath(issue.path);
+      if (key) fieldErrors[key] ??= issue.message;
+    }
+  }
+  if (!requirements.success) {
+    for (const [key, message] of Object.entries(requirements.errors)) {
+      fieldErrors[key] ??= message;
+    }
   }
   return {
     success: false,
@@ -127,7 +258,12 @@ export function isBrokeredForm(entries: Record<string, string>): boolean {
 }
 
 export type ParsedBrokeredLoadForm =
-  | { success: true; data: LoadFormValues; targetPriceCents: number | null }
+  | {
+      success: true;
+      data: LoadFormValues;
+      requirements: LoadRequirementsValues;
+      targetPriceCents: number | null;
+    }
   | { success: false; state: FormState };
 
 /**
@@ -154,6 +290,7 @@ export function parseBrokeredLoadForm(
   return {
     success: true,
     data: parsed.data,
+    requirements: parsed.requirements,
     targetPriceCents: target === '' ? null : parsed.data.proposedPriceCents,
   };
 }
@@ -239,6 +376,21 @@ export function loadToFormValues(load: LoadRow): Record<string, string> {
     specialRequirements: load.special_requirements.join(','),
     price: load.proposed_price_cents === null ? '' : centsToPesosText(load.proposed_price_cents),
     notes: load.notes ?? '',
+    equipmentType: load.equipment_type ?? '',
+    trailerLengthFt: load.trailer_length_ft === null ? '' : String(load.trailer_length_ft),
+    trailerAxles: load.trailer_axles === null ? '' : String(load.trailer_axles),
+    tractorAxles: load.tractor_axles === null ? '' : String(load.tractor_axles),
+    extraRequirements: load.extra_requirements ?? '',
+    managerNotes: load.manager_notes ?? '',
+    priceExcludesVat: load.price_excludes_vat === false ? 'off' : 'on',
+    loadingMinutes: load.loading_minutes === null ? '' : String(load.loading_minutes),
+    unloadingMinutes: load.unloading_minutes === null ? '' : String(load.unloading_minutes),
+    includeTolls: load.include_tolls ? 'on' : '',
+    tollEstimate:
+      load.toll_estimate_cents === null ? '' : centsToPesosText(load.toll_estimate_cents),
+    declaredValue:
+      load.declared_value_cents === null ? '' : centsToPesosText(load.declared_value_cents),
+    insuranceRequirements: load.insurance_requirements ?? '',
   };
 }
 

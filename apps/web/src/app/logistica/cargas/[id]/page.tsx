@@ -9,6 +9,7 @@ import { notFound } from 'next/navigation';
 
 import { BrokeredLoadDetail } from '@/components/brokered/brokered-load-detail';
 import { LogisticsCancelLoadForm } from '@/components/logistics/cancel-load-form';
+import { LogisticsQuoteSection } from '@/components/logistics/quote-forms';
 import { ResponsibleControl } from '@/components/logistics/responsible-control';
 import { Notice } from '@/components/ui/notice';
 import { PageSection } from '@/components/page-section';
@@ -63,6 +64,9 @@ export default async function LogisticsLoadPage({ params }: PageProps<'/logistic
   // The principal answers the offers, and so does an employee with offers.respond (L5).
   const canRespond = access.principal || access.permissions.includes('offers.respond');
   const rejected = row.quote_status === 'rejected' && row.load_status === 'draft';
+  // Quoting the client and publishing the load (only after the client accepts the quote)
+  // are done by the principal and by employees allowed to answer offers; the RPCs enforce it.
+  const canManageQuotes = canRespond;
   return (
     <>
       <BrokeredLoadDetail
@@ -103,6 +107,14 @@ export default async function LogisticsLoadPage({ params }: PageProps<'/logistic
         }
         railActions={canCancel ? <LogisticsCancelLoadForm loadId={id} /> : undefined}
       />
+      <PageSection title={l.quotes.title} description={l.quotes.description} className="mt-8">
+        <LogisticsQuoteSection
+          loadId={id}
+          load={details.load}
+          loadStatus={row.load_status}
+          canManage={canManageQuotes}
+        />
+      </PageSection>
       {assignees && (canAssign || currentOption) && (
         <PageSection title={owner.title} description={owner.description} className="mt-8">
           {canAssign ? (

@@ -50,6 +50,11 @@ import { carrierLoadPath, carrierTripPath, paths } from '@/lib/routing';
 
 const c = carrierWebCopy.detail;
 
+// Offers and counteroffers go only to Logística, never to the client. Kept
+// local until the shared negotiation copy exposes this text.
+const LOGISTICS_ONLY_NOTICE =
+  'Tus ofertas y contraofertas se envían solo a Logística. Logística las negocia con el cliente; tú no tratas con él directamente.';
+
 export const metadata: Metadata = { title: carrierLoadsCopy.detail.title };
 
 /**
@@ -144,24 +149,27 @@ export default async function CarrierLoadPage({
 
       <DetailLayout
         rail={
-          <CarrierNegotiationPanel
-            load={{
-              id: load.id,
-              status: load.status,
-              proposedPriceCents: load.proposed_price_cents,
-              brokered: load.brokered,
-            }}
-            offers={negotiation?.offers ?? []}
-            units={carrierUnits.map((u) => ({
-              id: u.id,
-              label: unitLabel(u),
-              businessUnitId: u.business_unit_id,
-            }))}
-            needsUnit={units.operable.length > 1}
-            defaultVehicleId={defaultUnit}
-            negotiationBusinessUnitId={negotiation?.businessUnitId ?? null}
-            tripHref={tripId ? carrierTripPath(tripId) : null}
-          />
+          <>
+            <Notice tone="info">{LOGISTICS_ONLY_NOTICE}</Notice>
+            <CarrierNegotiationPanel
+              load={{
+                id: load.id,
+                status: load.status,
+                proposedPriceCents: load.proposed_price_cents,
+                brokered: load.brokered,
+              }}
+              offers={negotiation?.offers ?? []}
+              units={carrierUnits.map((u) => ({
+                id: u.id,
+                label: unitLabel(u),
+                businessUnitId: u.business_unit_id,
+              }))}
+              needsUnit={units.operable.length > 1}
+              defaultVehicleId={defaultUnit}
+              negotiationBusinessUnitId={negotiation?.businessUnitId ?? null}
+              tripHref={tripId ? carrierTripPath(tripId) : null}
+            />
+          </>
         }
       >
         <PageSection title={c.route}>

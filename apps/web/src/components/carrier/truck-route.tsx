@@ -11,8 +11,22 @@ import { Notice } from '@/components/ui/notice';
 import { Tag } from '@/components/ui/tag';
 
 const t = roadsCopy.truck;
+const suggested = roadsCopy.suggestedRoute;
 
 type Traced = Pick<AssignedRoute, 'path'>;
+
+/**
+ * "Ruta sugerida por Logística" with the note that it does not guarantee the
+ * roads are suitable for a truck.
+ */
+export function SuggestedRouteLegend() {
+  return (
+    <div className="space-y-1">
+      <Tag>{suggested.legend}</Tag>
+      <p className="text-footnote text-text-dim">{suggested.disclaimer}</p>
+    </div>
+  );
+}
 
 /** "Ruta para camión", only for a trace drawn for the trip's truck (W5, D31-E3). */
 export function TruckRouteTag({ route }: { route: Traced }) {
@@ -21,7 +35,14 @@ export function TruckRouteTag({ route }: { route: Traced }) {
 
 /** The warning of any other trace: it does not consider the restrictions of a truck. */
 export function UncheckedRouteNotice() {
-  return <Notice tone="attention">{t.unchecked}</Notice>;
+  return (
+    <>
+      <Tag>{suggested.legend}</Tag>
+      <Notice tone="attention">
+        {t.unchecked} {suggested.disclaimer}
+      </Notice>
+    </>
+  );
 }
 
 /** What a truck's trace took into account, and the tolls its provider counted for its axles. */
@@ -31,6 +52,7 @@ export function TruckRouteDetails({ route }: { route: Traced }) {
   const provider = route.path?.provider;
   return (
     <>
+      <SuggestedRouteLegend />
       {tolls && isTruckPathProvider(provider) && (
         <p className="text-footnote text-text-dim tabular-nums">
           {t.tolls(tolls.cents, tolls.at, provider)}

@@ -27,6 +27,9 @@ import { Button, Cell, Checkbox, ErrorText, Footnote, Group, Notice, SectionHead
 const copy = roadsCopy;
 const local = appAdjustmentsCopy.route;
 
+/** Legend for the assigned route: it is Logística's suggestion, not a road check for trucks. */
+const ROUTE_LEGEND = 'Ruta sugerida por Logística';
+
 /**
  * "920 km · 6 tramos: 5 de cuota y 1 libre"; without a corridor (X8) only its
  * kilometres: its one segment is the whole road.
@@ -148,6 +151,7 @@ export function AssignedRouteSection({
   return (
     <>
       <SectionHeader title={copy.section} />
+      <Footnote>{ROUTE_LEGEND}</Footnote>
       {truck ? null : <Notice tone="warning">{copy.truck.unchecked}</Notice>}
       <Group>
         <RouteMap line={line} byRoad={byRoad} onStreets={onStreets} />

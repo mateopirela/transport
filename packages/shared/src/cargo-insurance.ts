@@ -95,3 +95,39 @@ export function cargoInsuranceState(row: TripCargoInsuranceRow): CargoInsuranceS
   if (!row.required) return { kind: 'not_required' };
   return { kind: 'missing', blocksDeparture: row.blocks_departure };
 }
+
+/**
+ * What the insurance gate needs to know about a load: the special insurance
+ * requirements the client declared (loads.insurance_requirements) and when
+ * Logística confirmed that the coverage meets them, if it did.
+ */
+export interface InsuranceRequirementsGateInput {
+  /** Free-text insurance requirements of the load, or null/blank when none. */
+  insuranceRequirements: string | null | undefined;
+  /** When Logística confirmed the coverage meets the requirements, or null. */
+  logisticsConfirmedAt: string | null | undefined;
+}
+
+/** Whether the load declares special insurance requirements. */
+export function hasInsuranceRequirements(requirements: string | null | undefined): boolean {
+  return typeof requirements === 'string' && requirements.trim().length > 0;
+}
+
+/**
+ * Whether the trip is blocked from starting for lack of Logística's
+ * confirmation: the load declares insurance requirements and Logística has not
+ * confirmed that the coverage meets them. Loads without requirements are never
+ * blocked by this rule.
+ */
+export function insuranceRequirementsBlockDeparture(input: InsuranceRequirementsGateInput): boolean {
+  if (!hasInsuranceRequirements(input.insuranceRequirements)) return false;
+  const confirmed = input.logisticsConfirmedAt;
+  return typeof confirmed !== 'string' || Number.isNaN(Date.parse(confirmed));
+}
+
+/** Whether a trip may start given the insurance requirements gate. */
+export function canStartTripWithInsuranceRequirements(
+  input: InsuranceRequirementsGateInput,
+): boolean {
+  return !insuranceRequirementsBlockDeparture(input);
+}

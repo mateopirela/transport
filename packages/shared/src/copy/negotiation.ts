@@ -89,6 +89,93 @@ export const offersCopy = {
   },
 } as const;
 
+/**
+ * Negotiation between Logística and the carriers, and the quote Logística
+ * sends to the client. The client only ever negotiates with Logística; the
+ * carrier rate and Logística's margin are never shown to the client.
+ */
+export const logisticsNegotiationCopy = {
+  carrierSide: {
+    title: 'Negociación con Logística',
+    description:
+      'Las ofertas y contraofertas de esta carga se negocian únicamente con Logística.',
+    offerTo: 'Oferta a Logística',
+    history: 'Historial de la negociación',
+    side: { logistics: 'Logística', carrier: 'Transportista' },
+    awaitingLogistics: 'Esperando respuesta de Logística',
+    awaitingCarrier: 'Esperando tu respuesta',
+    logisticsCounter: 'Contraoferta de Logística',
+    yourCounter: 'Tu contraoferta',
+    accepted: 'Logística aceptó tu oferta.',
+    rejected: 'Logística rechazó tu oferta.',
+    closed: 'La negociación está cerrada.',
+  },
+  logisticsSide: {
+    title: 'Ofertas de transportistas',
+    description: 'Responde a cada oferta: acepta, rechaza o envía una contraoferta.',
+    empty: 'Todavía no hay ofertas de transportistas para esta carga.',
+    awaitingCarrier: 'Esperando al transportista',
+    awaitingLogistics: 'Esperando tu respuesta',
+    carrierOffer: 'Oferta del transportista',
+    yourCounter: 'Tu contraoferta',
+  },
+  actions: {
+    accept: 'Aceptar',
+    acceptTitle: '¿Aceptar esta oferta?',
+    acceptHelp: (amount: string, carrier: string) =>
+      `Contratarás a ${carrier} por ${amount}. Se rechazarán las demás ofertas de esta carga. No se puede deshacer.`,
+    acceptConfirm: 'Sí, aceptar',
+    accepting: 'Aceptando…',
+    reject: 'Rechazar',
+    rejectReason: 'Motivo (opcional)',
+    rejectConfirm: 'Sí, rechazar',
+    rejecting: 'Rechazando…',
+    counter: 'Contraofertar',
+    counterAmount: 'Monto (MXN)',
+    counterConditions: 'Condiciones (opcional)',
+    counterSubmit: 'Enviar contraoferta',
+    countering: 'Enviando…',
+    cancel: 'Cancelar',
+  },
+  quote: {
+    title: 'Cotización de Logística',
+    description: 'Logística te envía una cotización por esta carga. Puedes aceptarla o rechazarla.',
+    version: (n: number) => `Cotización ${n}`,
+    status: {
+      sent: 'Enviada',
+      accepted: 'Aceptada',
+      rejected: 'Rechazada',
+      superseded: 'Reemplazada',
+    },
+    breakdown: {
+      base: 'Flete (sin IVA)',
+      vat: 'IVA',
+      tolls: 'Casetas',
+      total: 'Total',
+    },
+    excludesVat: 'Los montos no incluyen IVA; se muestra por separado.',
+    tollsIncluded: 'Las casetas se muestran por separado y no se cuentan dos veces.',
+    accept: 'Aceptar cotización',
+    acceptConfirm: 'Sí, aceptar cotización',
+    accepting: 'Aceptando…',
+    reject: 'Rechazar cotización',
+    rejectReason: 'Motivo (opcional)',
+    rejectConfirm: 'Sí, rechazar',
+    rejecting: 'Rechazando…',
+    accepted: 'Aceptaste la cotización. Logística publicará tu carga.',
+    rejected: 'Rechazaste la cotización. Logística puede enviarte una nueva.',
+    waiting: 'Logística todavía no ha enviado una cotización.',
+    onlyLogistics: 'Negocias únicamente con Logística.',
+  },
+  errors: {
+    generic: 'No pudimos procesar la negociación. Intenta de nuevo.',
+    quoteNotSent: 'Esta cotización ya no está vigente. Actualizamos la página.',
+    quoteNotAccepted: 'Solo puedes publicar la carga después de que el cliente acepte la cotización.',
+    notAuthorized: 'No tienes permiso para realizar esta acción.',
+    invalidAmount: 'Escribe un monto válido.',
+  },
+} as const;
+
 export const chatCopy = {
   title: 'Chat',
   description: 'Todo lo que acuerden queda registrado aquí.',

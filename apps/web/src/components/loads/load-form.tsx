@@ -9,6 +9,10 @@ import {
   SPECIAL_REQUIREMENTS,
   specialRequirementLabels,
   toOptions,
+  trailerAxleOptions,
+  trailerSizeOptions,
+  tractorAxleOptions,
+  equipmentTypeOptions,
   UNIT_TYPES,
   unitTypeLabels,
   type SelectOption,
@@ -58,7 +62,13 @@ export function LoadForm({
   initialValues = {},
   roadFactor,
   directPublishing,
+  timesLocked = false,
 }: {
+  /**
+   * The quote was accepted: the client can no longer edit the load and unload
+   * times; changes go through Logística.
+   */
+  timesLocked?: boolean;
   /** Present when editing an existing load. */
   loadId?: string;
   initialValues?: Record<string, string>;
@@ -75,6 +85,33 @@ export function LoadForm({
   // I6: a new load can be sent to the platform; its price is then an optional target.
   const [chosen, setChosen] = useState(() => state.values?.[BROKERED_FIELD] === 'on');
   const brokered = !loadId && (!directPublishing || chosen);
+  // Type → size → trailer axles are dependent; tractor axles are independent.
+  const [equipmentType, setEquipmentType] = useState(state.values?.equipmentType ?? '');
+  const [trailerLengthFt, setTrailerLengthFt] = useState(state.values?.trailerLengthFt ?? '');
+  const [trailerAxles, setTrailerAxles] = useState(state.values?.trailerAxles ?? '');
+  const [includeTolls, setIncludeTolls] = useState(state.values?.includeTolls === 'on');
+  const sizeOptions = equipmentType ? trailerSizeOptions(equipmentType) : [];
+  const axleOptions =
+    equipmentType && trailerLengthFt ? trailerAxleOptions(equipmentType, trailerLengthFt) : [];
+
+  function changeEquipment(value: string) {
+    setEquipmentType(value);
+    const sizes = value ? trailerSizeOptions(value) : [];
+    if (!sizes.some((option) => option.value === trailerLengthFt)) {
+      setTrailerLengthFt('');
+      setTrailerAxles('');
+      return;
+    }
+    if (!trailerAxleOptions(value, trailerLengthFt).some((o) => o.value === trailerAxles)) {
+      setTrailerAxles('');
+    }
+  }
+
+  function changeLength(value: string) {
+    setTrailerLengthFt(value);
+    const axles = value && equipmentType ? trailerAxleOptions(equipmentType, value) : [];
+    if (!axles.some((option) => option.value === trailerAxles)) setTrailerAxles('');
+  }
   const view: FormState = { values: state.values, fieldErrors: clientErrors ?? state.fieldErrors };
   const errors = view.fieldErrors ?? {};
   const error = clientErrors ? c.fixErrors : state.error;
@@ -158,7 +195,24 @@ export function LoadForm({
                   />
                 ),
               )}
+              <Field
+                name="loadingMinutes"
+                label={c.loadingMinutes}
+                inputMode="numeric"
+                readOnly={timesLocked}
+                state={view}
+              />
+              <Field
+                name="unloadingMinutes"
+                label={c.unloadingMinutes}
+                inputMode="numeric"
+                readOnly={timesLocked}
+                state={view}
+              />
             </div>
+            <p className="mt-3 text-footnote text-text-dim">
+              {timesLocked ? c.timesLockedHint : c.timesHint}
+            </p>
           </Section>
 
           <Section step={3} id={SECTION_IDS.cargo} title={c.sections.cargo}>
@@ -167,14 +221,71 @@ export function LoadForm({
               <Field name="description" label={c.description} maxLength={500} state={view} />
               <Field name="weightKg" label={c.weightKg} inputMode="decimal" state={view} />
               <Field name="volumeM3" label={c.volumeM3} inputMode="decimal" state={view} />
+              <Field
+                name="declaredValue"
+                label={c.declaredValue}
+                hint={c.declaredValueHint}
+                inputMode="decimal"
+                state={view}
+              />
             </div>
+            <TextareaField
+              name="insuranceRequirements"
+              label={c.insuranceRequirements}
+              hint={c.insuranceRequirementsHint}
+              state={view}
+            />
           </Section>
 
           <Section step={4} id={SECTION_IDS.unit} title={c.sections.unit}>
-            <div className="sm:max-w-sm">
+            <div className="grid gap-4 sm:grid-cols-2">
               <Select name="unitType" label={c.unitType} options={unitOptions} state={view} />
+              <ControlledSelect
+                name="equipmentType"
+                label={c.equipmentType}
+                options={equipmentTypeOptions}
+                value={equipmentType}
+                onChange={changeEquipment}
+                error={errors.equipmentType}
+              />
+              <ControlledSelect
+                name="trailerLengthFt"
+                label={c.trailerLengthFt}
+                options={sizeOptions}
+                value={trailerLengthFt}
+                onChange={changeLength}
+                disabled={!equipmentType}
+                error={errors.trailerLengthFt}
+              />
+              <ControlledSelect
+                name="trailerAxles"
+                label={c.trailerAxles}
+                options={axleOptions}
+                value={trailerAxles}
+                onChange={setTrailerAxles}
+                disabled={!trailerLengthFt}
+                error={errors.trailerAxles}
+              />
             </div>
+            <fieldset className="space-y-2 border-t pt-4">
+              <legend className="text-label text-text-dim">{c.tractorSection}</legend>
+              <p className="text-footnote text-text-dim">{c.tractorAxlesHint}</p>
+              <div className="sm:max-w-sm">
+                <Select
+                  name="tractorAxles"
+                  label={c.tractorAxles}
+                  options={tractorAxleOptions}
+                  state={view}
+                />
+              </div>
+            </fieldset>
             <Requirements state={view} />
+            <TextareaField
+              name="extraRequirements"
+              label={c.extraRequirements}
+              hint={c.extraRequirementsHint}
+              state={view}
+            />
           </Section>
 
           <Section step={5} id={SECTION_IDS.price} title={c.sections.price}>
@@ -214,17 +325,39 @@ export function LoadForm({
                 state={view}
               />
             </div>
-            <FieldFrame label={c.notes} htmlFor="field-notes" error={errors.notes}>
-              <Textarea
-                id="field-notes"
-                name="notes"
-                rows={3}
-                maxLength={1000}
-                defaultValue={view.values?.notes}
-                aria-invalid={errors.notes ? true : undefined}
-                aria-describedby={errors.notes ? fieldHelpId('field-notes') : undefined}
-              />
-            </FieldFrame>
+            <p className="text-footnote text-text-dim">{c.priceExcludesVat}</p>
+            <div className="space-y-3 border-t pt-4">
+              <label className="flex min-h-11 cursor-pointer items-start gap-3 py-1 text-callout text-text">
+                <input
+                  type="checkbox"
+                  name="includeTolls"
+                  checked={includeTolls}
+                  onChange={(event) => setIncludeTolls(event.currentTarget.checked)}
+                  className="mt-1 size-4 shrink-0 accent-accent"
+                />
+                <span className="space-y-0.5">
+                  <span className="block">{c.includeTolls}</span>
+                  <span className="block text-subhead text-text-dim">{c.includeTollsHint}</span>
+                </span>
+              </label>
+              {includeTolls && (
+                <div className="sm:max-w-sm">
+                  <Field
+                    name="tollEstimate"
+                    label={c.tollEstimate}
+                    hint={c.tollEstimateHint}
+                    inputMode="decimal"
+                    state={view}
+                  />
+                </div>
+              )}
+            </div>
+            <TextareaField
+              name="managerNotes"
+              label={c.managerNotes}
+              hint={c.managerNotesVisibility}
+              state={view}
+            />
           </Section>
         </div>
 
@@ -363,6 +496,77 @@ function Select({
         ))}
       </SelectControl>
     </FieldFrame>
+  );
+}
+
+function ControlledSelect({
+  name,
+  label,
+  options,
+  value,
+  onChange,
+  disabled,
+  error,
+}: {
+  name: string;
+  label: string;
+  options: SelectOption<string>[];
+  value: string;
+  onChange: (value: string) => void;
+  disabled?: boolean;
+  error?: string;
+}) {
+  const id = `field-${name}`;
+  return (
+    <FieldFrame label={label} htmlFor={id} error={error}>
+      <SelectControl
+        id={id}
+        name={name}
+        value={value}
+        disabled={disabled}
+        onChange={(event) => onChange(event.currentTarget.value)}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? fieldHelpId(id) : undefined}
+      >
+        <option value="">{c.select}</option>
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </SelectControl>
+    </FieldFrame>
+  );
+}
+
+function TextareaField({
+  name,
+  label,
+  hint,
+  state,
+}: {
+  name: string;
+  label: string;
+  hint?: string;
+  state: FormState;
+}) {
+  const id = `field-${name}`;
+  const error = state.fieldErrors?.[name];
+  return (
+    <div className="space-y-1">
+      <FieldFrame label={label} htmlFor={id} error={error}>
+        <Textarea
+          id={id}
+          name={name}
+          rows={3}
+          maxLength={1000}
+          defaultValue={state.values?.[name]}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? fieldHelpId(id) : undefined}
+        />
+      </FieldFrame>
+      {hint && <p className="text-footnote text-text-dim">{hint}</p>}
+    </div>
   );
 }
 

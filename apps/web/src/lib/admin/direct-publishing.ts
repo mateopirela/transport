@@ -5,6 +5,20 @@ import { directPublishingCopy } from '@transport/shared';
 
 const c = directPublishingCopy;
 
+/** Who posts a load. Only Logística loads can ever skip review. */
+export type LoadPosterKind = 'logistics' | 'shipper';
+
+/**
+ * Whether the direct-publishing setting applies to a load. It never applies to
+ * shipper loads: those always go to Logística (pending quote) and are only
+ * visible to carriers after Logística publishes them. The database enforces the
+ * same rule; this is the pure counterpart for the app.
+ */
+export function directPublishingApplies(poster: LoadPosterKind, settingOn: boolean): boolean {
+  if (poster === 'shipper') return false;
+  return settingOn;
+}
+
 /** The value the form sends: `true` or `false`, anything else is not a choice. */
 export function parseSwitchValue(value: FormDataEntryValue | null): boolean | null {
   if (value === 'true') return true;

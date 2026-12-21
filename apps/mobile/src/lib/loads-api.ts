@@ -166,8 +166,26 @@ export async function emptyLegs(
   return results.flat().sort((a, b) => a.emptyKm - b.emptyKm);
 }
 
+// Columns every carrier role may read. `manager_notes` is deliberately not
+// here: only the carrier manager gets it (see MANAGER_LOAD_COLUMNS).
 const LOAD_COLUMNS =
-  'id, status, origin_city, origin_state, origin_lat, origin_lng, destination_city, destination_state, destination_lat, destination_lng, pickup_window_start, pickup_window_end, delivery_window_start, delivery_window_end, cargo_type, description, weight_kg, volume_m3, unit_type, special_requirements, proposed_price_cents, notes, brokered';
+  'id, status, origin_city, origin_state, origin_lat, origin_lng, destination_city, destination_state, destination_lat, destination_lng, pickup_window_start, pickup_window_end, delivery_window_start, delivery_window_end, cargo_type, description, weight_kg, volume_m3, unit_type, special_requirements, proposed_price_cents, notes, brokered, equipment_type, trailer_length_ft, trailer_axles, tractor_axles, extra_requirements, price_excludes_vat, loading_minutes, unloading_minutes, include_tolls, toll_estimate_cents, declared_value_cents, insurance_requirements';
+
+const MANAGER_LOAD_COLUMNS = `${LOAD_COLUMNS}, manager_notes` as const;
+
+export interface LoadReadOptions {
+  /** Only the carrier manager reads `manager_notes`; coordinator and operator never do. */
+  isManager?: boolean | undefined;
+}
+
+/**
+ * The select list for the caller's role. Typed as the manager list so rows
+ * type-check against CarrierLoad (where `manager_notes` is optional); for any
+ * other role the column is simply not requested.
+ */
+function loadColumns(options: LoadReadOptions): typeof MANAGER_LOAD_COLUMNS {
+  return options.isManager ? MANAGER_LOAD_COLUMNS : (LOAD_COLUMNS as typeof MANAGER_LOAD_COLUMNS);
+}
 
 export type CarrierLoad = Pick<
   Tables<'loads'>,
@@ -195,7 +213,21 @@ export type CarrierLoad = Pick<
   | 'notes'
   // I6: published by Transport ("Publicada por Transport"); its price is the carriers' rate.
   | 'brokered'
->;
+  | 'equipment_type'
+  | 'trailer_length_ft'
+  | 'trailer_axles'
+  | 'tractor_axles'
+  | 'extra_requirements'
+  | 'price_excludes_vat'
+  | 'loading_minutes'
+  | 'unloading_minutes'
+  | 'include_tolls'
+  | 'toll_estimate_cents'
+  | 'declared_value_cents'
+  | 'insurance_requirements'
+> &
+  // Present only when the caller is the carrier manager.
+  Partial<Pick<Tables<'loads'>, 'manager_notes'>>;
 
 export interface LoadFilters {
   origin?: CityPreset | undefined;
@@ -204,10 +236,14 @@ export interface LoadFilters {
 }
 
 /** Open loads (published or negotiating), soonest pickup first. */
-export async function searchLoads(client: Supabase, filters: LoadFilters) {
+export async function searchLoads(
+  client: Supabase,
+  filters: LoadFilters,
+  options: LoadReadOptions = {},
+) {
   let query = client
     .from('loads')
-    .select(LOAD_COLUMNS)
+    .select(loadColumns(options))
     .in('status', ['published', 'negotiating'])
     .is('archived_at', null)
     .gt('pickup_window_end', new Date().toISOString());
@@ -237,6 +273,7 @@ const OFFER_COLUMNS =
 export async function listNegotiations(
   client: Supabase,
   companyId: string,
+  options: LoadReadOptions = {},
 ): Promise<CarrierNegotiationSummary[]> {
   const negotiations = check(
     await client
@@ -250,7 +287,7 @@ export async function listNegotiations(
   const [loads, offers] = await Promise.all([
     client
       .from('loads')
-      .select(LOAD_COLUMNS)
+      .select(loadColumns(options))
       .in(
         'id',
         negotiations.map((n) => n.load_id),
@@ -286,9 +323,10 @@ export async function loadWithNegotiation(
   client: Supabase,
   companyId: string,
   loadId: string,
+  options: LoadReadOptions = {},
 ): Promise<LoadNegotiation | null> {
   const [load, negotiation] = await Promise.all([
-    client.from('loads').select(LOAD_COLUMNS).eq('id', loadId).maybeSingle(),
+    client.from('loads').select(loadColumns(options)).eq('id', loadId).maybeSingle(),
     client
       .from('negotiations')
       .select('id')

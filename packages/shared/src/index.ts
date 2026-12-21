@@ -76,6 +76,7 @@ export * from './support';
 export * from './tracking';
 export * from './trip-checklist';
 export * from './trips';
+export * from './truck-config';
 export * from './vehicle-release';
 export * from './verification';
 

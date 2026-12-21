@@ -12,6 +12,7 @@ import type { LatLng } from './geo';
 import type { MatchBreakdown, MatchPlace, ScoredMatch } from './matching/scoring';
 import type { RoadSuggestion } from './roads/suggest';
 import { ACTIVE_TRIP_STATUSES } from './trips';
+import { isVehicleCompatible } from './truck-config';
 
 /** One recommendation, as the Edge Function `recommendations` returns it (B08). */
 export interface Recommendation {
@@ -336,4 +337,55 @@ export function chainEndLoads(trips: readonly CommittedTrip[]): Map<string, stri
     if (!current || order(current, trip) < 0) last.set(unit, trip);
   }
   return new Map([...last].map(([unit, trip]) => [unit, trip.loadId]));
+}
+
+/** Requirements of a load and the spec of a unit, as truck-config compares them. */
+export type LoadRequirements = Parameters<typeof isVehicleCompatible>[0];
+export type FleetVehicle = Parameters<typeof isVehicleCompatible>[1];
+
+/** A load with the requirements the client declared (type, size, axles, weight). */
+export interface RequirementsLoad {
+  requirements: LoadRequirements;
+}
+
+/** True when at least one unit of the fleet can haul the load. */
+export function loadFitsFleet(
+  requirements: LoadRequirements,
+  fleet: readonly FleetVehicle[],
+): boolean {
+  return fleet.some((vehicle) => isVehicleCompatible(requirements, vehicle));
+}
+
+/**
+ * The loads a company may be shown: only those with a compatible unit in its
+ * fleet (type, size, capacity, weight and axle configuration). Postgres applies
+ * the same rule in the carrier-visible load query (RLS); this keeps the
+ * ordering and the local fallbacks consistent with it.
+ */
+export function filterCompatibleLoads<T extends RequirementsLoad>(
+  loads: readonly T[],
+  fleet: readonly FleetVehicle[],
+): T[] {
+  return loads.filter((load) => loadFitsFleet(load.requirements, fleet));
+}
+
+/** Roles of a carrier company that can open a load or a trip. */
+export type CarrierRole = 'manager' | 'coordinator' | 'operator';
+
+/** Only the carrier manager reads the notes meant for the manager. */
+export function canSeeManagerNotes(role: CarrierRole): boolean {
+  return role === 'manager';
+}
+
+/**
+ * The load as the given role may see it: `manager_notes` is dropped for the
+ * coordinator and the operator. Extra requirements stay for every role.
+ */
+export function redactManagerNotes<T extends { manager_notes?: string | null }>(
+  load: T,
+  role: CarrierRole,
+): T {
+  if (canSeeManagerNotes(role)) return load;
+  const { manager_notes: _hidden, ...rest } = load;
+  return rest as T;
 }

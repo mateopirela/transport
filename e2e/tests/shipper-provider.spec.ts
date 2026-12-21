@@ -94,3 +94,25 @@ test('the shipper sees the carrier documents of its trip and approves the carrie
     expect(data?.carrier?.legal_name).toContain(carrierName);
   });
 });
+
+// Logística-only negotiation: the carrier never reads the quotes Logística sends
+// to the shipper, and the shipper never gets a carrier rate or margin column.
+test('quotes are only between Logística and the shipper, never exposing carrier rate or margin', async () => {
+  const jorge = await signInAs('jorge');
+  const ana = await signInAs('ana');
+
+  await test.step('the carrier manager cannot read the shipper quotes', async () => {
+    const { data, error } = await jorge.from('load_quotes').select('id');
+    if (error) throw new Error(error.message);
+    expect(data ?? []).toHaveLength(0);
+  });
+
+  await test.step('the shipper quotes carry no carrier rate or margin', async () => {
+    const { data, error } = await ana.from('load_quotes').select('*');
+    if (error) throw new Error(error.message);
+    for (const quote of data ?? []) {
+      const columns = Object.keys(quote);
+      expect(columns.filter((column) => /carrier_rate|margin/iu.test(column))).toEqual([]);
+    }
+  });
+});

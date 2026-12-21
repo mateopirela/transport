@@ -4,6 +4,9 @@
 // Postgres (…_quick_pay.sql); these are their pure mirrors (same cases as
 // the pgTAP of I4). The fee is rounded by commissionCents, the one rounding
 // of I.0.1: to the cent, half up; the quick net is the net minus the fee.
+// Nothing here computes VAT or tolls: the fee applies to the carrier's net as
+// already settled, so there is no base/VAT/tolls split to share and no risk of
+// counting tolls twice. That breakdown lives in money.ts.
 import { quickPayCopy } from '../copy/quick-pay';
 // commissionCents is index.ts's (which re-exports this file): only called at run time.
 import { commissionCents, type FreightRpcError } from './index';

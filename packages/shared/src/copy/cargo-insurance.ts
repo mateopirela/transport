@@ -29,6 +29,34 @@ export const cargoInsuranceCopy = {
   annualHint:
     'Si tienes una póliza anual, súbela una vez en Documentos de la empresa y cubrirá tus viajes mientras esté vigente.',
   annualLink: 'Ir a Documentos de la empresa',
+  /** Declared value and special insurance requirements of the load. */
+  declaredValue: {
+    label: 'Valor declarado de la mercancía (MXN)',
+    help: 'El valor de la mercancía que se transporta. Logística lo usa para comprobar que el seguro la cubre.',
+    optional: 'Opcional',
+  },
+  requirements: {
+    label: 'Requisitos especiales de seguro',
+    placeholder: 'Por ejemplo: cobertura contra robo con violencia, cobertura mínima de $500,000.',
+    help: 'Si tu carga necesita una cobertura especial, descríbela. Logística comprueba que se cumple antes de que el viaje salga.',
+    visibleTo: 'Lo ven Logística y tú. No se comparte con el transportista.',
+  },
+  /** Logística's coverage check before the trip starts. */
+  logisticsCheck: {
+    title: 'Comprobación de cobertura por Logística',
+    help: 'Esta carga declara requisitos de seguro. El viaje no puede salir hasta que Logística confirme que la cobertura los cumple.',
+    pending: 'Logística aún no confirma la cobertura',
+    confirmed: (date: string) => `Logística confirmó la cobertura el ${date}`,
+    confirm: 'Confirmar que la cobertura cumple los requisitos',
+    confirmedToast: 'Listo. Confirmaste la cobertura del seguro.',
+    blocks: 'El viaje no puede salir sin la confirmación de cobertura de Logística.',
+    notRequired: 'Esta carga no declara requisitos especiales de seguro.',
+  },
+  pillLogistics: {
+    pending: 'Por confirmar',
+    confirmed: 'Confirmada',
+    notRequired: 'No se pide',
+  },
 } as const;
 
 /** "Documentos de la empresa" of an approved shipper (I1). */

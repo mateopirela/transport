@@ -204,12 +204,15 @@ export default async function TripPage({ params }: PageProps<'/cliente/viajes/[i
               {parties && <VerificationBadge status={parties.carrierStatus} />}
             </span>
           </ValueRow>
+          {/* Truck details are only shown once a unit has been assigned to the trip. */}
           <ValueRow label={d.unit}>
             {parties?.plate
               ? d.unitValue(parties.unitType ? unitTypeLabels[parties.unitType] : '', parties.plate)
               : d.notAssigned}
           </ValueRow>
-          <ValueRow label={d.operator}>{parties?.operatorName ?? d.notAssigned}</ValueRow>
+          {parties?.plate && (
+            <ValueRow label={d.operator}>{parties.operatorName ?? d.notAssigned}</ValueRow>
+          )}
           <TripEndRow estimate={endEstimate} />
         </Group>
 

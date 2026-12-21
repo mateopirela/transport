@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { centsToPesosInput, parsePesosToCents, toCents } from './money';
+import { centsToPesosInput, parsePesosToCents, splitQuoteAmount, toCents } from './money';
 
 describe('parsePesosToCents', () => {
   it.each([
@@ -54,5 +54,71 @@ describe('centsToPesosInput', () => {
     expect(centsToPesosInput(5)).toBe('0.05');
     expect(centsToPesosInput('1234567')).toBe('12345.67');
     expect(parsePesosToCents(centsToPesosInput(1999))).toBe(1999);
+  });
+});
+
+describe('splitQuoteAmount', () => {
+  it('splits a base amount into base, VAT and total, without tolls', () => {
+    const result = splitQuoteAmount({ baseCents: 1_000_000 });
+    expect(result.baseCents).toBe(1_000_000);
+    expect(result.tollsCents).toBe(0);
+    expect(result.vatCents).toBe(160_000);
+    expect(result.totalCents).toBe(1_160_000);
+  });
+
+  it('shows tolls as a separate line and charges VAT on the base only', () => {
+    const result = splitQuoteAmount({
+      baseCents: 1_000_000,
+      tollsCents: 250_000,
+      includeTolls: true,
+    });
+    expect(result.baseCents).toBe(1_000_000);
+    expect(result.tollsCents).toBe(250_000);
+    expect(result.vatCents).toBe(160_000);
+    expect(result.totalCents).toBe(1_410_000);
+  });
+
+  it('does not count tolls twice when they are not included', () => {
+    const result = splitQuoteAmount({
+      baseCents: 1_000_000,
+      tollsCents: 250_000,
+      includeTolls: false,
+    });
+    expect(result.tollsCents).toBe(0);
+    expect(result.totalCents).toBe(1_160_000);
+  });
+
+  it('always satisfies total = base + VAT + tolls', () => {
+    const result = splitQuoteAmount({
+      baseCents: 123_457,
+      tollsCents: 8_999,
+      includeTolls: true,
+    });
+    expect(result.totalCents).toBe(result.baseCents + result.vatCents + result.tollsCents);
+  });
+
+  it('rounds VAT to whole cents', () => {
+    // 16% of 0.03 pesos = 0.0048 pesos -> 0 cents; 16% of 0.05 = 0.008 -> 1 cent.
+    expect(splitQuoteAmount({ baseCents: 3 }).vatCents).toBe(0);
+    expect(splitQuoteAmount({ baseCents: 5 }).vatCents).toBe(1);
+    expect(Number.isInteger(splitQuoteAmount({ baseCents: 99_999 }).vatCents)).toBe(true);
+  });
+
+  it('supports a custom VAT rate, including zero', () => {
+    expect(splitQuoteAmount({ baseCents: 1_000_000, vatRate: 0 }).vatCents).toBe(0);
+    expect(splitQuoteAmount({ baseCents: 1_000_000, vatRate: 0.08 }).vatCents).toBe(80_000);
+  });
+
+  it('handles a zero base', () => {
+    const result = splitQuoteAmount({ baseCents: 0 });
+    expect(result).toMatchObject({ baseCents: 0, vatCents: 0, tollsCents: 0, totalCents: 0 });
+  });
+
+  it('rejects negative or fractional amounts', () => {
+    expect(() => splitQuoteAmount({ baseCents: -1 })).toThrow();
+    expect(() => splitQuoteAmount({ baseCents: 10.5 })).toThrow();
+    expect(() =>
+      splitQuoteAmount({ baseCents: 100, tollsCents: -5, includeTolls: true }),
+    ).toThrow();
   });
 });

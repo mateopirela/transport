@@ -7,7 +7,6 @@ import {
   formatDateTime,
   formatMoney,
   loadsCopy,
-  offersCopy,
   specialRequirementLabels,
   unitTypeLabels,
   waveWWebCopy,
@@ -27,7 +26,6 @@ import { CancelLoadForm, PublishLoadButton } from '@/components/loads/load-actio
 import { LoadStatusBadge } from '@/components/loads/load-status-badge';
 import { LoadRouteMap } from '@/components/loads/load-route-map';
 import { RouteMap } from '@/components/loads/route-map';
-import { OfferBoard } from '@/components/offers/offer-board';
 import { PageSection } from '@/components/page-section';
 import { RealtimeRefresh } from '@/components/realtime/realtime-refresh';
 import { ShareDialog } from '@/components/share/share-dialog';
@@ -35,7 +33,6 @@ import { SiteDwellGroup } from '@/components/trips/site-dwell';
 import { buttonVariants } from '@/components/ui/button';
 import { ValueRow } from '@/components/ui/cell';
 import { DetailLayout, DetailRail, RailActions, RailSection } from '@/components/ui/detail-layout';
-import { Empty } from '@/components/ui/empty';
 import { Group } from '@/components/ui/group';
 import { Money } from '@/components/ui/money';
 import { PageHeader } from '@/components/ui/page-header';
@@ -47,16 +44,22 @@ import {
   shipperContext,
 } from '@/lib/loads/queries';
 import { shipperLoadActions } from '@/lib/loads/status';
-import { getOfferBoard } from '@/lib/offers/queries';
 import { editLoadPath, loadPath, paths, tripPath } from '@/lib/routing';
 import { listActiveShareLinks } from '@/lib/share-links/queries';
-import { getProviderDecisions } from '@/lib/shared-documents/queries';
 import { findLoadTrip } from '@/lib/trips/queries';
 import { cn } from '@/lib/utils';
 
 const c = loadsCopy.detail;
 const b = brokeredCopy.shipper;
 const number = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 2 });
+// Mexican VAT, shown apart: quoted amounts are always excluding VAT.
+const VAT_RATE = 0.16;
+const quoteLabels = {
+  base: 'Importe (sin IVA)',
+  vat: 'IVA (16 %)',
+  total: 'Total con IVA',
+  tolls: 'Casetas (aparte, sin sumar al importe)',
+};
 
 export const metadata: Metadata = { title: loadsCopy.list.title };
 
@@ -76,21 +79,9 @@ export default async function LoadDetailPage({
   const load = await getCompanyLoad(supabase, companyId, id);
   if (!load) notFound();
   const { aviso } = await searchParams;
-  // A load sent to the platform (I6) is negotiated by Transport: the client
-  // never sees the carriers' offers (nor can read them).
-  const direct =
-    !load.brokered && load.proposed_price_cents !== null
-      ? { ...load, proposed_price_cents: load.proposed_price_cents }
-      : null;
-  const offers = direct && direct.status !== 'draft' ? await getOfferBoard(supabase, direct) : [];
+  // The client negotiates only with Logística: carriers' offers, rates and
+  // margins are never loaded nor shown here.
   const stage = brokeredClientStage(load.brokered_status, load.status);
-  const decisions = await getProviderDecisions(supabase, {
-    shipperCompanyId: companyId,
-    carrierCompanyIds: offers.map((row) => row.carrierCompanyId),
-  });
-  const providerStates = Object.fromEntries(
-    [...decisions].map(([carrierId, decision]) => [carrierId, decision.status]),
-  );
   const actions = shipperLoadActions(load.status, load.brokered);
   // W2 (D39-E1): a draft goes to Transport. If the admin opened direct
   // publishing, that is the primary and Transport is the other way.
@@ -158,7 +149,17 @@ export default async function LoadDetailPage({
           cents: load.proposed_price_cents,
         };
 
-  const o = offersCopy.board;
+  // Itemised quote: amount excluding VAT, VAT and tolls apart (no double count).
+  const quote =
+    price.cents === null
+      ? null
+      : (() => {
+          const vat = Math.round(price.cents * VAT_RATE);
+          const tolls =
+            load.include_tolls && load.toll_estimate_cents != null ? load.toll_estimate_cents : null;
+          return { base: price.cents, vat, total: price.cents + vat, tolls };
+        })();
+
   return (
     <>
       <RealtimeRefresh table="offers" column="load_id" value={load.id} />
@@ -226,6 +227,30 @@ export default async function LoadDetailPage({
                 <Money cents={price.cents} size="numeral" className="block" />
               )}
             </RailSection>
+            {quote && (
+              <RailSection>
+                <dl className="space-y-1 text-subhead text-text" data-testid="quote-breakdown">
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-text-dim">{quoteLabels.base}</dt>
+                    <dd>{formatMoney(quote.base)}</dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-text-dim">{quoteLabels.vat}</dt>
+                    <dd>{formatMoney(quote.vat)}</dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-text-dim">{quoteLabels.total}</dt>
+                    <dd>{formatMoney(quote.total)}</dd>
+                  </div>
+                  {quote.tolls !== null && (
+                    <div className="flex justify-between gap-2">
+                      <dt className="text-text-dim">{quoteLabels.tolls}</dt>
+                      <dd>{formatMoney(quote.tolls)}</dd>
+                    </div>
+                  )}
+                </dl>
+              </RailSection>
+            )}
             <RailSection label={c.pickup}>
               <p className="text-subhead text-text">
                 {range(load.pickup_window_start, load.pickup_window_end)}
@@ -264,15 +289,7 @@ export default async function LoadDetailPage({
               ) : null}
             </div>
           </PageSection>
-        ) : sendToPlatform ? null : (
-          <PageSection title={o.title} description={`${o.description} ${o.live}`}>
-            {offers.length > 0 ? (
-              <OfferBoard loadId={load.id} rows={offers} providerStates={providerStates} />
-            ) : (
-              <Empty title={load.status === 'draft' ? o.emptyDraft : o.empty} />
-            )}
-          </PageSection>
-        )}
+        ) : null}
 
         <PageSection title={clientListsCopy.load.details}>
           <Group>

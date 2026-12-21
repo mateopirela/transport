@@ -71,6 +71,62 @@ export interface MatchPlace extends LatLng {
   state: string;
 }
 
+/** What the load needs from the unit. Unset fields are not restricted. */
+export interface LoadRequirements {
+  equipmentType?: string | null;
+  /** Minimum trailer length, in feet. */
+  trailerLengthFt?: number | null;
+  /** Exact axles of the tractor. */
+  tractorAxles?: number | null;
+  /** Exact axles of the trailer. */
+  trailerAxles?: number | null;
+  weightKg?: number | null;
+}
+
+/** What the unit offers. */
+export interface UnitSpec {
+  equipmentType?: string | null;
+  trailerLengthFt?: number | null;
+  tractorAxles?: number | null;
+  trailerAxles?: number | null;
+  /** Payload capacity of the unit. */
+  capacityKg?: number | null;
+  /** Legal weight limit of the full configuration (tractor + trailer). */
+  configMaxWeightKg?: number | null;
+}
+
+/**
+ * Whether the unit can carry the load: type, size (trailer at least as long),
+ * full axle configuration (tractor and trailer axles both match), and weight
+ * (within the capacity and within the limit of the full configuration).
+ * A requirement the unit has no data for is not met.
+ */
+export function isUnitCompatible(
+  requirements: LoadRequirements | null | undefined,
+  unit: UnitSpec | null | undefined,
+): boolean {
+  if (!requirements) return true;
+  const u = unit ?? {};
+  const has = (value: number | string | null | undefined) => value !== null && value !== undefined;
+
+  if (has(requirements.equipmentType) && u.equipmentType !== requirements.equipmentType) {
+    return false;
+  }
+  if (has(requirements.trailerLengthFt)) {
+    if (!has(u.trailerLengthFt) || (u.trailerLengthFt as number) < requirements.trailerLengthFt!) {
+      return false;
+    }
+  }
+  if (has(requirements.tractorAxles) && u.tractorAxles !== requirements.tractorAxles) return false;
+  if (has(requirements.trailerAxles) && u.trailerAxles !== requirements.trailerAxles) return false;
+  if (has(requirements.weightKg)) {
+    const weight = requirements.weightKg as number;
+    if (!has(u.capacityKg) || weight > (u.capacityKg as number)) return false;
+    if (has(u.configMaxWeightKg) && weight > (u.configMaxWeightKg as number)) return false;
+  }
+  return true;
+}
+
 /** One open load for one unit (a match_candidates row, in camelCase). */
 export interface MatchCandidate {
   loadId: string;
@@ -89,6 +145,9 @@ export interface MatchCandidate {
   homeDistanceKm: number | null;
   /** The carrier's usual route the load follows, if any. */
   matchedRoute: { originCity: string; destinationCity: string } | null;
+  /** Load requirements; with `unit`, the candidate is dropped if incompatible. */
+  requirements?: LoadRequirements | null;
+  unit?: UnitSpec | null;
 }
 
 /** Where a distance came from: Google Routes (now or cached) or haversine × road factor. */
@@ -162,8 +221,9 @@ function combinedSource(a: DistanceSource, b: DistanceSource): DistanceSource {
 }
 
 /**
- * Scores one candidate. Returns null when the unit cannot reach the pickup
- * before the window closes (free time + empty driving time).
+ * Scores one candidate. Returns null when the unit is not compatible with the
+ * load (type, size, capacity, weight, axle configuration) or cannot reach the
+ * pickup before the window closes (free time + empty driving time).
  */
 export function scoreCandidate(
   candidate: MatchCandidate,
@@ -172,6 +232,7 @@ export function scoreCandidate(
   now: Date = new Date(),
   road: RoadScoreInput | null = null,
 ): ScoredMatch | null {
+  if (!isUnitCompatible(candidate.requirements, candidate.unit)) return null;
   const freeAt = Math.max(Date.parse(candidate.availableFrom), now.getTime());
   const arrival = freeAt + distances.empty.minutes * 60_000;
   const pickupStart = Date.parse(candidate.pickupWindowStart);

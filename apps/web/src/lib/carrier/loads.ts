@@ -316,9 +316,9 @@ export async function emptyLegs(
 }
 
 const LOAD_COLUMNS =
-  'id, status, origin_city, origin_state, origin_lat, origin_lng, destination_city, destination_state, destination_lat, destination_lng, pickup_window_start, pickup_window_end, delivery_window_start, delivery_window_end, cargo_type, description, weight_kg, volume_m3, unit_type, special_requirements, proposed_price_cents, notes, brokered';
+  'id, status, origin_city, origin_state, origin_lat, origin_lng, destination_city, destination_state, destination_lat, destination_lng, pickup_window_start, pickup_window_end, delivery_window_start, delivery_window_end, cargo_type, description, weight_kg, volume_m3, unit_type, special_requirements, proposed_price_cents, brokered';
 
-export type CarrierLoad = Pick<
+type CarrierLoadRow = Pick<
   Tables<'loads'>,
   | 'id'
   | 'status'
@@ -341,27 +341,59 @@ export type CarrierLoad = Pick<
   | 'unit_type'
   | 'special_requirements'
   | 'proposed_price_cents'
-  | 'notes'
   // I6: published by Transport ("Publicada por Transport"); its price is the carriers' rate.
   | 'brokered'
 >;
 
+/**
+ * A load as the carrier staff see it. `notes` (the notes for the carrier's
+ * manager) is null unless the caller is the manager and asked for them
+ * explicitly (`includeManagerNotes`): the coordinator and the operator never
+ * receive them, and the client's data is not part of this shape.
+ */
+export type CarrierLoad = CarrierLoadRow & { notes: string | null };
+
+/** Options of the single-load reads. */
+export interface CarrierLoadOptions {
+  /** Only the carrier's manager may ask for the manager notes. */
+  includeManagerNotes?: boolean;
+}
+
+const withNotes = (row: CarrierLoadRow, notes: string | null = null): CarrierLoad => ({
+  ...row,
+  notes,
+});
+
 /** Rows per page of the load search and the negotiations list. */
 export const CARRIER_PAGE_SIZE = 25;
 
-/** Open loads (published or negotiating) with a pickup still ahead, soonest pickup first. */
+/**
+ * Published loads with a pickup still ahead, soonest pickup first. Loads that
+ * are not published (pending Logística, quoted, etc.) are never listed. When
+ * the company's `fleet` is given, only loads some unit of it can carry are
+ * listed (unit type and weight within the largest capacity); no units, no loads.
+ */
 export async function searchLoads(
   supabase: Supabase,
   filters: LoadSearchFilters,
   page: number,
+  fleet?: readonly CarrierUnit[],
 ): Promise<{ rows: CarrierLoad[]; total: number }> {
   const from = (page - 1) * CARRIER_PAGE_SIZE;
   let query = supabase
     .from('loads')
     .select(LOAD_COLUMNS, { count: 'exact' })
-    .in('status', ['published', 'negotiating'])
+    .eq('status', 'published')
     .is('archived_at', null)
     .gt('pickup_window_end', new Date().toISOString());
+  if (fleet) {
+    const unitTypes = [
+      ...new Set(fleet.flatMap((u) => (u.unit_type !== null ? [u.unit_type] : []))),
+    ];
+    const capacities = fleet.flatMap((u) => (u.capacity_kg !== null ? [u.capacity_kg] : []));
+    if (unitTypes.length === 0 || capacities.length === 0) return { rows: [], total: 0 };
+    query = query.in('unit_type', unitTypes).lte('weight_kg', Math.max(...capacities));
+  }
   if (filters.origin) {
     query = query.eq('origin_city', filters.origin.city).eq('origin_state', filters.origin.state);
   }
@@ -376,11 +408,18 @@ export async function searchLoads(
     .order('id')
     .range(from, from + CARRIER_PAGE_SIZE - 1);
   if (error) throw new Error(`Loads query failed: ${error.message}`);
-  return { rows: data, total: count ?? data.length };
+  return { rows: data.map((row) => withNotes(row)), total: count ?? data.length };
 }
 
-/** A load as the carrier staff may see it (loads_select), or null. */
-export async function getCarrierLoad(supabase: Supabase, loadId: string) {
+/**
+ * A load as the carrier staff may see it (loads_select), or null. The manager
+ * notes come only with `includeManagerNotes`.
+ */
+export async function getCarrierLoad(
+  supabase: Supabase,
+  loadId: string,
+  options: CarrierLoadOptions = {},
+): Promise<CarrierLoad | null> {
   // A malformed id from the URL is "not found", not a database error.
   if (!uuidField.safeParse(loadId).success) return null;
   const { data, error } = await supabase
@@ -390,7 +429,11 @@ export async function getCarrierLoad(supabase: Supabase, loadId: string) {
     .is('archived_at', null)
     .maybeSingle();
   if (error) throw new Error(`Load query failed: ${error.message}`);
-  return data;
+  if (!data) return null;
+  if (!options.includeManagerNotes) return withNotes(data);
+  const notes = await supabase.from('loads').select('notes').eq('id', loadId).maybeSingle();
+  if (notes.error) throw new Error(`Load notes query failed: ${notes.error.message}`);
+  return withNotes(data, notes.data?.notes ?? null);
 }
 
 const OFFER_COLUMNS =
@@ -460,6 +503,7 @@ export async function getCarrierNegotiation(
   supabase: Supabase,
   companyId: string,
   negotiationId: string,
+  options: CarrierLoadOptions = {},
 ): Promise<(CarrierNegotiation & { load: CarrierLoad | null }) | null> {
   if (!uuidField.safeParse(negotiationId).success) return null;
   const { data, error } = await supabase
@@ -472,7 +516,7 @@ export async function getCarrierNegotiation(
   if (!data) return null;
   const [details, load] = await Promise.all([
     negotiationDetails(supabase, data),
-    getCarrierLoad(supabase, data.load_id),
+    getCarrierLoad(supabase, data.load_id, options),
   ]);
   return { ...details, load };
 }
@@ -521,7 +565,7 @@ export async function listCarrierNegotiations(
         data.map((n) => n.id),
       ),
   ]);
-  const loadById = new Map(check(loads).map((l) => [l.id, l]));
+  const loadById = new Map(check(loads).map((l) => [l.id, withNotes(l)]));
   const allOffers = check(offers);
   return {
     rows: data.map((n) => {

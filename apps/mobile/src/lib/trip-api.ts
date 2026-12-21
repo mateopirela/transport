@@ -47,7 +47,14 @@ export type TripLoad = Pick<
   | 'weight_kg'
   | 'special_requirements'
   | 'notes'
->;
+> & {
+  /**
+   * Extra requirements the client declared for the load, shown to the operator.
+   * Absent in copies saved on the phone before they existed. The manager-only
+   * notes are never part of this payload.
+   */
+  extra_requirements?: string | null;
+};
 
 export type TripEventRow = Pick<
   Tables<'trip_events'>,
@@ -117,7 +124,7 @@ export type OperatorTripDocument = Pick<
 export const OPERATOR_DOCUMENT_KINDS: TripDocumentKind[] = ['service_order', 'carta_porte'];
 
 const LOAD_COLUMNS =
-  'id, origin_address, origin_city, origin_state, origin_lat, origin_lng, destination_address, destination_city, destination_state, destination_lat, destination_lng, pickup_window_start, pickup_window_end, delivery_window_start, delivery_window_end, cargo_type, description, weight_kg, special_requirements, notes';
+  'id, origin_address, origin_city, origin_state, origin_lat, origin_lng, destination_address, destination_city, destination_state, destination_lat, destination_lng, pickup_window_start, pickup_window_end, delivery_window_start, delivery_window_end, cargo_type, description, weight_kg, special_requirements, notes, extra_requirements';
 
 /** Trips the operator still works on (see trip_in_operator_hands in SQL). */
 const OPERATOR_STATUSES: TripStatus[] = [

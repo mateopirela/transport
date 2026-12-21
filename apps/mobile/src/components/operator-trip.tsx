@@ -24,9 +24,11 @@ import {
   Pill,
   SectionHeader,
   Steps,
-  TextCell,
   ValueRow,
 } from './ui';
+
+/** Label for the load's extra requirements (the operator sees these, never the manager's notes). */
+const EXTRA_REQUIREMENTS_LABEL = 'Requisitos adicionales';
 
 /*
  * The pieces of the operator's trip (V7, docs/plan-fulmis.md §1.5): its
@@ -266,7 +268,14 @@ export function LoadSection({ trip }: { trip: OperatorTrip }) {
               subtitleLines={0}
             />
           ) : null}
-          {load.notes ? <TextCell tone="dim">{copy.notes(load.notes)}</TextCell> : null}
+          {/* Extra requirements are for the operator too; the manager's notes never reach this screen. */}
+          {load.extra_requirements ? (
+            <Cell
+              title={EXTRA_REQUIREMENTS_LABEL}
+              subtitle={load.extra_requirements}
+              subtitleLines={0}
+            />
+          ) : null}
         </Group>
       </View>
       <View style={styles.section}>

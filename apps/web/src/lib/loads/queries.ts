@@ -67,7 +67,7 @@ export const LOADS_PAGE_SIZE = 25;
  * column outside the select fails with 42703 (unlike a filter, or a table).
  */
 const LIST_COLUMNS =
-  'id, status, origin_city, origin_state, destination_city, destination_state, pickup_window_start, unit_type, proposed_price_cents, brokered, brokered_status, created_at';
+  'id, status, origin_city, origin_state, destination_city, destination_state, pickup_window_start, unit_type, equipment_type, proposed_price_cents, brokered, brokered_status, created_at';
 
 export type ClientLoadListRow = Pick<
   ClientLoad,
@@ -79,6 +79,7 @@ export type ClientLoadListRow = Pick<
   | 'destination_state'
   | 'pickup_window_start'
   | 'unit_type'
+  | 'equipment_type'
   | 'proposed_price_cents'
   | 'brokered'
   | 'brokered_status'
@@ -134,4 +135,49 @@ export async function getCompanyLoad(
     .maybeSingle();
   if (error) throw new Error(`Load query failed: ${error.message}`);
   return data as unknown as ClientLoad | null;
+}
+
+/**
+ * A Transport quote as the client reads it: amount excluding VAT, VAT and
+ * tolls itemised. Deliberately has no carrier rate, margin or author column.
+ */
+export type ClientLoadQuote = {
+  id: string;
+  load_id: string;
+  version: number;
+  amount_cents: number;
+  vat_cents: number;
+  tolls_cents: number;
+  status: 'sent' | 'accepted' | 'rejected' | 'superseded';
+  created_at: string;
+};
+
+/**
+ * Columns the client may read of a quote. An explicit list (never `*`) so a
+ * column added later to load_quotes (carrier rate, margin) cannot leak here.
+ */
+const QUOTE_COLUMNS = 'id, load_id, version, amount_cents, vat_cents, tolls_cents, status, created_at';
+
+/**
+ * The quotes Transport sent for one load of the company, newest version first.
+ * RLS limits them to the client's own loads; the load id is checked as well so
+ * a malformed URL id is "no quotes", not a database error.
+ */
+export async function listLoadQuotes(
+  supabase: Supabase,
+  loadId: string,
+): Promise<ClientLoadQuote[]> {
+  if (!uuidField.safeParse(loadId).success) return [];
+  const { data, error } = await supabase
+    .from('load_quotes')
+    .select(QUOTE_COLUMNS)
+    .eq('load_id', loadId)
+    .order('version', { ascending: false });
+  if (error) throw new Error(`Quotes query failed: ${error.message}`);
+  return data as unknown as ClientLoadQuote[];
+}
+
+/** The quote the client has to answer (the latest one still "sent"), if any. */
+export function pendingQuote(quotes: ClientLoadQuote[]): ClientLoadQuote | null {
+  return quotes.find((quote) => quote.status === 'sent') ?? null;
 }

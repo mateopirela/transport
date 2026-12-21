@@ -141,6 +141,9 @@ export function AssignedRouteSection({
           <p className="text-footnote text-text-dim">{roadsCopy.tollsMissing}</p>
         )}
         <TruckRouteDetails route={route} />
+        <p className="text-footnote font-semibold text-text" data-testid="route-suggested-legend">
+          {roadsCopy.suggestedByLogistics}
+        </p>
         <p className="text-footnote text-text-dim">{roadsCopy.mandatoryHint}</p>
       </div>
       {warnings && !route.direct && <RouteWarnings warnings={warnings} />}

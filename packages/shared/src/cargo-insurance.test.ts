@@ -5,6 +5,7 @@ import {
   cargoInsuranceReferenceInstant,
   cargoInsuranceState,
   coveringAnnualPolicy,
+  insuranceRequirementsGate,
   type AnnualPolicyDocument,
   type InsuredTripDates,
 } from './cargo-insurance';
@@ -125,6 +126,38 @@ describe('cargoInsuranceState', () => {
     expect(cargoInsuranceState({ ...row, required: false, blocks_departure: false })).toEqual({
       kind: 'not_required',
     });
+  });
+});
+
+describe('insuranceRequirementsGate', () => {
+  it('lets the trip start when the load declares no insurance requirements', () => {
+    expect(
+      insuranceRequirementsGate({ insuranceRequirements: null, coverageConfirmedAt: null }),
+    ).toEqual({ allowed: true, reason: 'no_requirements' });
+    expect(
+      insuranceRequirementsGate({ insuranceRequirements: '', coverageConfirmedAt: null }),
+    ).toEqual({ allowed: true, reason: 'no_requirements' });
+    expect(
+      insuranceRequirementsGate({ insuranceRequirements: '   ', coverageConfirmedAt: null }),
+    ).toEqual({ allowed: true, reason: 'no_requirements' });
+  });
+
+  it('blocks the trip until Logística confirms the coverage', () => {
+    expect(
+      insuranceRequirementsGate({
+        insuranceRequirements: 'Cobertura contra robo total',
+        coverageConfirmedAt: null,
+      }),
+    ).toEqual({ allowed: false, reason: 'awaiting_logistics_confirmation' });
+  });
+
+  it('lets the trip start once Logística confirmed the coverage', () => {
+    expect(
+      insuranceRequirementsGate({
+        insuranceRequirements: 'Cobertura contra robo total',
+        coverageConfirmedAt: day(-1),
+      }),
+    ).toEqual({ allowed: true, reason: 'confirmed' });
   });
 });
 

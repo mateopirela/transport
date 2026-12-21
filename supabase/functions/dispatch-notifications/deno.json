@@ -8,6 +8,7 @@
     "../../../packages/shared/src/copy/identity": "../../../packages/shared/src/copy/identity.ts",
     "../../../packages/shared/src/copy/internal-chat": "../../../packages/shared/src/copy/internal-chat.ts",
     "../../../packages/shared/src/copy/logistics-margin": "../../../packages/shared/src/copy/logistics-margin.ts",
+    "../../../packages/shared/src/copy/logistics-notices": "../../../packages/shared/src/copy/logistics-notices.ts",
     "../../../packages/shared/src/copy/logistics-trips": "../../../packages/shared/src/copy/logistics-trips.ts",
     "../../../packages/shared/src/copy/logistics-verification": "../../../packages/shared/src/copy/logistics-verification.ts",
     "../../../packages/shared/src/copy/notifications": "../../../packages/shared/src/copy/notifications.ts",

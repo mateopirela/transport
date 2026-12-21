@@ -40,6 +40,7 @@ export * from './logistics-loads';
 export * from './logistics-directory';
 export * from './logistics-margin';
 export * from './logistics-verification';
+export * from './logistics-notices';
 export * from './logistics-owner';
 export * from './logistics-trips';
 export * from './logistics-trucks';

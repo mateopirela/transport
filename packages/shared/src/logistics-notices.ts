@@ -1,0 +1,48 @@
+// Who of Logística hears which notice (L13, docs/plan-logistica.md §2 L13).
+// Postgres decides (logistics_notice_perm in 20261231001000_logistics_notifications
+// and the policy over notifications); this is the same table for the web and the
+// tests, and logistics-notices.test.ts fails if the two drift apart.
+import type { NotificationType } from './enums';
+import { isLogisticsPermission, type LogisticsPermission } from './logistics-permissions';
+
+/**
+ * The permission that opens each notice an employee of Logística can receive.
+ * `any` means every active employee (a decision on a request they made). A type
+ * that is not here is never an employee's: the principal alone gets it
+ * (margin approvals to decide, overdue payments: Finanzas is not delegable).
+ */
+export const LOGISTICS_NOTICE_PERMISSION = {
+  brokered_load_requested: 'loads.view',
+  brokered_quote_approved: 'loads.view',
+  brokered_quote_rejected: 'loads.view',
+  offer_received: 'loads.view',
+  counter_offer_received: 'loads.view',
+  offer_accepted: 'loads.view',
+  trip_confirmed_logistics: 'trips.view',
+  incident_reported: 'trips.view',
+  verification_pending: 'directory.verify',
+  document_expiring: 'directory.view',
+  margin_approval_decided: 'any',
+} as const satisfies Partial<Record<NotificationType, LogisticsPermission | 'any'>>;
+
+/** The notices that only the principal receives, whatever permission an employee holds. */
+export const LOGISTICS_PRINCIPAL_ONLY_NOTICES = [
+  'margin_approval_requested',
+  'freight_overdue',
+] as const satisfies readonly NotificationType[];
+
+/**
+ * Whether a notice reaches an account of Logística. The principal gets every
+ * one; an employee, only the ones of what their permissions open.
+ */
+export function logisticsNoticeReaches(
+  type: string,
+  who: { principal: boolean; active?: boolean; permissions: readonly string[] },
+): boolean {
+  if (who.principal) return true;
+  if (who.active === false) return false;
+  if (!Object.hasOwn(LOGISTICS_NOTICE_PERMISSION, type)) return false;
+  const needed = LOGISTICS_NOTICE_PERMISSION[type as keyof typeof LOGISTICS_NOTICE_PERMISSION];
+  if (needed === 'any') return true;
+  return isLogisticsPermission(needed) && who.permissions.includes(needed);
+}

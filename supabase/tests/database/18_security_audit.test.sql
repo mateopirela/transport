@@ -331,6 +331,9 @@ select set_eq(
     'accept_company_invitation',
     -- The bucket policy of the reviewers: a file opens only after its audited consult.
     'logistics_document_object_audited',
+    -- Notices of Logística (L13, 109_logistics_notifications): the policy over notifications asks it
+    -- as the caller, about their own permissions only (it takes no user).
+    'logistics_notice_visible',
     -- Person type of a company (X4, 93_admin_taxpayer_type): admins only, audited.
     'admin_set_company_taxpayer_type',
     -- Quick pay (I4): the carrier staff read the fee and request it; the

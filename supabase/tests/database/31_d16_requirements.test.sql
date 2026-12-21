@@ -402,10 +402,10 @@ select set_config('request.jwt.claims', '', true);
 select is(public.process_document_expiry(), 1, 'one document is about to expire');
 select results_eq(
   $$ select user_id from public.notifications where type = 'document_expiring'
-     and data ->> 'ownerLabel' = 'Elena Federal' order by user_id $$,
+     and data ->> 'ownerLabel' = 'Elena Federal' and data ->> 'logistics' is null order by user_id $$,
   $$ values ('a2900000-0000-4000-8000-000000000003'::uuid), ('a2900000-0000-4000-8000-000000000006'),
             ('a2900000-0000-4000-8000-000000000008') $$,
-  'the manager, the coordinator of the operator''s business unit and the operator are warned; the other coordinator is not'
+  'the manager, the coordinator of the operator''s business unit and the operator are warned; the other coordinator is not (L13: Logística has its own notice)'
 );
 select is(
   (select data ->> 'requirementName' from public.notifications where type = 'document_expiring'

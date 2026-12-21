@@ -150,6 +150,25 @@ describe('notification content', () => {
     ).toBe('Tarjeta de circulación (AB-123-CD) vence en 7 días. Actualízalo para seguir operando.');
   });
 
+  it('names the company in the document notice of Logística (L13)', () => {
+    const content = notificationContent('document_expiring', {
+      requirementName: 'Póliza de seguro',
+      ownerLabel: 'AB-123-CD',
+      companyName: 'Transportes del Norte',
+      daysLeft: 7,
+      logistics: true,
+    });
+    expect(content.title).toBe('Documento por vencer');
+    expect(content.body).toBe(
+      'Póliza de seguro (AB-123-CD) de Transportes del Norte vence en 7 días. Revisa su expediente en el Directorio.',
+    );
+    // Without the flag it is still the owner's text.
+    expect(
+      notificationContent('document_expiring', { requirementName: 'Póliza de seguro', daysLeft: 7 })
+        .body,
+    ).toContain('Actualízalo');
+  });
+
   it('reminds the operator to resume tracking', () => {
     const content = notificationContent('trip_location_stale', {
       ...ROUTE,

@@ -18,6 +18,7 @@ import {
   carrierTripPath,
   carrierUnitPath,
   loadPath,
+  logisticsDirectoryCompanyPath,
   logisticsLoadPath,
   logisticsTripPath,
   negotiationPath,
@@ -71,6 +72,13 @@ export function notificationHref(
     }
     // L9: a company in review opens the queue of the Directorio.
     if (type === 'verification_pending') return paths.logisticsVerification;
+    // L13: a document about to expire opens the file of its company; an overdue
+    // payment, Finanzas (the principal's).
+    if (type === 'document_expiring') {
+      const companyId = id(data, 'companyId');
+      return companyId && logisticsDirectoryCompanyPath(companyId);
+    }
+    if (type === 'freight_overdue') return paths.logisticsFinance;
     return loadId && logisticsLoadPath(loadId);
   }
   if (area === 'transportista') {

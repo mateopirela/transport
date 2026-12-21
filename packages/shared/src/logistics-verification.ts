@@ -299,6 +299,9 @@ export interface VerificationCompanyFile {
     status: VerificationStatus;
     statusReason: string | null;
     taxpayerType: RfcKind | null;
+    /** What the company entered, to compare with its documents. */
+    legalRepresentativeName: string | null;
+    address: string | null;
     /** The fiscal columns still empty (company_missing_fields). */
     missingFields: string[];
   };
@@ -338,6 +341,8 @@ export function parseVerificationCompany(raw: unknown): VerificationCompanyFile 
       status: company.status,
       statusReason: text(company.status_reason),
       taxpayerType: taxpayer(company.taxpayer_type),
+      legalRepresentativeName: text(company.legal_representative_name),
+      address: text(company.address),
       missingFields: strings(company.missing_fields),
     },
     documents: list(root.documents).flatMap((d): VerificationDocument[] => {

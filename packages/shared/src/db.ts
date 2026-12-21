@@ -6132,6 +6132,7 @@ export interface Database {
         }[];
       };
       logistics_document_file: { Args: { p_document_id: string }; Returns: string };
+      logistics_document_object_audited: { Args: { p_name: string }; Returns: boolean };
       logistics_employee_activity: {
         Args: {
           p_before_at?: string;

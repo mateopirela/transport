@@ -93,6 +93,10 @@ export const logisticsVerificationCopy = {
     readyHint:
       'Aprueba la empresa cuando los datos y los documentos estén completos. Si no, recházala con el motivo.',
     companyStatusReason: 'Motivo de la decisión anterior',
+    legalRepresentative: 'Representante legal',
+    fiscalAddress: 'Domicilio fiscal',
+    notEntered: 'Sin capturar',
+    fileUnavailable: 'Archivo no disponible.',
     notReviewable: 'Esta empresa no está en revisión: no hay decisión que tomar.',
     shownOf: (shown: number, total: number) => `Se muestran ${shown} de ${total} documentos.`,
   },

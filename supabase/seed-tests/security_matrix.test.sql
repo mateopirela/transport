@@ -1019,6 +1019,8 @@ insert into tests.self_scoped values
   ('is_admin'), ('is_logistics'),
   -- L1: whether the caller is an active employee with the permission (false for anyone else).
   ('has_logistics_permission'),
+  -- L9: whether the caller consulted a file a moment ago (audit_log); the policy of the reviewers reads it.
+  ('logistics_document_object_audited'),
   -- L7: whether the caller reads the trips (or the chat of one) as Logística; false for everyone else.
   ('logistics_reads_trips'), ('logistics_reads_trip'), ('logistics_reads_trip_chat'),
   -- L12: whether the caller may read the board; false for everyone else.

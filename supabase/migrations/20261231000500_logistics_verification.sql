@@ -478,7 +478,15 @@ begin
         join public.companies c on c.id = d.company_id and c.archived_at is null
         join public.document_requirements r on r.id = d.requirement_id
         where d.status = 'pending_review' and d.archived_at is null
-        order by d.created_at, d.id
+        -- The cap keeps what fails first (a malformed RFC or a company on a list of the SAT),
+        -- then what could not be validated, then the rest, oldest first inside each group:
+        -- the app ranks the slice with every signal.
+        order by case
+                   when coalesce(c.rfc, '') !~ '^[A-ZÑ&]{3,4}[0-9]{6}[A-Z0-9]{2}[A0-9]$' or public.logistics_sat_state(c.rfc) = 'listed' then 0
+                   when public.logistics_sat_state(c.rfc) = 'unknown' then 1
+                   else 2
+                 end,
+                 d.created_at, d.id
         limit 300
       ) q
     ), '[]'::jsonb),
@@ -510,7 +518,13 @@ begin
                public.logistics_sat_state(c.rfc) as sat_state
         from public.companies c
         where c.status = 'pending_review' and c.archived_at is null
-        order by c.created_at, c.id
+        -- Same cap as the documents: what fails first survives it.
+        order by case
+                   when coalesce(c.rfc, '') !~ '^[A-ZÑ&]{3,4}[0-9]{6}[A-Z0-9]{2}[A0-9]$' or public.logistics_sat_state(c.rfc) = 'listed' then 0
+                   when public.logistics_sat_state(c.rfc) = 'unknown' then 1
+                   else 2
+                 end,
+                 c.created_at, c.id
         limit 300
       ) q
     ), '[]'::jsonb),
@@ -566,6 +580,16 @@ begin
       'status', v_company.status,
       'status_reason', v_company.status_reason,
       'taxpayer_type', v_company.taxpayer_type,
+      -- What the company entered, to compare with its documents (the file of the Directorio needs directory.view).
+      'legal_representative_name', v_company.legal_representative_name,
+      'address', nullif(btrim(concat_ws(', ',
+        nullif(btrim(concat_ws(' ', v_company.fiscal_street, v_company.fiscal_exterior_number,
+                               case when v_company.fiscal_interior_number is not null
+                                    then 'int. ' || v_company.fiscal_interior_number end)), ''),
+        v_company.fiscal_neighborhood,
+        case when v_company.fiscal_postal_code is not null then 'C.P. ' || v_company.fiscal_postal_code end,
+        v_company.fiscal_municipality,
+        v_company.fiscal_state)), ''),
       'missing_fields', to_jsonb(public.company_missing_fields(v_company.id))
     ),
     'documents', coalesce((
@@ -591,7 +615,7 @@ begin
       from (
         select * from public.documents d0
         where d0.company_id = v_company.id and d0.archived_at is null
-        order by d0.created_at desc limit 300
+        order by (d0.status = 'pending_review') desc, d0.created_at desc limit 300
       ) dc
       join public.document_requirements r on r.id = dc.requirement_id
     ), '[]'::jsonb),
@@ -883,8 +907,34 @@ $$;
 revoke all on function public.logistics_document_file(uuid) from public, anon;
 grant execute on function public.logistics_document_file(uuid) to authenticated;
 
--- Additive: the files of the `documents` bucket are readable by the reviewers
--- of Logística too, next to the company and the admin (the other policies stay).
+-- Additive: the files of the `documents` bucket are readable by the reviewers of
+-- Logística too, next to the company and the admin (the other policies stay), but
+-- only for a file whose consult the caller recorded in audit_log a moment ago
+-- (logistics_document_file, L-D4). The Storage API and the signer of AWS both
+-- read through this policy, so no file opens without its row in the log.
+create function public.logistics_document_object_audited(p_name text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.documents d
+    join public.audit_log a
+      on a.record_id = d.id
+     and a.actor_id = (select auth.uid())
+     and a.table_name = 'directory_views'
+     and a.new_data ->> 'view' = 'document_file'
+     and a.occurred_at > now() - interval '5 minutes'
+    where d.storage_path = p_name
+  );
+$$;
+
+revoke all on function public.logistics_document_object_audited(text) from public, anon;
+grant execute on function public.logistics_document_object_audited(text) to authenticated;
+
 create policy documents_bucket_select_logistics
 on storage.objects
 for select
@@ -892,6 +942,7 @@ to authenticated
 using (
   bucket_id = 'documents'
   and ((select public.is_logistics()) or (select public.has_logistics_permission('directory.verify')))
+  and (select public.logistics_document_object_audited(name))
 );
 
 -- ---------------------------------------------------------------------------

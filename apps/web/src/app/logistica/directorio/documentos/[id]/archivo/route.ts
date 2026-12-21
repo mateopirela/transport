@@ -1,4 +1,4 @@
-import { uuidField } from '@transport/shared';
+import { logisticsVerificationCopy, uuidField } from '@transport/shared';
 import { NextResponse } from 'next/server';
 
 import { fileStorage } from '@/lib/file-storage';
@@ -8,7 +8,7 @@ import { createClient } from '@/lib/supabase/server';
 /** Signed URLs live just long enough to open the file. */
 const SIGNED_URL_SECONDS = 60;
 
-const UNAVAILABLE = 'Archivo no disponible.';
+const UNAVAILABLE = logisticsVerificationCopy.file.fileUnavailable;
 
 /**
  * Document viewer of Logística (L9): redirects to a short-lived signed URL of

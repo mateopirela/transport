@@ -219,6 +219,8 @@ describe('parseVerificationCompany', () => {
       status: 'pending_review',
       status_reason: null,
       taxpayer_type: 'moral',
+      legal_representative_name: 'Ana Pérez',
+      address: 'Calle 1 10, Centro, Monterrey',
       missing_fields: ['fiscal_street'],
     },
     documents: [
@@ -275,6 +277,8 @@ describe('parseVerificationCompany', () => {
     expect(parsed?.company).toMatchObject({
       legalName: 'Acme',
       taxpayerType: 'moral',
+      legalRepresentativeName: 'Ana Pérez',
+      address: 'Calle 1 10, Centro, Monterrey',
       missingFields: ['fiscal_street'],
     });
     expect(parsed?.documents).toHaveLength(1);

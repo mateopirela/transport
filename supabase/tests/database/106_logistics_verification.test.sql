@@ -22,7 +22,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(144);
+select plan(147);
 
 -- ---------------------------------------------------------------------------
 -- Helpers (rolled back with the transaction)
@@ -365,8 +365,18 @@ select throws_ok($$ select tests.file_path(4, 'd9900000-0000-4000-8000-000000000
 select is(tests.audit_rows(4, 'document_file'), 0, 'a refused consult writes nothing');
 select throws_ok($$ select tests.file_path(6, 'd9900000-0000-4000-8000-000000000001') $$, '42501', null,
   'not even the company that owns it, through this viewer');
-select is(tests.sees(1, $$ select 1 from storage.objects where bucket_id = 'documents' $$), 0,
-  'the policy is only the files that exist (none in this test)');
+-- The bucket policy: a reviewer reads an object only after the audited consult of its file.
+insert into storage.objects (bucket_id, name, owner_id, metadata)
+select 'documents', d.storage_path, tests.id(6)::text, '{"mimetype":"application/pdf","size":1234}'::jsonb
+from public.documents d where d.id in ('d9900000-0000-4000-8000-000000000001', 'd9900000-0000-4000-8000-000000000002');
+select is(tests.sees(1, $$ select 1 from storage.objects where bucket_id = 'documents' $$), 1,
+  'the principal reads the one file whose consult is in audit_log, not the others');
+select is(tests.sees(2, $$ select 1 from storage.objects where bucket_id = 'documents' $$), 0,
+  'a reviewer who did not consult it reads none');
+select is(tests.sees(4, $$ select 1 from storage.objects where bucket_id = 'documents' $$), 0,
+  'directory.view alone reads none');
+select is(tests.sees(1, $$ select 1 from storage.objects where bucket_id = 'documents' $$, 'aal1'), 0,
+  'and not without the second factor');
 
 -- ---------------------------------------------------------------------------
 -- Deciding on a document

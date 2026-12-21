@@ -165,6 +165,16 @@ export function CompanyVerification({ file }: { file: VerificationCompanyFile })
               {company.statusReason}
             </p>
           )}
+          <dl className="grid gap-2 text-subhead sm:grid-cols-2">
+            <div>
+              <dt className="text-footnote text-text-dim">{f.legalRepresentative}</dt>
+              <dd className="text-text">{company.legalRepresentativeName ?? f.notEntered}</dd>
+            </div>
+            <div>
+              <dt className="text-footnote text-text-dim">{f.fiscalAddress}</dt>
+              <dd className="text-text">{company.address ?? f.notEntered}</dd>
+            </div>
+          </dl>
           {missingFiscal && <Notice tone="attention">{f.missingFields(missingFiscal)}</Notice>}
           {file.missingDocuments.length > 0 && (
             <Notice tone="attention">{f.missingDocuments(file.missingDocuments.join(', '))}</Notice>

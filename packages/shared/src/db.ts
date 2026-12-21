@@ -4776,29 +4776,7 @@ export interface Database {
           status?: Database['public']['Enums']['verification_status'];
           subject?: string;
         };
-        Relationships: [
-          {
-            foreignKeyName: 'verification_reviews_company_id_fkey';
-            columns: ['company_id'];
-            isOneToOne: false;
-            referencedRelation: 'companies';
-            referencedColumns: ['id'];
-          },
-          {
-            foreignKeyName: 'verification_reviews_company_id_fkey';
-            columns: ['company_id'];
-            isOneToOne: false;
-            referencedRelation: 'kpi_carrier_onboarding';
-            referencedColumns: ['company_id'];
-          },
-          {
-            foreignKeyName: 'verification_reviews_document_id_fkey';
-            columns: ['document_id'];
-            isOneToOne: false;
-            referencedRelation: 'documents';
-            referencedColumns: ['id'];
-          },
-        ];
+        Relationships: [];
       };
     };
     Views: {

@@ -24,7 +24,7 @@ export default async function NewCarrierUnitPage() {
         <div className="max-w-3xl border bg-cell p-5">
           <VehicleForm
             vehicleId={null}
-            initial={{ kind: 'trailer' }}
+            initial={{ truck: 'fifth_wheel' }}
             features={[]}
             businessUnits={units.visible}
             defaultBusinessUnitId={impliedBusinessUnitId(units)}

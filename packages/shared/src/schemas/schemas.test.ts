@@ -218,8 +218,14 @@ describe('adminContractSchema', () => {
 describe('vehicleFormSchema', () => {
   const trailer: VehicleFormInput = {
     kind: 'trailer',
+    truckType: 'fifth_wheel',
     plate: 'abc-12-34',
-    unitType: 'refrigerated',
+    bodyType: 'refrigerated',
+    bodyLengthFt: 53,
+    doubleTrailer: false,
+    axleConfiguration: 'T3-S2',
+    hasCamera: true,
+    hasGps: false,
     capacityKg: 25_000,
     capacityM3: 70,
     features: ['temperature_control'],
@@ -231,33 +237,156 @@ describe('vehicleFormSchema', () => {
 
   it('accepts a tractor without body', () => {
     expect(
-      vehicleFormSchema.safeParse({ kind: 'tractor', plate: '12AB34', modelYear: 2020 }).success,
+      vehicleFormSchema.safeParse({
+        kind: 'tractor',
+        truckType: 'fifth_wheel',
+        plate: '12AB34',
+        modelYear: 2020,
+        doubleTrailer: false,
+        axleConfiguration: 'T3-S3',
+        hasCamera: false,
+        hasGps: true,
+      }).success,
     ).toBe(true);
   });
 
   it('requires body and capacity on rigid trucks and trailers', () => {
-    expect(issues(vehicleFormSchema, { kind: 'rigid', plate: 'ABC1234' })).toEqual({
-      unitType: m.unitTypeRequired,
+    const { bodyType: _b, bodyLengthFt: _l, capacityKg: _c, ...bare } = trailer;
+    const rigid = { ...bare, kind: 'rigid', truckType: 'torton', axleConfiguration: 'C3-10' };
+    expect(issues(vehicleFormSchema, rigid)).toEqual({
+      bodyType: m.unitTypeRequired,
+      bodyLengthFt: m.bodyLength,
       capacityKg: m.capacityRequired,
     });
   });
 
+  it('asks for the truck, its axles, camera and GPS (N1)', () => {
+    expect(issues(vehicleFormSchema, { kind: 'trailer', plate: 'ABC1234' })).toEqual({
+      truckType: m.invalidOption,
+      doubleTrailer: m.yesOrNo,
+      axleConfiguration: m.axleConfiguration,
+      hasCamera: m.yesOrNo,
+      hasGps: m.yesOrNo,
+    });
+    // A rigid truck is never a fifth wheel, and a trailer always is.
+    expect(issues(vehicleFormSchema, { ...trailer, truckType: 'torton' })).toMatchObject({
+      truckType: m.invalidOption,
+    });
+    // The configuration is one of its truck: a single trailer has no R4.
+    for (const change of [
+      { axleConfiguration: 'T3-S2-R4' },
+      { axleConfiguration: 'C2' },
+      { axleConfiguration: 'T9-S9' },
+      { doubleTrailer: true },
+    ]) {
+      expect(issues(vehicleFormSchema, { ...trailer, ...change })).toEqual({
+        axleConfiguration: m.axleConfiguration,
+      });
+    }
+    expect(issues(vehicleFormSchema, { ...trailer, axleConfiguration: 'other' })).toEqual({
+      axleCount: m.axleCount,
+    });
+  });
+
+  it('refuses a capacity that with the empty unit passes the gross weight (N-D3)', () => {
+    const over = (gross: string, tare: string, load: string, typicalTare = false) => ({
+      capacityKg: m.capacityOverGross({ gross, tare, load, typicalTare }),
+    });
+    const dryVan = { ...trailer, bodyType: 'dry_van' } as const;
+    // JP's table says 46.5 t for a T3-S2: truck, trailer and load together.
+    expect(issues(vehicleFormSchema, { ...dryVan, capacityKg: 46_500 })).toEqual(
+      over('46.5', '16', '30.5', true),
+    );
+    // Without its empty weight, the usual one of its body counts.
+    expect(vehicleFormSchema.safeParse({ ...dryVan, capacityKg: 30_500 }).success).toBe(true);
+    expect(issues(vehicleFormSchema, { ...dryVan, capacityKg: 40_000 })).toEqual(
+      over('46.5', '16', '30.5', true),
+    );
+    expect(
+      vehicleFormSchema.safeParse({ ...dryVan, capacityKg: 32_000, tareKg: 14_500 }).success,
+    ).toBe(true);
+    expect(issues(vehicleFormSchema, { ...trailer, capacityKg: 31_000, tareKg: 16_000 })).toEqual(
+      over('46.5', '16', '30.5'),
+    );
+    expect(
+      vehicleFormSchema.safeParse({ ...trailer, capacityKg: 30_500, tareKg: 16_000 }).success,
+    ).toBe(true);
+    // A full may be authorized over the table (NOM-012, 6.1.2.2).
+    const full = { ...trailer, doubleTrailer: true, axleConfiguration: 'T3-S2-R4', tareKg: 25_000 };
+    expect(vehicleFormSchema.safeParse({ ...full, capacityKg: 50_500 }).success).toBe(true);
+    expect(issues(vehicleFormSchema, { ...full, capacityKg: 50_501 })).toEqual(
+      over('75.5', '25', '50.5'),
+    );
+  });
+
+  it('holds the capacity to the gross weight the carrier declares, when it is lower', () => {
+    const over = (gross: string, tare: string, load: string, typicalTare = false) => ({
+      capacityKg: m.capacityOverGross({ gross, tare, load, typicalTare }),
+    });
+    const declared = { ...trailer, bodyType: 'dry_van', maxGrossKg: 40_000 } as const;
+    const measured = { ...declared, tareKg: 16_000 };
+    expect(issues(vehicleFormSchema, { ...measured, capacityKg: 30_000 })).toEqual(
+      over('40', '16', '24'),
+    );
+    expect(vehicleFormSchema.safeParse({ ...measured, capacityKg: 24_000 }).success).toBe(true);
+    // Over the catalog, the catalog rules.
+    expect(
+      issues(vehicleFormSchema, { ...measured, maxGrossKg: 60_000, capacityKg: 31_000 }),
+    ).toEqual(over('46.5', '16', '30.5'));
+    // Another configuration has only the declared limit, or none.
+    const other = { ...declared, axleConfiguration: 'other', axleCount: 5 };
+    expect(issues(vehicleFormSchema, { ...other, capacityKg: 24_001 })).toEqual(
+      over('40', '16', '24', true),
+    );
+    expect(
+      vehicleFormSchema.safeParse({ ...other, maxGrossKg: undefined, capacityKg: 60_000 }).success,
+    ).toBe(true);
+    // A rigid truck, alone and with a trailer of its own.
+    const torton = { ...trailer, kind: 'rigid', truckType: 'torton', capacityKg: 40_000 };
+    expect(issues(vehicleFormSchema, { ...torton, axleConfiguration: 'C3-10' })).toEqual(
+      over('27.5', '11', '16.5', true),
+    );
+    expect(issues(vehicleFormSchema, { ...torton, axleConfiguration: 'C3-R2' })).toEqual(
+      over('44.5', '20', '24.5', true),
+    );
+    // Another truck weighs by its own axles, not by those of its trailer.
+    const twoAxles = { ...torton, truckType: 'other', axleConfiguration: 'C2-R2' };
+    expect(vehicleFormSchema.safeParse({ ...twoAxles, capacityKg: 20_500 }).success).toBe(true);
+    expect(issues(vehicleFormSchema, { ...twoAxles, capacityKg: 20_501 })).toEqual(
+      over('37.5', '17', '20.5', true),
+    );
+    const typed = { ...twoAxles, axleConfiguration: 'other', axleCount: 4, maxGrossKg: 37_500 };
+    // Without a configuration nothing says how its axles split: the heavier truck.
+    expect(vehicleFormSchema.safeParse({ ...typed, capacityKg: 17_500 }).success).toBe(true);
+    expect(issues(vehicleFormSchema, { ...typed, capacityKg: 17_501 })).toEqual(
+      over('37.5', '20', '17.5', true),
+    );
+  });
+
   it('rejects body data on a tractor, bad plates and years', () => {
     expect(issues(vehicleFormSchema, { ...trailer, kind: 'tractor', features: [] })).toEqual({
-      unitType: m.tractorNoBody,
+      bodyType: m.tractorNoBody,
+      bodyLengthFt: m.tractorNoBody,
       capacityKg: m.tractorNoBody,
       capacityM3: m.tractorNoBody,
     });
     expect(issues(vehicleFormSchema, { ...trailer, plate: 'A1' })).toEqual({ plate: m.plate });
-    expect(issues(vehicleFormSchema, { ...trailer, axleCount: 10 })).toEqual({
+    expect(
+      issues(vehicleFormSchema, { ...trailer, axleConfiguration: 'other', axleCount: 10 }),
+    ).toEqual({
       axleCount: m.axleCount,
     });
-    expect(issues(vehicleFormSchema, { ...trailer, axleCount: 1 })).toEqual({
+    expect(
+      issues(vehicleFormSchema, { ...trailer, axleConfiguration: 'other', axleCount: 1 }),
+    ).toEqual({
       axleCount: m.axleCount,
     });
-    expect(vehicleFormSchema.parse({ ...trailer, axleCount: 5 }).axleCount).toBe(5);
+    expect(
+      vehicleFormSchema.parse({ ...trailer, axleConfiguration: 'other', axleCount: 5 }).axleCount,
+    ).toBe(5);
     // The real dimensions (X6): optional, in range, empty below gross.
     const measured = {
+      capacityKg: 500,
       heightCm: 150,
       widthCm: 400,
       lengthCm: 3_500,
@@ -294,7 +423,15 @@ describe('vehicleFormSchema', () => {
 });
 
 describe('the real dimensions of a unit (X6)', () => {
-  const tractor = { kind: 'tractor', plate: 'XY1234' } as const;
+  const tractor = {
+    kind: 'tractor',
+    truckType: 'fifth_wheel',
+    plate: 'XY1234',
+    doubleTrailer: false,
+    axleConfiguration: 'T3-S2',
+    hasCamera: false,
+    hasGps: false,
+  } as const;
 
   it('reads meters as whole centimeters, and leaves blanks and garbage to the schema', () => {
     expect([4.15, 2.6, 0.29, 12.055].map(metersToCm)).toEqual([415, 260, 29, 1206]);

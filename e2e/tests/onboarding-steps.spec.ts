@@ -8,7 +8,7 @@ import {
   onboardingCopy,
   onboardingStepsCopy,
   satListsCopy,
-  vehicleKindLabels,
+  truckChoiceLabels,
   waveWWebCopy,
 } from '@transport/shared';
 
@@ -130,8 +130,12 @@ test('a hombre-camión goes through documents, his truck and his own, and verifi
     await expect(page).toHaveURL(/\?paso=4$/u);
     await expect(page.getByText(s.ownerOperator.noUnits)).toBeVisible();
     await page
-      .getByLabel(fleetCopy.units.kindLabel)
-      .selectOption({ label: vehicleKindLabels.tractor });
+      .getByLabel(fleetCopy.units.truckLabel)
+      .selectOption({ label: truckChoiceLabels.tractor });
+    await page.getByLabel(fleetCopy.units.doubleTrailerLabel).selectOption('no');
+    await page.getByLabel(fleetCopy.units.axlesLabel).selectOption('T3-S2');
+    await page.getByLabel(fleetCopy.units.cameraLabel).selectOption('no');
+    await page.getByLabel(fleetCopy.units.gpsLabel).selectOption('yes');
     await page.getByLabel(fleetCopy.units.plateLabel).fill(`RP${String(run).slice(-5)}`);
     await page.getByRole('button', { name: fleetCopy.units.save }).click();
     await expect(page).toHaveURL(/\/cuenta-en-revision\?paso=4$/u);

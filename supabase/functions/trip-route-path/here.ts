@@ -10,6 +10,7 @@ import {
 } from '../../../packages/shared/src/roads/flexible-polyline.ts';
 import { encodePolyline, parseDistanceM } from '../../../packages/shared/src/roads/route-path.ts';
 import {
+  parseTruckConfiguration,
   parseTruckMeasures,
   type TripTruck,
   type TruckProfile,
@@ -57,6 +58,7 @@ export function parseTripTruck(value: unknown): TripTruck | null {
     axles,
     cargoKg: typeof cargoKg === 'number' && cargoKg > 0 ? cargoKg : null,
     hazmat: hazmat === true,
+    ...parseTruckConfiguration(value),
     ...parseTruckMeasures(value),
   };
 }

@@ -1,16 +1,20 @@
 import {
-  defaultAxleCount,
+  axleConfigurationLabel,
+  BODY_LENGTHS_FT,
+  BODY_TYPES,
+  configurationsFor,
   fleetCopy,
-  roadsCopy,
   fleetErrorCopy,
+  OTHER_CONFIGURATION,
+  OTHER_LENGTH,
   SPECIAL_REQUIREMENTS,
   specialRequirementLabels,
   toOptions,
-  UNIT_TYPES,
+  truckChoice,
+  truckChoiceLabels,
+  truckChoicesFor,
   unitTypeLabels,
-  VEHICLE_KINDS,
   vehicleFormSchema,
-  vehicleKindLabels,
   type BusinessUnitRef,
 } from '@transport/shared';
 import { useState, type ReactNode } from 'react';
@@ -25,8 +29,19 @@ import { ChoiceCell, MultiChoiceCell } from './choice-cell';
 import { Cell, FieldCell, Footnote, Group, GroupLabel, Notice } from './ui';
 
 const copy = fleetCopy.units;
-const KIND_OPTIONS = toOptions(VEHICLE_KINDS, vehicleKindLabels);
-const UNIT_TYPE_OPTIONS = toOptions(UNIT_TYPES, unitTypeLabels);
+const BODY_OPTIONS = toOptions(BODY_TYPES, unitTypeLabels);
+const LENGTH_OPTIONS = [
+  ...BODY_LENGTHS_FT.map((feet) => ({ value: String(feet), label: copy.lengthOption(feet) })),
+  { value: OTHER_LENGTH, label: copy.lengthOther },
+];
+const YES_NO_OPTIONS = [
+  { value: 'yes', label: copy.yes },
+  { value: 'no', label: copy.no },
+];
+const TRAILER_OPTIONS = [
+  { value: 'no', label: copy.single },
+  { value: 'yes', label: copy.double },
+];
 const FEATURE_OPTIONS = toOptions(SPECIAL_REQUIREMENTS, specialRequirementLabels);
 
 /** The real dimensions (X6): the form's text, its error in the schema and its label. */
@@ -78,7 +93,20 @@ export function useVehicleForm({
   const [errors, setErrors] = useState<FieldErrors>({});
   const [message, setMessage] = useState<{ tone: 'info' | 'danger'; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
-  const tractor = form.kind === 'tractor';
+  const choice = truckChoice(form.truck);
+  const tractor = choice?.kind === 'tractor';
+  const fifthWheel = choice?.truckType === 'fifth_wheel';
+  // Editing: the kind of the unit is fixed, its type of truck is not.
+  const truckOptions = toOptions(
+    truckChoicesFor(vehicleId ? (truckChoice(initial.truck)?.kind ?? null) : null),
+    truckChoiceLabels,
+  );
+  const axleOptions = [
+    ...(choice ? configurationsFor(choice.truckType, form.doubleTrailer === 'yes') : []).map(
+      (c) => ({ value: c.code, label: axleConfigurationLabel(c) }),
+    ),
+    { value: OTHER_CONFIGURATION, label: copy.axlesOther },
+  ];
 
   const set = <K extends keyof VehicleFormState>(field: K, value: VehicleFormState[K]) =>
     setForm((current) => ({ ...current, [field]: value }));
@@ -111,17 +139,18 @@ export function useVehicleForm({
   const section = (
     <>
       <Group>
-        {vehicleId ? (
-          <Cell icon="units" title={vehicleKindLabels[form.kind]} />
+        {truckOptions.length === 1 && truckOptions[0] ? (
+          <Cell icon="units" title={truckOptions[0].label} />
         ) : (
           <ChoiceCell
-            label={copy.kindLabel}
-            options={KIND_OPTIONS}
-            value={form.kind}
-            onChange={(kind) => {
-              if (kind) set('kind', kind);
+            label={copy.truckLabel}
+            options={truckOptions}
+            value={choice?.value}
+            onChange={(truck) => {
+              // The axles on offer depend on the truck.
+              if (truck) setForm((now) => ({ ...now, truck, axleConfiguration: '' }));
             }}
-            error={errors.kind}
+            error={errors.kind ?? errors.truckType}
           />
         )}
         {vehicleId ? null : (
@@ -153,31 +182,71 @@ export function useVehicleForm({
           error={errors.modelYear}
           keyboardType="number-pad"
         />
-        <FieldCell
-          label={roadsCopy.axles.label}
-          value={form.axleCount}
-          onChangeText={(text) => set('axleCount', text)}
-          error={errors.axleCount}
-          keyboardType="number-pad"
-          placeholder={roadsCopy.axles.value(defaultAxleCount(form.kind, form.unitType ?? null))}
+        {fifthWheel ? (
+          <ChoiceCell
+            label={copy.doubleTrailerLabel}
+            options={TRAILER_OPTIONS}
+            value={form.doubleTrailer || undefined}
+            onChange={(doubleTrailer) => {
+              if (doubleTrailer)
+                setForm((now) => ({ ...now, doubleTrailer, axleConfiguration: '' }));
+            }}
+            error={errors.doubleTrailer}
+          />
+        ) : null}
+        <ChoiceCell
+          label={copy.axlesLabel}
+          options={axleOptions}
+          value={form.axleConfiguration || undefined}
+          onChange={(code) => {
+            if (code) set('axleConfiguration', code);
+          }}
+          error={errors.axleConfiguration}
         />
+        {form.axleConfiguration === OTHER_CONFIGURATION ? (
+          <FieldCell
+            label={copy.axlesOtherLabel}
+            value={form.axleCount}
+            onChangeText={(text) => set('axleCount', text)}
+            error={errors.axleCount}
+            keyboardType="number-pad"
+          />
+        ) : null}
         {tractor ? null : (
           <>
             <ChoiceCell
               label={copy.unitTypeLabel}
-              options={UNIT_TYPE_OPTIONS}
-              value={form.unitType}
-              onChange={(unitType) => {
-                if (unitType) set('unitType', unitType);
+              options={BODY_OPTIONS}
+              value={BODY_TYPES.find((type) => type === form.bodyType)}
+              onChange={(bodyType) => {
+                if (bodyType) set('bodyType', bodyType);
               }}
-              error={errors.unitType}
+              error={errors.bodyType}
             />
+            <ChoiceCell
+              label={copy.lengthLabel}
+              options={LENGTH_OPTIONS}
+              value={form.bodyLength || undefined}
+              onChange={(length) => {
+                if (length) set('bodyLength', length);
+              }}
+              error={form.bodyLength === OTHER_LENGTH ? undefined : errors.bodyLengthFt}
+            />
+            {form.bodyLength === OTHER_LENGTH ? (
+              <FieldCell
+                label={copy.lengthOtherLabel}
+                value={form.bodyLengthOther}
+                onChangeText={(text) => set('bodyLengthOther', text)}
+                error={errors.bodyLengthFt}
+                keyboardType="number-pad"
+              />
+            ) : null}
             <FieldCell
-              label={copy.capacityKgLabel}
-              value={form.capacityKg}
-              onChangeText={(text) => set('capacityKg', text)}
+              label={copy.capacityTonsLabel}
+              value={form.capacityTons}
+              onChangeText={(text) => set('capacityTons', text)}
               error={errors.capacityKg}
-              keyboardType="number-pad"
+              keyboardType="decimal-pad"
             />
             <FieldCell
               label={copy.capacityM3Label}
@@ -188,6 +257,24 @@ export function useVehicleForm({
             />
           </>
         )}
+        <ChoiceCell
+          label={copy.cameraLabel}
+          options={YES_NO_OPTIONS}
+          value={form.hasCamera || undefined}
+          onChange={(value) => {
+            if (value) set('hasCamera', value);
+          }}
+          error={errors.hasCamera}
+        />
+        <ChoiceCell
+          label={copy.gpsLabel}
+          options={YES_NO_OPTIONS}
+          value={form.hasGps || undefined}
+          onChange={(value) => {
+            if (value) set('hasGps', value);
+          }}
+          error={errors.hasGps}
+        />
         <MultiChoiceCell
           label={copy.featuresLabel}
           options={FEATURE_OPTIONS}
@@ -196,6 +283,8 @@ export function useVehicleForm({
           error={errors.features}
         />
       </Group>
+      {tractor ? <Footnote>{copy.tractorHint}</Footnote> : null}
+      <Footnote>{copy.axlesHint}</Footnote>
       <GroupLabel>{copy.measures.title}</GroupLabel>
       <Group>
         {MEASURES.map(({ field, error, label, keyboard }) => (

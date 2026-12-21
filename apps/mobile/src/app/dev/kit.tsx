@@ -163,7 +163,7 @@ function Kit() {
               ))}
             </View>
           </ControlCell>
-          <ControlCell label={fleetCopy.units.kindLabel}>
+          <ControlCell label={fleetCopy.units.truckLabel}>
             <View style={styles.row}>
               <Chip label={vehicleKindLabels.tractor} selected onPress={() => undefined} />
               <Chip label={vehicleKindLabels.rigid} onPress={() => undefined} />

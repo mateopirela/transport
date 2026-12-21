@@ -25,12 +25,17 @@ describe('vehicleSchemaInput', () => {
     const parsed = vehicleFormSchema.safeParse(
       vehicleSchemaInput(
         {
-          kind: 'trailer',
+          truck: 'fifth_wheel',
           plate: 'ab-123 cd',
           fleetNumber: 'CS53-02',
           modelYear: '2021',
-          unitType: 'dry_van',
-          capacityKg: '28,000',
+          bodyType: 'dry_van',
+          bodyLength: '53',
+          capacityTons: '28',
+          doubleTrailer: 'no',
+          axleConfiguration: 'T3-S2',
+          hasCamera: 'yes',
+          hasGps: 'no',
           capacityM3: '85',
         },
         ['tarp'],
@@ -47,10 +52,19 @@ describe('vehicleSchemaInput', () => {
 
   it('drops the body, capacity and features of a tractor', () => {
     const input = vehicleSchemaInput(
-      { kind: 'tractor', plate: 'XY1234', unitType: 'dry_van', capacityKg: '1' },
+      {
+        truck: 'tractor',
+        plate: 'XY1234',
+        bodyType: 'dry_van',
+        capacityTons: '1',
+        doubleTrailer: 'no',
+        axleConfiguration: 'T3-S2',
+        hasCamera: 'no',
+        hasGps: 'yes',
+      },
       ['tarp'],
     );
-    expect(input.unitType).toBeUndefined();
+    expect(input.bodyType).toBeUndefined();
     expect(input.capacityKg).toBeUndefined();
     expect(input.features).toEqual([]);
     expect(vehicleFormSchema.safeParse(input).success).toBe(true);
@@ -64,7 +78,7 @@ describe('vehicleSchemaInput', () => {
       tareKg: '9,100',
       maxGrossKg: '',
     };
-    expect(vehicleSchemaInput({ kind: 'tractor', ...typed }, [])).toMatchObject({
+    expect(vehicleSchemaInput({ truck: 'tractor', ...typed }, [])).toMatchObject({
       heightCm: 415,
       widthCm: 260,
       lengthCm: 1205,
@@ -75,7 +89,16 @@ describe('vehicleSchemaInput', () => {
 
   it('reports a missing capacity on a rigid truck', () => {
     const parsed = vehicleFormSchema.safeParse(
-      vehicleSchemaInput({ kind: 'rigid', plate: 'XY1234', unitType: 'torton' }, []),
+      vehicleSchemaInput(
+        {
+          truck: 'torton',
+          plate: 'XY1234',
+          axleConfiguration: 'C3-10',
+          hasCamera: 'no',
+          hasGps: 'no',
+        },
+        [],
+      ),
     );
     expect(parsed.success).toBe(false);
     expect(parsed.error?.issues.map((i) => i.path.join('.'))).toContain('capacityKg');
@@ -90,7 +113,13 @@ describe('vehicleFormValues', () => {
         plate: '25AP8K',
         fleet_number: null,
         model_year: 2019,
-        unit_type: 'torton',
+        truck_type: 'torton',
+        body_type: 'stake_bed',
+        body_length_ft: 24,
+        double_trailer: false,
+        axle_configuration: 'C3-10',
+        has_camera: null,
+        has_gps: true,
         capacity_kg: 14000,
         capacity_m3: null,
         axle_count: 3,
@@ -101,14 +130,20 @@ describe('vehicleFormValues', () => {
         max_gross_kg: null,
       }),
     ).toEqual({
-      kind: 'rigid',
+      truck: 'torton',
+      bodyType: 'stake_bed',
+      bodyLength: 'other',
+      bodyLengthOther: '24',
+      doubleTrailer: 'no',
+      axleConfiguration: 'C3-10',
+      axleCount: '',
+      hasCamera: '',
+      hasGps: 'yes',
       plate: '25AP8K',
       fleetNumber: '',
       modelYear: '2019',
-      unitType: 'torton',
-      capacityKg: '14000',
+      capacityTons: '14',
       capacityM3: '',
-      axleCount: '3',
       heightM: '4.15',
       widthM: '',
       lengthM: '12.05',

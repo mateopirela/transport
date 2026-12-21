@@ -295,6 +295,22 @@ values
   ('5eed0004-0000-4000-8000-000000000008', '5eed0002-0000-4000-8000-000000000006', 'rigid', '47AF6R', 'JSM-01', 2016,
    'torton', 15000, 48, '{tarp}', '5eed0003-0000-4000-8000-000000000006');
 
+-- N1: the truck of each unit. RB-01 keeps what a unit from before N1 has, so
+-- its form asks for the rest.
+update public.vehicles v
+set body_type = coalesce(d.body::public.unit_type, v.body_type), body_length_ft = d.feet, axle_configuration = d.code,
+    has_camera = d.camera, has_gps = d.gps
+from (values
+  ('TRN-01', null, null::smallint, 'T3-S2', true, true),
+  ('CS53-01', 'dry_van', 53, 'T3-S2', false, true),
+  ('RF53-01', 'refrigerated', 53, 'T3-S2', true, true),
+  ('TT-01', 'dry_van', 24, 'C3-10', false, true),
+  ('FT-01', null, null, 'T3-S3', false, true),
+  ('PL-01', 'flatbed', 40, 'T3-S3', false, false),
+  ('JSM-01', 'stake_bed', 24, 'C3-10', false, true)
+) as d (fleet_number, body, feet, code, camera, gps)
+where v.fleet_number = d.fleet_number and v.id::text like '5eed0004-%';
+
 insert into public.carrier_routes (company_id, origin_city, origin_state, origin_location, destination_city, destination_state, destination_location, unit_types, notes)
 values
   ('5eed0002-0000-4000-8000-000000000004', 'Monterrey', 'Nuevo León', 'SRID=4326;POINT(-100.3161 25.6866)',

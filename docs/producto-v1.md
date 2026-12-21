@@ -89,7 +89,7 @@
 - **Mi empresa**:
   - unidades de negocio: crear, renombrar y archivar
   - coordinadores: invitar por enlace, asignarlos a una o varias unidades de negocio, moverlos o darlos de baja
-  - camiones: alta con placas, tipo de unidad, capacidad, número de ejes (decide la tarifa de casetas, D31), medidas reales opcionales (alto, ancho, largo, peso vacío y peso bruto máximo; la ruta para camión las usa y lo que falte sale de lo típico del tipo) y documentos (tarjeta de circulación, permisos, seguro vigente); editarlos, moverlos de unidad de negocio o darlos de baja
+  - camiones: alta con placas, tipo de camión (quinta rueda, tórton, rabón, camioneta 3.5 t u otro), tipo de unidad (caja seca, plataforma, pipa, tolva…), tamaño en pies, capacidad máxima en toneladas, sencillo o full, ejes totales por configuración de la NOM-012 (deciden la tarifa de casetas, D31), año, si cuenta con cámara y con GPS (N-D2), medidas reales opcionales (alto, ancho, largo, peso vacío y peso bruto máximo; la ruta para camión las usa y lo que falte sale de lo típico del tipo) y documentos (tarjeta de circulación, permisos, seguro vigente); editarlos, moverlos de unidad de negocio o darlos de baja
   - operadores: invitar por enlace, moverlos de unidad de negocio, restablecerles el acceso o darlos de baja
   - las bajas nunca rompen un viaje activo (se bloquean mientras haya uno)
 - Supervisar **todos** los viajes de la empresa, juntos (sin filtro por unidad de negocio, D19-E2).

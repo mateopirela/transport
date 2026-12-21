@@ -18,6 +18,7 @@ import {
   uuidField,
   vehicleFormSchema,
   vehicleMeasureColumns,
+  vehicleTruckColumns,
 } from '@transport/shared';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
@@ -87,11 +88,10 @@ export async function saveCarrierVehicle(_prev: FormState, formData: FormData): 
     plate: v.plate,
     fleet_number: v.fleetNumber ?? null,
     model_year: v.modelYear ?? null,
-    unit_type: v.unitType ?? null,
     capacity_kg: v.capacityKg ?? null,
     capacity_m3: v.capacityM3 ?? null,
     features: v.features,
-    axle_count: v.axleCount ?? null,
+    ...vehicleTruckColumns(v),
     ...vehicleMeasureColumns(v),
   };
   const vehicleId = uuidOf(formData, 'vehicleId');

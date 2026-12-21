@@ -88,7 +88,7 @@ export async function loadFleetContext(
 // ---------------------------------------------------------------------------
 
 const VEHICLE_COLUMNS =
-  'id, kind, plate, fleet_number, model_year, unit_type, capacity_kg, capacity_m3, features, axle_count, height_cm, width_cm, length_cm, tare_kg, max_gross_kg, business_unit_id, current_operator_id, business_unit:business_units!vehicles_business_unit_fkey(name, is_default)';
+  'id, kind, plate, fleet_number, model_year, unit_type, capacity_kg, capacity_m3, features, truck_type, body_type, body_length_ft, double_trailer, axle_configuration, axle_count, has_camera, has_gps, height_cm, width_cm, length_cm, tare_kg, max_gross_kg, business_unit_id, current_operator_id, business_unit:business_units!vehicles_business_unit_fkey(name, is_default)';
 
 /**
  * Units waiting for their release (G5, D20), of one unit or of every unit

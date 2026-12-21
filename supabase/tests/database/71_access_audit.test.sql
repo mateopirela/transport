@@ -262,7 +262,7 @@ begin
   return next is_empty(
     $q$ select relation from tests.visible_rows()
         where relation <> all (array[
-          'profiles', 'document_requirements', 'license_unit_compatibility', 'platform_settings',
+          'profiles', 'document_requirements', 'license_unit_compatibility', 'axle_configurations', 'platform_settings',
           'trip_document_requirements', 'trip_evidence_requirements', 'subscription_plans',
           'road_corridors', 'road_corridor_segments', 'road_segments', 'road_segment_tolls', 'road_segment_risks'
         ]) $q$,

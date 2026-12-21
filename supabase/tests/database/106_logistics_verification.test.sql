@@ -253,6 +253,9 @@ insert into public.companies (id, type, legal_name, rfc, status, taxpayer_type, 
 update public.profiles set company_id = tests.cid(1) where id = tests.id(6);
 update public.profiles set company_id = tests.cid(2) where id = tests.id(7);
 update public.profiles set company_id = tests.cid(3) where id = tests.id(9);
+-- The seed has a pending carrier document and loaded lists of the SAT: the queue counts only the fixtures.
+update public.documents set status = 'approved' where status = 'pending_review';
+delete from public.sat_list_imports;
 -- The notices of the fixtures themselves (a company in review notified the principal and V): start clean.
 delete from public.notifications where user_id in (tests.id(1), tests.id(2), tests.id(3), tests.id(4), tests.id(5));
 

@@ -1,36 +1,30 @@
 import {
   metersToCm,
+  parseNumberInput,
+  truckFormTexts,
+  truckSchemaInput,
   vehicleMeasureColumns,
   vehicleMeasureTexts,
+  vehicleTruckColumns,
   type SpecialRequirement,
   type Tables,
   type TablesInsert,
-  type UnitType,
+  type TruckFormTexts,
+  type TruckRow,
   type VehicleFormValues,
-  type VehicleKind,
 } from '@transport/shared';
 
 // Pure helpers between the fleet forms (text inputs) and the database rows.
 
-/** Text input → number for zod: blank is `undefined`, garbage is `NaN` (rejected). */
-export function parseNumberInput(text: string): number | undefined {
-  const clean = text.trim().replace(/[,\s]/gu, '');
-  if (clean === '') return undefined;
-  return /^\d+(\.\d+)?$/u.test(clean) ? Number(clean) : Number.NaN;
-}
+export { parseNumberInput };
 
 /** What the vehicle form edits, as text where the input is free text. */
-export interface VehicleFormState {
-  kind: VehicleKind;
+export interface VehicleFormState extends TruckFormTexts {
   plate: string;
   fleetNumber: string;
   modelYear: string;
-  unitType: UnitType | undefined;
-  capacityKg: string;
   capacityM3: string;
   features: SpecialRequirement[];
-  /** Axles of the truck (H4); blank uses the default of its kind. */
-  axleCount: string;
   /** Real dimensions (X6): meters and kg; blank uses the typical ones of its kind. */
   heightM: string;
   widthM: string;
@@ -40,15 +34,21 @@ export interface VehicleFormState {
 }
 
 export const EMPTY_VEHICLE_FORM: VehicleFormState = {
-  kind: 'trailer',
+  truck: 'fifth_wheel',
+  bodyType: '',
+  bodyLength: '',
+  bodyLengthOther: '',
+  capacityTons: '',
+  doubleTrailer: '',
+  axleConfiguration: '',
+  axleCount: '',
+  hasCamera: '',
+  hasGps: '',
   plate: '',
   fleetNumber: '',
   modelYear: '',
-  unitType: undefined,
-  capacityKg: '',
   capacityM3: '',
   features: [],
-  axleCount: '',
   heightM: '',
   widthM: '',
   lengthM: '',
@@ -56,53 +56,46 @@ export const EMPTY_VEHICLE_FORM: VehicleFormState = {
   maxGrossKg: '',
 };
 
-export type VehicleRow = Pick<
-  Tables<'vehicles'>,
-  | 'id'
-  | 'kind'
-  | 'plate'
-  | 'fleet_number'
-  | 'model_year'
-  | 'unit_type'
-  | 'capacity_kg'
-  | 'capacity_m3'
-  | 'features'
-  | 'axle_count'
-  | 'height_cm'
-  | 'width_cm'
-  | 'length_cm'
-  | 'tare_kg'
-  | 'max_gross_kg'
->;
+export type VehicleRow = TruckRow &
+  Pick<
+    Tables<'vehicles'>,
+    | 'id'
+    | 'plate'
+    | 'fleet_number'
+    | 'model_year'
+    | 'unit_type'
+    | 'capacity_m3'
+    | 'features'
+    | 'height_cm'
+    | 'width_cm'
+    | 'length_cm'
+    | 'tare_kg'
+    | 'max_gross_kg'
+  >;
 
 export function vehicleFormFromRow(row: VehicleRow): VehicleFormState {
   return {
-    kind: row.kind,
     plate: row.plate,
     fleetNumber: row.fleet_number ?? '',
     modelYear: row.model_year?.toString() ?? '',
-    unitType: row.unit_type ?? undefined,
-    capacityKg: row.capacity_kg?.toString() ?? '',
     capacityM3: row.capacity_m3?.toString() ?? '',
     features: row.features,
-    axleCount: row.axle_count?.toString() ?? '',
+    ...truckFormTexts(row),
     ...vehicleMeasureTexts(row),
   };
 }
 
 /** Input for `vehicleFormSchema`. Tractors carry no body or capacity. */
 export function vehicleSchemaInput(form: VehicleFormState) {
-  const tractor = form.kind === 'tractor';
+  const truck = truckSchemaInput(form);
+  const tractor = truck.kind === 'tractor';
   return {
-    kind: form.kind,
+    ...truck,
     plate: form.plate,
     fleetNumber: form.fleetNumber,
     modelYear: parseNumberInput(form.modelYear),
-    unitType: tractor ? undefined : form.unitType,
-    capacityKg: tractor ? undefined : parseNumberInput(form.capacityKg),
     capacityM3: tractor ? undefined : parseNumberInput(form.capacityM3),
     features: form.features,
-    axleCount: parseNumberInput(form.axleCount),
     heightCm: metersToCm(parseNumberInput(form.heightM)),
     widthCm: metersToCm(parseNumberInput(form.widthM)),
     lengthCm: metersToCm(parseNumberInput(form.lengthM)),
@@ -119,11 +112,10 @@ export function vehicleColumns(
     plate: values.plate,
     fleet_number: values.fleetNumber ?? null,
     model_year: values.modelYear ?? null,
-    unit_type: values.unitType ?? null,
     capacity_kg: values.capacityKg ?? null,
     capacity_m3: values.capacityM3 ?? null,
     features: values.features,
-    axle_count: values.axleCount ?? null,
+    ...vehicleTruckColumns(values),
     ...vehicleMeasureColumns(values),
   };
 }

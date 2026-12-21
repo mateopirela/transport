@@ -31,6 +31,11 @@ export const validationMessages = {
   outsideMexico: 'La ubicación debe estar en México.',
   plate: 'Escribe unas placas válidas (5 a 8 letras o números).',
   vehicleYear: 'Escribe un año de modelo válido.',
+  axleConfiguration: 'Selecciona la configuración de ejes.',
+  bodyLength: 'Escribe el tamaño en pies, entre 6 y 60.',
+  yesOrNo: 'Responde sí o no.',
+  capacityOverGross: (tons: string) =>
+    `El camión, el remolque y la carga juntos no pueden pasar de ${tons} t con esos ejes. Escribe solo lo que carga.`,
   axleCount: 'Escribe un número de ejes entre 2 y 9.',
   measureRange: (min: number, max: number, unit: 'm' | 'kg') =>
     `Escribe un valor entre ${min.toLocaleString('es-MX')} y ${max.toLocaleString('es-MX')} ${unit}.`,

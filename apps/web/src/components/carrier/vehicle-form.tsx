@@ -1,19 +1,23 @@
 'use client';
 
 import {
+  axleConfigurationLabel,
+  BODY_LENGTHS_FT,
+  BODY_TYPES,
   carrierWebCopy,
-  defaultAxleCount,
+  configurationsFor,
   fleetCopy,
-  roadsCopy,
+  OTHER_CONFIGURATION,
+  OTHER_LENGTH,
   SPECIAL_REQUIREMENTS,
   specialRequirementLabels,
-  UNIT_TYPES,
+  truckChoice,
+  truckChoiceLabels,
+  truckChoicesFor,
   unitTypeLabels,
-  VEHICLE_KINDS,
-  vehicleKindLabels,
   type SpecialRequirement,
 } from '@transport/shared';
-import { useActionState, useId, useState } from 'react';
+import { useActionState, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
 import { Field } from '@/components/auth-forms';
 import { CheckboxList } from '@/components/carrier/checkbox-list';
@@ -78,11 +82,20 @@ export function VehicleForm({
   // After a successful save the state carries only the message: the fields
   // keep showing the saved values (the page's, refreshed by revalidation).
   const fieldState: FormState = { ...state, values };
-  const [kind, setKind] = useState(values.kind ?? 'trailer');
+  // The axles on offer depend on the truck and on whether it pulls two trailers.
+  const [truck, setTruck] = useState(values.truck || 'fifth_wheel');
+  const [doubleTrailer, setDoubleTrailer] = useState(values.doubleTrailer ?? '');
+  const [axles, setAxles] = useState(values.axleConfiguration ?? '');
+  const [length, setLength] = useState(values.bodyLength ?? '');
   // Controlled: React resets uncontrolled inputs after every submit, so a
   // failed save would silently put back the saved features.
   const [checked, setChecked] = useState<readonly string[]>(features);
-  const tractor = kind === 'tractor';
+  const choice = truckChoice(truck);
+  const tractor = choice?.kind === 'tractor';
+  const fifthWheel = choice?.truckType === 'fifth_wheel';
+  // Editing: the kind of the unit is fixed, its type of truck is not.
+  const choices = truckChoicesFor(vehicleId ? (truckChoice(initial.truck)?.kind ?? null) : null);
+  const configurations = choice ? configurationsFor(choice.truckType, doubleTrailer === 'yes') : [];
   const errors = state.fieldErrors ?? {};
 
   return (
@@ -92,96 +105,156 @@ export function VehicleForm({
       {vehicleId && <input type="hidden" name="vehicleId" value={vehicleId} />}
       {returnTo && <input type="hidden" name="returnTo" value={returnTo} />}
       <div className="grid gap-4 sm:grid-cols-2">
-        {vehicleId ? (
+        {choices.length === 1 && choices[0] ? (
           <div className="space-y-1.5">
-            <p className="text-label text-text-dim">{c.kindLabel}</p>
-            <input type="hidden" name="kind" value={kind} />
+            <p className="text-label text-text-dim">{c.truckLabel}</p>
+            <input type="hidden" name="truck" value={choices[0]} />
             <p className="flex h-control items-center rounded-sm bg-surface-high px-3 text-callout text-text">
-              {vehicleKindLabels[kind as (typeof VEHICLE_KINDS)[number]]}
+              {truckChoiceLabels[choices[0]]}
             </p>
             <p className="text-footnote text-text-dim">{w.units.kindLocked}</p>
           </div>
         ) : (
-          <FormField label={c.kindLabel} htmlFor={`${id}-kind`} error={errors.kind}>
-            <Select
-              id={`${id}-kind`}
-              name="kind"
-              value={kind}
-              onChange={(event) => setKind(event.target.value)}
-            >
-              {VEHICLE_KINDS.map((value) => (
-                <option key={value} value={value}>
-                  {vehicleKindLabels[value]}
-                </option>
-              ))}
-            </Select>
-          </FormField>
+          <Choice
+            id={`${id}-truck`}
+            submission={state}
+            name="truck"
+            label={c.truckLabel}
+            error={errors.kind ?? errors.truckType}
+            value={truck}
+            onChange={(value) => {
+              setTruck(value);
+              setAxles('');
+            }}
+          >
+            {choices.map((value) => (
+              <option key={value} value={value}>
+                {truckChoiceLabels[value]}
+              </option>
+            ))}
+          </Choice>
         )}
         {/* D19-E1: a company without business units of its own is not asked for one. */}
         {!vehicleId && businessUnits.length === 0 && defaultBusinessUnitId && (
           <input type="hidden" name="businessUnitId" value={defaultBusinessUnitId} />
         )}
         {!vehicleId && businessUnits.length > 0 && (
-          <FormField
+          <Choice
+            id={`${id}-business-unit`}
+            name="businessUnitId"
             label={w.businessUnitField}
-            htmlFor={`${id}-business-unit`}
-            error={errors.businessUnitId}
             hint={w.businessUnitHint}
+            error={errors.businessUnitId}
+            defaultValue={values.businessUnitId ?? defaultBusinessUnitId ?? ''}
+            submission={state}
           >
-            <Select
-              id={`${id}-business-unit`}
-              name="businessUnitId"
-              defaultValue={values.businessUnitId ?? defaultBusinessUnitId ?? ''}
-              aria-invalid={errors.businessUnitId ? true : undefined}
-              aria-describedby={fieldHelpId(`${id}-business-unit`)}
-            >
-              <option value="" disabled />
-              {businessUnits.map((unit) => (
-                <option key={unit.id} value={unit.id}>
-                  {unit.name}
-                </option>
-              ))}
-            </Select>
-          </FormField>
+            <option value="" disabled />
+            {businessUnits.map((unit) => (
+              <option key={unit.id} value={unit.id}>
+                {unit.name}
+              </option>
+            ))}
+          </Choice>
         )}
         <Field name="plate" label={c.plateLabel} state={fieldState} autoCapitalize="characters" />
         <Field name="fleetNumber" label={c.fleetNumberLabel} state={fieldState} />
         <Field name="modelYear" label={c.modelYearLabel} state={fieldState} inputMode="numeric" />
-        <Field
-          name="axleCount"
-          label={roadsCopy.axles.label}
-          state={fieldState}
-          inputMode="numeric"
-          hint={roadsCopy.axles.hint(
-            defaultAxleCount(
-              kind as (typeof VEHICLE_KINDS)[number],
-              (values.unitType || null) as (typeof UNIT_TYPES)[number] | null,
-            ),
-          )}
-        />
+        {fifthWheel && (
+          <Choice
+            id={`${id}-double`}
+            submission={state}
+            name="doubleTrailer"
+            label={c.doubleTrailerLabel}
+            error={errors.doubleTrailer}
+            value={doubleTrailer}
+            onChange={(value) => {
+              setDoubleTrailer(value);
+              setAxles('');
+            }}
+          >
+            <option value="" disabled />
+            <option value="no">{c.single}</option>
+            <option value="yes">{c.double}</option>
+          </Choice>
+        )}
+        <Choice
+          id={`${id}-axles`}
+          submission={state}
+          name="axleConfiguration"
+          label={c.axlesLabel}
+          hint={c.axlesHint}
+          error={errors.axleConfiguration}
+          value={axles}
+          onChange={setAxles}
+        >
+          <option value="" disabled />
+          {configurations.map((configuration) => (
+            <option key={configuration.code} value={configuration.code}>
+              {axleConfigurationLabel(configuration)}
+            </option>
+          ))}
+          <option value={OTHER_CONFIGURATION}>{c.axlesOther}</option>
+        </Choice>
+        {axles === OTHER_CONFIGURATION && (
+          <Field
+            name="axleCount"
+            label={c.axlesOtherLabel}
+            state={fieldState}
+            inputMode="numeric"
+          />
+        )}
         {!tractor && (
           <>
-            <FormField label={c.unitTypeLabel} htmlFor={`${id}-unit-type`} error={errors.unitType}>
-              <Select
-                id={`${id}-unit-type`}
-                name="unitType"
-                defaultValue={values.unitType ?? ''}
-                aria-invalid={errors.unitType ? true : undefined}
-                aria-describedby={errors.unitType ? fieldHelpId(`${id}-unit-type`) : undefined}
-              >
-                <option value="" disabled />
-                {UNIT_TYPES.map((type) => (
-                  <option key={type} value={type}>
-                    {unitTypeLabels[type]}
-                  </option>
-                ))}
-              </Select>
-            </FormField>
+            <Choice
+              id={`${id}-body`}
+              submission={state}
+              name="bodyType"
+              label={c.unitTypeLabel}
+              error={errors.bodyType}
+              defaultValue={values.bodyType ?? ''}
+            >
+              <option value="" disabled />
+              {BODY_TYPES.map((type) => (
+                <option key={type} value={type}>
+                  {unitTypeLabels[type]}
+                </option>
+              ))}
+            </Choice>
+            <Choice
+              id={`${id}-length`}
+              submission={state}
+              name="bodyLength"
+              label={c.lengthLabel}
+              hint={doubleTrailer === 'yes' ? c.lengthHint : undefined}
+              error={length === OTHER_LENGTH ? undefined : errors.bodyLengthFt}
+              value={length}
+              onChange={setLength}
+            >
+              <option value="" disabled />
+              {BODY_LENGTHS_FT.map((feet) => (
+                <option key={feet} value={String(feet)}>
+                  {c.lengthOption(feet)}
+                </option>
+              ))}
+              <option value={OTHER_LENGTH}>{c.lengthOther}</option>
+            </Choice>
+            {length === OTHER_LENGTH && (
+              <Field
+                name="bodyLengthOther"
+                label={c.lengthOtherLabel}
+                state={{
+                  ...fieldState,
+                  fieldErrors: { bodyLengthOther: errors.bodyLengthFt ?? '' },
+                }}
+                inputMode="numeric"
+              />
+            )}
             <Field
-              name="capacityKg"
-              label={c.capacityKgLabel}
-              state={fieldState}
-              inputMode="numeric"
+              name="capacityTons"
+              label={c.capacityTonsLabel}
+              hint={c.capacityHint}
+              state={{ ...fieldState, fieldErrors: { capacityTons: errors.capacityKg ?? '' } }}
+              inputMode="decimal"
             />
             <Field
               name="capacityM3"
@@ -204,6 +277,21 @@ export function VehicleForm({
             </div>
           </>
         )}
+        {(['hasCamera', 'hasGps'] as const).map((name) => (
+          <Choice
+            key={name}
+            id={`${id}-${name}`}
+            submission={state}
+            name={name}
+            label={name === 'hasCamera' ? c.cameraLabel : c.gpsLabel}
+            error={errors[name]}
+            defaultValue={values[name] ?? ''}
+          >
+            <option value="" disabled />
+            <option value="yes">{c.yes}</option>
+            <option value="no">{c.no}</option>
+          </Choice>
+        ))}
       </div>
       <fieldset className="space-y-4" aria-describedby={`${id}-measures-hint`}>
         <legend className="text-label text-text-dim">{c.measures.title}</legend>
@@ -228,5 +316,61 @@ export function VehicleForm({
         </Button>
       </StickyFormActions>
     </form>
+  );
+}
+
+/**
+ * A labelled select with its hint and error. React resets a form after every
+ * submit, and a reset <select> shows its first option even when it is
+ * controlled: the choice is put back after each submission.
+ */
+function Choice({
+  id,
+  name,
+  label,
+  hint,
+  error,
+  value,
+  defaultValue = '',
+  submission,
+  onChange,
+  children,
+}: {
+  id: string;
+  name: string;
+  label: string;
+  hint?: string;
+  error?: string;
+  /** Given when the form follows the choice; else the select keeps it from `defaultValue`. */
+  value?: string;
+  defaultValue?: string;
+  /** What the last submit answered. */
+  submission: FormState;
+  onChange?: (value: string) => void;
+  children: ReactNode;
+}) {
+  const select = useRef<HTMLSelectElement>(null);
+  const [own, setOwn] = useState(defaultValue);
+  const current = value ?? own;
+  useLayoutEffect(() => {
+    if (select.current) select.current.value = current;
+  }, [submission, current]);
+  return (
+    <FormField label={label} htmlFor={id} error={error} hint={hint}>
+      <Select
+        ref={select}
+        id={id}
+        name={name}
+        value={current}
+        onChange={(event) => {
+          setOwn(event.target.value);
+          onChange?.(event.target.value);
+        }}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error || hint ? fieldHelpId(id) : undefined}
+      >
+        {children}
+      </Select>
+    </FormField>
   );
 }

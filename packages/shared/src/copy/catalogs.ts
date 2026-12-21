@@ -1,5 +1,11 @@
 // Spanish labels for every domain enum (D02). Typed as exhaustive records, so
 // adding a value to ./enums.ts without a label is a compile error.
+import {
+  configurationAxles,
+  kgToTons,
+  type AxleConfiguration,
+  type TruckChoice,
+} from '../axle-configurations';
 import type {
   CargoType,
   CompanyType,
@@ -144,6 +150,33 @@ export const vehicleKindLabels: Record<VehicleKind, string> = {
   rigid: 'Camión unitario',
   trailer: 'Remolque',
 };
+
+/** The question "Tipo de camión" of the unit form (N1). */
+export const truckChoiceLabels: Record<TruckChoice, string> = {
+  fifth_wheel: 'Quinta rueda (remolque)',
+  tractor: 'Tractocamión sin remolque',
+  torton: 'Tórton',
+  rabon: 'Rabón',
+  pickup_3_5t: 'Camioneta 3.5 t',
+  other: 'Otro camión',
+};
+
+/**
+ * "5 ejes (3 + 2) · hasta 46.5 t · T3-S2": the axles of the truck and of what
+ * it pulls. Short, so that a phone's select shows the weight too.
+ */
+export function axleConfigurationLabel(c: AxleConfiguration): string {
+  // The two configurations without a trailer that share their axles.
+  const tires: Record<string, number | undefined> = { 'C3-8': 8, 'C3-10': 10 };
+  const wheels = tires[c.code];
+  const detail = wheels
+    ? ` (${wheels} llantas)`
+    : c.trailerAxles
+      ? ` (${c.truckAxles} + ${c.trailerAxles})`
+      : '';
+  const name = wheels ? 'C3' : c.code;
+  return `${configurationAxles(c)} ejes${detail} · hasta ${kgToTons(c.maxGrossKg)} t · ${name}`;
+}
 
 export const unitTypeLabels: Record<UnitType, string> = {
   dry_van: 'Caja seca',

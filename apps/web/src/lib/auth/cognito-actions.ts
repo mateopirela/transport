@@ -26,6 +26,132 @@ import { completeCompanyPath } from './company';
 
 const notConfigured: FormState = { error: authErrors.notConfigured };
 
+// Account changes of a client employee (change password, change email). Both
+// re-authenticate with the current password first, so a stolen session alone
+// is not enough. The UI strings of this screen move to copy/client-team.ts.
+const accountCopy = {
+  wrongPassword: 'La contraseña actual no es correcta.',
+  needsCode: 'Tu cuenta pide un código adicional. Usa el cambio desde el inicio de sesión.',
+  invalidEmail: 'Escribe un correo válido.',
+  sameEmail: 'El correo nuevo es igual al actual.',
+  passwordChanged: 'Contraseña actualizada.',
+  emailCodeSent: 'Te enviamos un código al correo nuevo. Escríbelo para confirmar el cambio.',
+  emailChanged: 'Correo actualizado. Usa el correo nuevo la próxima vez que entres.',
+} as const;
+
+/** What the Cognito client offers for the signed-in account; absent methods degrade to "not configured". */
+interface AccountClient {
+  changePassword(accessToken: string, previous: string, proposed: string): Promise<void>;
+  requestEmailChange(accessToken: string, newEmail: string): Promise<void>;
+  confirmEmailChange(accessToken: string, newEmail: string, code: string): Promise<void>;
+}
+
+const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+type Reauth =
+  | { ok: true; accessToken: string; client: Partial<AccountClient> }
+  | { ok: false; state: FormState };
+
+/** Signs in again with the typed current email and password; returns the access token for the account call. */
+async function reauthenticate(entries: Record<string, string>): Promise<Reauth> {
+  const access = await cognitoAccess();
+  if (!access) return { ok: false, state: notConfigured };
+  const email = (entries.email ?? '').trim();
+  const currentPassword = entries.currentPassword ?? '';
+  if (!EMAIL_SHAPE.test(email) || currentPassword.length === 0) {
+    return {
+      ok: false,
+      state: { fieldErrors: { currentPassword: accountCopy.wrongPassword } },
+    };
+  }
+  const outcome = await signInWithCognito(email, currentPassword);
+  if (outcome.status === 'error') {
+    return {
+      ok: false,
+      state: { fieldErrors: { currentPassword: accountCopy.wrongPassword } },
+    };
+  }
+  if (outcome.status === 'totp_required') {
+    return { ok: false, state: { error: accountCopy.needsCode } };
+  }
+  const accessToken = (outcome.session as unknown as { accessToken?: string }).accessToken;
+  if (!accessToken) return { ok: false, state: notConfigured };
+  return { ok: true, accessToken, client: access.client as unknown as Partial<AccountClient> };
+}
+
+/** "Cambiar contraseña" (employee account): current email and password, then the new password. */
+export async function changeClientPassword(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const entries = formEntries(formData);
+  const password = newPasswordSchema.safeParse(entries);
+  if (!password.success) return invalidForm(password.error, entries);
+  const auth = await reauthenticate(entries);
+  if (!auth.ok) return auth.state;
+  if (!auth.client.changePassword) return notConfigured;
+  try {
+    await auth.client.changePassword(
+      auth.accessToken,
+      entries.currentPassword ?? '',
+      password.data.password,
+    );
+  } catch (error) {
+    return authFailureState(error as CognitoAuthError, entries);
+  }
+  return { message: accountCopy.passwordChanged };
+}
+
+/** "Cambiar correo", step 1: re-authenticate and send a code to the new email. */
+export async function requestClientEmailChange(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const entries = formEntries(formData);
+  const newEmail = (entries.newEmail ?? '').trim();
+  if (!EMAIL_SHAPE.test(newEmail)) {
+    return { fieldErrors: { newEmail: accountCopy.invalidEmail }, values: refillValues(entries) };
+  }
+  if (newEmail.toLowerCase() === (entries.email ?? '').trim().toLowerCase()) {
+    return { fieldErrors: { newEmail: accountCopy.sameEmail }, values: refillValues(entries) };
+  }
+  const auth = await reauthenticate(entries);
+  if (!auth.ok) return auth.state;
+  if (!auth.client.requestEmailChange) return notConfigured;
+  try {
+    await auth.client.requestEmailChange(auth.accessToken, newEmail);
+  } catch (error) {
+    return { error: authErrorMessage(error as CognitoAuthError) };
+  }
+  return { message: accountCopy.emailCodeSent };
+}
+
+/** "Cambiar correo", step 2: re-authenticate and confirm the code sent to the new email. */
+export async function confirmClientEmailChange(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const entries = formEntries(formData);
+  const code = phoneCodeSchema.safeParse(entries);
+  if (!code.success) return invalidForm(code.error, entries);
+  const newEmail = (entries.newEmail ?? '').trim();
+  if (!EMAIL_SHAPE.test(newEmail)) {
+    return { fieldErrors: { newEmail: accountCopy.invalidEmail }, values: refillValues(entries) };
+  }
+  const auth = await reauthenticate(entries);
+  if (!auth.ok) return auth.state;
+  if (!auth.client.confirmEmailChange) return notConfigured;
+  try {
+    await auth.client.confirmEmailChange(auth.accessToken, newEmail, code.data.code);
+  } catch (error) {
+    if ((error as CognitoAuthError).code === 'otp_expired') {
+      return { fieldErrors: { code: authCopy.emailCode.wrongCode } };
+    }
+    return { error: authErrorMessage(error as CognitoAuthError) };
+  }
+  return { message: accountCopy.emailChanged };
+}
+
 /** "Confirmar correo": the code of the sign-up email. */
 export async function confirmSignUpCode(_prev: FormState, formData: FormData): Promise<FormState> {
   const entries = formEntries(formData);

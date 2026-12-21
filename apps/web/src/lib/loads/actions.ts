@@ -54,8 +54,19 @@ export async function saveLoad(_prev: FormState, formData: FormData): Promise<Fo
   let publishFailed = false;
   if (formData.has('loadId')) {
     if (!loadId) return { error: loadsCopy.errors.notFound };
-    const { error } = await supabase.rpc('update_load', { p_load_id: loadId, p_load: payload });
+    // update_client_load applies the per-status editing rules and the
+    // publish_loads permission. A major change after the quote is accepted
+    // becomes a change request for Transport instead of an in-place edit.
+    const { data, error } = await supabase.rpc('update_client_load', {
+      p_load_id: loadId,
+      p_load: payload,
+    });
     if (error) return failed(error);
+    const result = data as { status?: string } | null;
+    if (result && typeof result === 'object' && result.status === 'review') {
+      revalidatePath(paths.shipper, 'layout');
+      redirect(`${loadPath(loadId)}?aviso=cambio-en-revision`);
+    }
   } else {
     const { data, error } = await supabase.rpc('create_load', { p_load: payload });
     if (error) return failed(error);
@@ -125,6 +136,8 @@ export async function sendDraftToPlatform(
 /**
  * Approves the price Transport quoted for a brokered load (I6): the one the
  * client saw, so a price changed meanwhile is refused and shown again.
+ * The RPC checks the accept_quotes permission of the team member; a missing
+ * permission comes back as an error mapped by loadErrorMessage.
  */
 export async function approveBrokeredQuote(
   _prev: FormState,

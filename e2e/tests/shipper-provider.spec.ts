@@ -11,6 +11,8 @@ import { SAMPLE_PDF, signInOnWeb } from '../support/web';
 // an id), opens it through the logged 60-second signed URL and gives
 // Transportes Regios the provider approval; Jorge, its Gerente, sees the
 // approval and the view in the log. Demo data: supabase/seed.sql.
+// The shipper never negotiates with carriers (final flow): this spec only
+// covers read access to the trip documents and the provider approval.
 
 const c = sharedDocumentsCopy;
 const CONSTANCIA = 'Constancia de situación fiscal';

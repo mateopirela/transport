@@ -1,10 +1,11 @@
-// Spanish copy of the shipper's offers inbox, negotiation, chat and
-// notifications inbox (B14).
+// Spanish copy of the offers inbox, negotiation, chat and notifications inbox.
+// Negotiation is a Logística <-> carrier flow: shippers no longer negotiate
+// with carriers directly, so shipper-only strings were removed.
 
 export const offersCopy = {
   board: {
     title: 'Ofertas',
-    description: 'Compara las ofertas de los transportistas y responde a cada una.',
+    description: 'Compara las ofertas de los transportistas y negocia cada una.',
     empty: 'Todavía no hay ofertas para esta carga.',
     emptyDraft: 'Publica la carga para empezar a recibir ofertas.',
     live: 'Se actualiza en tiempo real.',
@@ -34,18 +35,7 @@ export const offersCopy = {
     suspended: 'Suspendido',
     correction_requested: 'En revisión',
   },
-  negotiation: {
-    back: 'Volver a la carga',
-    title: (carrier: string) => `Negociación con ${carrier}`,
-    history: 'Historial de ofertas',
-    proposedPrice: (price: string) => `Tu precio propuesto: ${price}`,
-    side: { shipper: 'Tú', carrier: 'Transportista' },
-    conditions: 'Condiciones',
-    reason: 'Motivo',
-    otherOfferAccepted: 'Aceptaste otra oferta para esta carga.',
-    closed: 'La negociación está cerrada.',
-    contracted: 'Contrataste esta oferta. El transportista asignará unidad y operador.',
-  },
+
   /**
    * Fixed `status_reason` values the negotiation RPCs and crons write (B05,
    * B09); anything else is a reason a person typed when rejecting.
@@ -79,7 +69,7 @@ export const offersCopy = {
     notFound: 'No encontramos esta oferta.',
     notPending: 'La oferta ya fue respondida. Actualizamos la lista.',
     loadClosed: 'La carga ya no admite cambios en sus ofertas.',
-    pickupEnded: 'La ventana de recolección ya terminó. Edita las fechas de la carga.',
+    pickupEnded: 'La ventana de recolección ya terminó.',
     /** G5: the offer's unit is pending release. */
     unitPendingRelease:
       'La unidad de esta oferta espera ser liberada (su viaje anterior se canceló en camino). Pide al transportista una oferta nueva.',

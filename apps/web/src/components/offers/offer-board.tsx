@@ -1,7 +1,6 @@
 import {
   clientListsCopy,
   formatDateTime,
-  formatMoney,
   offersCopy,
   offerStatusLabels,
   unitTypeLabels,
@@ -10,18 +9,13 @@ import {
   type VerificationStatus,
 } from '@transport/shared';
 import { Check, CircleAlert } from 'lucide-react';
-import Link from 'next/link';
 
 import { ProviderBadge } from '@/components/shared-documents/provider-status';
-import { buttonVariants } from '@/components/ui/button';
 import { Money } from '@/components/ui/money';
 import { Pill } from '@/components/ui/pill';
 import { formatDelta, type BoardRow, type BoardVehicle } from '@/lib/offers/board';
-import { negotiationPath } from '@/lib/routing';
 import { negotiationTone, verificationTone } from '@/lib/status-tones';
 import { cn } from '@/lib/utils';
-
-import { OfferResponse } from './offer-response';
 
 const c = offersCopy.board;
 const number = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 2 });
@@ -69,24 +63,26 @@ export function negotiationLabel(row: BoardRow): string {
 }
 
 /**
- * The offers of a load (§1.5): one card per carrier with its offer against
- * the proposed price, its unit, its verification and its provider status with
- * the shipper (G6). An offer waiting for the client carries its buttons
- * (accept, counter, reject); the first of them, the cheapest (the board
- * puts it first), has the screen's filled primary. Every card opens the
- * negotiation and its chat.
+ * The offers of a load: one read-only card per carrier with its offer against
+ * the proposed price, its unit, its verification and its provider status.
+ * Carrier offers are only for Logística: shippers no longer negotiate with
+ * carriers, so for any other viewer (the default) nothing is rendered and
+ * no response or negotiation actions are offered.
  */
 export function OfferBoard({
-  loadId,
   rows,
   providerStates = {},
+  viewer = 'client',
 }: {
-  loadId: string;
+  /** Kept for existing callers; the board no longer links to negotiations. */
+  loadId?: string;
   rows: readonly BoardRow[];
   /** Provider status by carrier company id; missing = pending. */
   providerStates?: Readonly<Record<string, ProviderState>>;
+  /** Only `logistics` sees carrier offers. */
+  viewer?: 'client' | 'logistics';
 }) {
-  const first = rows.find((row) => row.state === 'respond')?.negotiationId;
+  if (viewer !== 'logistics') return null;
   return (
     <ul className="space-y-3">
       {rows.map((row) => (
@@ -133,23 +129,6 @@ export function OfferBoard({
                   {c.unread(row.unreadMessages)}
                 </span>
               )}
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {row.state === 'respond' && (
-                <OfferResponse
-                  offerId={row.latest.id}
-                  amount={formatMoney(row.latest.amount_cents)}
-                  carrier={row.carrierName}
-                  conditions={row.latest.conditions}
-                  primary={row.negotiationId === first}
-                />
-              )}
-              <Link
-                href={negotiationPath(loadId, row.negotiationId)}
-                className={buttonVariants({ variant: 'plain' })}
-              >
-                {c.open}
-              </Link>
             </div>
           </div>
         </li>

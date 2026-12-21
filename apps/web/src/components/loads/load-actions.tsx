@@ -12,9 +12,20 @@ import { cancelLoad, publishLoad } from '@/lib/loads/actions';
 
 const c = loadsCopy.actions;
 
-/** Publishes a draft: the primary of a draft's screen. */
-export function PublishLoadButton({ loadId }: { loadId: string }) {
+/**
+ * Publishes a draft: the primary of a draft's screen. `allowed` is false when
+ * the member lacks the `publish_loads` permission or the load is not a draft;
+ * the button is then not rendered (the RPC enforces the rule anyway).
+ */
+export function PublishLoadButton({
+  loadId,
+  allowed = true,
+}: {
+  loadId: string;
+  allowed?: boolean;
+}) {
   const [state, action, pending] = useActionState(publishLoad, {});
+  if (!allowed) return null;
   return (
     <form action={action} className="space-y-2">
       {state.error && <Notice tone="error">{state.error}</Notice>}
@@ -30,9 +41,17 @@ export function PublishLoadButton({ loadId }: { loadId: string }) {
  * Cancels a load (§1.5: what cannot be undone asks first): the button opens a
  * dialog that says what happens to the offers, with an optional reason.
  */
-export function CancelLoadForm({ loadId }: { loadId: string }) {
+export function CancelLoadForm({
+  loadId,
+  allowed = true,
+}: {
+  loadId: string;
+  /** False when the member lacks permission or the load state is not cancellable. */
+  allowed?: boolean;
+}) {
   const [state, action, pending] = useActionState(cancelLoad, {});
   const reasonError = state.fieldErrors?.reason;
+  if (!allowed) return null;
   return (
     <ConfirmDialog
       trigger={

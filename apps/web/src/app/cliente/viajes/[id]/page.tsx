@@ -23,6 +23,8 @@ import { notFound } from 'next/navigation';
 
 import { Notice } from '@/components/auth-forms';
 import { ChatPanel } from '@/components/chat/chat-panel';
+import { LoadChangeRequest } from '@/components/client/load-change-request';
+import { TripRatingForm } from '@/components/client/trip-rating-form';
 import { VerificationBadge } from '@/components/offers/offer-board';
 import { PageSection } from '@/components/page-section';
 import { ShareDialog } from '@/components/share/share-dialog';
@@ -47,6 +49,7 @@ import { Pill } from '@/components/ui/pill';
 import { Steps } from '@/components/ui/steps';
 import { groupRow } from '@/components/ui/variants';
 import { getChat } from '@/lib/chat/queries';
+import { requireClientPermission } from '@/lib/client/access';
 import { tripProgress } from '@/lib/client/trip-progress';
 import { ownSiteDwells, tripEndEstimate } from '@/lib/dwell';
 import { shipperContext } from '@/lib/loads/queries';
@@ -93,6 +96,8 @@ function EmptyLine({ children }: { children: React.ReactNode }) {
  */
 export default async function TripPage({ params }: PageProps<'/cliente/viajes/[id]'>) {
   const { id } = await params;
+  // Employees without the review_trips permission cannot see the trip.
+  await requireClientPermission('review_trips');
   const { supabase, companyId } = await shipperContext(tripPath(id));
   const data = await getCompanyTrip(supabase, companyId, id);
   const viewer = await getViewer();
@@ -111,6 +116,14 @@ export default async function TripPage({ params }: PageProps<'/cliente/viajes/[i
     ownSiteDwells(supabase, load),
   ]);
   const decision = decisions.get(trip.carrier_company_id) ?? null;
+
+  // Changes to the load that Logística authorized after the quote was accepted.
+  const { data: authorizedChanges } = await supabase
+    .from('load_change_requests')
+    .select('id, status, changes, decided_at')
+    .eq('load_id', trip.load_id)
+    .eq('status', 'approved')
+    .order('decided_at', { ascending: false });
 
   const now = new Date();
   // The tracking can be shared with anyone, read-only, unless the trip is
@@ -169,6 +182,11 @@ export default async function TripPage({ params }: PageProps<'/cliente/viajes/[i
           {d.cancelled(cancellation)}
         </Notice>
       )}
+      {authorizedChanges && authorizedChanges.length > 0 && (
+        <div className="mb-8">
+          <LoadChangeRequest requests={authorizedChanges} />
+        </div>
+      )}
 
       <DetailLayout
         rail={
@@ -177,6 +195,8 @@ export default async function TripPage({ params }: PageProps<'/cliente/viajes/[i
             {trip.status === 'delivered' && (
               <ConfirmDeliveryForm tripId={trip.id} clientEventId={randomUUID()} />
             )}
+            {/* Ratings exist only for completed trips (one per trip). */}
+            {trip.status === 'closed' && <TripRatingForm tripId={trip.id} />}
             <DetailRail>
               <RailSection label={tripProgressCopy.label}>
                 <Steps label={tripProgressCopy.label} steps={tripProgress(trip.status)} />

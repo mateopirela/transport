@@ -1,4 +1,9 @@
-import { brokeredCopy, isDirectPublishingClosedError, loadsCopy } from '@transport/shared';
+import {
+  brokeredCopy,
+  clientTeamCopy,
+  isDirectPublishingClosedError,
+  loadsCopy,
+} from '@transport/shared';
 
 type PostgrestLikeError =
   { code?: string | null; message?: string | null; details?: string | null } | null | undefined;
@@ -15,6 +20,9 @@ export function loadErrorMessage(error: PostgrestLikeError): string {
     case '42501':
       if (message.startsWith('company is not approved')) return e.notApproved;
       if (message.startsWith('load not found')) return e.notFound;
+      // Client team (permission re-checked inside the RPCs).
+      if (message.startsWith('missing client permission'))
+        return clientTeamCopy.amendment.errors.missingPermission;
       return e.generic;
     case '55000':
       // W2 (D39-E1): every load goes through Logística.
@@ -26,6 +34,12 @@ export function loadErrorMessage(error: PostgrestLikeError): string {
       if (message.startsWith('there is no quote to approve')) return brokeredCopy.errors.noQuote;
       if (message.startsWith('there is no quote to reject'))
         return brokeredCopy.errors.notRejectable;
+      // Load amendments: major changes need Logística review; some statuses
+      // do not allow editing at all.
+      if (message.startsWith('the change requires review'))
+        return clientTeamCopy.amendment.errors.requiresReview;
+      if (message.startsWith('the load cannot be edited'))
+        return clientTeamCopy.amendment.errors.notEditable;
       if (message.startsWith('a brokered load')) return brokeredCopy.errors.notEditable;
       return e.invalidStatus;
     case '22023':

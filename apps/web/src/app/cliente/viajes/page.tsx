@@ -9,6 +9,7 @@ import { Empty } from '@/components/ui/empty';
 import { PageHeader } from '@/components/ui/page-header';
 import { Segmented } from '@/components/ui/segmented';
 import { Table, TableCell, TableRow } from '@/components/ui/table';
+import { requireClientPermission } from '@/lib/client/access';
 import { shipperContext } from '@/lib/loads/queries';
 import { parsePage, withParams } from '@/lib/pagination';
 import { paths, tripPath } from '@/lib/routing';
@@ -31,8 +32,10 @@ const TABS: { value: TripsView; label: string; href: string }[] = [
 /**
  * The shipper's trips: active ones and the history (B15), as a table (V3):
  * the route (the way into the trip), the carrier, the pickup and the status.
+ * Requires the `review_trips` permission of the company member.
  */
 export default async function TripsPage({ searchParams }: PageProps<'/cliente/viajes'>) {
+  await requireClientPermission('review_trips');
   const { supabase, companyId } = await shipperContext(paths.shipperTrips);
   const params = await searchParams;
   const view = parseTripsView(params.vista);

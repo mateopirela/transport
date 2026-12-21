@@ -6,7 +6,6 @@ import {
   clientTripsCopy,
   loadsCopy,
   notificationContent,
-  offersCopy,
   onboardingCopy,
   onboardingStepsCopy,
   shellCopy,
@@ -16,11 +15,9 @@ import {
 
 import {
   assignTrip,
-  counterOffer,
   directPublishing,
   findTrip,
   makeOffer,
-  pendingShipperOffer,
   recordTripEvent,
   signInAs,
 } from '../support/actors';
@@ -37,14 +34,15 @@ import {
 } from '../support/web';
 
 // Web journey of a new shipper (B26): sign-up → verification → publish →
-// negotiate → accept → follow the trip. The carrier and its operator answer
-// through the RPCs of the mobile app (support/actors.ts). It publishes the load
-// directly, which the admin has to open (W2, D39-E1; the path by default, every
-// load through Logística, is logistics.spec.ts).
+// Logística negotiates with the carrier → follow the trip. The shipper never
+// negotiates with carriers: Logística handles the offers and the shipper only
+// follows its trip. The carrier and its operator answer through the RPCs of the
+// mobile app (support/actors.ts). It publishes the load directly, which the
+// admin has to open (W2, D39-E1; the path by default, every load through
+// Logística, is logistics.spec.ts).
 
 const f = authCopy.fields;
 const lf = loadsCopy.form;
-const actions = offersCopy.actions;
 
 const run = Date.now();
 const shipper = {
@@ -184,37 +182,30 @@ test('a new shipper signs up, gets verified, contracts a carrier and follows the
     await page.getByRole('button', { name: lf.publish }).click();
     await expect(page).toHaveURL(/\/cliente\/cargas\/[0-9a-f-]{36}$/u);
     loadId = page.url().split('/').at(-1) ?? '';
-    await expect(page.getByText(offersCopy.board.empty)).toBeVisible();
   });
 
   const jorge = await signInAs('jorge');
 
-  await test.step('negotiate with the carrier', async () => {
+  await test.step('the carrier offers and Logística accepts it', async () => {
     await makeOffer(jorge, {
       loadId,
-      amountCents: 4_000_000,
+      amountCents: 3_850_000,
       vehicleId: ids.reefer,
       conditions: 'Caja refrigerada a 4 °C.',
     });
+
+    // The shipper has no direct negotiation with the carrier: it sees neither
+    // its offers nor a link to a negotiation.
     await page.reload();
-    await page.getByRole('link', { name: offersCopy.board.open }).click();
-    // The page heading (the same text can also appear in notifications).
-    await expect(
-      page.getByRole('heading', { name: offersCopy.negotiation.title(carrierName) }),
-    ).toBeVisible();
+    await expect(page.getByText(carrierName)).toHaveCount(0);
+    await expect(page.locator('a[href*="/negociaciones/"]')).toHaveCount(0);
 
-    await page.getByText(actions.counter, { exact: true }).click();
-    await page.getByLabel(actions.counterAmount).fill('37000');
-    await page.getByRole('button', { name: actions.counterSubmit }).click();
-    // With its counteroffer pending, the shipper has nothing to answer.
-    await expect(page.getByText(actions.counter, { exact: true })).toHaveCount(0);
-
-    await counterOffer(jorge, await pendingShipperOffer(jorge, loadId), 3_850_000);
-  });
-
-  await test.step('accept the carrier counteroffer', async () => {
-    await page.reload();
-    await acceptPendingOffer(page);
+    const logisticsContext = await browser.newContext();
+    const logistics = await logisticsContext.newPage();
+    await signInOnWeb(logistics, 'logistics');
+    await logistics.goto(`/logistica/cargas/${loadId}`);
+    await acceptPendingOffer(logistics);
+    await logisticsContext.close();
   });
 
   await test.step('the carrier assigns the trip and the operator departs', async () => {

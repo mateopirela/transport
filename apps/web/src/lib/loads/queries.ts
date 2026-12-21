@@ -135,3 +135,27 @@ export async function getCompanyLoad(
   if (error) throw new Error(`Load query failed: ${error.message}`);
   return data as unknown as ClientLoad | null;
 }
+
+/** A request to change a contracted load, as the client reads it. */
+export type LoadChangeRequest = Tables<'load_change_requests'>;
+
+/**
+ * The change requests of one load, newest first. A major change to a load
+ * that is already contracted goes to Transport for review instead of being
+ * saved directly; RLS limits the rows to the client's own company.
+ */
+export async function listLoadChangeRequests(
+  supabase: Supabase,
+  loadId: string,
+): Promise<LoadChangeRequest[]> {
+  // A malformed id from the URL has no requests, it is not a database error.
+  if (!uuidField.safeParse(loadId).success) return [];
+  const { data, error } = await supabase
+    .from('load_change_requests')
+    .select('*')
+    .eq('load_id', loadId)
+    .order('created_at', { ascending: false })
+    .order('id');
+  if (error) throw new Error(`Load change requests query failed: ${error.message}`);
+  return data ?? [];
+}

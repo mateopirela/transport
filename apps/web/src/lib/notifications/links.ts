@@ -22,7 +22,6 @@ import {
   logisticsDirectoryCompanyPath,
   logisticsLoadPath,
   logisticsTripPath,
-  negotiationPath,
   paths,
   tripPath,
   type WebArea,
@@ -190,10 +189,10 @@ export function notificationHref(
   switch (type) {
     case 'offer_received':
     case 'counter_offer_received':
-    case 'offer_accepted': {
-      if (loadId && negotiationId) return negotiationPath(loadId, negotiationId);
+    case 'offer_accepted':
+      // The client no longer negotiates with carriers: old negotiation
+      // notifications lead to the load.
       return loadId && loadPath(loadId);
-    }
     // Trip tracking (B15); older notifications without a trip id, to the load.
     case 'trip_assigned':
     case 'trip_status_changed': {
@@ -201,13 +200,12 @@ export function notificationHref(
       if (tripId) return tripPath(tripId);
       return loadId && loadPath(loadId);
     }
-    // A message of the chat with the carrier: the trip or the negotiation.
+    // A message of the chat with the carrier: the trip, or the load for old
+    // negotiation messages (the direct negotiation screen no longer exists).
     case 'chat_message': {
       const target = chatMessageTarget(data);
       if (!target) return null;
-      return target.kind === 'trip'
-        ? tripPath(target.tripId)
-        : negotiationPath(target.loadId, target.negotiationId);
+      return target.kind === 'trip' ? tripPath(target.tripId) : loadPath(target.loadId);
     }
     // G6: the carrier's documents shared on the trip, or a document of it.
     // I1: the trip, where the shipper uploads the policy of the trip.

@@ -8,13 +8,14 @@ const LOAD = '00000000-0000-4000-8000-000000000001';
 const NEGOTIATION = '00000000-0000-4000-8000-000000000002';
 
 describe('notificationHref', () => {
-  it('opens the negotiation of an offer', () => {
+  it('redirects the old direct-negotiation links of the shipper to the load', () => {
     for (const type of ['offer_received', 'counter_offer_received', 'offer_accepted'] as const) {
-      expect(notificationHref(type, { loadId: LOAD, negotiationId: NEGOTIATION })).toBe(
-        `/cliente/cargas/${LOAD}/negociaciones/${NEGOTIATION}`,
-      );
+      const href = notificationHref(type, { loadId: LOAD, negotiationId: NEGOTIATION });
+      expect(href).toBe(`/cliente/cargas/${LOAD}`);
+      expect(href).not.toContain('negociaciones');
     }
     expect(notificationHref('offer_received', { loadId: LOAD })).toBe(`/cliente/cargas/${LOAD}`);
+    expect(notificationHref('offer_received', { negotiationId: NEGOTIATION })).toBeNull();
   });
 
   it('opens the trip, or its load when the trip id is missing', () => {
@@ -78,9 +79,8 @@ describe('notificationHref', () => {
     expect(notificationHref('chat_message', trip, 'transportista')).toBe(
       `/transportista/viajes/${NEGOTIATION}?chat=cliente`,
     );
-    expect(notificationHref('chat_message', negotiation)).toBe(
-      `/cliente/cargas/${LOAD}/negociaciones/${NEGOTIATION}`,
-    );
+    // The shipper no longer has a negotiation screen: it lands on the load.
+    expect(notificationHref('chat_message', negotiation)).toBe(`/cliente/cargas/${LOAD}`);
     expect(notificationHref('chat_message', negotiation, 'transportista')).toBe(
       `/transportista/negociaciones/${NEGOTIATION}`,
     );
@@ -90,7 +90,6 @@ describe('notificationHref', () => {
       carrierWeb: notificationHref('chat_message', trip, 'transportista'),
     });
     expect(chatMessageRoutes(negotiation)).toMatchObject({
-      shipperWeb: notificationHref('chat_message', negotiation),
       carrierWeb: notificationHref('chat_message', negotiation, 'transportista'),
     });
     expect(notificationHref('chat_message', { kind: 'trip', tripId: '../x' })).toBeNull();

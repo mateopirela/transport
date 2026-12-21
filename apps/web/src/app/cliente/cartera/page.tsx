@@ -16,6 +16,7 @@ import { Money } from '@/components/ui/money';
 import { Notice } from '@/components/ui/notice';
 import { PageHeader } from '@/components/ui/page-header';
 import { Table, TableCell, TableRow } from '@/components/ui/table';
+import { requireClientPermission } from '@/lib/client/access';
 import { loadFreightInvoices } from '@/lib/freight/invoices';
 import { loadShipperFreight } from '@/lib/freight/queries';
 import { shipperContext } from '@/lib/loads/queries';
@@ -35,6 +36,7 @@ export const metadata: Metadata = { title: c.title };
  * direction) and downloaded signed.
  */
 export default async function PortfolioPage() {
+  await requireClientPermission('view_payments');
   const { supabase, companyId } = await shipperContext(paths.shipperPortfolio);
   const [rows, invoices, company] = await Promise.all([
     loadShipperFreight(supabase),

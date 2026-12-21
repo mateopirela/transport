@@ -1,5 +1,6 @@
 import {
   authCopy,
+  clientTeamCopy,
   formatDateTime,
   invitationTokenField,
   logisticsCopy,
@@ -17,6 +18,7 @@ import {
   LinkCompanyForm,
   LogisticsEmployeeSignUpForm,
 } from '@/components/auth-forms';
+import { ClientEmployeeRedeemForm } from '@/components/client/team-forms';
 import { RedeemForm } from '@/components/invitation-forms';
 import { buttonVariants } from '@/components/ui/button';
 import { Notice } from '@/components/ui/notice';
@@ -99,6 +101,29 @@ export default async function InvitationPage({ params }: PageProps<'/invitacion/
           <Notice tone="info">{e.wrongAccount}</Notice>
         ) : (
           <LogisticsEmployeeSignUpForm token={parsed.data} name={preview.invitee_name} />
+        )}
+      </AuthCard>
+    );
+  }
+
+  if (preview.kind === 'client_employee') {
+    // An employee of a client company: the link names the inviting company and
+    // asks only for email and password. Expired and revoked links never get
+    // here: the preview returns nothing for them, so they show the generic
+    // invalid-link screen above.
+    const e = clientTeamCopy.employeeInvitation;
+    const viewer = await getViewer();
+    return (
+      <AuthCard
+        title={c.title}
+        description={e.description(preview.company_legal_name)}
+        footer={viewer ? <SignOutButton variant="link" /> : undefined}
+      >
+        {details}
+        {viewer ? (
+          <Notice tone="info">{e.wrongAccount}</Notice>
+        ) : (
+          <ClientEmployeeRedeemForm token={parsed.data} />
         )}
       </AuthCard>
     );

@@ -42,6 +42,33 @@ describe('redeemInvitation', () => {
     expect(invoke).not.toHaveBeenCalled();
   });
 
+  it('redeems a client employee invitation with only the token and the password', async () => {
+    const send = stubFetch(() => Response.json({ kind: 'client_employee', email: 'ana@empresa.mx' }));
+    expect(await redeemInvitation(body)).toEqual({
+      ok: true,
+      kind: 'client_employee',
+      email: 'ana@empresa.mx',
+    });
+    const [, init] = send.mock.calls[0] ?? [];
+    expect(JSON.parse(String(init?.body))).toEqual(body);
+    expect(new Headers(init?.headers).get('authorization')).toBeNull();
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('redeems a client employee invitation through the Edge Function of Supabase', async () => {
+    server.backend = { backend: 'supabase' };
+    const send = stubFetch(() => Response.json({}));
+    invoke.mockResolvedValue({ data: { kind: 'client_employee' }, error: null });
+    expect(await redeemInvitation(body)).toEqual({ ok: true, kind: 'client_employee' });
+    expect(invoke).toHaveBeenCalledWith('redeem-invitation', { body });
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('treats an expired or revoked client invitation as invalid without leaking the reason', async () => {
+    stubFetch(() => Response.json({ error: 'invalid_invitation' }, { status: 404 }));
+    expect(await redeemInvitation(body)).toEqual({ ok: false, error: 'invalid' });
+  });
+
   it.each([
     ['invalid_invitation', 404, 'invalid'],
     ['phone_taken', 409, 'phoneTaken'],

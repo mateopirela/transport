@@ -16,6 +16,11 @@ export type RedeemOutcome =
 /** Codes of the function's JSON answers (handler.ts) mapped to copy keys. */
 const ERRORS: Record<string, RedeemErrorKey> = {
   invalid_invitation: 'invalid',
+  // Client employee invitations: an expired, revoked or already used link
+  // reads the same as an invalid one (no detail leaks to the visitor).
+  invitation_expired: 'invalid',
+  invitation_revoked: 'invalid',
+  invitation_used: 'invalid',
   phone_taken: 'phoneTaken',
   redeem_in_progress: 'inProgress',
   password_rejected: 'passwordRejected',
@@ -52,4 +57,24 @@ export async function redeemInvitation(body: {
   );
   if (error || !data) return { ok: false, error: await errorKey(error) };
   return { ok: true, kind: data.kind, ...(data.email ? { email: data.email } : {}) };
+}
+
+/**
+ * Redeems the invitation of a client company employee. Only the email and the
+ * password travel (plus the accepted terms version): the function links the
+ * new account to the company that invited them, from the token alone, so the
+ * browser cannot choose a company, name or phone.
+ */
+export async function redeemClientEmployeeInvitation(body: {
+  token: string;
+  email: string;
+  password: string;
+  termsVersion?: string;
+}): Promise<RedeemOutcome> {
+  return redeemInvitation({
+    token: body.token,
+    email: body.email,
+    password: body.password,
+    ...(body.termsVersion ? { termsVersion: body.termsVersion } : {}),
+  });
 }

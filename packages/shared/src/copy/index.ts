@@ -20,6 +20,7 @@ export * from './cognito-email';
 export * from './app-version';
 export * from './direct-publishing';
 export * from './dwell';
+export * from './client-team';
 export * from './client-trips';
 export * from './client-web';
 export * from './document-authenticity';

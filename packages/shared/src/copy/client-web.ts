@@ -1,7 +1,12 @@
 // Spanish copy of the client's web in "Fulmis" (V3, docs/plan-fulmis.md §2):
 // the dashboard of the start page, the tables of the lists and the pieces of
 // the detail pages that are new. The rest of the client's text stays where it
-// was (loads.ts, client-trips.ts, negotiation.ts, freight.ts).
+// was (loads.ts, client-trips.ts, freight.ts).
+//
+// The client no longer negotiates with carriers. The final flow is: the client
+// creates the load, Logística quotes it, the client accepts, Logística offers
+// it to carriers, the carriers bid, Logística negotiates, the coordinator
+// assigns and the client follows the trip.
 
 const plural = (count: number, one: string, many: string) =>
   count === 1 ? `1 ${one}` : `${count} ${many}`;
@@ -12,14 +17,14 @@ export const clientHomeCopy = {
   /** What the row of indicators is, for a screen reader. */
   summary: 'Resumen',
   kpis: {
-    offers: 'Ofertas por revisar',
-    offersHint: (loads: number) =>
+    quotes: 'Cotizaciones por aceptar',
+    quotesHint: (loads: number) =>
       loads === 0 ? 'Ninguna espera tu respuesta' : `En ${plural(loads, 'carga', 'cargas')}`,
-    published: 'Cargas publicadas',
+    published: 'Cargas en proceso',
     publishedHint: (total: number, waiting: number) => {
-      if (total === 0) return 'Ninguna en el mercado';
-      if (waiting === 0) return 'Todas tienen ofertas';
-      return `${plural(waiting, 'espera', 'esperan')} ofertas`;
+      if (total === 0) return 'Ninguna en proceso';
+      if (waiting === 0) return 'Logística las está atendiendo';
+      return `${plural(waiting, 'espera', 'esperan')} la cotización de Logística`;
     },
     trips: 'Viajes en curso',
     tripsHint: (toConfirm: number) =>
@@ -33,18 +38,13 @@ export const clientHomeCopy = {
   attention: {
     title: 'Requiere tu atención',
     empty: 'Nada espera tu respuesta.',
-    emptyHelp:
-      'Aquí aparecen las ofertas nuevas, los precios por aprobar y las entregas por confirmar.',
+    emptyHelp: 'Aquí aparecen las cotizaciones por aceptar y las entregas por confirmar.',
     more: (count: number) => `Y ${plural(count, 'pendiente más', 'pendientes más')}.`,
-    offer: {
-      tag: 'Oferta nueva',
-      detail: (carrier: string, amount: string) => `${carrier} ofrece ${amount}`,
-      action: 'Revisar oferta',
-    },
     quote: {
-      tag: 'Precio listo',
-      detail: (amount: string) => `Tu precio: ${amount}. Apruébalo para publicarla.`,
-      action: 'Revisar precio',
+      tag: 'Cotización lista',
+      detail: (amount: string) =>
+        `Logística cotizó tu carga en ${amount}. Acéptala para que la pongan en marcha.`,
+      action: 'Revisar cotización',
     },
     delivery: {
       tag: 'Por confirmar',
@@ -66,12 +66,12 @@ export const clientHomeCopy = {
     title: 'Cargas activas',
     seeAll: 'Ver todas',
     empty: 'No tienes cargas activas.',
-    emptyHelp: 'Registra una carga y aquí verás su estado y sus ofertas.',
+    emptyHelp: 'Registra una carga y aquí verás su estado y su cotización.',
   },
   currentTrip: {
     title: 'Viaje en curso',
     none: 'Ningún viaje en camino.',
-    noneHelp: 'Cuando aceptes una oferta, aquí verás el avance del viaje.',
+    noneHelp: 'Cuando aceptes la cotización y se asigne el transporte, aquí verás el avance.',
     open: 'Ver viaje',
     seeAll: 'Ver viajes',
   },
@@ -98,30 +98,13 @@ export const clientListsCopy = {
     emptyHelp: 'Registra tu primera carga y aquí seguirás su precio y su viaje.',
     emptyFiltered: 'No hay cargas con este estado.',
     seeAll: 'Ver todas',
-    price: 'Precio',
+    price: 'Cotización',
   },
   trips: {
-    emptyHelp: 'Cuando aceptes una oferta, el viaje aparece aquí con su avance.',
+    emptyHelp: 'Cuando aceptes la cotización y se asigne el transporte, el viaje aparece aquí.',
   },
   load: {
     details: 'Detalles de la carga',
-  },
-  offer: {
-    /** The amount of an offer against the client's price: "+$2,000 contra tu precio". */
-    delta: (delta: string) => `${delta} contra tu precio`,
-    /** A carrier's offer that waits for the client's answer. */
-    respond: 'Por responder',
-    counterTitle: 'Haz tu contraoferta',
-    counterHelp: (amount: string, carrier: string) =>
-      `${carrier} ofrece ${amount}. Propón otro monto; la negociación sigue en el chat.`,
-    rejectTitle: '¿Rechazar esta oferta?',
-    rejectHelp: (carrier: string) =>
-      `${carrier} verá que rechazaste su oferta. No se puede deshacer.`,
-  },
-  negotiation: {
-    latest: 'Última oferta',
-    yourPrice: 'Tu precio propuesto',
-    unit: 'Unidad propuesta',
   },
   trip: {
     assignment: 'Asignación',
@@ -129,5 +112,30 @@ export const clientListsCopy = {
   loadForm: {
     /** The index of the form's steps, beside it. */
     steps: 'Pasos',
+  },
+} as const;
+
+/** The final flow as the client sees it: Logística quotes, the client accepts, the client follows. */
+export const clientFlowCopy = {
+  title: 'Cómo funciona',
+  steps: {
+    create: 'Registras tu carga',
+    quote: 'Logística te envía la cotización',
+    accept: 'Aceptas la cotización',
+    assign: 'Logística asigna el transporte',
+    follow: 'Sigues tu viaje hasta la entrega',
+  },
+  quote: {
+    title: 'Cotización de Logística',
+    waiting: 'Logística está preparando tu cotización.',
+    ready: (amount: string) => `Logística cotizó tu carga en ${amount}.`,
+    accept: 'Aceptar cotización',
+    accepted: 'Aceptaste la cotización. Logística se encarga del transporte.',
+    noPermission: 'No tienes permiso para aceptar cotizaciones.',
+  },
+  follow: {
+    title: 'Sigue tu viaje',
+    help: 'Logística asigna al transportista; tú ves aquí el avance hasta la entrega.',
+    open: 'Seguir viaje',
   },
 } as const;

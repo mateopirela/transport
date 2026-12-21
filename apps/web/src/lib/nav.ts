@@ -19,6 +19,34 @@ export interface NavItem {
   match?: string;
 }
 
+/** Permissions that gate a section of the client area's top bar. */
+export type ClientNavPermission = 'review_trips' | 'view_payments' | 'manage_team';
+
+/** A section of the client's top bar, shown only when `permission` (if any) is held. */
+export interface ClientNavItem extends NavItem {
+  permission?: ClientNavPermission;
+}
+
+/**
+ * Sections of the client's top bar. There is no direct negotiation with
+ * carriers: Logística quotes, the client accepts and then follows the trip.
+ */
+export const CLIENT_NAV_ITEMS: readonly ClientNavItem[] = [
+  { href: '/cliente' },
+  { href: '/cliente/cargas' },
+  { href: '/cliente/viajes', permission: 'review_trips' },
+  { href: '/cliente/cartera', permission: 'view_payments' },
+  { href: '/cliente/equipo', permission: 'manage_team' },
+];
+
+/** The client's sections the member can see, given their granted permissions. */
+export function clientNavItems(permissions: Iterable<string>): NavItem[] {
+  const granted = new Set(permissions);
+  return CLIENT_NAV_ITEMS.filter((item) => !item.permission || granted.has(item.permission)).map(
+    ({ href, match }) => (match === undefined ? { href } : { href, match }),
+  );
+}
+
 function isUnder(pathname: string, base: string): boolean {
   return pathname === base || pathname.startsWith(`${base}/`);
 }

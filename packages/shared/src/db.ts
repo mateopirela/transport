@@ -5891,6 +5891,7 @@ export interface Database {
       logistics_delete_budget: { Args: { p_kind: string; p_month: string }; Returns: undefined };
       logistics_delete_expense: { Args: { p_id: string }; Returns: undefined };
       logistics_directory_company: { Args: { p_company_id: string }; Returns: Json };
+      logistics_directory_doc_expired: { Args: { p_document_id: string }; Returns: boolean };
       logistics_directory_list: {
         Args: {
           p_expired_only?: boolean;

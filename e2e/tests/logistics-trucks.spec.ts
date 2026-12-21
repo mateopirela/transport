@@ -29,12 +29,14 @@ test('Logística reads the available trucks, filters them and sees no plate', as
   });
 
   await test.step('it filters by unit type and by location, and clears them', async () => {
-    await page.getByLabel(c.filters.unitType).selectOption('flatbed');
+    await page.getByLabel(c.filters.unitType).selectOption('refrigerated');
     await page.getByRole('button', { name: c.filters.apply }).click();
-    await expect(page).toHaveURL(/tipo=flatbed/u);
-    await expect(page.getByText('Fletes Tapatíos').first()).toBeVisible();
-    await expect(page.getByText('Transportes Regios del Norte')).toHaveCount(0);
-    await expect(page.getByRole('cell', { name: unitTypeLabels.flatbed }).first()).toBeVisible();
+    await expect(page).toHaveURL(/tipo=refrigerated/u);
+    await expect(page.getByText('Transportes Regios del Norte').first()).toBeVisible();
+    await expect(page.getByText('José Sánchez Medina')).toHaveCount(0);
+    await expect(
+      page.getByRole('cell', { name: unitTypeLabels.refrigerated }).first(),
+    ).toBeVisible();
 
     await page.getByRole('link', { name: c.filters.clear }).click();
     await expect(page).not.toHaveURL(/tipo=/u);
@@ -43,7 +45,7 @@ test('Logística reads the available trucks, filters them and sees no plate', as
     await page.getByRole('button', { name: c.filters.apply }).click();
     await expect(page).toHaveURL(/ubicacion=Saltillo/u);
     await expect(page.getByText('Saltillo').first()).toBeVisible();
-    await expect(page.getByText('Fletes Tapatíos')).toHaveCount(0);
+    await expect(page.getByText('Guadalajara')).toHaveCount(0);
 
     await page.getByLabel(c.filters.location).fill('Atlantida');
     await page.getByRole('button', { name: c.filters.apply }).click();

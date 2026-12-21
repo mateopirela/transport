@@ -1,5 +1,5 @@
 import {
-  formatDate,
+  formatDateTime,
   logisticsTrucksCopy,
   unitTypeLabels,
   UNIT_TYPES,
@@ -123,7 +123,7 @@ export function AvailableTrucks({
                 {truck.city}, {truck.state}
               </TableCell>
               <TableCell label={c.columns.availableFrom}>
-                {formatDate(truck.availableFrom)}
+                {formatDateTime(truck.availableFrom)}
               </TableCell>
             </TableRow>
           ))}

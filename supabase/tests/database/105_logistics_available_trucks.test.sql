@@ -11,7 +11,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(25);
+select plan(27);
 
 create schema tests;
 grant usage on schema tests to authenticated, anon;
@@ -81,6 +81,15 @@ insert into public.vehicles (id, company_id, kind, plate, fleet_number, model_ye
   ('e1060000-0000-4000-8000-000000000004', 'c1060000-0000-4000-8000-000000000001', 'tractor', 'PLACA04', 'ECO-80', 2018, null, null),
   ('e1060000-0000-4000-8000-000000000005', 'c1060000-0000-4000-8000-000000000001', 'rigid', 'PLACA05', 'ECO-81', 2018, 'tanker', 15000),
   ('e1060000-0000-4000-8000-000000000006', 'c1060000-0000-4000-8000-000000000002', 'rigid', 'PLACA06', 'ECO-82', 2018, 'dry_van', 12000);
+
+-- Every unit has all its required documents approved and current, except the one of the
+-- company not approved (its gate does not matter: the company already hides it).
+insert into public.documents (company_id, requirement_id, owner_type, owner_id, storage_path, status, expires_at)
+select v.company_id, r.id, 'vehicle', v.id, v.company_id || '/vehicle/' || v.id || '/' || gen_random_uuid() || '.pdf',
+       'approved', case when r.requires_expiry then now() + interval '1 year' end
+from public.vehicles v cross join public.document_requirements r
+where v.id::text like 'e1060000%'
+  and r.owner_type = 'vehicle' and r.is_required and r.archived_at is null;
 
 -- 1 dry van, Monterrey (available) · 2 refrigerated, Guadalajara (available) ·
 -- 3 flatbed, Monterrey (availability archived) · 4 tractor, "100%_Real" (available) ·
@@ -179,6 +188,15 @@ select throws_ok(
   $$ select tests.run(1, 'select count(*) from public.logistics_available_trucks(null, repeat(''x'', 101))') $$,
   '22023', 'filter is too long', 'the location filter has a limit');
 
+-- A unit whose document expires after it was marked free is not listed (it cannot take a load).
+update public.documents set expires_at = now() - interval '1 day'
+where owner_id = 'e1060000-0000-4000-8000-000000000002' and expires_at is not null
+  and id = (select id from public.documents where owner_id = 'e1060000-0000-4000-8000-000000000002' and expires_at is not null limit 1);
+select is(tests.run(1, 'select count(*) from public.logistics_available_trucks()')::int, 2,
+  'a unit with an expired required document is not listed, though its availability is still active');
+select is(
+  (select count(*)::int from public.vehicle_availability where vehicle_id = 'e1060000-0000-4000-8000-000000000002' and archived_at is null),
+  1, '(its availability row is still active)');
 -- It reads, it does not write: the tables stay closed to Logística.
 select is(tests.run(1, 'select count(*) from public.vehicle_availability')::int, 0,
   'the principal still does not read vehicle_availability');

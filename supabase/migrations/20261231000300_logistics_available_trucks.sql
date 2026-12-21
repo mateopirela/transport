@@ -8,6 +8,10 @@
 -- of the carrier company. No plate, VIN, fleet number, model year, operator,
 -- features or ids of the unit or the company.
 --
+-- A unit counts as available only if it could take a load: its availability is
+-- active and it clears the document, owner-operator and release gates that
+-- match_pairs applies, so a unit blocked after it was marked free is not listed.
+--
 -- Who: the principal (is_logistics) and an employee with loads.view
 -- (has_logistics_permission); both need aal2 through those helpers. Nobody
 -- else, the admin included (the admin has its own screens).
@@ -62,6 +66,12 @@ begin
     and v.archived_at is null
     and c.archived_at is null
     and c.status = 'approved'
+    -- The same gate as matching (match_pairs): a unit whose required documents are missing or
+    -- expired, whose owner-operator is not ready or that waits to be released cannot take a load,
+    -- whatever its availability row says.
+    and not exists (select 1 from public.vehicle_missing_requirements(v.id))
+    and public.owner_operator_ready(c.id)
+    and not public.vehicle_pending_release(v.id)
     and (p_unit_type is null or v.unit_type = p_unit_type)
     and (v_location is null
          or (a.city || ' ' || a.state) ilike '%' || replace(replace(replace(v_location, '\', '\\'), '%', '\%'), '_', '\_') || '%')

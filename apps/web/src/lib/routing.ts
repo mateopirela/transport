@@ -153,6 +153,14 @@ export const logisticsTeamMemberPath = (userId: string) => `${LOGISTICS_PATH}/eq
 export const logisticsDirectoryCompanyPath = (companyId: string) =>
   `${LOGISTICS_PATH}/directorio/${companyId}`;
 
+/**
+ * Directorio (M2b): the file of a company opened on the page of the reviewer's
+ * documents that holds `documentId`, scrolled to it. The page is looked up in
+ * Postgres, so the link stays right when documents are added or decided.
+ */
+export const logisticsVerificationDocumentPath = (companyId: string, documentId: string) =>
+  `${logisticsDirectoryCompanyPath(companyId)}?doc=${documentId}#doc-${documentId}`;
+
 /** Directorio (L9): the viewer of the file of a document Logística reviews (audited). */
 export const logisticsDocumentFileHref = (documentId: string) =>
   `${LOGISTICS_PATH}/directorio/documentos/${documentId}/archivo`;

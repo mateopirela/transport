@@ -6,6 +6,7 @@ import {
   logisticsDirectoryCopy,
   logisticsVerificationCopy,
   parseDirectoryFilePages,
+  parseVerificationFileParams,
   unitTypeLabels,
   uuidField,
   vehicleKindLabels,
@@ -32,7 +33,7 @@ import {
   listDirectoryDocuments,
   listDirectoryUnits,
 } from '@/lib/logistics/directory';
-import { getVerificationCompany } from '@/lib/logistics/verification';
+import { getVerificationCompany, getVerificationDocumentsPage } from '@/lib/logistics/verification';
 import { withParams } from '@/lib/pagination';
 import { logisticsDirectoryCompanyPath, paths } from '@/lib/routing';
 
@@ -70,13 +71,25 @@ export default async function LogisticsDirectoryCompanyPage({
   // (L9). Each one is an RPC that checks its own permission in Postgres.
   const canView = canViewDirectory(access);
   const pages = parseDirectoryFilePages(query);
+  // The documents of the review come a page at a time too (M2b); a link from the queue
+  // names the document (`doc`) and the database finds its page.
+  const reviewParams = parseVerificationFileParams(query);
+  const canVerify = canVerifyDirectory(access);
   const [profile, verification] = await Promise.all([
     canView ? getDirectoryProfile(supabase, companyId.data) : null,
-    canVerifyDirectory(access) ? getVerificationCompany(supabase, companyId.data) : null,
+    canVerify ? getVerificationCompany(supabase, companyId.data) : null,
   ]);
+  // After the file, not beside it: the file writes its audit row on every call and the page
+  // writes one per 10 minutes, so side by side a single visit could leave two.
+  const reviewDocuments = canVerify
+    ? await getVerificationDocumentsPage(supabase, companyId.data, reviewParams)
+    : null;
+  const filePath = logisticsDirectoryCompanyPath(companyId.data);
+  const reviewHref = (current: Record<string, string | undefined>) => (n: number) =>
+    `${withParams(filePath, current, { revision: n > 1 ? n : undefined, doc: undefined })}#revision`;
   if (!profile) {
     // An employee who only verifies sees the company through its verification.
-    if (!verification) notFound();
+    if (!verification || !reviewDocuments) notFound();
     return (
       <>
         <BackLink href={paths.logisticsVerification}>
@@ -88,7 +101,13 @@ export default async function LogisticsDirectoryCompanyPage({
           status={<StatusBadge state={verification.company.status} kind="verification" />}
         />
         <p className="-mt-4 mb-6 text-footnote text-text-dim">{p.audited}</p>
-        <CompanyVerification file={verification} />
+        <CompanyVerification
+          file={verification}
+          documents={reviewDocuments}
+          targetId={reviewParams.documentId}
+          targetMissing={reviewParams.documentId !== null && !reviewDocuments.targetFound}
+          pageHref={reviewHref({})}
+        />
       </>
     );
   }
@@ -103,8 +122,10 @@ export default async function LogisticsDirectoryCompanyPage({
   const current = {
     unidades: pages.fleet > 1 ? String(pages.fleet) : undefined,
     documentos: pages.documents > 1 ? String(pages.documents) : undefined,
+    // The page of the review documents the reviewer is on (also when `doc` chose it).
+    revision:
+      reviewDocuments && reviewDocuments.page > 1 ? String(reviewDocuments.page) : undefined,
   };
-  const filePath = logisticsDirectoryCompanyPath(company.id);
   const isCarrier = company.type === 'carrier';
   const compliance = directoryCompliance(stats);
   const taxpayer = company.taxpayerType
@@ -338,7 +359,15 @@ export default async function LogisticsDirectoryCompanyPage({
           </Panel>
         </div>
 
-        {verification && <CompanyVerification file={verification} />}
+        {verification && reviewDocuments && (
+          <CompanyVerification
+            file={verification}
+            documents={reviewDocuments}
+            targetId={reviewParams.documentId}
+            targetMissing={reviewParams.documentId !== null && !reviewDocuments.targetFound}
+            pageHref={reviewHref(current)}
+          />
+        )}
       </div>
     </>
   );

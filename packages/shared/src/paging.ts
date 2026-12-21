@@ -22,6 +22,11 @@ export function pageOffset(page: number, pageSize: number): number {
   return (Math.max(Math.trunc(page), 1) - 1) * pageSize;
 }
 
+/** 1-based page that starts at `offset` (the offset rounds down to a page start). */
+export function pageFromOffset(offset: number, pageSize: number): number {
+  return Math.floor(Math.max(offset, 0) / Math.max(pageSize, 1)) + 1;
+}
+
 /** How many pages `total` rows take; at least 1, so an empty list still has its first page. */
 export function pageCount(total: number, pageSize: number): number {
   return Math.max(Math.ceil(Math.max(total, 0) / pageSize), 1);

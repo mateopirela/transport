@@ -96,7 +96,8 @@ export const logisticsVerificationCopy = {
     notEntered: 'Sin capturar',
     fileUnavailable: 'Archivo no disponible.',
     notReviewable: 'Esta empresa no está en revisión: no hay decisión que tomar.',
-    shownOf: (shown: number, total: number) => `Se muestran ${shown} de ${total} documentos.`,
+    targetMissing:
+      'No encontramos ese documento en esta empresa. Quizá ya no está disponible. Aquí están sus documentos.',
   },
   decisions: {
     notes: 'Motivo o nota',

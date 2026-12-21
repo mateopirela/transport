@@ -6616,6 +6616,10 @@ export interface Database {
         Returns: undefined;
       };
       logistics_verification_company: { Args: { p_company_id: string }; Returns: Json };
+      logistics_verification_company_documents: {
+        Args: { p_company_id: string; p_document_id?: string; p_limit?: number; p_offset?: number };
+        Returns: Json;
+      };
       logistics_verification_queue: { Args: Record<PropertyKey, never>; Returns: Json };
       logistics_verification_queue_companies: {
         Args: { p_limit?: number; p_offset?: number };

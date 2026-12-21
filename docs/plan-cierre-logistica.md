@@ -71,6 +71,14 @@ Este documento, M-D1 a M-D3 en `decisiones.md` y el enlace en `plan-v1.md`. Solo
 - Pruebas: pgTAP de permisos y de que la segunda página trae lo que antes se cortaba.
 - Revertir: borrar las funciones nuevas.
 
+#### M2b · Expediente del revisor sin tope
+
+- Origen: un comentario de revisión del PR de M2. `logistics_verification_company` (el expediente de una empresa para quien verifica) devuelve como máximo 300 documentos, y la cola ya lista todos los pendientes, así que un enlace de la cola podía apuntar a un documento que el expediente no traía.
+- Alcance: una RPC paginada, `logistics_verification_company_documents(p_company_id, p_limit, p_offset, p_document_id)`, con el mismo permiso (`logistics_can_verify()`) y las mismas columnas que los documentos de hoy. Con `p_document_id` la base elige la página que contiene ese documento (una sola llamada, sin una función de posición aparte). La ficha pagina los documentos de revisión con `revision=<página>` y el enlace de la cola lleva `doc=<id>` y `#doc-<id>`, así que abre la página correcta y baja al documento con su formulario de decisión. Aprobar, rechazar o pedir corrección siguen siendo los mismos formularios, desde cualquier página, y la pantalla se queda en la misma URL. La consulta se anota una vez cada 10 minutos por persona y empresa, igual que en M2.
+- Fuera de alcance: mover a SQL todo el peso de las señales de la cola; borrar `logistics_directory_company` y `logistics_verification_queue`, que ya no se usan.
+- Pruebas: pgTAP de permisos, de una empresa con más de 300 documentos cuyo documento 306 se alcanza por su página, de la posición del documento, de los límites y de que nunca sale un documento de otra empresa; Vitest de la lectura de la URL y de la página.
+- Revertir: `drop function public.logistics_verification_company_documents(uuid, integer, integer, uuid)`. La web necesita la función; revierte primero la web.
+
 #### M3 🔒 · Validación automática
 
 - Depende de M-D3.

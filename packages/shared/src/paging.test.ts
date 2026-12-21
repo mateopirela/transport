@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { MAX_LIST_PAGE, pageCount, pageOffset, parsePageParam } from './paging';
+import { MAX_LIST_PAGE, pageCount, pageFromOffset, pageOffset, parsePageParam } from './paging';
 
 describe('parsePageParam', () => {
   it('takes a positive whole number', () => {
@@ -53,5 +53,19 @@ describe('pageCount', () => {
     expect(pageCount(26, 25)).toBe(2);
     expect(pageCount(230, 25)).toBe(10);
     expect(pageCount(-4, 25)).toBe(1);
+  });
+});
+
+describe('pageFromOffset', () => {
+  it('is the inverse of pageOffset and rounds down inside a page', () => {
+    expect(pageFromOffset(0, 25)).toBe(1);
+    expect(pageFromOffset(300, 25)).toBe(13);
+    expect(pageFromOffset(324, 25)).toBe(13);
+    expect(pageFromOffset(pageOffset(7, 100), 100)).toBe(7);
+  });
+
+  it('never goes below the first page', () => {
+    expect(pageFromOffset(-5, 25)).toBe(1);
+    expect(pageFromOffset(10, 0)).toBe(11);
   });
 });

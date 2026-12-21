@@ -720,3 +720,18 @@ Migración `20261231001200_logistics_directory_pagination.sql`, suite 111 (`supa
 - **Lo que no cambia.** `logistics_directory_company` y `logistics_verification_queue` siguen igual (la primera arma su encabezado con la misma función interna que el resumen) y escriben su fila en cada llamada; la web ya no las usa. El dinero (facturado y pendiente) sigue siendo nulo para un empleado.
 - **Internas** (sin permiso para nadie): `logistics_directory_record_view` y `logistics_directory_company_summary_json`.
 - **Revertir:** `drop function` de las cinco funciones públicas y de las dos internas, y volver a crear `logistics_directory_company` con el cuerpo de `20261230000200_logistics_directory.sql`. La web de esta versión necesita las funciones nuevas; revierte primero la web.
+
+## Expediente del revisor sin tope (M2b, L-D1, L-D4, L-D5)
+
+Migración `20261231001300_logistics_verification_file_pagination.sql`, suite 112 (`supabase/tests/database/112_logistics_verification_file_pagination.test.sql`), la 18 y la matriz. El expediente de una empresa para quien verifica (`logistics_verification_company`) devolvía como máximo 300 documentos. Esta función lee todos, una página a la vez. No abre ninguna tabla, no cambia ninguna política y devuelve las mismas columnas que los documentos de ese expediente.
+
+| Función | Quién | Qué devuelve |
+| --- | --- | --- |
+| `logistics_verification_company_documents(p_company_id, p_limit, p_offset, p_document_id)` | principal o `directory.verify`, `aal2` (`logistics_can_verify`) | una página de los documentos de la empresa, los pendientes primero, y el total |
+
+- **Orden.** Pendientes de revisión primero, luego dueño, requisito y el más nuevo primero, con `id` de desempate. Es el orden que la ficha ya mostraba, así que una página nunca repite ni salta un documento.
+- **Documento objetivo.** Con `p_document_id` la función reemplaza `p_offset` por el inicio de la página que lo contiene y devuelve el `offset` que usó. La posición se calcula solo entre los documentos de esa empresa: el `id` de otra empresa, o uno que no existe, no se distingue de uno ausente (`target_found` en falso, se usa `p_offset`) y no revela nada. La posición y las filas de la página salen de una sola consulta, así que un cambio de otro revisor a mitad de la llamada no las desfasa.
+- **Límites.** `p_limit` de 1 a 100 y `p_offset` de 0 en adelante; fuera de eso responde `22023`. Una empresa que no existe responde `P0002`. La web pide 25 por página.
+- **Bitácora (L-D4).** Registra la misma vista que la función anterior (`verification_company`), una fila de `directory_views` por persona, empresa y 10 minutos, con `logistics_directory_record_view` (M2). La función anterior sigue escribiendo su fila en cada llamada, y como la web aún la usa para la empresa, el SAT y el historial, una carga de la ficha deja una fila.
+- **Lo que no cambia.** `logistics_verification_company` sigue igual y todavía devuelve sus primeros 300 documentos, que la web ya no muestra.
+- **Revertir:** `drop function public.logistics_verification_company_documents(uuid, integer, integer, uuid)`. La web de esta versión necesita la función; revierte primero la web.

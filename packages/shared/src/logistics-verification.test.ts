@@ -13,7 +13,9 @@ import {
   logisticsCompanyDecisions,
   parseVerificationCompaniesPage,
   parseVerificationCompany,
+  parseVerificationDocumentsFilePage,
   parseVerificationDocumentsPage,
+  parseVerificationFileParams,
   parseVerificationQueue,
   parseVerificationQueuePages,
   sortVerificationQueue,
@@ -556,5 +558,82 @@ describe('the pages of the queue (M2)', () => {
       documents: 4,
       companies: 1_000_000,
     });
+  });
+});
+
+describe("the documents of the reviewer's file, a page at a time (M2b)", () => {
+  const doc = (id: string) => ({
+    id,
+    requirement_code: 'tax_status_certificate',
+    requirement_name: 'Constancia',
+    requires_expiry: false,
+    owner_type: 'company',
+    owner_label: null,
+    status: 'pending_review',
+    review_notes: null,
+    review_source: null,
+    expires_at: null,
+    submitted_at: '2026-12-01T00:00:00Z',
+    file_name: 'c.pdf',
+    ine_qr_url: null,
+    csf_qr_url: null,
+  });
+
+  it('reads the page and the document to land on from the URL', () => {
+    expect(parseVerificationFileParams({})).toEqual({ page: 1, documentId: null });
+    expect(parseVerificationFileParams({ revision: '4', doc: ID })).toEqual({
+      page: 4,
+      documentId: ID,
+    });
+    expect(parseVerificationFileParams({ revision: ['3', '9'], doc: [ID, ID2] })).toEqual({
+      page: 3,
+      documentId: ID,
+    });
+  });
+
+  it('ignores a page or a document that is not valid', () => {
+    expect(parseVerificationFileParams({ revision: 'x', doc: 'not-a-uuid' })).toEqual({
+      page: 1,
+      documentId: null,
+    });
+    expect(parseVerificationFileParams({ revision: '-2', doc: '' })).toEqual({
+      page: 1,
+      documentId: null,
+    });
+    expect(parseVerificationFileParams({ revision: '99999999999' }).page).toBe(1_000_000);
+  });
+
+  it('turns the offset the RPC used into the page, whatever the page asked for', () => {
+    const page = parseVerificationDocumentsFilePage({
+      items: [doc(ID), doc(ID2)],
+      total: 320,
+      limit: 25,
+      offset: 300,
+      target_found: true,
+    });
+    expect(page?.page).toBe(13);
+    expect(page?.total).toBe(320);
+    expect(page?.targetFound).toBe(true);
+    expect(page?.items.map((d) => d.id)).toEqual([ID, ID2]);
+    expect(page?.items[0]?.requirementName).toBe('Constancia');
+  });
+
+  it('drops a malformed row, never lowers the total below the rows and reports a missing target', () => {
+    const page = parseVerificationDocumentsFilePage({
+      items: [doc(ID), { id: ID2, status: 'nope' }],
+      total: 0,
+      limit: 25,
+      offset: 0,
+      target_found: false,
+    });
+    expect(page?.items).toHaveLength(1);
+    expect(page?.total).toBe(1);
+    expect(page?.page).toBe(1);
+    expect(page?.targetFound).toBe(false);
+  });
+
+  it('is null when it is not a page', () => {
+    expect(parseVerificationDocumentsFilePage(null)).toBeNull();
+    expect(parseVerificationDocumentsFilePage({ total: 3 })).toBeNull();
   });
 });

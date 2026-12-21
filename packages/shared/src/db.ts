@@ -6057,6 +6057,32 @@ export interface Database {
           trip_id: string;
         }[];
       };
+      logistics_home: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          active_trips: number;
+          delayed_trips: number;
+          open_incidents: number;
+          pending_offers: number;
+          quotes_waiting: number;
+          to_quote: number;
+          urgent_loads: number;
+        }[];
+      };
+      logistics_home_allowed: { Args: Record<PropertyKey, never>; Returns: boolean };
+      logistics_home_urgent_loads: {
+        Args: { p_limit?: number };
+        Returns: {
+          destination_city: string;
+          load_id: string;
+          load_status: Database['public']['Enums']['load_status'];
+          origin_city: string;
+          pending_offers: number;
+          pickup_window_start: string;
+          quote_status: Database['public']['Enums']['brokered_quote_status'];
+          shipper_name: string;
+        }[];
+      };
       logistics_incidents: {
         Args: {
           p_limit?: number;

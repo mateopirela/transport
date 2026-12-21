@@ -55,6 +55,7 @@ export * from './logistics-finance';
 export * from './logistics-finance-reports';
 export * from './logistics-directory';
 export * from './logistics-permissions';
+export * from './logistics-home';
 export * from './logistics-trips';
 export * from './roles';
 export * from './registration-errors';

@@ -4,6 +4,8 @@ import {
   brokeredCopy,
   DIRECT_PUBLISHING_CLOSED,
   loadsCopy,
+  logisticsHomeCopy,
+  logisticsLoadsCopy,
   notificationsInboxCopy,
   secondFactorCopy,
   tripStatusLabels,
@@ -107,7 +109,7 @@ test('a draft goes to Transport and Logística takes it to a contract', async ({
     await desk.goto('/logistica/notificaciones');
     await desk.getByRole('button', { name: notificationsInboxCopy.open }).first().click();
     await expect(desk).toHaveURL(new RegExp(`/logistica/cargas/${loadId}$`, 'u'));
-    await desk.goto('/logistica?etapa=toQuote');
+    await desk.goto('/logistica/cargas?etapa=toQuote');
     await desk.locator(`a[href="/logistica/cargas/${loadId}"]`).click();
     await expect(desk.getByText('Empaques en tarimas (W2)')).toBeVisible();
     const quote = desk.getByTestId('brokered-quote');
@@ -176,7 +178,14 @@ test('Logística lands in its area, with the second factor and nothing of the ad
 }) => {
   await signInOnWeb(page, 'logistica');
   await expect(page).toHaveURL(/\/logistica$/u);
-  await expect(page.getByRole('heading', { name: b.logistics.title })).toBeVisible();
+  // Inicio (L12) is the board; the loads, with both prices, are in Cargas (L4).
+  await expect(
+    page.getByRole('heading', { name: logisticsHomeCopy.title, level: 1 }),
+  ).toBeVisible();
+  await page.goto('/logistica/cargas');
+  await expect(
+    page.getByRole('heading', { name: logisticsLoadsCopy.title, level: 1 }),
+  ).toBeVisible();
   // The seed's brokered load (I6), with both prices.
   const row = page.getByRole('row').filter({ hasText: 'Apodaca → Zapopan' });
   await expect(row).toContainText('$12,000');

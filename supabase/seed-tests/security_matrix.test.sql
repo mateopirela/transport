@@ -880,6 +880,9 @@ insert into tests.rpc_calls values
   ('logistics_load_offers', $$ (select count(*) from public.logistics_load_offers('5eed0005-0000-4000-8000-000000000026')) $$),
   -- Camiones disponibles (L6): the principal and an employee with loads.view read the free units (104).
   ('logistics_available_trucks', $$ (select count(*) from public.logistics_available_trucks()) $$),
+  -- Inicio (L12, 106_logistics_home): the counts and the urgent loads, by key.
+  ('logistics_home', $$ (select count(*) from public.logistics_home()) $$),
+  ('logistics_home_urgent_loads', $$ (select count(*) from public.logistics_home_urgent_loads(5)) $$),
   -- Logística (W2): a client sends its own draft; only an admin gives the role.
   ('request_brokered_draft', $$ public.request_brokered_draft(tests.val('draft_load'), 1000000) $$),
   ('admin_set_logistics', $$ public.admin_set_logistics('5eed0001-0000-4000-8000-000000000015', false) $$),
@@ -966,6 +969,8 @@ insert into tests.self_scoped values
   ('has_logistics_permission'),
   -- L7: whether the caller reads the trips (or the chat of one) as Logística; false for everyone else.
   ('logistics_reads_trips'), ('logistics_reads_trip'), ('logistics_reads_trip_chat'),
+  -- L12: whether the caller may read the board; false for everyone else.
+  ('logistics_home_allowed'),
   ('is_company_approved'), ('has_location_consent'), ('create_company'), ('register_company'),
   ('request_company_review'),
   -- W1: whether the caller's own phone is confirmed (82_identity_base).
@@ -1100,7 +1105,8 @@ select results_eq(
             ('logistics_reject_quick_pay'), ('logistics_quick_pay_exposure'),
             ('create_logistics_employee_invitation'), ('deactivate_logistics_employee'), ('load_is_brokered'),
             ('logistics_assignees'), ('logistics_available_trucks'), ('logistics_cancel_load'), ('logistics_load_facts'),
-            ('logistics_loads'), ('logistics_team'), ('logistics_directory_company'), ('logistics_directory_list'),
+            ('logistics_home'), ('logistics_loads'), ('logistics_team'), ('logistics_directory_company'),
+            ('logistics_directory_list'),
             ('revoke_logistics_employee_invitation'), ('set_logistics_employee_limits'),
             ('set_logistics_employee_permissions') ) v(n) order by 1 $$,
   'RPCs: logistics reaches the brokered load of the seed and, as the principal, the team (and Finanzas) (nothing else answers it)'

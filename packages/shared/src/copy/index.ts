@@ -35,6 +35,7 @@ export * from './legal';
 export * from './loads';
 export * from './logistics';
 export * from './logistics-finance';
+export * from './logistics-home';
 export * from './logistics-loads';
 export * from './logistics-directory';
 export * from './logistics-owner';

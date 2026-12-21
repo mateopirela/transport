@@ -27,6 +27,7 @@
     "../../../packages/shared/src/observability/redact": "../../../packages/shared/src/observability/redact.ts",
     "../../../packages/shared/src/observability/sentry": "../../../packages/shared/src/observability/sentry.ts",
     "../../../packages/shared/src/official-url": "../../../packages/shared/src/official-url.ts",
+    "../../../packages/shared/src/paging": "../../../packages/shared/src/paging.ts",
     "../../../packages/shared/src/rfc": "../../../packages/shared/src/rfc.ts",
     "../../../packages/shared/src/roads/route-path": "../../../packages/shared/src/roads/route-path.ts",
     "../../../packages/shared/src/sat-lists": "../../../packages/shared/src/sat-lists.ts"

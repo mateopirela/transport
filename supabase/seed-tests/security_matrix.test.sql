@@ -878,6 +878,8 @@ insert into tests.rpc_calls values
   ('logistics_loads', $$ (select count(*) from public.logistics_loads()) $$),
   ('logistics_load_facts', $$ (select count(*) from public.logistics_load_facts('5eed0005-0000-4000-8000-000000000026')) $$),
   ('logistics_load_offers', $$ (select count(*) from public.logistics_load_offers('5eed0005-0000-4000-8000-000000000026')) $$),
+  -- Camiones disponibles (L6): the principal and an employee with loads.view read the free units (104).
+  ('logistics_available_trucks', $$ (select count(*) from public.logistics_available_trucks()) $$),
   -- Logística (W2): a client sends its own draft; only an admin gives the role.
   ('request_brokered_draft', $$ public.request_brokered_draft(tests.val('draft_load'), 1000000) $$),
   ('admin_set_logistics', $$ public.admin_set_logistics('5eed0001-0000-4000-8000-000000000015', false) $$),
@@ -1097,7 +1099,7 @@ select results_eq(
             ('logistics_finance_budget_vs_actual'), ('logistics_approve_quick_pay'),
             ('logistics_reject_quick_pay'), ('logistics_quick_pay_exposure'),
             ('create_logistics_employee_invitation'), ('deactivate_logistics_employee'), ('load_is_brokered'),
-            ('logistics_assignees'), ('logistics_cancel_load'), ('logistics_load_facts'),
+            ('logistics_assignees'), ('logistics_available_trucks'), ('logistics_cancel_load'), ('logistics_load_facts'),
             ('logistics_loads'), ('logistics_team'), ('logistics_directory_company'), ('logistics_directory_list'),
             ('revoke_logistics_employee_invitation'), ('set_logistics_employee_limits'),
             ('set_logistics_employee_permissions') ) v(n) order by 1 $$,

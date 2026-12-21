@@ -5879,6 +5879,24 @@ export interface Database {
           user_id: string;
         }[];
       };
+      logistics_available_trucks: {
+        Args: {
+          p_limit?: number;
+          p_location?: string;
+          p_offset?: number;
+          p_unit_type?: Database['public']['Enums']['unit_type'];
+        };
+        Returns: {
+          available_from: string;
+          capacity_kg: number;
+          city: string;
+          company_name: string;
+          kind: Database['public']['Enums']['vehicle_kind'];
+          state: string;
+          total_count: number;
+          unit_type: Database['public']['Enums']['unit_type'];
+        }[];
+      };
       logistics_cancel_load: { Args: { p_load_id: string; p_reason: string }; Returns: undefined };
       logistics_cancel_trip: {
         Args: {

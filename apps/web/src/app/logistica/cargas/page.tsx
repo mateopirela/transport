@@ -1,8 +1,14 @@
-import { brokeredCopy, logisticsLoadsCopy, logisticsOwnerCopy } from '@transport/shared';
+import {
+  brokeredCopy,
+  logisticsLoadsCopy,
+  logisticsOwnerCopy,
+  logisticsTrucksCopy,
+} from '@transport/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
 import { BrokeredTable } from '@/components/brokered/brokered-table';
+import { AvailableTrucks } from '@/components/logistics/available-trucks';
 import { LoadFilters } from '@/components/logistics/load-filters';
 import { Pager } from '@/components/pager';
 import { buttonVariants } from '@/components/ui/button';
@@ -18,6 +24,8 @@ import {
 import { LOGISTICS_LOADS_PAGE_SIZE, listLogisticsLoads } from '@/lib/logistics/loads';
 import { canReadLoads } from '@/lib/logistics/access';
 import { logisticsContext } from '@/lib/logistics/context';
+import { isTrucksView, parseTruckFilters, TRUCKS_VIEW } from '@/lib/logistics/trucks';
+import { listAvailableTrucks } from '@/lib/logistics/trucks-query';
 import { listAssignees } from '@/lib/logistics/responsible';
 import { parsePage, withParams } from '@/lib/pagination';
 import { logisticsLoadPath, paths } from '@/lib/routing';
@@ -44,6 +52,42 @@ export default async function LogisticsLoadsPage({ searchParams }: PageProps<'/l
     );
   }
   const params = await searchParams;
+  const views = (
+    <Segmented
+      label={logisticsTrucksCopy.views.label}
+      value={isTrucksView(params) ? TRUCKS_VIEW : 'loads'}
+      items={[
+        { value: 'loads', label: logisticsTrucksCopy.views.loads, href: paths.logisticsLoads },
+        {
+          value: TRUCKS_VIEW,
+          label: logisticsTrucksCopy.views.trucks,
+          href: withParams(paths.logisticsLoads, {}, { vista: TRUCKS_VIEW }),
+        },
+      ]}
+      className="mb-4"
+    />
+  );
+  // The trucks the carriers marked as free (L6): a read-only section of Cargas.
+  if (isTrucksView(params)) {
+    const truckFilters = parseTruckFilters(params);
+    const truckPage = parsePage(params.p);
+    const trucks = await listAvailableTrucks(supabase, truckFilters, truckPage);
+    return (
+      <>
+        <PageHeader
+          title={logisticsTrucksCopy.title}
+          description={logisticsTrucksCopy.description}
+        />
+        {views}
+        <AvailableTrucks
+          filters={truckFilters}
+          rows={trucks.rows}
+          total={trucks.total}
+          page={truckPage}
+        />
+      </>
+    );
+  }
   const filters = parseLogisticsLoadFilters(params);
   const page = parsePage(params.p);
   const [{ rows, total }, assignees] = await Promise.all([
@@ -72,6 +116,7 @@ export default async function LogisticsLoadsPage({ searchParams }: PageProps<'/l
   return (
     <>
       <PageHeader title={c.title} description={c.description} />
+      {views}
       <Segmented
         label={c.filters.stage}
         value={filters.stage ?? 'all'}

@@ -362,6 +362,15 @@ Migraciones `20261230000000` y `20261230000100`, suite 103, la 18 y la matriz. *
 - **Pendiente (L8):** la consulta de ofertas por un empleado no queda en `audit_log` (L-D4): la bitácora solo admite `insert`, `update` y `delete`, y cambiarla afecta el historial de L3. El mecanismo común de "consulta registrada" lo define L8 (Directorio); entonces se aplica aquí también.
 - **Pasos para Mateo:** el cambio llega a la app del cliente solo como tipos y textos compartidos (el cliente sigue en "no soportado" en la app, D06-E1): `eas update` los lleva a los teléfonos; no hay pantalla nueva en el móvil.
 
+## Camiones disponibles en Cargas (L6, L-D1)
+
+Migración `20261231000300_logistics_available_trucks.sql`, suite 105, la 18 y la matriz. **Propuesta pendiente de confirmar con JP (19-dic)**; se revierte borrando la función.
+
+- **Una sola RPC de lectura**, `logistics_available_trucks(tipo, ubicación, límite, desplazamiento)`: `security definer`, `stable`, `search_path` fijo, `anon` sin permiso. La llaman el principal (`is_logistics`) o un empleado con `loads.view`, ambos con `aal2`; el cliente, el transportista, el admin, un empleado sin la clave o desactivado y `anon` reciben `42501`. No se abrió ninguna política: Logística sigue sin leer `vehicle_availability`, `vehicles` ni `companies`.
+- **Qué devuelve (matriz §1.2, "Camiones disponibles").** Solo las unidades con disponibilidad vigente (`archived_at is null`), de una unidad no archivada, de una empresa aprobada y que pasan la misma puerta que `match_pairs` (`vehicle_missing_requirements`, `owner_operator_ready` y `vehicle_pending_release`: una unidad con un documento vencido después de marcarse libre no sale, porque no podría tomar una carga): tipo de unidad (`kind`, `unit_type`), capacidad en kg, ciudad y estado donde está libre (no el punto), desde cuándo y el nombre de la empresa. **No** devuelve placas, número económico, año, operador, características, ni el id de la unidad o de la empresa; la prueba 104 revisa las columnas y que ningún valor privado aparezca en una fila. Es lo que la matriz llama "tipo, ubicación aproximada y empresa"; la capacidad es una medida de la unidad, no la identifica, y se puede quitar de la función si JP no la quiere.
+- **Filtros.** Tipo de unidad (enum) y texto de ubicación (parte de la ciudad o del estado, `%` y `_` literales, 100 caracteres como mucho). Páginas de 25 con `total_count`.
+- **Fuera de alcance.** Asignar o contactar unidades; la consulta no queda en `audit_log` (la matriz no lo pide para camiones; el mecanismo de consultas registradas es de L8).
+
 ## Ruta de camión con HERE (W5, D31-E3)
 
 Migración `20261212000000_truck_route.sql` y Edge Function `trip-route-path`. No hay tablas, roles ni políticas nuevas: las columnas nuevas de `trip_routes` (proveedor, camión y casetas de HERE) las lee quien ya leía la ruta (`trip_routes_select`) y las escriben solo las RPC.

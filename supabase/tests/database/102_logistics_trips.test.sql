@@ -174,11 +174,9 @@ select tests.keep('offer', 7,
   'select public.make_offer(tests.val(''bl''), 1080000, null, ''e9100000-0000-4000-8000-000000000001'')');
 select tests.keep('trip', 1, 'select public.accept_offer(tests.val(''offer''))');
 
--- A direct load and its trip: the admin opens direct publishing for a moment.
-update public.platform_settings set value = 'true'::jsonb where key = 'loads.direct_publishing';
+-- A direct load and its trip, as those published before N-D4 closed publish_load.
 select tests.keep('dl', 6, 'select public.create_load(tests.payload())');
-select tests.run(6, 'select public.publish_load(tests.val(''dl''))');
-update public.platform_settings set value = 'false'::jsonb where key = 'loads.direct_publishing';
+update public.loads set status = 'published', published_at = now() where id = tests.val('dl');
 select tests.keep('doffer', 7,
   'select public.make_offer(tests.val(''dl''), 1140000, null, ''e9100000-0000-4000-8000-000000000001'')');
 select tests.keep('dtrip', 6, 'select public.accept_offer(tests.val(''doffer''))');

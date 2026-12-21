@@ -7,17 +7,10 @@ import type { BrokeredQuoteStatus, LoadStatus } from './enums';
 import { MAX_AMOUNT_CENTS } from './money';
 
 /**
- * The platform setting that lets a client publish its load directly to the
- * carriers (W2, D39-E1). Off by default: every load goes through Logística
- * (publish_load refuses with the detail DIRECT_PUBLISHING_CLOSED).
+ * The stable detail of publish_load, which is closed (N-D4): a client sends
+ * its loads to Logística and never publishes them itself.
  */
-export const DIRECT_PUBLISHING_SETTING = 'loads.direct_publishing';
 export const DIRECT_PUBLISHING_CLOSED = 'direct_publishing_closed';
-
-/** The setting's value, as PostgREST returns it: open only with a real `true`. */
-export function isDirectPublishingOpen(value: unknown): boolean {
-  return value === true;
-}
 
 /** Whether publish_load refused because the clients do not publish directly. */
 export function isDirectPublishingClosedError(
@@ -66,27 +59,6 @@ export function brokeredMarginCents(clientPriceCents: number, carrierPriceCents:
     throw new RangeError('the carrier price cannot be over the client price');
   }
   return clientPriceCents - carrierPriceCents;
-}
-
-/**
- * Where a brokered load is, as its client follows it: sent to Transport,
- * priced and waiting for the client's approval, rejected by the client (L4:
- * Transport quotes it again), or published while Transport looks for the
- * carrier. Null once contracted, cancelled or expired (the
- * load's own status says it then) and for a load that is not brokered.
- */
-export type BrokeredClientStage = 'requested' | 'quoted' | 'rejected' | 'searching';
-
-export function brokeredClientStage(
-  quoteStatus: BrokeredQuoteStatus | null | undefined,
-  loadStatus: LoadStatus,
-): BrokeredClientStage | null {
-  if (!quoteStatus) return null;
-  if (loadStatus === 'draft') return quoteStatus === 'approved' ? null : quoteStatus;
-  if (loadStatus === 'published' || loadStatus === 'negotiating') {
-    return quoteStatus === 'approved' ? 'searching' : null;
-  }
-  return null;
 }
 
 /** Where a brokered load is in the admin's inbox (/admin/intermediadas). */

@@ -1,8 +1,8 @@
 import {
-  brokeredClientStage,
   brokeredCopy,
   cargoTypeLabels,
   clientListsCopy,
+  clientLoadState,
   clientTripsCopy,
   formatDateTime,
   formatMoney,
@@ -18,13 +18,13 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
 import { Notice } from '@/components/auth-forms';
+import { ClientLoadBadge } from '@/components/client/client-state-badge';
 import {
   ApproveQuoteButton,
   RejectQuoteButton,
   SendDraftButton,
 } from '@/components/loads/brokered-quote';
-import { CancelLoadForm, PublishLoadButton } from '@/components/loads/load-actions';
-import { LoadStatusBadge } from '@/components/loads/load-status-badge';
+import { CancelLoadForm } from '@/components/loads/load-actions';
 import { LoadRouteMap } from '@/components/loads/load-route-map';
 import { RouteMap } from '@/components/loads/route-map';
 import { OfferBoard } from '@/components/offers/offer-board';
@@ -40,12 +40,7 @@ import { Group } from '@/components/ui/group';
 import { Money } from '@/components/ui/money';
 import { PageHeader } from '@/components/ui/page-header';
 import { ownSiteDwells } from '@/lib/dwell';
-import {
-  directPublishingOpen,
-  getCompanyLoad,
-  serverRoadFactor,
-  shipperContext,
-} from '@/lib/loads/queries';
+import { getCompanyLoad, serverRoadFactor, shipperContext } from '@/lib/loads/queries';
 import { shipperLoadActions } from '@/lib/loads/status';
 import { getOfferBoard } from '@/lib/offers/queries';
 import { editLoadPath, loadPath, paths, tripPath } from '@/lib/routing';
@@ -64,26 +59,27 @@ export const metadata: Metadata = { title: loadsCopy.list.title };
  * One load of the shipper (V3, §1.5): the offers first, as cards with their
  * buttons, then the details, the route and the times at the shipper's sites;
  * on the right a rail with the price, the windows and the cancellation. The
- * one primary (follow the trip, send the draft to Transport, approve the quoted price,
+ * one primary (follow the trip, send the draft to Logística, approve the quoted price,
  * or accept the best offer) is always in the first screen.
  */
-export default async function LoadDetailPage({
-  params,
-  searchParams,
-}: PageProps<'/cliente/cargas/[id]'>) {
+export default async function LoadDetailPage({ params }: PageProps<'/cliente/cargas/[id]'>) {
   const { id } = await params;
   const { supabase, companyId } = await shipperContext(loadPath(id));
   const load = await getCompanyLoad(supabase, companyId, id);
   if (!load) notFound();
-  const { aviso } = await searchParams;
-  // A load sent to the platform (I6) is negotiated by Transport: the client
-  // never sees the carriers' offers (nor can read them).
+  // A load sent to Logística (I6) is negotiated by it: the client never sees
+  // the carriers' offers (nor can read them).
   const direct =
     !load.brokered && load.proposed_price_cents !== null
       ? { ...load, proposed_price_cents: load.proposed_price_cents }
       : null;
   const offers = direct && direct.status !== 'draft' ? await getOfferBoard(supabase, direct) : [];
-  const stage = brokeredClientStage(load.brokered_status, load.status);
+  const state = clientLoadState({
+    status: load.status,
+    quoteStatus: load.brokered_status,
+    tripStatus: load.trip_status,
+  });
+  const help = state in b.stageHelp ? b.stageHelp[state as keyof typeof b.stageHelp] : null;
   const decisions = await getProviderDecisions(supabase, {
     shipperCompanyId: companyId,
     carrierCompanyIds: offers.map((row) => row.carrierCompanyId),
@@ -92,9 +88,6 @@ export default async function LoadDetailPage({
     [...decisions].map(([carrierId, decision]) => [carrierId, decision.status]),
   );
   const actions = shipperLoadActions(load.status, load.brokered);
-  // W2 (D39-E1): a draft goes to Transport. If the admin opened direct
-  // publishing, that is the primary and Transport is the other way.
-  const sendToPlatform = actions.publish && !(await directPublishingOpen(supabase));
   // accept_offer creates the trip together with the acceptance (B06).
   const trip = load.accepted_offer_id ? await findLoadTrip(supabase, companyId, load.id) : null;
   const tripId = trip?.id ?? null;
@@ -142,7 +135,7 @@ export default async function LoadDetailPage({
     [c.notes, load.notes],
     [c.created, formatDateTime(load.created_at)],
     [waveWWebCopy.clientLoads.quotedAt, optional(load.quoted_at, formatDateTime)],
-    [c.published, optional(load.published_at, formatDateTime)],
+    [c.searchingSince, optional(load.published_at, formatDateTime)],
     [c.cancelled, optional(load.cancelled_at, formatDateTime)],
     // A cancelled trip has the structured reason (G5); a load cancelled before, its own text.
     [c.cancellationReason, trip?.cancellation ?? load.cancellation_reason],
@@ -154,7 +147,7 @@ export default async function LoadDetailPage({
     load.agreed_price_cents !== null
       ? { label: c.agreedPrice, cents: load.agreed_price_cents }
       : {
-          label: load.brokered ? b.priceLabel : sendToPlatform ? b.targetLabel : c.price,
+          label: load.brokered ? b.priceLabel : actions.send ? b.targetLabel : c.price,
           cents: load.proposed_price_cents,
         };
 
@@ -171,10 +164,10 @@ export default async function LoadDetailPage({
       </Link>
       <PageHeader
         title={`${load.origin_city} → ${load.destination_city}`}
-        status={<LoadStatusBadge status={load.status} quoteStatus={load.brokered_status} />}
+        status={<ClientLoadBadge load={load} />}
         description={`${load.origin_address} → ${load.destination_address}`}
         action={
-          // The one primary: follow the trip once contracted, publish a draft,
+          // The one primary: follow the trip once contracted, send a draft,
           // approve the quoted price. While offers wait, it is on the best one.
           <>
             {(shareable || shareLinks.length > 0) && (
@@ -198,15 +191,10 @@ export default async function LoadDetailPage({
                 {clientTripsCopy.loadLink}
               </Link>
             )}
-            {actions.publish && load.proposed_price_cents !== null && (
-              <SendDraftButton
-                loadId={load.id}
-                targetPriceCents={load.proposed_price_cents}
-                variant={sendToPlatform ? 'primary' : 'secondary'}
-              />
+            {actions.send && load.proposed_price_cents !== null && (
+              <SendDraftButton loadId={load.id} targetPriceCents={load.proposed_price_cents} />
             )}
-            {actions.publish && !sendToPlatform && <PublishLoadButton loadId={load.id} />}
-            {stage === 'quoted' && load.proposed_price_cents !== null && (
+            {state === 'quoted' && load.proposed_price_cents !== null && (
               <>
                 <RejectQuoteButton loadId={load.id} priceCents={load.proposed_price_cents} />
                 <ApproveQuoteButton loadId={load.id} priceCents={load.proposed_price_cents} />
@@ -246,30 +234,25 @@ export default async function LoadDetailPage({
           </DetailRail>
         }
       >
-        {load.status === 'draft' && !load.brokered && (
-          <div className="space-y-3">
-            {aviso === 'no-publicada' && <Notice tone="error">{c.publishFailed}</Notice>}
-            <Notice tone="info">{sendToPlatform ? b.draftNotice : c.draftNotice}</Notice>
-          </div>
-        )}
+        {actions.send && <Notice tone="info">{b.draftNotice}</Notice>}
 
         {load.brokered ? (
           <PageSection title={b.title}>
             <div data-testid="brokered-load">
-              {stage ? (
+              {help ? (
                 <Notice tone="info">
-                  {b.stageHelp[stage]}
-                  {stage === 'quoted' && ` ${b.cancelHint}`}
+                  {help}
+                  {state === 'quoted' && ` ${b.cancelHint}`}
                 </Notice>
               ) : null}
             </div>
           </PageSection>
-        ) : sendToPlatform ? null : (
+        ) : actions.send ? null : (
           <PageSection title={o.title} description={`${o.description} ${o.live}`}>
             {offers.length > 0 ? (
               <OfferBoard loadId={load.id} rows={offers} providerStates={providerStates} />
             ) : (
-              <Empty title={load.status === 'draft' ? o.emptyDraft : o.empty} />
+              <Empty title={o.empty} />
             )}
           </PageSection>
         )}

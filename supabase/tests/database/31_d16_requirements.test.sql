@@ -4,8 +4,10 @@
 -- checks of assign_trip.
 begin;
 create extension if not exists pgtap with schema extensions;
--- This file publishes direct loads (W2, D39-E1: off by default).
-update public.platform_settings set value = 'true' where key = 'loads.direct_publishing';
+-- This file has direct loads, as those published before N-D4 closed
+-- publish_load: the owner of the tables publishes them.
+create function pg_temp.publish_direct(p_load_id uuid) returns void language sql security definer set search_path = ''
+as $$ update public.loads set status = 'published', published_at = now() where id = p_load_id $$;
 
 select plan(39);
 
@@ -320,9 +322,9 @@ select tests.approve('operator', 'd2900000-0000-4000-8000-000000000005', 'federa
 set local role authenticated;
 select tests.login('a2900000-0000-4000-8000-000000000001');
 insert into tests.vals select 'load1', public.create_load(tests.payload(1));
-select public.publish_load(tests.val('load1'));
+select pg_temp.publish_direct(tests.val('load1'));
 insert into tests.vals select 'load2', public.create_load(tests.payload(2, '["hazmat_permit"]'));
-select public.publish_load(tests.val('load2'));
+select pg_temp.publish_direct(tests.val('load2'));
 select tests.login('a2900000-0000-4000-8000-000000000003');
 insert into tests.vals select 'offer1', public.make_offer(tests.val('load1'), 3000000, null, 'e2900000-0000-4000-8000-000000000001');
 insert into tests.vals select 'offer2', public.make_offer(tests.val('load2'), 3000000, null, 'e2900000-0000-4000-8000-000000000002');

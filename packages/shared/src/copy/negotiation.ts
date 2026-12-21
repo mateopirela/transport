@@ -6,7 +6,6 @@ export const offersCopy = {
     title: 'Ofertas',
     description: 'Compara las ofertas de los transportistas y responde a cada una.',
     empty: 'Todavía no hay ofertas para esta carga.',
-    emptyDraft: 'Publica la carga para empezar a recibir ofertas.',
     live: 'Se actualiza en tiempo real.',
     columns: {
       carrier: 'Transportista',

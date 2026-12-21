@@ -5589,6 +5589,7 @@ export interface Database {
           special_requirements: Database['public']['Enums']['special_requirement'][];
           status: Database['public']['Enums']['load_status'];
           target_price_cents: number;
+          trip_status: Database['public']['Enums']['trip_status'];
           unit_type: Database['public']['Enums']['unit_type'];
           updated_at: string;
           volume_m3: number;
@@ -5744,7 +5745,6 @@ export interface Database {
       deactivate_logistics_employee: { Args: { p_user_id: string }; Returns: undefined };
       delete_push_tokens: { Args: { p_tokens: string[] }; Returns: number };
       device_time_ahead: { Args: { p_at: string }; Returns: boolean };
-      direct_publishing_open: { Args: Record<PropertyKey, never>; Returns: boolean };
       discard_orphan_operator_service: {
         Args: { p_email: string; p_nonce?: string };
         Returns: boolean;

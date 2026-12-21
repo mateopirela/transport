@@ -3,21 +3,22 @@ import {
   adminCopy,
   adminPanelCopy,
   authCopy,
+  brokeredCopy,
+  clientLoadStateLabels,
   clientTripsCopy,
   loadsCopy,
   notificationContent,
-  offersCopy,
   onboardingCopy,
   onboardingStepsCopy,
   shellCopy,
   tripEventTypeLabels,
-  tripStatusLabels,
 } from '@transport/shared';
 
 import {
   assignTrip,
+  acceptOffer,
   counterOffer,
-  directPublishing,
+  deskClient,
   findTrip,
   makeOffer,
   pendingShipperOffer,
@@ -25,10 +26,9 @@ import {
   signInAs,
 } from '../support/actors';
 import { hoursFromNow, testMoralRfc, toDateInput, toDateTimeLocal } from '../support/data';
-import { carrierName, ids, places } from '../support/demo';
+import { ids, places } from '../support/demo';
 import { waitForConfirmationPath } from '../support/mailpit';
 import {
-  acceptPendingOffer,
   acceptTermsOnWeb,
   confirmDialog,
   sameAddressAsFiscal,
@@ -36,15 +36,14 @@ import {
   signInOnWeb,
 } from '../support/web';
 
-// Web journey of a new shipper (B26): sign-up → verification → publish →
-// negotiate → accept → follow the trip. The carrier and its operator answer
-// through the RPCs of the mobile app (support/actors.ts). It publishes the load
-// directly, which the admin has to open (W2, D39-E1; the path by default, every
-// load through Logística, is logistics.spec.ts).
+// Web journey of a new shipper (B26, N4): sign-up → verification → send the
+// load to Logística → accept its price → follow the trip, with the state of
+// N-D5 at each step. The staff, the carrier and its operator act through their
+// RPCs (support/actors.ts); the screens of Logística are in logistics.spec.ts.
 
 const f = authCopy.fields;
 const lf = loadsCopy.form;
-const actions = offersCopy.actions;
+const b = brokeredCopy.shipper;
 
 const run = Date.now();
 const shipper = {
@@ -91,9 +90,6 @@ async function approveCompany(page: Page, legalName: string) {
   await confirmDialog(page, adminPanelCopy.confirm.approveCompany.confirm);
   await expect(page.getByText(adminCopy.companyActions.done)).toBeVisible();
 }
-
-test.beforeAll(() => directPublishing(true));
-test.afterAll(() => directPublishing(false));
 
 test('a new shipper signs up, gets verified, contracts a carrier and follows the trip', async ({
   page,
@@ -164,7 +160,7 @@ test('a new shipper signs up, gets verified, contracts a carrier and follows the
   });
 
   let loadId = '';
-  await test.step('publish a load MTY → GDL', async () => {
+  await test.step('send a load MTY → GDL to Logística', async () => {
     await page.goto('/cliente/cargas/nueva');
     await expect(page).toHaveURL(/\/cliente\/cargas\/nueva/u);
     const streets = page.getByRole('textbox', { name: lf.street });
@@ -180,41 +176,50 @@ test('a new shipper signs up, gets verified, contracts a carrier and follows the
     await page.getByLabel(lf.description).fill('Fruta fresca en tarimas');
     await page.getByLabel(lf.weightKg).fill('15000');
     await page.getByLabel(lf.unitType).selectOption('refrigerated');
-    await page.getByLabel(lf.price).fill('38000');
-    await page.getByRole('button', { name: lf.publish }).click();
+    await page.getByLabel(b.targetPrice).fill('38000');
+    await page.getByRole('button', { name: b.submit }).click();
     await expect(page).toHaveURL(/\/cliente\/cargas\/[0-9a-f-]{36}$/u);
     loadId = page.url().split('/').at(-1) ?? '';
-    await expect(page.getByText(offersCopy.board.empty)).toBeVisible();
+    await expect(page.getByText(clientLoadStateLabels.requested).first()).toBeVisible();
   });
 
   const jorge = await signInAs('jorge');
+  const desk = await deskClient();
 
-  await test.step('negotiate with the carrier', async () => {
-    await makeOffer(jorge, {
+  await test.step('Logística quotes it and the shipper accepts the price', async () => {
+    const quoted = await desk.rpc('admin_quote_brokered_load', {
+      p_load_id: loadId,
+      p_client_price_cents: 4_100_000,
+      p_carrier_price_cents: 3_700_000,
+    });
+    expect(quoted.error).toBeNull();
+    await page.reload();
+    await expect(page.getByText(clientLoadStateLabels.quoted).first()).toBeVisible();
+    await page.getByRole('button', { name: b.approve('$41,000') }).click();
+    await expect(page.getByText(clientLoadStateLabels.searching).first()).toBeVisible();
+  });
+
+  await test.step('Logística negotiates with the carrier; the shipper sees none of it', async () => {
+    const offerId = await makeOffer(jorge, {
       loadId,
       amountCents: 4_000_000,
       vehicleId: ids.reefer,
       conditions: 'Caja refrigerada a 4 °C.',
     });
     await page.reload();
-    await page.getByRole('link', { name: offersCopy.board.open }).click();
-    // The page heading (the same text can also appear in notifications).
-    await expect(
-      page.getByRole('heading', { name: offersCopy.negotiation.title(carrierName) }),
-    ).toBeVisible();
-
-    await page.getByText(actions.counter, { exact: true }).click();
-    await page.getByLabel(actions.counterAmount).fill('37000');
-    await page.getByRole('button', { name: actions.counterSubmit }).click();
-    // With its counteroffer pending, the shipper has nothing to answer.
-    await expect(page.getByText(actions.counter, { exact: true })).toHaveCount(0);
-
-    await counterOffer(jorge, await pendingShipperOffer(jorge, loadId), 3_850_000);
-  });
-
-  await test.step('accept the carrier counteroffer', async () => {
+    await expect(page.getByText(clientLoadStateLabels.searching).first()).toBeVisible();
+    await expect(page.getByText('$40,000')).toHaveCount(0);
+    const countered = await desk.rpc('counter_offer', {
+      p_offer_id: offerId,
+      p_amount_cents: 3_700_000,
+    });
+    expect(countered.error).toBeNull();
+    await acceptOffer(
+      desk,
+      await counterOffer(jorge, await pendingShipperOffer(jorge, loadId), 3_850_000),
+    );
     await page.reload();
-    await acceptPendingOffer(page);
+    await expect(page.getByText(clientLoadStateLabels.assigned).first()).toBeVisible();
   });
 
   await test.step('the carrier assigns the trip and the operator departs', async () => {
@@ -234,7 +239,7 @@ test('a new shipper signs up, gets verified, contracts a carrier and follows the
     await page.getByRole('link', { name: clientTripsCopy.loadLink }).click();
     await expect(page).toHaveURL(/\/cliente\/viajes\/[0-9a-f-]{36}$/u);
     await expect(page.getByRole('heading', { name: 'Monterrey → Guadalajara' })).toBeVisible();
-    await expect(page.getByText(tripStatusLabels.en_route_to_pickup).first()).toBeVisible();
+    await expect(page.getByText(clientLoadStateLabels.in_transit).first()).toBeVisible();
     await expect(
       page.getByText(tripEventTypeLabels.departed, { exact: true }).first(),
     ).toBeVisible();

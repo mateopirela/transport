@@ -23,14 +23,13 @@ import { Textarea } from '@/components/ui/textarea';
 import { formEntries, type FormState } from '@/lib/forms';
 import { saveLoad } from '@/lib/loads/actions';
 import {
-  BROKERED_FIELD,
   DRAFT_INTENT,
-  isBrokeredForm,
   newLoadIntent,
   parseBrokeredLoadForm,
   parseDraftForPlatform,
   parseLoadForm,
   placeFromValues,
+  SEND_INTENT,
   type PlaceValue,
 } from '@/lib/loads/form';
 
@@ -50,21 +49,21 @@ const toPoint = (place: PlaceValue | null): RoutePoint | null =>
 /**
  * Create or edit a load. Validates in the browser with the same schema as the
  * server action (loadFormSchema), so most mistakes never leave the page.
- * Unless the admin opened direct publishing, a load is sent to the platform
- * (W2, D39-E1): its price is the client's target and there is no choice.
+ * A new load is sent to Logística or kept as a draft (N-D4): its price is the
+ * client's target.
  */
 export function LoadForm({
   loadId,
   initialValues = {},
   roadFactor,
-  directPublishing,
+  published = false,
 }: {
   /** Present when editing an existing load. */
   loadId?: string;
   initialValues?: Record<string, string>;
   roadFactor: number;
-  /** Whether the client may publish directly to the carriers (loads.direct_publishing). */
-  directPublishing: boolean;
+  /** An edited load published directly before N4: its price is the carriers' to accept. */
+  published?: boolean;
 }) {
   const [state, action, pending] = useActionState(saveLoad, { values: initialValues });
   const [clientErrors, setClientErrors] = useState<Record<string, string> | null>(null);
@@ -72,9 +71,6 @@ export function LoadForm({
   const [destination, setDestination] = useState(() =>
     placeFromValues(initialValues, 'destination'),
   );
-  // I6: a new load can be sent to the platform; its price is then an optional target.
-  const [chosen, setChosen] = useState(() => state.values?.[BROKERED_FIELD] === 'on');
-  const brokered = !loadId && (!directPublishing || chosen);
   const view: FormState = { values: state.values, fieldErrors: clientErrors ?? state.fieldErrors };
   const errors = view.fieldErrors ?? {};
   const error = clientErrors ? c.fixErrors : state.error;
@@ -86,11 +82,11 @@ export function LoadForm({
     const intent = submitter instanceof HTMLButtonElement ? submitter.value : null;
     const requirements = formData.getAll('specialRequirements').map(String);
     const entries = formEntries(formData);
-    const asked = loadId ? null : newLoadIntent(entries, intent);
+    const asked = loadId ? null : newLoadIntent(intent);
     const result =
       asked === 'send'
         ? parseBrokeredLoadForm(entries, requirements)
-        : asked === 'draft' && isBrokeredForm(entries)
+        : asked === 'draft'
           ? parseDraftForPlatform(entries, requirements)
           : parseLoadForm(entries, requirements);
     if (result.success) {
@@ -109,7 +105,6 @@ export function LoadForm({
   return (
     <form action={action} onSubmit={validate} noValidate>
       {loadId && <input type="hidden" name="loadId" value={loadId} />}
-      {!loadId && !directPublishing && <input type="hidden" name={BROKERED_FIELD} value="on" />}
       <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_18rem] xl:items-start">
         <div className="min-w-0 space-y-8">
           {error && <Notice tone="error">{error}</Notice>}
@@ -178,37 +173,12 @@ export function LoadForm({
           </Section>
 
           <Section step={5} id={SECTION_IDS.price} title={c.sections.price}>
-            {!loadId && directPublishing && (
-              <label className="flex min-h-11 cursor-pointer items-start gap-3 py-1 text-callout text-text">
-                <input
-                  type="checkbox"
-                  name={BROKERED_FIELD}
-                  checked={chosen}
-                  onChange={(event) => setChosen(event.currentTarget.checked)}
-                  className="mt-1 size-4 shrink-0 accent-accent"
-                />
-                <span className="space-y-0.5">
-                  <span className="block">{b.toggle}</span>
-                  <span className="block text-subhead text-text-dim">{b.toggleHint}</span>
-                </span>
-              </label>
-            )}
             <div className="grid gap-4 sm:grid-cols-2">
               <Field
                 name="price"
-                label={
-                  brokered
-                    ? b.targetPrice
-                    : loadId && !directPublishing
-                      ? b.draftTargetPrice
-                      : c.price
-                }
+                label={!loadId ? b.targetPrice : published ? c.price : b.draftTargetPrice}
                 hint={
-                  brokered
-                    ? b.targetPriceHint
-                    : loadId && !directPublishing
-                      ? b.draftTargetPriceHint
-                      : c.priceHint
+                  !loadId ? b.targetPriceHint : published ? c.priceHint : b.draftTargetPriceHint
                 }
                 inputMode="decimal"
                 state={view}
@@ -262,15 +232,15 @@ export function LoadForm({
                 {pending ? c.pending : c.saveChanges}
               </Button>
             ) : (
-              <div className="grid grid-cols-2 gap-2 xl:grid-cols-1">
+              <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-1">
                 <Button
                   type="submit"
                   name="intent"
-                  value={brokered ? 'send' : 'publish'}
+                  value={SEND_INTENT}
                   disabled={pending}
                   loading={pending}
                 >
-                  {pending ? c.pending : brokered ? b.submit : c.publish}
+                  {pending ? b.submitting : b.submit}
                 </Button>
                 <Button
                   type="submit"

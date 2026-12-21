@@ -118,14 +118,6 @@ export function parseLoadForm(
   };
 }
 
-/** The checkbox of the new load form that sends it to the platform (I6). */
-export const BROKERED_FIELD = 'brokered';
-
-/** Whether the submitted form asks the platform to find the carrier (I6, D39). */
-export function isBrokeredForm(entries: Record<string, string>): boolean {
-  return entries[BROKERED_FIELD] === 'on';
-}
-
 export type ParsedBrokeredLoadForm =
   | { success: true; data: LoadFormValues; targetPriceCents: number | null }
   | { success: false; state: FormState };
@@ -161,13 +153,14 @@ export function parseBrokeredLoadForm(
 /** The submit buttons of a new load (the form's `intent`). */
 export const DRAFT_INTENT = 'draft';
 
-/** What a new load's form asks for: to keep a draft, or to send it to the platform (I6). */
-export function newLoadIntent(
-  entries: Record<string, string>,
-  intent: string | null | undefined,
-): 'draft' | 'send' | 'publish' {
-  if (intent === DRAFT_INTENT) return 'draft';
-  return isBrokeredForm(entries) ? 'send' : 'publish';
+export const SEND_INTENT = 'send';
+
+/**
+ * What a new load's form asks for: to keep a draft, or to send it to
+ * Logística (N-D4). Anything but the draft's button sends it.
+ */
+export function newLoadIntent(intent: string | null | undefined): 'draft' | 'send' {
+  return intent === DRAFT_INTENT ? DRAFT_INTENT : SEND_INTENT;
 }
 
 /**

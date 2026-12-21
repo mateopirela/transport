@@ -78,18 +78,15 @@ export function RejectQuoteButton({ loadId, priceCents }: { loadId: string; pric
 }
 
 /**
- * Sends a draft to Transport (W2, D39-E1): the primary of a draft's screen.
- * Its price goes as the client's target. Secondary while the client may also
- * publish it directly.
+ * Sends a draft to Logística (N-D4): the primary of a draft's screen. Its
+ * price goes as the client's target.
  */
 export function SendDraftButton({
   loadId,
   targetPriceCents,
-  variant = 'primary',
 }: {
   loadId: string;
   targetPriceCents: number;
-  variant?: 'primary' | 'secondary';
 }) {
   const [state, action, pending] = useActionState(sendDraftToPlatform, {});
   return (
@@ -97,13 +94,7 @@ export function SendDraftButton({
       {state.error && <Notice tone="error">{state.error}</Notice>}
       <input type="hidden" name="loadId" value={loadId} />
       <input type="hidden" name="targetPriceCents" value={targetPriceCents} />
-      <Button
-        type="submit"
-        variant={variant}
-        className="w-full"
-        disabled={pending}
-        loading={pending}
-      >
+      <Button type="submit" className="w-full" disabled={pending} loading={pending}>
         {pending ? c.submitting : c.submit}
       </Button>
     </form>

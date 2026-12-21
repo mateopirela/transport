@@ -7,9 +7,8 @@ export const clientTripsCopy = {
   loadLink: 'Seguir el viaje',
   list: {
     title: 'Viajes',
-    description: 'Sigue tus cargas contratadas, desde la asignación hasta la entrega.',
+    description: 'Sigue tus cargas con transportista asignado, hasta la entrega.',
     tabs: { active: 'Activos', history: 'Historial' },
-    emptyActive: 'No tienes viajes activos. Aparecen aquí cuando aceptas una oferta.',
     emptyHistory: 'Todavía no hay viajes cerrados o cancelados.',
     open: 'Ver',
     columns: {

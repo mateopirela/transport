@@ -9,14 +9,14 @@
 --   * logistics reads only what is brokered: no direct load, negotiation,
 --     offer or trip, no document, company, user, setting of money, audit log,
 --     Cobranza or Cartera; nor does it run what is the admin's;
---   * publish_load is closed to the clients (stable detail) unless
---     loads.direct_publishing is on; the loads already published go on;
+--   * publish_load is closed to the clients (stable detail); the loads
+--     already published go on;
 --   * a client sends its own draft to the platform (request_brokered_draft).
 -- The same role against every table and RPC: supabase/seed-tests/security_matrix.
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(97);
+select plan(92);
 
 -- ---------------------------------------------------------------------------
 -- Helpers (rolled back with the transaction)
@@ -48,11 +48,6 @@ returns uuid
 language sql
 stable
 as $$ select id from tests.vals where name = p_name $$;
-
-create function tests.setting(p_on boolean)
-returns void
-language sql
-as $$ update public.platform_settings set value = to_jsonb(p_on) where key = 'loads.direct_publishing'; $$;
 
 create function tests.payload(p_extra jsonb default '{}')
 returns jsonb
@@ -154,8 +149,7 @@ select ok(
   not has_function_privilege('anon', 'public.admin_set_logistics(uuid, boolean)', 'execute')
   and not has_function_privilege('anon', 'public.is_logistics()', 'execute')
   and not has_function_privilege('anon', 'public.request_brokered_draft(uuid, bigint)', 'execute')
-  and not has_function_privilege('authenticated', 'public.notify_brokered_staff(public.notification_type, jsonb)', 'execute')
-  and not has_function_privilege('authenticated', 'public.direct_publishing_open()', 'execute'),
+  and not has_function_privilege('authenticated', 'public.notify_brokered_staff(public.notification_type, jsonb)', 'execute'),
   'anon runs nothing of W2 and the helpers are internal'
 );
 select ok(
@@ -227,8 +221,6 @@ select is(tests.role_of(1), 'shipper', 'the client is still a client');
 -- ---------------------------------------------------------------------------
 -- The client no longer publishes directly
 -- ---------------------------------------------------------------------------
-select is((select value from public.platform_settings where key = 'loads.direct_publishing'), 'false'::jsonb,
-  'direct publishing is off by default');
 select tests.keep('direct', 1, 'select public.create_load(tests.payload())');
 select throws_ok($$ select tests.run(1, 'select public.publish_load(tests.val(''direct''))') $$,
   '55000', 'direct publishing is closed', 'the client cannot publish its draft');
@@ -247,14 +239,8 @@ exception when others then
 end;
 $$;
 select is(tests.publish_detail(), 'direct_publishing_closed', 'with the stable code the web maps');
-select throws_ok($$ select tests.run(4, 'select public.admin_set_platform_setting(''loads.direct_publishing'', ''true'')') $$,
-  '42501', null, 'logistics cannot open it');
-select throws_ok($$ select tests.run(3, 'select public.admin_set_platform_setting(''loads.direct_publishing'', ''1'')') $$,
-  '22023', null, 'it is a boolean');
-select lives_ok($$ select tests.run(3, 'select public.admin_set_platform_setting(''loads.direct_publishing'', ''true'')') $$,
-  'an admin opens it without a migration');
-select lives_ok($$ select tests.run(1, 'select public.publish_load(tests.val(''direct''))') $$, 'and the client publishes again');
-select tests.run(3, 'select public.admin_set_platform_setting(''loads.direct_publishing'', ''false'')');
+-- It cannot be opened again (N-D4): 130_send_to_logistics.
+update public.loads set status = 'published', published_at = now() where id = tests.val('direct');
 
 -- The load published before goes on: an offer, the client's answer, a trip.
 select lives_ok($$ select tests.run(1, 'select public.update_load(tests.val(''direct''), tests.payload(''{"proposedPriceCents": 1160000}''))') $$,

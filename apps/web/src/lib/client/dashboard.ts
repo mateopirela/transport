@@ -1,11 +1,11 @@
 import 'server-only';
 
 import {
-  brokeredClientStage,
+  clientLoadState,
   isTripActive,
   portfolioTotals,
   toCents,
-  type BrokeredClientStage,
+  type ClientLoadState,
   type LoadStatus,
   type TripStatus,
 } from '@transport/shared';
@@ -43,7 +43,7 @@ export const ACTIVE_LOADS_SHOWN = 5;
 export const ATTENTION_SHOWN = 6;
 
 const LOAD_COLUMNS =
-  'id, status, origin_city, origin_state, destination_city, destination_state, pickup_window_start, unit_type, proposed_price_cents, brokered, brokered_status, created_at';
+  'id, status, origin_city, origin_state, destination_city, destination_state, pickup_window_start, unit_type, proposed_price_cents, brokered, brokered_status, trip_status, created_at';
 
 /** Every row of a query, page after page, until a short page. */
 async function allPages<T>(
@@ -215,25 +215,27 @@ export async function loadClientDashboard(supabase: Supabase, companyId: string)
     freight,
   });
   const offerItems = attention.filter((item) => item.kind === 'offer');
-  const market = loads.filter(
-    (load) => load.status === 'published' || load.status === 'negotiating',
-  );
-  // A load sent to Transport counts while it waits for its price (W3, D39-E1).
+  // A load sent to Logística counts while it waits for its price (W3, D39-E1).
   const alive = loads.filter((load) => load.status !== 'draft' || load.brokered);
 
-  const inQuote = (stage: BrokeredClientStage) =>
-    loads.filter((load) => brokeredClientStage(load.brokered_status, load.status) === stage).length;
+  const inState = (state: ClientLoadState) =>
+    loads.filter(
+      (load) =>
+        clientLoadState({
+          status: load.status,
+          quoteStatus: load.brokered_status,
+          tripStatus: load.trip_status,
+        }) === state,
+    ).length;
 
   return {
     kpis: {
       /** The client's quotes: priced and waiting for its answer, and still without a price. */
-      quotes: inQuote('quoted'),
-      toQuote: inQuote('requested'),
+      quotes: inState('quoted'),
+      toQuote: inState('requested'),
       offers: offerItems.length,
       offerLoads: new Set(offerItems.map((item) => item.loadId)).size,
-      published: market.length,
-      // A published load without pending offers (negotiating means it has some).
-      waiting: market.filter((load) => load.status === 'published').length,
+      searching: inState('searching'),
       trips: trips.length,
       toConfirm: delivered.length,
     },

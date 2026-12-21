@@ -1,4 +1,9 @@
-import { clientListsCopy, loadsCopy } from '@transport/shared';
+import {
+  CLIENT_LOAD_LIST_STATES,
+  clientListsCopy,
+  clientLoadStateLabels,
+  loadsCopy,
+} from '@transport/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
@@ -9,7 +14,7 @@ import { Empty } from '@/components/ui/empty';
 import { PageHeader } from '@/components/ui/page-header';
 import { Segmented } from '@/components/ui/segmented';
 import { listCompanyLoads, LOADS_PAGE_SIZE, shipperContext } from '@/lib/loads/queries';
-import { LOAD_LIST_FILTERS, loadFilterLabel, parseStatusFilter } from '@/lib/loads/status';
+import { parseStateFilter } from '@/lib/loads/status';
 import { parsePage, withParams } from '@/lib/pagination';
 import { paths } from '@/lib/routing';
 
@@ -18,24 +23,24 @@ const c = loadsCopy.list;
 export const metadata: Metadata = { title: c.title };
 
 /**
- * The shipper's loads, filterable by status and by the stage of their quote
- * (B13, W3), as a table (V3): the
+ * The shipper's loads, filterable by the state the client reads on them
+ * (B13, N-D5), as a table (V3): the
  * route, the pickup, the unit, the price and the status. "Nueva carga" is
  * the one primary, in the header.
  */
 export default async function LoadsPage({ searchParams }: PageProps<'/cliente/cargas'>) {
   const { supabase, companyId } = await shipperContext(paths.shipperLoads);
   const params = await searchParams;
-  const status = parseStatusFilter(params.estado);
+  const state = parseStateFilter(params.estado);
   const page = parsePage(params.p);
-  const current = { estado: status ?? undefined, p: String(page) };
-  const { rows, total } = await listCompanyLoads(supabase, companyId, { status, page });
+  const current = { estado: state ?? undefined, p: String(page) };
+  const { rows, total } = await listCompanyLoads(supabase, companyId, { state, page });
 
   const filters = [
     { value: 'all', label: c.all, href: withParams(paths.shipperLoads, {}, {}) },
-    ...LOAD_LIST_FILTERS.map((value) => ({
+    ...CLIENT_LOAD_LIST_STATES.map((value) => ({
       value,
-      label: loadFilterLabel(value),
+      label: clientLoadStateLabels[value],
       href: withParams(paths.shipperLoads, {}, { estado: value }),
     })),
   ];
@@ -52,11 +57,11 @@ export default async function LoadsPage({ searchParams }: PageProps<'/cliente/ca
         }
       />
 
-      <Segmented label={c.title} value={status ?? 'all'} items={filters} className="mb-6" />
+      <Segmented label={c.title} value={state ?? 'all'} items={filters} className="mb-6" />
 
       {rows.length === 0 ? (
         total === 0 &&
-        (status ? (
+        (state ? (
           <Empty
             title={clientListsCopy.loads.emptyFiltered}
             action={

@@ -12,6 +12,7 @@ export * from './carrier-dashboard';
 export * from './carrier-loads';
 export * from './carrier-trips';
 export * from './chat';
+export * from './client-load-state';
 export * from './constants';
 export * from './copy';
 export * from './csf-qr';

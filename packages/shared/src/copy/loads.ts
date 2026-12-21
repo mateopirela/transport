@@ -1,4 +1,4 @@
-// Spanish copy of the shipper's loads: publish, list, detail, edit and cancel (B13).
+// Spanish copy of the shipper's loads: send, list, detail, edit and cancel (B13).
 
 export const loadsCopy = {
   nav: {
@@ -28,8 +28,6 @@ export const loadsCopy = {
   },
   form: {
     newTitle: 'Nueva carga',
-    newDescription:
-      'Describe tu carga. Puedes guardarla como borrador y publicarla después; los transportistas solo ven las cargas publicadas.',
     editTitle: 'Editar carga',
     editDescription: 'Los cambios se aplican de inmediato; las ofertas en curso se conservan.',
     sections: {
@@ -64,12 +62,12 @@ export const loadsCopy = {
     volumeM3: 'Volumen (m³, opcional)',
     unitType: 'Tipo de unidad',
     specialRequirements: 'Características y requisitos especiales',
+    /** Only a load published directly before N4 keeps its price for the carriers. */
     price: 'Precio propuesto (MXN)',
     priceHint: 'Sin IVA. Los transportistas pueden aceptarlo o hacer una contraoferta.',
     notes: 'Notas para el transportista (opcional)',
     select: 'Selecciona una opción',
     saveDraft: 'Guardar borrador',
-    publish: 'Publicar carga',
     saveChanges: 'Guardar cambios',
     pending: 'Guardando…',
     fixErrors: 'Revisa los campos marcados.',
@@ -110,16 +108,11 @@ export const loadsCopy = {
     agreedPrice: 'Precio acordado',
     notes: 'Notas',
     created: 'Creada',
-    published: 'Publicada',
+    searchingSince: 'En búsqueda desde',
     cancelled: 'Cancelada',
     cancellationReason: 'Motivo de cancelación',
-    draftNotice: 'Esta carga es un borrador: los transportistas no la ven hasta que la publiques.',
-    publishFailed:
-      'Guardamos la carga como borrador, pero no se pudo publicar. Revisa los datos y vuelve a intentarlo.',
   },
   actions: {
-    publish: 'Publicar',
-    publishing: 'Publicando…',
     cancel: 'Cancelar carga',
     cancelTitle: '¿Cancelar esta carga?',
     cancelHelp:
@@ -131,7 +124,7 @@ export const loadsCopy = {
   errors: {
     generic: 'No pudimos guardar los cambios. Intenta de nuevo.',
     notFound: 'No encontramos esta carga.',
-    notApproved: 'Tu empresa debe estar aprobada para enviar, publicar o modificar cargas.',
+    notApproved: 'Tu empresa debe estar aprobada para enviar o modificar cargas.',
     invalidStatus: 'La carga ya no se puede modificar en su estado actual.',
     pickupEnded: 'La ventana de recolección ya terminó. Cambia las fechas e intenta de nuevo.',
     datesOutOfRange:

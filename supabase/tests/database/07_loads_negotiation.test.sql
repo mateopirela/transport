@@ -3,8 +3,10 @@
 -- every state transition of the load and negotiation RPCs.
 begin;
 create extension if not exists pgtap with schema extensions;
--- This file publishes direct loads (W2, D39-E1: off by default).
-update public.platform_settings set value = 'true' where key = 'loads.direct_publishing';
+-- This file has direct loads, as those published before N-D4 closed
+-- publish_load: the owner of the tables publishes them.
+create function pg_temp.publish_direct(p_load_id uuid) returns void language sql security definer set search_path = ''
+as $$ update public.loads set status = 'published', published_at = now() where id = p_load_id $$;
 
 select plan(83);
 
@@ -184,7 +186,11 @@ select lives_ok(
   $$ select public.update_load(tests.val('load1'), tests.payload('{"proposedPriceCents": 3600000}')) $$,
   'the shipper edits its draft'
 );
-select lives_ok($$ select public.publish_load(tests.val('load1')) $$, 'an approved shipper publishes its draft');
+select throws_ok(
+  $$ select public.publish_load(tests.val('load1')) $$, '55000', 'direct publishing is closed',
+  'an approved shipper does not publish its draft either (N-D4)'
+);
+select pg_temp.publish_direct(tests.val('load1'));
 select is(
   (select status::text from public.loads where id = tests.val('load1')), 'published', 'the load is published'
 );
@@ -195,8 +201,8 @@ select throws_ok(
 -- Two more loads for the cancellation and suspension scenarios.
 insert into tests.vals select 'load2', public.create_load(tests.payload());
 insert into tests.vals select 'load3', public.create_load(tests.payload());
-select public.publish_load(tests.val('load2'));
-select public.publish_load(tests.val('load3'));
+select pg_temp.publish_direct(tests.val('load2'));
+select pg_temp.publish_direct(tests.val('load3'));
 -- A draft that stays a draft.
 insert into tests.vals select 'draft', public.create_load(tests.payload());
 
@@ -478,7 +484,7 @@ select is(
 -- ---------------------------------------------------------------------------
 select tests.login('a5000000-0000-4000-8000-000000000001');
 insert into tests.vals select 'load4', public.create_load(tests.payload());
-select public.publish_load(tests.val('load4'));
+select pg_temp.publish_direct(tests.val('load4'));
 select tests.login('a5000000-0000-4000-8000-000000000004');
 insert into tests.vals select 'offerA4', public.make_offer(tests.val('load4'), 3000000);
 select tests.login('a5000000-0000-4000-8000-000000000005');

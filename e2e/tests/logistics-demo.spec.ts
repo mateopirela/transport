@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import {
   adminPanelCopy,
   brokeredCopy,
+  clientLoadStateLabels,
   logisticsCopy,
   logisticsFinanceCopy,
   logisticsTripsCopy,
@@ -104,7 +105,7 @@ test('the journey: from the client who sends a load to the margin of the deliver
     journey.loadId = requested.data as string;
     await signInOnWeb(page, 'sofia');
     await page.goto(`/cliente/cargas/${journey.loadId}`);
-    await expect(page.getByText(b.shipper.stage.requested).first()).toBeVisible();
+    await expect(page.getByText(clientLoadStateLabels.requested).first()).toBeVisible();
   });
 
   const logistics = await browser.newPage();
@@ -131,7 +132,7 @@ test('the journey: from the client who sends a load to the margin of the deliver
   await test.step('the client accepts her price and the load is published, without the rate', async () => {
     await page.reload();
     await page.getByRole('button', { name: b.shipper.approve('$22,000') }).click();
-    await expect(page.getByText(b.shipper.stage.searching).first()).toBeVisible();
+    await expect(page.getByText(clientLoadStateLabels.searching).first()).toBeVisible();
     await expect(page.getByText('$19,500')).toHaveCount(0);
   });
 

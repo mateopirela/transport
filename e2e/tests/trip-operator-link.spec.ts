@@ -1,7 +1,14 @@
 import { expect, test } from '@playwright/test';
 import { tripLinkCopy } from '@transport/shared';
 
-import { acceptOffer, assignTrip, makeOffer, publishLoad, signInAs } from '../support/actors';
+import {
+  acceptOffer,
+  assignTrip,
+  deskClient,
+  loadWithCarriers,
+  makeOffer,
+  signInAs,
+} from '../support/actors';
 import { ids } from '../support/demo';
 import { signInOnWeb } from '../support/web';
 
@@ -20,13 +27,13 @@ test('the coordinator sends the trip link by WhatsApp and the public page reveal
 }) => {
   const ana = await signInAs('ana');
   const andreaApi = await signInAs('andrea');
-  const loadId = await publishLoad(ana, { unitType: 'dry_van', weightKg: 12_000 });
+  const loadId = await loadWithCarriers(ana, { unitType: 'dry_van', weightKg: 12_000 });
   const offerId = await makeOffer(andreaApi, {
     loadId,
     amountCents: 2_400_000,
     vehicleId: ids.dryVan,
   });
-  await acceptOffer(ana, offerId);
+  await acceptOffer(await deskClient(), offerId);
   const { data: trip, error } = await andreaApi
     .from('trips')
     .select('id')

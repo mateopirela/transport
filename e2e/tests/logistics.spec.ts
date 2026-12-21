@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import {
   adminPanelCopy,
   brokeredCopy,
+  clientLoadStateLabels,
   DIRECT_PUBLISHING_CLOSED,
   loadsCopy,
   logisticsHomeCopy,
@@ -13,6 +14,7 @@ import {
 
 import {
   counterOffer,
+  deskClient,
   makeOffer,
   pendingShipperOffer,
   signInAs,
@@ -22,9 +24,9 @@ import { hoursFromNow, toDateTimeLocal } from '../support/data';
 import { ids } from '../support/demo';
 import { confirmDialog, signInOnWeb } from '../support/web';
 
-// Logística (W2, D39-E1): every load of a client goes through it.
+// Logística (W2, D39-E1, N-D4): every load of a client goes through it.
 //   1. Sofía keeps a load as a draft (it needs a price), sends it to
-//      Transport from its screen, Logística quotes it in its area, she
+//      Logística from its screen, Logística quotes it in its area, she
 //      accepts and the load is published; José offers, Logística counters and
 //      takes his answer, and follows the trip (W3).
 //   2. Logística lands in its area with the second factor and opens nothing
@@ -33,7 +35,7 @@ import { confirmDialog, signInOnWeb } from '../support/web';
 const b = brokeredCopy;
 const lf = loadsCopy.form;
 
-test('a draft goes to Transport and Logística takes it to a contract', async ({
+test('a draft goes to Logística and Logística takes it to a contract', async ({
   page,
   browser,
 }) => {
@@ -42,8 +44,8 @@ test('a draft goes to Transport and Logística takes it to a contract', async ({
   await test.step('the form sends the load: there is no direct publishing', async () => {
     await page.goto('/cliente/cargas/nueva');
     await expect(page.getByRole('button', { name: b.shipper.submit })).toBeVisible();
-    await expect(page.getByRole('button', { name: lf.publish })).toHaveCount(0);
-    await expect(page.getByLabel(b.shipper.toggle)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: lf.saveDraft })).toBeVisible();
+    await expect(page.getByRole('button', { name: /publicar/iu })).toHaveCount(0);
   });
 
   let loadId = '';
@@ -68,20 +70,25 @@ test('a draft goes to Transport and Logística takes it to a contract', async ({
     await expect(page).toHaveURL(/\/cliente\/cargas\/[0-9a-f-]{36}$/u);
     loadId = page.url().split('/').at(-1) ?? '';
     await expect(page.getByText(b.shipper.draftNotice)).toBeVisible();
-    await expect(
-      page.getByRole('button', { name: loadsCopy.actions.publish, exact: true }),
-    ).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /publicar/iu })).toHaveCount(0);
   });
 
   await test.step('nor does the RPC publish it', async () => {
     const sofia = await signInAs('sofia');
     const { error } = await sofia.rpc('publish_load', { p_load_id: loadId });
     expect(error?.details).toBe(DIRECT_PUBLISHING_CLOSED);
+    // Nor can the admin open it again: the setting is retired (N-D4).
+    const admin = await deskClient();
+    const setting = await admin.rpc('admin_set_platform_setting', {
+      p_key: 'loads.direct_publishing',
+      p_value: true,
+    });
+    expect(setting.error?.message).toBe('unknown setting');
   });
 
-  await test.step('she sends it to Transport, with its price as the target', async () => {
+  await test.step('she sends it to Logística, with its price as the target', async () => {
     await page.getByRole('button', { name: b.shipper.submit }).click();
-    await expect(page.getByText(b.shipper.stage.requested).first()).toBeVisible();
+    await expect(page.getByText(clientLoadStateLabels.requested).first()).toBeVisible();
     await expect(page.getByText('$21,000')).toBeVisible();
   });
 
@@ -90,7 +97,7 @@ test('a draft goes to Transport and Logística takes it to a contract', async ({
     const row = page
       .getByRole('row')
       .filter({ has: page.locator(`a[href="/cliente/cargas/${loadId}"]`) });
-    await expect(row).toContainText(b.shipper.stage.requested);
+    await expect(row).toContainText(clientLoadStateLabels.requested);
     await page.goto('/cliente/cargas?estado=draft');
     await expect(page.locator(`a[href="/cliente/cargas/${loadId}"]`)).toHaveCount(0);
     await page.goto(`/cliente/cargas/${loadId}`);
@@ -124,7 +131,7 @@ test('a draft goes to Transport and Logística takes it to a contract', async ({
   await test.step('Sofía accepts her price, which publishes the load', async () => {
     await page.reload();
     await page.getByRole('button', { name: b.shipper.approve('$20,000') }).click();
-    await expect(page.getByText(b.shipper.stage.searching).first()).toBeVisible();
+    await expect(page.getByText(clientLoadStateLabels.searching).first()).toBeVisible();
     await expect(page.getByText('$18,000')).toHaveCount(0);
   });
 

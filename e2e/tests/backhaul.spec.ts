@@ -5,9 +5,10 @@ import {
   acceptOffer,
   addEvidencePhoto,
   assignTrip,
+  deskClient,
+  loadWithCarriers,
   makeOffer,
   minimumPhotos,
-  publishLoad,
   recordTripEvent,
   signInAs,
 } from '../support/actors';
@@ -32,13 +33,13 @@ test('the arrival at the delivery suggests the return loads to the staff of the 
   const ana = await signInAs('ana');
   const hectorApi = await signInAs('hector');
   const raul = await signInAs('raul');
-  const loadId = await publishLoad(ana, { unitType: 'refrigerated', weightKg: 15_000 });
+  const loadId = await loadWithCarriers(ana, { unitType: 'refrigerated', weightKg: 15_000 });
   const offerId = await makeOffer(hectorApi, {
     loadId,
     amountCents: 3_800_000,
     vehicleId: ids.reefer,
   });
-  await acceptOffer(ana, offerId);
+  await acceptOffer(await deskClient(), offerId);
   const { data: trip, error } = await hectorApi
     .from('trips')
     .select('id')

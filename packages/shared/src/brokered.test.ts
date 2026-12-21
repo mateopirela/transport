@@ -2,11 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import {
   brokeredAdminStage,
-  brokeredClientStage,
   brokeredMarginCents,
   brokeredQuoteProblem,
   isDirectPublishingClosedError,
-  isDirectPublishingOpen,
   marginBelowMinimum,
   marginShortfallCents,
 } from './brokered';
@@ -60,26 +58,6 @@ describe('brokeredMarginCents (freight_ledgers.margin_cents)', () => {
   });
 });
 
-describe('brokeredClientStage', () => {
-  it('follows the request, the quote and the search', () => {
-    expect(brokeredClientStage('requested', 'draft')).toBe('requested');
-    expect(brokeredClientStage('quoted', 'draft')).toBe('quoted');
-    expect(brokeredClientStage('approved', 'published')).toBe('searching');
-    expect(brokeredClientStage('approved', 'negotiating')).toBe('searching');
-  });
-
-  it('shows a rejected quote while the load waits to be quoted again (L4)', () => {
-    expect(brokeredClientStage('rejected', 'draft')).toBe('rejected');
-    expect(brokeredClientStage('rejected', 'cancelled')).toBeNull();
-  });
-
-  it('leaves the rest to the load status', () => {
-    expect(brokeredClientStage('approved', 'contracted')).toBeNull();
-    expect(brokeredClientStage('quoted', 'cancelled')).toBeNull();
-    expect(brokeredClientStage(null, 'published')).toBeNull();
-  });
-});
-
 describe('brokeredAdminStage', () => {
   it('sorts the inbox', () => {
     expect(brokeredAdminStage('requested', 'draft')).toBe('toQuote');
@@ -92,14 +70,7 @@ describe('brokeredAdminStage', () => {
   });
 });
 
-describe('direct publishing (W2, D39-E1)', () => {
-  it('is open only with a real true', () => {
-    expect(isDirectPublishingOpen(true)).toBe(true);
-    for (const value of [false, null, undefined, 'true', 1, {}]) {
-      expect(isDirectPublishingOpen(value)).toBe(false);
-    }
-  });
-
+describe('direct publishing is closed (N-D4)', () => {
   it('recognizes the stable code of publish_load', () => {
     expect(isDirectPublishingClosedError({ details: 'direct_publishing_closed' })).toBe(true);
     expect(isDirectPublishingClosedError({ details: null })).toBe(false);

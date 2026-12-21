@@ -8,13 +8,7 @@ import { formEntries, refillValues, type FormState } from '../forms';
 import { loadPath, paths } from '../routing';
 import { createClient } from '../supabase/server';
 import { loadErrorMessage } from './errors';
-import {
-  isBrokeredForm,
-  newLoadIntent,
-  parseBrokeredLoadForm,
-  parseDraftForPlatform,
-  parseLoadForm,
-} from './form';
+import { newLoadIntent, parseBrokeredLoadForm, parseDraftForPlatform, parseLoadForm } from './form';
 
 const notConfigured: FormState = { error: authErrors.notConfigured };
 
@@ -25,20 +19,19 @@ function loadIdOf(formData: FormData): string | null {
 }
 
 /**
- * Creates (as draft, optionally publishing it), sends to the platform or
- * updates a load. Every new load goes to the platform unless the admin opened
- * direct publishing (W2, D39-E1): the form says which. The RPCs are
- * the authority: they check the shipper, the company status, the load status
- * and the payload again; this only validates for clear field errors.
+ * Sends a new load to Logística (N-D4), keeps it as a draft or updates one:
+ * the client never publishes a load itself. The RPCs are the authority: they
+ * check the shipper, the company status, the load status and the payload
+ * again; this only validates for clear field errors.
  */
 export async function saveLoad(_prev: FormState, formData: FormData): Promise<FormState> {
   const entries = formEntries(formData);
   const requirements = formData.getAll('specialRequirements').filter((v) => typeof v === 'string');
-  const intent = formData.has('loadId') ? null : newLoadIntent(entries, entries.intent);
+  const intent = formData.has('loadId') ? null : newLoadIntent(entries.intent);
   // A new load the client sends to the platform (I6): its own RPC.
   if (intent === 'send') return requestBrokeredLoad(entries, requirements);
   const parsed =
-    intent === 'draft' && isBrokeredForm(entries)
+    intent === 'draft'
       ? parseDraftForPlatform(entries, requirements)
       : parseLoadForm(entries, requirements);
   if (!parsed.success) return { ...parsed.state, error: loadsCopy.form.fixErrors };
@@ -51,7 +44,6 @@ export async function saveLoad(_prev: FormState, formData: FormData): Promise<Fo
   });
 
   let loadId = loadIdOf(formData);
-  let publishFailed = false;
   if (formData.has('loadId')) {
     if (!loadId) return { error: loadsCopy.errors.notFound };
     const { error } = await supabase.rpc('update_load', { p_load_id: loadId, p_load: payload });
@@ -60,16 +52,10 @@ export async function saveLoad(_prev: FormState, formData: FormData): Promise<Fo
     const { data, error } = await supabase.rpc('create_load', { p_load: payload });
     if (error) return failed(error);
     loadId = data;
-    if (intent === 'publish') {
-      // The draft exists already: on failure, show it instead of an error that
-      // would invite a second submit (and a duplicate draft).
-      const { error: publishError } = await supabase.rpc('publish_load', { p_load_id: loadId });
-      publishFailed = publishError !== null;
-    }
   }
 
   revalidatePath(paths.shipper, 'layout');
-  redirect(publishFailed ? `${loadPath(loadId)}?aviso=no-publicada` : loadPath(loadId));
+  redirect(loadPath(loadId));
 }
 
 /**
@@ -171,18 +157,6 @@ export async function rejectBrokeredQuote(
   });
   revalidatePath(paths.shipper, 'layout');
   if (error) return { error: loadErrorMessage(error) };
-  return {};
-}
-
-/** Publishes a draft (draft → published). */
-export async function publishLoad(_prev: FormState, formData: FormData): Promise<FormState> {
-  const loadId = loadIdOf(formData);
-  if (!loadId) return { error: loadsCopy.errors.notFound };
-  const supabase = await createClient();
-  if (!supabase) return notConfigured;
-  const { error } = await supabase.rpc('publish_load', { p_load_id: loadId });
-  if (error) return { error: loadErrorMessage(error) };
-  revalidatePath(paths.shipper, 'layout');
   return {};
 }
 

@@ -14,8 +14,10 @@
 --     cannot; the decision is audited.
 begin;
 create extension if not exists pgtap with schema extensions;
--- This file publishes direct loads (W2, D39-E1: off by default).
-update public.platform_settings set value = 'true' where key = 'loads.direct_publishing';
+-- This file has direct loads, as those published before N-D4 closed
+-- publish_load: the owner of the tables publishes them.
+create function pg_temp.publish_direct(p_load_id uuid) returns void language sql security definer set search_path = ''
+as $$ update public.loads set status = 'published', published_at = now() where id = p_load_id $$;
 
 select plan(126);
 
@@ -137,7 +139,7 @@ begin
     'deliveryWindow', jsonb_build_object('start', now() + interval '2 days', 'end', now() + interval '2 days 6 hours'),
     'cargoType', 'palletized', 'description', 'Tarimas', 'weightKg', 8000, 'unitType', 'dry_van',
     'specialRequirements', jsonb_build_array(), 'proposedPriceCents', %s)) $f$, p_amount))::uuid;
-  perform tests.run(4, format('select public.publish_load(%L)', v_load));
+  perform tests.run(4, format('select pg_temp.publish_direct(%L)', v_load));
   v_offer := tests.run(5, format('select public.make_offer(%L, %s, null, %L)', v_load, p_amount,
     'e1000000-0000-4000-8000-00000000000a'))::uuid;
   v_trip := tests.run(4, format('select public.accept_offer(%L)', v_offer))::uuid;

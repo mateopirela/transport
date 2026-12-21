@@ -15,12 +15,9 @@ export const clientHomeCopy = {
     offers: 'Ofertas por revisar',
     offersHint: (loads: number) =>
       loads === 0 ? 'Ninguna espera tu respuesta' : `En ${plural(loads, 'carga', 'cargas')}`,
-    published: 'Cargas publicadas',
-    publishedHint: (total: number, waiting: number) => {
-      if (total === 0) return 'Ninguna en el mercado';
-      if (waiting === 0) return 'Todas tienen ofertas';
-      return `${plural(waiting, 'espera', 'esperan')} ofertas`;
-    },
+    searching: 'Buscando transportista',
+    searchingHint: (total: number) =>
+      total === 0 ? 'Ninguna carga en búsqueda' : 'Logística negocia con los transportistas',
     trips: 'Viajes en curso',
     tripsHint: (toConfirm: number) =>
       toConfirm === 0
@@ -33,8 +30,7 @@ export const clientHomeCopy = {
   attention: {
     title: 'Requiere tu atención',
     empty: 'Nada espera tu respuesta.',
-    emptyHelp:
-      'Aquí aparecen las ofertas nuevas, los precios por aprobar y las entregas por confirmar.',
+    emptyHelp: 'Aquí aparecen los precios por aceptar y las entregas por confirmar.',
     more: (count: number) => `Y ${plural(count, 'pendiente más', 'pendientes más')}.`,
     offer: {
       tag: 'Oferta nueva',
@@ -43,7 +39,7 @@ export const clientHomeCopy = {
     },
     quote: {
       tag: 'Precio listo',
-      detail: (amount: string) => `Tu precio: ${amount}. Apruébalo para publicarla.`,
+      detail: (amount: string) => `Tu precio: ${amount}. Acéptalo para buscar transportista.`,
       action: 'Revisar precio',
     },
     delivery: {
@@ -66,12 +62,10 @@ export const clientHomeCopy = {
     title: 'Cargas activas',
     seeAll: 'Ver todas',
     empty: 'No tienes cargas activas.',
-    emptyHelp: 'Registra una carga y aquí verás su estado y sus ofertas.',
   },
   currentTrip: {
     title: 'Viaje en curso',
     none: 'Ningún viaje en camino.',
-    noneHelp: 'Cuando aceptes una oferta, aquí verás el avance del viaje.',
     open: 'Ver viaje',
     seeAll: 'Ver viajes',
   },
@@ -99,9 +93,6 @@ export const clientListsCopy = {
     emptyFiltered: 'No hay cargas con este estado.',
     seeAll: 'Ver todas',
     price: 'Precio',
-  },
-  trips: {
-    emptyHelp: 'Cuando aceptes una oferta, el viaje aparece aquí con su avance.',
   },
   load: {
     details: 'Detalles de la carga',

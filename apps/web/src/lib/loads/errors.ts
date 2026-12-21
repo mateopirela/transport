@@ -17,7 +17,7 @@ export function loadErrorMessage(error: PostgrestLikeError): string {
       if (message.startsWith('load not found')) return e.notFound;
       return e.generic;
     case '55000':
-      // W2 (D39-E1): every load goes through Logística.
+      // N-D4: every load goes through Logística.
       if (isDirectPublishingClosedError(error)) return brokeredCopy.errors.directPublishingClosed;
       if (message.startsWith('the load was already sent')) return brokeredCopy.errors.alreadySent;
       // Brokered loads (I6): the price changed under the client, there is no

@@ -4,7 +4,7 @@ import Link from 'next/link';
 
 import { rowLink } from '@/components/ui/panel';
 import { Pager } from '@/components/pager';
-import { TripStatusBadge } from '@/components/trips/trip-status-badge';
+import { ClientTripBadge } from '@/components/client/client-state-badge';
 import { Empty } from '@/components/ui/empty';
 import { PageHeader } from '@/components/ui/page-header';
 import { Segmented } from '@/components/ui/segmented';
@@ -78,7 +78,7 @@ export default async function TripsPage({ searchParams }: PageProps<'/cliente/vi
                 {trip.load ? formatDate(trip.load.pickup_window_start) : null}
               </TableCell>
               <TableCell label={col.status}>
-                <TripStatusBadge status={trip.status} />
+                <ClientTripBadge status={trip.status} />
               </TableCell>
             </TableRow>
           ))}

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { clientTripsCopy, offersCopy, roadsCopy, tripStatusLabels } from '@transport/shared';
+import { clientLoadStateLabels, clientTripsCopy, offersCopy, roadsCopy } from '@transport/shared';
 
 import {
   addEvidencePhoto,
@@ -70,7 +70,7 @@ test('the GDL → MTY return trip is contracted before the unloading in Guadalaj
     await page.goto(`/cliente/cargas/${ids.returnLoad}`);
     await page.getByRole('link', { name: clientTripsCopy.loadLink }).click();
     await expect(page.getByRole('heading', { name: 'Guadalajara → Monterrey' })).toBeVisible();
-    await expect(page.getByText(tripStatusLabels.pending_assignment).first()).toBeVisible();
+    await expect(page.getByText(clientLoadStateLabels.assigned).first()).toBeVisible();
   });
 
   await test.step('the operator finishes unloading and takes the return trip', async () => {

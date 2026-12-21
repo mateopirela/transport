@@ -125,7 +125,7 @@ begin
     ))::text
   $sql$, p_days));
   perform tests.as_user('a3400000-0000-4000-8000-000000000001',
-                        format('select public.publish_load(%L)::text', v_load));
+                        format('select pg_temp.publish_direct(%L)::text', v_load));
   v_offer := tests.as_user('a3400000-0000-4000-8000-000000000002',
                            format('select public.make_offer(%L, 3000000, null, %L)::text', v_load, p_vehicle_id));
   return tests.as_user('a3400000-0000-4000-8000-000000000001',
@@ -138,7 +138,6 @@ returns void
 language sql
 as $$
   select extensions.dblink_exec('setup', $sql$
-    update public.platform_settings set value = 'false' where key = 'loads.direct_publishing';
     alter table public.trip_events disable trigger trip_events_immutable;
     delete from public.trip_events
     where trip_id in (select id from public.trips where shipper_company_id = 'c3400000-0000-4000-8000-000000000001');
@@ -175,9 +174,12 @@ select tests.connect('s1');
 select tests.connect('s2');
 -- Leftovers of an interrupted run, if any.
 select tests.cleanup();
--- These fixtures publish direct loads (W2, D39-E1: off by default); cleanup turns it off.
-select extensions.dblink_exec('setup',
-  $sql$ update public.platform_settings set value = 'true' where key = 'loads.direct_publishing' $sql$);
+-- These fixtures have direct loads, as those published before N-D4 closed
+-- publish_load: the owner of the tables publishes them.
+select extensions.dblink_exec('setup', $sql$
+  create function pg_temp.publish_direct(p_load_id uuid) returns void language sql security definer set search_path = ''
+  as $$ update public.loads set status = 'published', published_at = now() where id = p_load_id $$;
+$sql$);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (committed): S shipper, M manager, O operator; unit V.

@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import {
   adminPanelCopy,
   brokeredCopy,
-  loadStatusLabels,
+  clientLoadStateLabels,
   logisticsLoadsCopy,
 } from '@transport/shared';
 
@@ -73,7 +73,7 @@ test('the client rejects the quote, Logística quotes it again and then cancels 
     await page.getByTestId('reject-quote').click();
     await page.getByLabel(b.shipper.rejectReason).fill('Es más de lo que pago por esta ruta');
     await confirmDialog(page, b.shipper.rejectConfirm);
-    await expect(page.getByText(b.shipper.stage.rejected).first()).toBeVisible();
+    await expect(page.getByText(clientLoadStateLabels.rejected).first()).toBeVisible();
     await expect(page.getByText(b.shipper.stageHelp.rejected)).toBeVisible();
     await expect(page.getByRole('button', { name: /^Aceptar/u })).toHaveCount(0);
     await expect(page.getByTestId('reject-quote')).toHaveCount(0);
@@ -137,7 +137,7 @@ test('the client rejects the quote, Logística quotes it again and then cancels 
     await expect(desk.getByTestId('logistics-cancel-load')).toHaveCount(0);
 
     await page.reload();
-    await expect(page.getByText(loadStatusLabels.cancelled).first()).toBeVisible();
+    await expect(page.getByText(clientLoadStateLabels.cancelled).first()).toBeVisible();
     await expect(page.getByText('El cliente cambió de proveedor')).toBeVisible();
     await desk.close();
   });

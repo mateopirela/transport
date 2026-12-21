@@ -5,8 +5,10 @@
 --   * the key does not open the trip to anyone outside its shipper.
 begin;
 create extension if not exists pgtap with schema extensions;
--- This file publishes direct loads (W2, D39-E1: off by default).
-update public.platform_settings set value = 'true' where key = 'loads.direct_publishing';
+-- This file has direct loads, as those published before N-D4 closed
+-- publish_load: the owner of the tables publishes them.
+create function pg_temp.publish_direct(p_load_id uuid) returns void language sql security definer set search_path = ''
+as $$ update public.loads set status = 'published', published_at = now() where id = p_load_id $$;
 
 select plan(12);
 
@@ -152,7 +154,7 @@ where v.company_id = 'cf800000-0000-4000-8000-000000000002'
 set local role authenticated;
 select tests.login('af800000-0000-4000-8000-000000000001');
 insert into tests.vals select 'load', public.create_load(tests.payload());
-select public.publish_load(tests.val('load'));
+select pg_temp.publish_direct(tests.val('load'));
 select tests.login('af800000-0000-4000-8000-000000000002');
 insert into tests.vals select 'offer', public.make_offer(tests.val('load'), 3400000);
 select tests.login('af800000-0000-4000-8000-000000000001');

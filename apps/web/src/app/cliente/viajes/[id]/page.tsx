@@ -36,7 +36,7 @@ import { TripCancelForm } from '@/components/trips/trip-cancel-form';
 import { TripChecklist } from '@/components/trips/trip-checklist';
 import { TripDocumentUpload } from '@/components/trips/trip-document-upload';
 import { TripMap } from '@/components/trips/trip-map';
-import { TripStatusBadge } from '@/components/trips/trip-status-badge';
+import { ClientTripBadge } from '@/components/client/client-state-badge';
 import { buttonVariants } from '@/components/ui/button';
 import { ValueRow } from '@/components/ui/cell';
 import { DetailLayout, DetailRail, RailSection } from '@/components/ui/detail-layout';
@@ -143,7 +143,7 @@ export default async function TripPage({ params }: PageProps<'/cliente/viajes/[i
       </Link>
       <PageHeader
         title={`${load.origin_city} → ${load.destination_city}`}
-        status={<TripStatusBadge status={trip.status} />}
+        status={<ClientTripBadge status={trip.status} />}
         description={parties?.carrierName}
         action={
           <>

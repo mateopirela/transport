@@ -193,7 +193,7 @@ El cliente ya no publica directo: toda carga llega a la plataforma y espera su p
 1. JP crea una **cuenta aparte** de la de su empresa transportista (otro correo): se registra como cliente y no captura datos fiscales. Una cuenta con empresa no puede ser Logística.
 2. Un administrador le da el rol en `/admin/usuarios`, con "Dar rol de Logística". El mismo lugar sirve para quitarlo.
 3. JP entra a la web e inscribe su segundo factor.
-4. Para volver a abrir la publicación directa, un administrador prende **Publicación directa** en `/admin/ajustes` (`loads.direct_publishing`, apagado como viene). Pide confirmación y queda en la auditoría. Con el ajuste prendido, el cliente publica directo y recibe ofertas, y Logística solo cotiza las cargas que el cliente le envíe.
+4. La publicación directa ya no se puede volver a abrir (N-D4): el ajuste `loads.direct_publishing` está retirado.
 
 ### 3.10 Listas públicas del SAT (W1, D58)
 

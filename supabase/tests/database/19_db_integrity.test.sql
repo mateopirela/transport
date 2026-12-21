@@ -7,8 +7,10 @@
 --   * a unit committed to its return trip keeps no trip_estimate availability.
 begin;
 create extension if not exists pgtap with schema extensions;
--- This file publishes direct loads (W2, D39-E1: off by default).
-update public.platform_settings set value = 'true' where key = 'loads.direct_publishing';
+-- This file has direct loads, as those published before N-D4 closed
+-- publish_load: the owner of the tables publishes them.
+create function pg_temp.publish_direct(p_load_id uuid) returns void language sql security definer set search_path = ''
+as $$ update public.loads set status = 'published', published_at = now() where id = p_load_id $$;
 
 select plan(42);
 
@@ -175,7 +177,7 @@ where v.company_id = 'cf200000-0000-4000-8000-000000000002'
 set local role authenticated;
 select tests.login('af200000-0000-4000-8000-000000000001');
 insert into tests.vals select 'load_a', public.create_load(tests.payload(false));
-select public.publish_load(tests.val('load_a'));
+select pg_temp.publish_direct(tests.val('load_a'));
 select tests.login('af200000-0000-4000-8000-000000000002');
 insert into tests.vals select 'offer_a', public.make_offer(tests.val('load_a'), 3400000);
 select tests.login('af200000-0000-4000-8000-000000000001');
@@ -277,7 +279,7 @@ select results_eq(
 set local role authenticated;
 select tests.login('af200000-0000-4000-8000-000000000001');
 insert into tests.vals select 'load_b', public.create_load(tests.payload(true));
-select public.publish_load(tests.val('load_b'));
+select pg_temp.publish_direct(tests.val('load_b'));
 select tests.login('af200000-0000-4000-8000-000000000002');
 insert into tests.vals select 'offer_b', public.make_offer(
   tests.val('load_b'), 3000000, null, 'ef200000-0000-4000-8000-000000000001'
@@ -296,7 +298,7 @@ select is_empty(
 set local role authenticated;
 select tests.login('af200000-0000-4000-8000-000000000001');
 insert into tests.vals select 'load_c', public.create_load(tests.payload(false, 3));
-select public.publish_load(tests.val('load_c'));
+select pg_temp.publish_direct(tests.val('load_c'));
 reset role;
 select results_eq(
   $$ select start_city, is_return_trip from public.match_pairs('ef200000-0000-4000-8000-000000000001',
@@ -311,7 +313,7 @@ select results_eq(
 set local role authenticated;
 select tests.login('af200000-0000-4000-8000-000000000001');
 insert into tests.vals select 'load_d', public.create_load(tests.payload(false, 7));
-select public.publish_load(tests.val('load_d'));
+select pg_temp.publish_direct(tests.val('load_d'));
 reset role;
 update public.trips set estimated_unload_end_at = now() + interval '5 days' where id = tests.val('trip_a');
 select is_empty(
@@ -406,7 +408,7 @@ select is_empty(
 set local role authenticated;
 select tests.login('af200000-0000-4000-8000-000000000001');
 insert into tests.vals select 'load_e', public.create_load(tests.payload(false, 4));
-select public.publish_load(tests.val('load_e'));
+select pg_temp.publish_direct(tests.val('load_e'));
 select tests.login('af200000-0000-4000-8000-000000000002');
 insert into tests.vals select 'offer_e', public.make_offer(tests.val('load_e'), 3000000);
 select tests.login('af200000-0000-4000-8000-000000000001');

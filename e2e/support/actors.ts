@@ -4,7 +4,6 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import {
   candidateFromRow,
   DEFAULT_TOP_N,
-  DIRECT_PUBLISHING_SETTING,
   evidenceStoragePath,
   matchExplanation,
   recommend,
@@ -57,21 +56,16 @@ export async function signInAsStaff(user: 'admin' | 'logistica'): Promise<Client
   return client;
 }
 
-/** The admin's client of directPublishing, one per run (each sign-in spends a code). */
-let settingsAdmin: Promise<Client> | undefined;
+let desk: Promise<Client> | undefined;
 
 /**
- * Opens or closes direct publishing (W2, D39-E1). It is off by default: every
- * load of a client goes to Logística. The specs about a load the client
- * publishes itself open it, and close it when they are done (one worker, so
- * no other spec runs meanwhile).
+ * The staff that quotes and negotiates the clients' loads, one per run (each
+ * sign-in spends a code). The admin, who can do what Logística does, so the
+ * specs of Logística keep its codes.
  */
-export async function directPublishing(open: boolean): Promise<void> {
-  settingsAdmin ??= signInAsStaff('admin');
-  const { error } = await (
-    await settingsAdmin
-  ).rpc('admin_set_platform_setting', { p_key: DIRECT_PUBLISHING_SETTING, p_value: open });
-  if (error) throw new Error(error.message);
+export function deskClient(): Promise<Client> {
+  desk ??= signInAsStaff('admin');
+  return desk;
 }
 
 function check<T>({ data, error }: { data: T; error: { message: string } | null }): NonNullable<T> {
@@ -150,9 +144,13 @@ export async function pendingCarrierOffer(shipper: Client, loadId: string): Prom
   return data?.id ?? null;
 }
 
-/** Shipper: accepts a pending carrier offer (accept_offer contracts the load and creates the trip). */
-export async function acceptOffer(shipper: Client, offerId: string): Promise<void> {
-  const { error } = await shipper.rpc('accept_offer', { p_offer_id: offerId });
+/**
+ * Accepts a pending carrier offer (accept_offer contracts the load and creates
+ * the trip): the client on a load of the seed published directly before N-D4,
+ * Logística (`deskClient`) on every other.
+ */
+export async function acceptOffer(client: Client, offerId: string): Promise<void> {
+  const { error } = await client.rpc('accept_offer', { p_offer_id: offerId });
   if (error) throw new Error(error.message);
 }
 
@@ -281,19 +279,24 @@ export async function minimumPhotos(client: Client, stage: 'pickup' | 'delivery'
   return row.min_photos;
 }
 
+/** What the carriers read as the price of a load of `loadWithCarriers`, and its client's. */
+const CARRIER_PRICE_CENTS = 2_500_000;
+const CLIENT_PRICE_CENTS = 4_500_000;
+
 /**
- * Shipper: creates and publishes a load (create_load, publish_load) from
- * Monterrey to Guadalajara with the given unit type, its pickup window
- * opening in a day. Returns the load id. Direct publishing is open only for
- * the call.
+ * A load of the client that the carriers can already offer on, the only way
+ * there is (N-D4): the client sends it to Logística (request_brokered_load),
+ * the staff quotes it and the client approves. From Monterrey to Guadalajara
+ * with the given unit type, its pickup window opening in a day. Returns the
+ * load id. Its offers are answered by the staff (`deskClient`).
  */
-export async function publishLoad(
+export async function loadWithCarriers(
   shipper: Client,
   input: { unitType: Database['public']['Enums']['unit_type']; weightKg: number },
 ): Promise<string> {
   const at = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
   const loadId = check(
-    await shipper.rpc('create_load', {
+    await shipper.rpc('request_brokered_load', {
       p_load: {
         origin: {
           address: 'Av. Constitución 100',
@@ -316,13 +319,22 @@ export async function publishLoad(
         weightKg: input.weightKg,
         unitType: input.unitType,
         specialRequirements: [],
-        proposedPriceCents: 2_500_000,
+        proposedPriceCents: CARRIER_PRICE_CENTS,
       },
     }),
   );
-  await directPublishing(true);
-  const { error } = await shipper.rpc('publish_load', { p_load_id: loadId });
-  await directPublishing(false);
-  if (error) throw new Error(error.message);
+  const quoted = await (
+    await deskClient()
+  ).rpc('admin_quote_brokered_load', {
+    p_load_id: loadId,
+    p_client_price_cents: CLIENT_PRICE_CENTS,
+    p_carrier_price_cents: CARRIER_PRICE_CENTS,
+  });
+  if (quoted.error) throw new Error(quoted.error.message);
+  const approved = await shipper.rpc('approve_brokered_quote', {
+    p_load_id: loadId,
+    p_client_price_cents: CLIENT_PRICE_CENTS,
+  });
+  if (approved.error) throw new Error(approved.error.message);
   return loadId;
 }

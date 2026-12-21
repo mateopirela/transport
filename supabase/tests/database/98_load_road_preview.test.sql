@@ -9,8 +9,10 @@
 -- Fixtures of 97_route_for_every_trip.
 begin;
 create extension if not exists pgtap with schema extensions;
--- This file publishes direct loads (W2, D39-E1: off by default).
-update public.platform_settings set value = 'true' where key = 'loads.direct_publishing';
+-- This file has direct loads, as those published before N-D4 closed
+-- publish_load: the owner of the tables publishes them.
+create function pg_temp.publish_direct(p_load_id uuid) returns void language sql security definer set search_path = ''
+as $$ update public.loads set status = 'published', published_at = now() where id = p_load_id $$;
 
 select plan(21);
 
@@ -113,7 +115,7 @@ begin
   perform tests.login('a9800000-0000-4000-8000-000000000001');
   execute 'set local role authenticated';
   v_load := public.create_load(tests.payload(p_from, p_to, p_days));
-  perform public.publish_load(v_load);
+  perform pg_temp.publish_direct(v_load);
   perform tests.login('a9800000-0000-4000-8000-000000000002');
   v_offer := public.make_offer(v_load, 3000000, null, 'e9800000-0000-4000-8000-00000000000a');
   perform tests.login('a9800000-0000-4000-8000-000000000001');
@@ -226,7 +228,7 @@ begin
   execute 'set local role authenticated';
   v_load := public.create_load(tests.payload(p_from, p_to, 1) || p_over);
   if p_publish then
-    perform public.publish_load(v_load);
+    perform pg_temp.publish_direct(v_load);
   end if;
   execute 'reset role';
   insert into tests.vals values (p_name, v_load);

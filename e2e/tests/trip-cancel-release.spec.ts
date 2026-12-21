@@ -1,16 +1,16 @@
 import { expect, test } from '@playwright/test';
 import {
   carrierWebCopy,
+  clientLoadStateLabels,
   clientTripsCopy,
   tripCancelCopy,
   tripCancellationReasonLabels,
-  tripStatusLabels,
   validationMessages,
   vehicleReadinessLabels,
   vehicleReleaseCopy,
 } from '@transport/shared';
 
-import { findTrip, publishLoad, recordTripEvent, signInAs } from '../support/actors';
+import { findTrip, loadWithCarriers, recordTripEvent, signInAs } from '../support/actors';
 import { ids, places } from '../support/demo';
 import { signInOnWeb } from '../support/web';
 
@@ -59,11 +59,14 @@ test('a trip cancelled on its way leaves the unit pending until the carrier rele
         ),
       ),
     ).toBeVisible();
-    await expect(sofia.getByText(tripStatusLabels.cancelled).first()).toBeVisible();
+    await expect(sofia.getByText(clientLoadStateLabels.cancelled).first()).toBeVisible();
   });
 
   // A rabón load near Apodaca, so the released unit has something to recommend.
-  const loadId = await publishLoad(await signInAs('sofia'), { unitType: 'rabon', weightKg: 6000 });
+  const loadId = await loadWithCarriers(await signInAs('sofia'), {
+    unitType: 'rabon',
+    weightKg: 6000,
+  });
 
   const carmenContext = await browser.newContext();
   const carmen = await carmenContext.newPage();

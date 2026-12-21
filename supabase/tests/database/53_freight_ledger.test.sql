@@ -20,8 +20,10 @@
 --     for the admin when it had payments.
 begin;
 create extension if not exists pgtap with schema extensions;
--- This file publishes direct loads (W2, D39-E1: off by default).
-update public.platform_settings set value = 'true' where key = 'loads.direct_publishing';
+-- This file has direct loads, as those published before N-D4 closed
+-- publish_load: the owner of the tables publishes them.
+create function pg_temp.publish_direct(p_load_id uuid) returns void language sql security definer set search_path = ''
+as $$ update public.loads set status = 'published', published_at = now() where id = p_load_id $$;
 
 select plan(99);
 
@@ -80,7 +82,7 @@ begin
     'cargoType', 'palletized', 'description', 'Tarimas', 'weightKg', 8000, 'unitType', 'dry_van',
     'specialRequirements', jsonb_build_array(), 'proposedPriceCents', p_amount
   ));
-  perform public.publish_load(v_load);
+  perform pg_temp.publish_direct(v_load);
   perform tests.login(p_offerer);
   v_offer := public.make_offer(v_load, p_amount, null, p_vehicle);
   perform tests.login(p_shipper);

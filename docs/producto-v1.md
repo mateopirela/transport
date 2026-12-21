@@ -47,15 +47,15 @@
 
 ### Cliente (web)
 - Registro de empresa: RFC y razón social, domicilio fiscal, dirección de la empresa, representante legal (cuando se requiera) y documentos (D16). Usuario con nombre, correo, **teléfono** y contraseña. La cuenta queda en revisión.
-- **Enviar una carga a Transport** (D39-E1: el cliente ya no publica directo a los transportistas), con:
+- **Enviar una carga a Logística** con un solo botón, "Enviar carga a Logística" (D39-E1, N-D4: el cliente no publica a los transportistas ni negocia con ellos), con:
   - origen y destino (autocompletado de Google)
   - ventana de recolección y ventana de entrega
   - mercancía, tipo de carga, peso y volumen
   - tipo de unidad requerida y requisitos especiales
   - precio objetivo (MXN, opcional)
 - Guardar un borrador, editarlo y enviarlo después. Cancelar una carga enviada mientras no esté contratada.
-- Aceptar el precio que le manda Transport. La lista de cargas filtra por etapa de la cotización y el inicio muestra los precios por aceptar.
-- En las cargas que publicó directo antes de D39-E1 (o si el admin vuelve a abrir la publicación directa): recibir ofertas, contraofertar, aceptar o rechazar, con chat con el coordinador.
+- Aceptar o rechazar el precio que le manda Logística. La lista de cargas filtra por los estados del cliente y el inicio muestra los precios por aceptar.
+- En las cargas que publicó directo antes de N-D4: sigue leyendo sus ofertas y termina la negociación que tenía, con chat con el coordinador. Ya no hay forma de publicar otra así.
 - Cuando la carga tiene transportista: ver los **documentos compartidos** del transportista, de la unidad y del operador (solo lectura) y **dar de alta al transportista como proveedor** si lo necesita (D21).
 - Viajes activos e historial:
   - mapa en vivo
@@ -67,7 +67,21 @@
 - **Tiempo típico en tu sitio** (D32): en cada carga y viaje, cuánto tardan los camiones en cargar y descargar en sus propios sitios (espera + maniobra), medido con sus viajes anteriores.
 - **Compartir** una carga o el seguimiento de un viaje con un enlace público de solo lectura (D23). El seguimiento público muestra el mismo fin estimado de descarga que ve el cliente, solo la hora: sin decir en cuántos viajes se basa.
 - Reportar incidencias.
-- **Cómo avanza una carga** (D39, D39-E1): toda carga del cliente se manda a Transport ("Enviar a Transport"), donde la atiende Logística o el administrador, con un precio objetivo opcional ("Por cotizar" si se deja vacío). Transport le envía **su precio**; la carga queda "Esperando tu aprobación" hasta que el cliente lo acepta, y entonces se publica a los transportistas. El cliente no edita esa carga ni ve las ofertas de los transportistas: ve su precio, cuando Transport consigue el transportista ("Tu carga tiene transportista") y el viaje como cualquier otro. Nunca ve la tarifa del transportista.
+- **Cómo avanza una carga** (D39, D39-E1, N-D4): toda carga del cliente se envía a Logística (la atiende Logística o el administrador), con un precio objetivo opcional ("Por cotizar" si se deja vacío). Logística le envía **su precio**; cuando el cliente lo acepta, la carga se publica a los transportistas y Logística negocia con ellos. El cliente no edita esa carga ni ve las ofertas: ve su precio, cuando hay transportista asignado y el viaje como cualquier otro. Nunca ve la tarifa del transportista.
+- **Estados que ve el cliente** en sus cargas y viajes (N-D5), en este orden. Los estados internos, y lo que leen los transportistas y Logística, no cambian:
+
+  | Estado | Cuándo |
+  | --- | --- |
+  | Borrador | La guardó y no la ha enviado |
+  | Enviada a Logística | Espera su precio |
+  | Esperando aprobación de cotización | Tiene precio y falta que el cliente lo acepte |
+  | Buscando transportista | Aceptó el precio (o es una carga directa anterior, publicada o en negociación) |
+  | Transportista asignado | Hay viaje y la unidad no ha salido |
+  | En viaje | Desde que la unidad sale a recolección hasta que termina la descarga |
+  | Entregada | El operador entregó, aunque falte la confirmación del cliente |
+  | Cancelada | Se canceló la carga o su viaje |
+
+  Dos casos no caben en los ocho y conservan su nombre: **Precio rechazado** (Logística la vuelve a cotizar) y **Vencida** (pasó su recolección sin transportista).
 
 ### Gerente (app y web)
 - Registro de la empresa: RFC y razón social, Constancia de Situación Fiscal, representante legal (nombre e identificación), domicilio fiscal y dirección de la empresa; en el mismo formulario puede agregar sus **unidades de negocio** (opcional, D19-E1: "Puedes hacerlo después en Mi Empresa"). Usuario con nombre, correo, teléfono y contraseña.
@@ -170,7 +184,7 @@ Logística es el centro de operaciones de la plataforma: siete pestañas en `/lo
 
 ### Flujo principal (D19–D22)
 
-1. El **cliente** registra una carga (origen, destino, fecha y mercancía) y la manda a Transport, que le pone precio; al aceptarlo, la carga se publica a los transportistas (D39-E1).
+1. El **cliente** registra una carga (origen, destino, fecha y mercancía) y la envía a Logística, que le pone precio; al aceptarlo, la carga se publica a los transportistas (D39-E1, N-D4).
 2. El **coordinador** ve las cargas, o recibe una notificación de una carga cercana a un camión disponible y compatible de su unidad de negocio.
 3. El coordinador **oferta** precio y disponibilidad (con el camión que propone).
 4. Transport (Logística) responde las ofertas y **elige** una, nunca por encima del precio del cliente. Se crea el viaje y el cliente recibe el aviso.
@@ -212,9 +226,9 @@ Logística no está en la tabla: solo cotiza y negocia las cargas que envían lo
 | Cambiar de unidad de negocio o dar de baja operadores | — | ✅ | — | — | — |
 | Disponibilidad de camiones | — | ✅ | 🔸 | — | — |
 | Ver cargas publicadas, recomendaciones | — | ✅ | 🔸 (con sus camiones) | — | ✅ |
-| Enviar cargas a Transport y aceptar su precio (D39-E1) | ✅ | — | — | — | — |
+| Enviar cargas a Logística y aceptar su precio (D39-E1) | ✅ | — | — | — | — |
 | Cotizar las cargas enviadas y responder sus ofertas (D39-E1) | — | — | — | — | ✅ |
-| Ofertar, contraofertar y chatear en negociaciones (sin chat en las intermediadas) | ✅ (cargas directas) | ✅ | 🔸 | — | 👁 |
+| Ofertar, contraofertar y chatear en negociaciones (sin chat en las intermediadas) | 🔸 (solo cargas directas anteriores a N-D4) | ✅ | 🔸 | — | 👁 |
 | Chat del viaje con el cliente | ✅ | ✅ | 🔸 | — | 👁 |
 | Chat interno del viaje (D28) | — | ✅ | 🔸 | ✅ (su viaje actual) | 👁 |
 | Asignar camión y operador | — | ✅ | 🔸 | — | ✅ |

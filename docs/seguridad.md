@@ -148,9 +148,9 @@ Sigue bloqueado para una empresa que no está `approved` (`pending_review`, `rej
 
 | Lado | Acción | Dónde se exige | Respuesta |
 | --- | --- | --- | --- |
-| Cliente | Publicar una carga | `publish_load` | `42501 company is not approved` |
+| Cliente | Publicar una carga (cerrado para todos, N-D4) | `publish_load` | `42501 company is not approved`; aprobada, `55000 direct_publishing_closed` |
 | Cliente | Cambiar una carga publicada | `update_load` | igual |
-| Cliente | Enviar una carga a Transport (intermediada) y aceptar su precio | `request_brokered_load`, `approve_brokered_quote` | igual |
+| Cliente | Enviar una carga a Logística (intermediada) y aceptar su precio | `request_brokered_load`, `approve_brokered_quote` | igual |
 | Cliente | Aceptar o contraofertar | `accept_offer`, `counter_offer` (`lock_offer_for_response`; `apply_offer_acceptance` exige las **dos** empresas aprobadas) | igual |
 | Transportista | Ver cargas publicadas | política `loads_select` | cero filas |
 | Transportista | Ofertar, aceptar o contraofertar | `make_offer`, `accept_offer`, `counter_offer` | `42501 company is not approved` |
@@ -313,7 +313,7 @@ Todo lo demás sigue solo para el admin: documentos y su bucket, empresas, usuar
 
 **Avisos.** Los de intermediadas llevan el precio del cliente y las ofertas, y `notifications_select_own` solo mira de quién son. Una política restrictiva pide `aal2` al personal de la plataforma (Logística y admin, que tenía el mismo hueco) para leer los suyos, también por Realtime.
 
-**Publicación directa.** `publish_load` está cerrada para el cliente (`55000`, detalle estable `direct_publishing_closed`) mientras `loads.direct_publishing` esté apagado, que es como nace; solo un admin lo cambia, con bitácora. `request_brokered_draft` manda a la plataforma un borrador propio con las validaciones de `request_brokered_load`; un borrador no tiene ofertas ni lo ha leído ningún transportista, y el cambio a intermediada no se deshace. El margen sigue igual que en I6: ni el cliente ni el transportista lo reciben.
+**Publicación directa (cerrada en definitiva, N-D4).** `publish_load` siempre responde `55000`, detalle estable `direct_publishing_closed` (migración `20270102000000_send_to_logistics.sql`, suite 130). El ajuste `loads.direct_publishing` está retirado: ninguna función lo lee y `admin_set_platform_setting` lo rechaza (`22023 unknown setting`). Era la única vía de un borrador sin intermediar hacia los transportistas: la única función que publica un borrador es `approve_brokered_quote`, el cliente no escribe `loads`, y `make_offer` y `admin_create_offer` solo aceptan cargas ya publicadas. Por eso una carga nueva no puede tener negociación entre cliente y transportista. Las cargas directas anteriores no se tocan: sus ofertas, su negociación y su viaje se leen igual y siguen su curso. `client_loads()` devuelve además el estado del viaje de cada carga propia, que el cliente ya podía leer en `trips`. `request_brokered_draft` manda a la plataforma un borrador propio con las validaciones de `request_brokered_load`; un borrador no tiene ofertas ni lo ha leído ningún transportista, y el cambio a intermediada no se deshace. El margen sigue igual que en I6: ni el cliente ni el transportista lo reciben.
 
 ## Equipo y permisos de Logística (L1, L-D1 y L-D7)
 

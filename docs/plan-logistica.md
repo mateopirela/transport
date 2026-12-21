@@ -2,6 +2,8 @@
 
 Sale de las solicitudes de JP del 2026-12-18 (su audio y las cinco solicitudes que mandó desde `/logistica` por `/solicitudes`). JP quiere que Logística sea "la cabeza de la aplicación": que él y su equipo controlen desde ahí lo que pasa, con **siete pestañas y ninguna más**: Inicio, Cargas, Viajes, Directorio, Finanzas, Equipo y Notificaciones. Las decisiones están en [decisiones.md](decisiones.md), "Enmiendas del 2026-12-18" (L-D1 a L-D8). **Todas son propuestas pendientes de confirmar con JP en la reunión del 19-dic**: los bloques que dependen de una decisión sin confirmar no se construyen hasta que se confirme (§0.4).
 
+Lo que esta ola no dejó como JP lo pidió (pantalla para autorizar pagos, push, validación automática y los topes del Directorio) se cierra en [plan-cierre-logistica.md](plan-cierre-logistica.md) (ola M).
+
 **Qué no entra en esta ola:** términos y condiciones (JP manda la versión revisada cuando la tenga), comentarios de los perfiles Cliente, Coordinador y Operador (los manda JP), app móvil de Logística (la app manda a Logística a "no soportado", `apps/mobile/src/lib/routing.ts:79`), push (L-D6). Las cinco solicitudes del pipeline y los PR #200–#204 que salieron de ellas **no se integran**: cada uno inventó su propio modelo de permisos y se pisan entre sí; se usan solo como referencia. Esos PR no se tocan desde esta ola.
 
 **Qué ya existe en `main`** (auditado el 2026-12-18):

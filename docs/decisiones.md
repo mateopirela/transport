@@ -186,6 +186,16 @@ Salen de las solicitudes que JP mandó el 2026-12-18 desde `/logistica` y de su 
 | L-D7 | **Los empleados de Logística entran con segundo factor obligatorio.** Extiende D46 (hoy exigido a admin y Logística): el empleado se registra con nombre, correo, celular y contraseña desde una invitación (D43) y no abre `/logistica` sin `aal2`. Una cuenta por empleado | **Propuesta — pendiente de confirmar con JP (reunión del 19-dic)** |
 | L-D8 | **Logística solo lee los chats del viaje ya contratado, con aviso visible.** Antes de contratar, cliente y transportista negocian solo con Logística y no se ven entre sí (I6), así que no hay chat que supervisar. Después de contratar, Logística (con permiso) lee el chat del viaje y puede intervenir en incidencias; los participantes ven un aviso permanente en el chat y el aviso de privacidad se actualiza (el texto es un borrador; la revisión legal es de JP) | **Propuesta — pendiente de confirmar con JP (reunión del 19-dic)** |
 
+## Enmiendas del 2026-12-21
+
+Salen de comparar las solicitudes de JP del 2026-12-18 con lo que la ola L dejó en `main`: cuatro cosas no quedaron como las pidió (autorizar pagos, push, validación automática y los topes del Directorio). Las tres son propuestas pendientes de confirmar con JP y se pueden revertir sin migraciones destructivas. Plan de construcción: [plan-cierre-logistica.md](plan-cierre-logistica.md) (bloques M1 a M5).
+
+| # | Decisión o enmienda | Estado |
+|---|---|---|
+| M-D1 | **El principal de Logística autoriza el pronto pago desde Finanzas y registra cobros y pagos hechos.** Amplía L-D2. Autorizar y rechazar ya es suyo en la base (`logistics_approve_quick_pay`, `logistics_reject_quick_pay`) y M1 le da la pantalla. Registrar un cobro o un pago hecho hoy es solo del admin (`admin_record_freight_payment`): si JP lo confirma, se agrega una función del principal que llama a la misma regla. No se delega a empleados y el admin conserva lo suyo. Revertir: quitar la vista de pagos y la función nueva | Propuesta, pendiente de confirmar con JP. La pantalla para autorizar (M1) no depende de la confirmación |
+| M-D2 | **Push web para Logística.** Reemplaza L-D6. Además de la app y el correo, quien lo active recibe los avisos como notificación del navegador en ese dispositivo. Respeta el ruteo por permiso de L13. En iPhone solo funciona con la web agregada a la pantalla de inicio. Revertir: quitar las llaves VAPID apaga el canal | Propuesta, pendiente de confirmar con JP |
+| M-D3 | **Se aprueba sola la Constancia de Situación Fiscal comprobada contra el SAT.** Reemplaza L-D5 y usa lo que D10-E1 dejó preparado (`review_source`, `auto_review_eligible`). Un documento se aprueba solo cuando el servidor comprobó su QR contra la fuente oficial, el RFC coincide con el de la empresa, el dígito del RFC pasa y el RFC no está en las listas del SAT. El INE entra solo si su servicio permite la misma comprobación. Licencias, pólizas y tarjetas de circulación siguen en la cola manual porque no tienen una fuente pública que consultar. La empresa se sigue aprobando a mano. Hay un interruptor para apagarlo y quien verifica puede revertir una aprobación automática. Revertir: apagar el interruptor | Propuesta, pendiente de confirmar con JP |
+
 ## D16 · Documentos por perfil (lista de JP)
 
 | Perfil | Datos del registro | Documentos |

@@ -50,21 +50,18 @@ const toPoint = (place: PlaceValue | null): RoutePoint | null =>
 /**
  * Create or edit a load. Validates in the browser with the same schema as the
  * server action (loadFormSchema), so most mistakes never leave the page.
- * Unless the admin opened direct publishing, a load is sent to the platform
- * (W2, D39-E1): its price is the client's target and there is no choice.
+ * A new load is only ever sent to Logística (W2, D39-E1): its price is the
+ * client's target and there is no direct publishing to carriers.
  */
 export function LoadForm({
   loadId,
   initialValues = {},
   roadFactor,
-  directPublishing,
 }: {
   /** Present when editing an existing load. */
   loadId?: string;
   initialValues?: Record<string, string>;
   roadFactor: number;
-  /** Whether the client may publish directly to the carriers (loads.direct_publishing). */
-  directPublishing: boolean;
 }) {
   const [state, action, pending] = useActionState(saveLoad, { values: initialValues });
   const [clientErrors, setClientErrors] = useState<Record<string, string> | null>(null);
@@ -72,9 +69,8 @@ export function LoadForm({
   const [destination, setDestination] = useState(() =>
     placeFromValues(initialValues, 'destination'),
   );
-  // I6: a new load can be sent to the platform; its price is then an optional target.
-  const [chosen, setChosen] = useState(() => state.values?.[BROKERED_FIELD] === 'on');
-  const brokered = !loadId && (!directPublishing || chosen);
+  // A new load is always sent to Logística; its price is then an optional target.
+  const brokered = !loadId;
   const view: FormState = { values: state.values, fieldErrors: clientErrors ?? state.fieldErrors };
   const errors = view.fieldErrors ?? {};
   const error = clientErrors ? c.fixErrors : state.error;
@@ -109,7 +105,7 @@ export function LoadForm({
   return (
     <form action={action} onSubmit={validate} noValidate>
       {loadId && <input type="hidden" name="loadId" value={loadId} />}
-      {!loadId && !directPublishing && <input type="hidden" name={BROKERED_FIELD} value="on" />}
+      {!loadId && <input type="hidden" name={BROKERED_FIELD} value="on" />}
       <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_18rem] xl:items-start">
         <div className="min-w-0 space-y-8">
           {error && <Notice tone="error">{error}</Notice>}
@@ -178,38 +174,11 @@ export function LoadForm({
           </Section>
 
           <Section step={5} id={SECTION_IDS.price} title={c.sections.price}>
-            {!loadId && directPublishing && (
-              <label className="flex min-h-11 cursor-pointer items-start gap-3 py-1 text-callout text-text">
-                <input
-                  type="checkbox"
-                  name={BROKERED_FIELD}
-                  checked={chosen}
-                  onChange={(event) => setChosen(event.currentTarget.checked)}
-                  className="mt-1 size-4 shrink-0 accent-accent"
-                />
-                <span className="space-y-0.5">
-                  <span className="block">{b.toggle}</span>
-                  <span className="block text-subhead text-text-dim">{b.toggleHint}</span>
-                </span>
-              </label>
-            )}
             <div className="grid gap-4 sm:grid-cols-2">
               <Field
                 name="price"
-                label={
-                  brokered
-                    ? b.targetPrice
-                    : loadId && !directPublishing
-                      ? b.draftTargetPrice
-                      : c.price
-                }
-                hint={
-                  brokered
-                    ? b.targetPriceHint
-                    : loadId && !directPublishing
-                      ? b.draftTargetPriceHint
-                      : c.priceHint
-                }
+                label={brokered ? b.targetPrice : b.draftTargetPrice}
+                hint={brokered ? b.targetPriceHint : b.draftTargetPriceHint}
                 inputMode="decimal"
                 state={view}
               />
@@ -266,11 +235,11 @@ export function LoadForm({
                 <Button
                   type="submit"
                   name="intent"
-                  value={brokered ? 'send' : 'publish'}
+                  value="send"
                   disabled={pending}
                   loading={pending}
                 >
-                  {pending ? c.pending : brokered ? b.submit : c.publish}
+                  {pending ? c.pending : b.submit}
                 </Button>
                 <Button
                   type="submit"

@@ -223,10 +223,10 @@ export function notificationHref(
     case 'correction_requested':
     case 'document_expiring':
       return paths.shipperCompany;
-    // The freight ledger (I3): the client's payment or its overdue trip, in
-    // "Cartera". A held payment is the carrier's.
+    // The freight ledger (I3): the client's payment, in "Cartera". A held
+    // payment is the carrier's. Overdue payments are no longer a client
+    // notification (the client catalog keeps only the essential types).
     case 'freight_payment_received':
-    case 'freight_overdue':
       return paths.shipperPortfolio;
     // I6 (D39): the client's quote, on its load; the carrier Transport found,
     // on the trip. A new request and the accepted price are the platform's
@@ -246,6 +246,7 @@ export function notificationHref(
     case 'margin_approval_requested':
     case 'margin_approval_decided':
     case 'verification_pending':
+    case 'freight_overdue':
       return null;
     // S1 (D51): the review of the company, as for the carrier.
     case 'company_approved':

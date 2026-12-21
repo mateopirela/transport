@@ -8,19 +8,19 @@ import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Field, fieldHelpId } from '@/components/ui/field';
 import { Textarea } from '@/components/ui/textarea';
-import { cancelLoad, publishLoad } from '@/lib/loads/actions';
+import { cancelLoad, sendLoadToLogistics } from '@/lib/loads/actions';
 
 const c = loadsCopy.actions;
 
-/** Publishes a draft: the primary of a draft's screen. */
-export function PublishLoadButton({ loadId }: { loadId: string }) {
-  const [state, action, pending] = useActionState(publishLoad, {});
+/** Sends a draft to Logística: the only submit action on a draft's screen. */
+export function SendLoadToLogisticsButton({ loadId }: { loadId: string }) {
+  const [state, action, pending] = useActionState(sendLoadToLogistics, {});
   return (
     <form action={action} className="space-y-2">
       {state.error && <Notice tone="error">{state.error}</Notice>}
       <input type="hidden" name="loadId" value={loadId} />
       <Button type="submit" className="w-full" disabled={pending} loading={pending}>
-        {pending ? c.publishing : c.publish}
+        {pending ? c.sendingToLogistics : c.sendToLogistics}
       </Button>
     </form>
   );

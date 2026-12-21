@@ -66,6 +66,12 @@ export const onboardingCopy = {
     validUntil: (date: string) => `Vigente hasta el ${date}`,
     rejectionReason: 'Motivo del rechazo',
     correctionReason: 'Qué corregir',
+    /** Expired is shown apart from rejected: the document was valid, its validity ended. */
+    expiredLabel: 'Vencido',
+    expiredSince: (date: string) => `Venció el ${date}`,
+    expiredRenewal: (documentName: string) =>
+      `Tu documento «${documentName}» está vencido. Sube uno vigente para seguir operando.`,
+    uploadNew: 'Subir documento nuevo',
     upload: 'Subir documento',
     replace: 'Subir otra versión',
     uploading: 'Subiendo…',

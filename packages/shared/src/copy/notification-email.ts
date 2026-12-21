@@ -31,6 +31,18 @@ export const PUSH_ONLY_NOTIFICATION_TYPES: readonly NotificationType[] = [
 ];
 
 /**
+ * Types the shipper no longer receives, by email or in any other channel: the
+ * client's notifications are limited to the essential ones, so overdue
+ * payments are not notified to the shipper.
+ */
+export const SHIPPER_EXCLUDED_NOTIFICATION_TYPES: readonly NotificationType[] = ['freight_overdue'];
+
+/** Whether the shipper gets an email for this type (only the essential ones). */
+export function shipperEmailAllowed(type: NotificationType): boolean {
+  return !SHIPPER_EXCLUDED_NOTIFICATION_TYPES.includes(type);
+}
+
+/**
  * "Completa tu cuenta" on the web (apps/web/src/lib/routing.ts,
  * `paths.review`): the state of the account's review and what is missing.
  */
@@ -67,8 +79,8 @@ export function notificationWebPath(
     if (type === 'company_rejected') return ACCOUNT_REVIEW_PATH;
     return role === 'shipper' ? '/cliente' : '/transportista';
   }
-  // The freight ledger (I3): the admin's reconciliation, the carrier's
-  // "Cobranza" and the client's "Cartera".
+  // The freight ledger (I3): the admin's reconciliation and the carrier's
+  // "Cobranza". The client is not notified about it (overdue payments removed).
   const freight = uuid(data, 'ledgerId') !== null;
   const loadId = uuid(data, 'loadId');
   if (role === 'admin') {
@@ -142,7 +154,6 @@ export function notificationWebPath(
     return loadId ? `/transportista/cargas/${loadId}` : '/transportista/notificaciones';
   }
   if (role !== 'shipper') return null;
-  if (freight) return '/cliente/cartera';
   if (tripId) return `/cliente/viajes/${tripId}`;
   return loadId ? `/cliente/cargas/${loadId}` : '/cliente/notificaciones';
 }

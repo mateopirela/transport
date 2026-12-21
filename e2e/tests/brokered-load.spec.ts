@@ -173,6 +173,9 @@ test('the carrier takes the brokered load at its rate and the margin stays with 
     await ana.goto(`/cliente/cargas/${load}`);
     await expect(ana.getByText('$12,000').first()).toBeVisible();
     await expect(ana.getByText('$10,800')).toHaveCount(0);
+    // The client-facing status says "Transportista asignado", never "Contratada".
+    await expect(ana.getByText('Transportista asignado').first()).toBeVisible();
+    await expect(ana.getByText('Contratada')).toHaveCount(0);
     await ana.goto(`/cliente/viajes/${trip.id}`);
     await expect(ana.getByText('$12,000').first()).toBeVisible();
     await expect(ana.getByText('$10,800')).toHaveCount(0);

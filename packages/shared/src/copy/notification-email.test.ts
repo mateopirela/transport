@@ -121,9 +121,8 @@ describe('notification email', () => {
     expect(email.text).toContain('<b>Póliza</b>');
   });
 
-  it('links the freight notices to Cartera, Cobranza and the admin ledger (I3)', () => {
+  it('links the freight notices to Cobranza and the admin ledger (I3); the shipper has no payment notices', () => {
     const data = { ledgerId: SITE_ID, tripId: LOAD, loadId: LOAD };
-    expect(notificationWebPath('shipper', data)).toBe('/cliente/cartera');
     expect(notificationWebPath('manager', data)).toBe('/transportista/cobranza');
     expect(notificationWebPath('coordinator', data)).toBe('/transportista/cobranza');
     expect(notificationWebPath('admin', data)).toBe('/admin/flete');

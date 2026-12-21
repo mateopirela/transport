@@ -209,7 +209,8 @@ describe('notificationHref', () => {
   it('opens Cartera for the shipper and Cobranza for the carrier staff (I3)', () => {
     const data = { ledgerId: LOAD, tripId: NEGOTIATION };
     expect(notificationHref('freight_payment_received', data)).toBe('/cliente/cartera');
-    expect(notificationHref('freight_overdue', data)).toBe('/cliente/cartera');
+    // Overdue payments are no longer a client notice: there is no link for the shipper.
+    expect(notificationHref('freight_overdue', data)).toBeNull();
     expect(notificationHref('freight_on_hold', data)).toBeNull();
     expect(notificationHref('freight_payment_received', data, 'transportista')).toBe(
       '/transportista/cobranza',
@@ -319,8 +320,8 @@ describe('the transversal notices of Logística (L13)', () => {
     expect(notificationHref('quick_pay_requested', { tripId: LOAD }, 'logistica')).toBe(
       '/logistica/finanzas?vista=pagos',
     );
-    // The client's and the carrier's screens do not change.
-    expect(notificationHref('freight_overdue', { tripId: LOAD })).toBe('/cliente/cartera');
+    // The client no longer gets overdue payment notices; the carrier's screens do not change.
+    expect(notificationHref('freight_overdue', { tripId: LOAD })).toBeNull();
     expect(notificationHref('quick_pay_requested', { tripId: LOAD })).toBeNull();
     expect(notificationHref('quick_pay_requested', { tripId: LOAD }, 'transportista')).toBeNull();
   });

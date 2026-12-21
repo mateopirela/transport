@@ -22,6 +22,11 @@ const c = loadsCopy.list.columns;
  * the pickup, the unit, the price on the right and the status as a pill. On a
  * phone each row is a card. A load sent to the platform (I6) shows the
  * client's price once quoted, never the carriers'.
+ *
+ * The status pill shows the client-facing labels (e.g. «Transportista
+ * asignado» instead of «Contratada»), resolved by `LoadStatusBadge` from the
+ * client status mapping in `lib/loads/status.ts`, so this table never
+ * hardcodes status text.
  */
 export function LoadsTable({
   rows,

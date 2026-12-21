@@ -15,9 +15,9 @@ export const clientHomeCopy = {
     offers: 'Ofertas por revisar',
     offersHint: (loads: number) =>
       loads === 0 ? 'Ninguna espera tu respuesta' : `En ${plural(loads, 'carga', 'cargas')}`,
-    published: 'Cargas publicadas',
+    published: 'Buscando transportista',
     publishedHint: (total: number, waiting: number) => {
-      if (total === 0) return 'Ninguna en el mercado';
+      if (total === 0) return 'Ninguna en búsqueda';
       if (waiting === 0) return 'Todas tienen ofertas';
       return `${plural(waiting, 'espera', 'esperan')} ofertas`;
     },
@@ -43,7 +43,7 @@ export const clientHomeCopy = {
     },
     quote: {
       tag: 'Precio listo',
-      detail: (amount: string) => `Tu precio: ${amount}. Apruébalo para publicarla.`,
+      detail: (amount: string) => `Tu precio: ${amount}. Apruébalo para buscar transportista.`,
       action: 'Revisar precio',
     },
     delivery: {
@@ -58,8 +58,8 @@ export const clientHomeCopy = {
     },
     draft: {
       tag: 'Borrador',
-      detail: 'Todavía no la envías.',
-      action: 'Revisar y enviar',
+      detail: 'Todavía no la envías a Logística.',
+      action: 'Enviar carga a Logística',
     },
   },
   activeLoads: {

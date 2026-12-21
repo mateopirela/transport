@@ -23,7 +23,7 @@ import {
   RejectQuoteButton,
   SendDraftButton,
 } from '@/components/loads/brokered-quote';
-import { CancelLoadForm, PublishLoadButton } from '@/components/loads/load-actions';
+import { CancelLoadForm } from '@/components/loads/load-actions';
 import { LoadStatusBadge } from '@/components/loads/load-status-badge';
 import { LoadRouteMap } from '@/components/loads/load-route-map';
 import { RouteMap } from '@/components/loads/route-map';
@@ -40,12 +40,7 @@ import { Group } from '@/components/ui/group';
 import { Money } from '@/components/ui/money';
 import { PageHeader } from '@/components/ui/page-header';
 import { ownSiteDwells } from '@/lib/dwell';
-import {
-  directPublishingOpen,
-  getCompanyLoad,
-  serverRoadFactor,
-  shipperContext,
-} from '@/lib/loads/queries';
+import { getCompanyLoad, serverRoadFactor, shipperContext } from '@/lib/loads/queries';
 import { shipperLoadActions } from '@/lib/loads/status';
 import { getOfferBoard } from '@/lib/offers/queries';
 import { editLoadPath, loadPath, paths, tripPath } from '@/lib/routing';
@@ -67,15 +62,11 @@ export const metadata: Metadata = { title: loadsCopy.list.title };
  * one primary (follow the trip, send the draft to Transport, approve the quoted price,
  * or accept the best offer) is always in the first screen.
  */
-export default async function LoadDetailPage({
-  params,
-  searchParams,
-}: PageProps<'/cliente/cargas/[id]'>) {
+export default async function LoadDetailPage({ params }: PageProps<'/cliente/cargas/[id]'>) {
   const { id } = await params;
   const { supabase, companyId } = await shipperContext(loadPath(id));
   const load = await getCompanyLoad(supabase, companyId, id);
   if (!load) notFound();
-  const { aviso } = await searchParams;
   // A load sent to the platform (I6) is negotiated by Transport: the client
   // never sees the carriers' offers (nor can read them).
   const direct =
@@ -92,9 +83,8 @@ export default async function LoadDetailPage({
     [...decisions].map(([carrierId, decision]) => [carrierId, decision.status]),
   );
   const actions = shipperLoadActions(load.status, load.brokered);
-  // W2 (D39-E1): a draft goes to Transport. If the admin opened direct
-  // publishing, that is the primary and Transport is the other way.
-  const sendToPlatform = actions.publish && !(await directPublishingOpen(supabase));
+  // A draft only goes to Transport: there is no direct publishing for clients.
+  const sendToPlatform = actions.publish;
   // accept_offer creates the trip together with the acceptance (B06).
   const trip = load.accepted_offer_id ? await findLoadTrip(supabase, companyId, load.id) : null;
   const tripId = trip?.id ?? null;
@@ -174,8 +164,8 @@ export default async function LoadDetailPage({
         status={<LoadStatusBadge status={load.status} quoteStatus={load.brokered_status} />}
         description={`${load.origin_address} → ${load.destination_address}`}
         action={
-          // The one primary: follow the trip once contracted, publish a draft,
-          // approve the quoted price. While offers wait, it is on the best one.
+          // The one primary: follow the trip once a carrier is assigned, send a
+          // draft to Transport, approve the quoted price.
           <>
             {(shareable || shareLinks.length > 0) && (
               <ShareDialog
@@ -202,10 +192,9 @@ export default async function LoadDetailPage({
               <SendDraftButton
                 loadId={load.id}
                 targetPriceCents={load.proposed_price_cents}
-                variant={sendToPlatform ? 'primary' : 'secondary'}
+                variant="primary"
               />
             )}
-            {actions.publish && !sendToPlatform && <PublishLoadButton loadId={load.id} />}
             {stage === 'quoted' && load.proposed_price_cents !== null && (
               <>
                 <RejectQuoteButton loadId={load.id} priceCents={load.proposed_price_cents} />
@@ -248,8 +237,7 @@ export default async function LoadDetailPage({
       >
         {load.status === 'draft' && !load.brokered && (
           <div className="space-y-3">
-            {aviso === 'no-publicada' && <Notice tone="error">{c.publishFailed}</Notice>}
-            <Notice tone="info">{sendToPlatform ? b.draftNotice : c.draftNotice}</Notice>
+            <Notice tone="info">{b.draftNotice}</Notice>
           </div>
         )}
 

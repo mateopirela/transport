@@ -50,6 +50,15 @@ export interface AttentionFreight {
   destination_city: string;
 }
 
+/** A document of the client that expired and must be renewed with a new upload. */
+export interface AttentionDocument {
+  id: string;
+  /** What the client sees, e.g. "Constancia de situación fiscal". */
+  name: string;
+  /** Last day of validity (YYYY-MM-DD), when known. */
+  expiresOn: string | null;
+}
+
 export type AttentionItem =
   | {
       kind: 'offer';
@@ -62,6 +71,13 @@ export type AttentionItem =
     }
   | { kind: 'quote'; key: string; loadId: string; route: string; priceCents: number }
   | { kind: 'delivery'; key: string; tripId: string; route: string | null }
+  | {
+      kind: 'document';
+      key: string;
+      documentId: string;
+      name: string;
+      expiresOn: string | null;
+    }
   | {
       kind: 'overdue';
       key: string;
@@ -76,9 +92,10 @@ export type AttentionItem =
 const ORDER: Record<AttentionItem['kind'], number> = {
   offer: 0,
   quote: 1,
+  document: 3,
   delivery: 2,
-  overdue: 3,
-  draft: 4,
+  overdue: 4,
+  draft: 5,
 };
 
 /** "Monterrey → Guadalajara". */
@@ -91,21 +108,24 @@ const OPEN: readonly LoadStatus[] = ['published', 'negotiating'];
 
 /**
  * Everything that asks the client to act, in order: the carriers' offers
- * (newest first), the prices to approve, the deliveries to confirm, what is
- * overdue in the portfolio, and the drafts not yet published. An offer counts
- * only on an open load the client negotiates itself (a load sent to the
- * platform is negotiated by it); a trip only once delivered.
+ * (newest first), the prices to approve, the deliveries to confirm, the
+ * expired documents to renew, what is overdue in the portfolio, and the
+ * drafts not yet sent to Logística. An offer counts only on an open load the
+ * client negotiates itself (a load sent to the platform is negotiated by it);
+ * a trip only once delivered.
  */
 export function clientAttention({
   offers,
   loads,
   trips,
   freight,
+  documents = [],
 }: {
   offers: readonly PendingOffer[];
   loads: readonly AttentionLoad[];
   trips: readonly AttentionTrip[];
   freight: readonly AttentionFreight[];
+  documents?: readonly AttentionDocument[];
 }): AttentionItem[] {
   const loadById = new Map(loads.map((load) => [load.id, load]));
   // Each item with the instant it is sorted by.
@@ -160,6 +180,19 @@ export function clientAttention({
     });
   }
 
+  for (const document of documents) {
+    items.push({
+      item: {
+        kind: 'document',
+        key: `document-${document.id}`,
+        documentId: document.id,
+        name: document.name,
+        expiresOn: document.expiresOn,
+      },
+      at: document.expiresOn ?? '',
+    });
+  }
+
   for (const row of freight) {
     if (row.status !== 'overdue' || row.pending_cents <= 0) continue;
     items.push({
@@ -180,8 +213,10 @@ export function clientAttention({
       const byKind = ORDER[a.item.kind] - ORDER[b.item.kind];
       if (byKind !== 0) return byKind;
       const byKey = a.item.key.localeCompare(b.item.key);
-      // Overdue: the oldest due date first; the rest, the newest first.
-      if (a.item.kind === 'overdue') return a.at.localeCompare(b.at) || byKey;
+      // Overdue and expired documents: the oldest date first; the rest, the newest first.
+      if (a.item.kind === 'overdue' || a.item.kind === 'document') {
+        return a.at.localeCompare(b.at) || byKey;
+      }
       return b.at.localeCompare(a.at) || byKey;
     })
     .map(({ item }) => item);

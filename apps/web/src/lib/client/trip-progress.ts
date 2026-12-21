@@ -6,6 +6,10 @@ import type { StepState } from '@/components/ui/variants';
  * The progress of a trip as the client follows it (docs/plan-fulmis.md §1.5,
  * "viaje en curso con su avance por pasos"): four steps instead of the eleven
  * statuses. Pure, so each status is checked in a test.
+ *
+ * The visible labels come from `tripProgressCopy` (packages/shared); this file
+ * holds no label text of its own. The assignment step is shown to the client as
+ * "Transportista asignado", never as "Contratada".
  */
 
 export const TRIP_PROGRESS_STEPS = ['assignment', 'pickup', 'transit', 'delivery'] as const;

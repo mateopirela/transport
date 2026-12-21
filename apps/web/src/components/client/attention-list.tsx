@@ -65,7 +65,10 @@ function describe(item: AttentionItem): Omit<AttentionRow, 'key'> {
 /**
  * "Requiere tu atención" of the client (§1.5), on the list of the kit: one row
  * per thing that waits for the client. The actions are outlined: the filled
- * primary of the page is "Nueva carga".
+ * primary of the page is "Nueva carga". All visible text comes from the shared
+ * copy (`clientHomeCopy.attention`), which uses the client status names
+ * ("Transportista asignado", "Enviar carga a Logística") and no direct
+ * publishing wording.
  */
 export function ShipperAttention({
   items,

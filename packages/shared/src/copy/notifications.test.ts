@@ -204,15 +204,20 @@ describe('notification content', () => {
     });
   });
 
-  it('warns of an overdue client and a held carrier payment (I3)', () => {
-    expect(notificationContent('freight_overdue', { ...ROUTE, amountCents: 400_000 }).body).toBe(
-      'Venció el pago del viaje Monterrey → Guadalajara (pendiente: $4,000.00).',
-    );
+  it('warns the carrier of a held payment, and no longer tells the client of overdue payments (I3)', () => {
     expect(notificationContent('freight_on_hold', { ...ROUTE, amountCents: 970_000 })).toEqual({
       title: 'Pago retenido',
       body: 'El pago del viaje Monterrey → Guadalajara (pendiente: $9,700.00) está retenido: el cliente no ha pagado. Fulmis se encarga de la cobranza.',
     });
-    expect(notificationContent('freight_overdue', {}).body).toBe('Venció el pago del viaje.');
+    // The client's essential notices do not include overdue payments.
+    const clientNotices = [
+      notificationContent('offer_received', { ...ROUTE, amountCents: 3_450_000 }),
+      notificationContent('trip_assigned', ROUTE),
+      notificationContent('trip_status_changed', { ...ROUTE, eventType: 'departed' }),
+    ];
+    for (const content of clientNotices) {
+      expect(`${content.title} ${content.body}`).not.toContain('Venció el pago');
+    }
   });
 
   it('tells the admin of a quick pay request and the carrier of its decision (I4)', () => {

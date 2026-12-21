@@ -28,6 +28,32 @@ describe('adminErrorMessage', () => {
   });
 });
 
+describe('expired documents are not presented as rejected', () => {
+  it('maps an expired document to its own admin message', () => {
+    const expired = adminErrorMessage({ code: '22023', message: 'document is already expired' });
+    expect(expired).toBe(a.expired);
+    expect(expired).not.toBe(a.generic);
+    expect(expired).not.toBe(a.notPending);
+    expect(expired).not.toBe(a.invalidTransition);
+  });
+
+  it('does not map a rejection error to the expired message', () => {
+    expect(adminErrorMessage({ code: '22023', message: 'a rejection needs a reason' })).not.toBe(
+      a.expired,
+    );
+  });
+
+  it('maps an expired document to its own onboarding message', () => {
+    const expired = onboardingErrorMessage({
+      code: '22023',
+      message: 'document is already expired',
+    });
+    expect(expired).toBe(o.expired);
+    expect(expired).not.toBe(o.generic);
+    expect(expired).not.toBe(o.expiryRequired);
+  });
+});
+
 describe('onboardingErrorMessage', () => {
   it('maps expiry errors and hides the rest', () => {
     expect(

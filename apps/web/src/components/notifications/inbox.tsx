@@ -17,6 +17,17 @@ import { cn } from '@/lib/utils';
 const c = notificationsInboxCopy;
 
 /**
+ * Types retired from the shipper catalog (overdue payments and repeated reminders).
+ * Rows created before the minimal-notifications migration may still exist, so the
+ * inbox hides them instead of rendering copy that no longer exists.
+ */
+const RETIRED_TYPE_PREFIXES = ['payment_overdue', 'payment_reminder', 'reminder_'];
+
+function isRetiredType(type: string): boolean {
+  return RETIRED_TYPE_PREFIXES.some((prefix) => type.startsWith(prefix));
+}
+
+/**
  * In-app inbox (B07 notifications) of the shipper (B14) and the carrier staff
  * (G10a) and Logística (W3): newest first, opening one marks it read and goes to its screen in
  * the viewer's area. The page that mounts it has already checked access.
@@ -34,10 +45,13 @@ export async function NotificationsInbox({
   const supabase = await createClient();
   if (!supabase) return <Empty title={c.empty} />;
   // The whole unread count, not only the listed page: the badge counts all.
-  const [notifications, unreadCount] = await Promise.all([
+  const [allNotifications, unreadCount] = await Promise.all([
     listNotifications(supabase, viewer.userId),
     unreadNotificationCount(viewer.userId),
   ]);
+  const notifications = allNotifications.filter(
+    (notification) => !isRetiredType(String(notification.type)),
+  );
 
   return (
     <>

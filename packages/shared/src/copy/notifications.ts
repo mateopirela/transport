@@ -306,11 +306,6 @@ export function notificationContent(type: NotificationType, data: unknown): Noti
             title: 'Recibimos tu pago',
             body: `Recibimos tu pago${amount(data)} por el viaje${route(data)}. Gracias.`,
           };
-    case 'freight_overdue':
-      return {
-        title: 'Pago vencido',
-        body: `Venció el pago del viaje${route(data)}${pending(data)}.`,
-      };
     case 'freight_on_hold':
       return {
         title: 'Pago retenido',
@@ -474,5 +469,13 @@ export function notificationContent(type: NotificationType, data: unknown): Noti
         body: `No hemos recibido la ubicación del viaje${route(data)} ${since}. Abre la app para reanudar el seguimiento.`,
       };
     }
+    // Types retired from the catalog (e.g. overdue payment reminders) are no
+    // longer generated; old rows that still carry them get a neutral text
+    // instead of a payment-specific one.
+    default:
+      return {
+        title: 'Novedad en tu cuenta',
+        body: 'Abre la plataforma para ver los detalles.',
+      };
   }
 }

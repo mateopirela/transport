@@ -7,6 +7,71 @@ import {
   type LoadStatus,
 } from '@transport/shared';
 
+/** The eight statuses the client sees; internal statuses do not change, only their labels. */
+export const CLIENT_LOAD_STATUSES = [
+  'draft',
+  'sent_to_logistics',
+  'awaiting_quote_approval',
+  'searching_carrier',
+  'carrier_assigned',
+  'in_transit',
+  'delivered',
+  'cancelled',
+] as const;
+export type ClientLoadStatus = (typeof CLIENT_LOAD_STATUSES)[number];
+
+/** Labels of the client statuses. "Contratada" is shown as "Transportista asignado". */
+export const clientLoadStatusLabels: Readonly<Record<ClientLoadStatus, string>> = {
+  draft: 'Borrador',
+  sent_to_logistics: 'Enviada a Logística',
+  awaiting_quote_approval: 'Esperando aprobación de cotización',
+  searching_carrier: 'Buscando transportista',
+  carrier_assigned: 'Transportista asignado',
+  in_transit: 'En viaje',
+  delivered: 'Entregada',
+  cancelled: 'Cancelada',
+};
+
+/** Client status of each internal load status (several internal ones share a label). */
+const CLIENT_STATUS_BY_LOAD_STATUS: Readonly<Record<string, ClientLoadStatus>> = {
+  draft: 'draft',
+  published: 'searching_carrier',
+  negotiating: 'searching_carrier',
+  contracted: 'carrier_assigned',
+  assigned: 'carrier_assigned',
+  in_transit: 'in_transit',
+  picked_up: 'in_transit',
+  delivered: 'delivered',
+  completed: 'delivered',
+  cancelled: 'cancelled',
+};
+
+/** Client status of a quote stage, while the load is still a draft in the quote flow. */
+const CLIENT_STATUS_BY_QUOTE_STAGE: Readonly<Record<string, ClientLoadStatus>> = {
+  requested: 'sent_to_logistics',
+  quoted: 'awaiting_quote_approval',
+};
+
+/**
+ * The client status of a load: its internal status, or the stage of its quote
+ * while it is still a draft sent to Logística. Unknown statuses fall back to
+ * the draft, never to a duplicated or legacy label.
+ */
+export function clientLoadStatus(
+  status: LoadStatus,
+  quoteStage?: string | null,
+): ClientLoadStatus {
+  if (status === 'draft' && quoteStage && quoteStage in CLIENT_STATUS_BY_QUOTE_STAGE) {
+    return CLIENT_STATUS_BY_QUOTE_STAGE[quoteStage] ?? 'draft';
+  }
+  return CLIENT_STATUS_BY_LOAD_STATUS[status] ?? 'draft';
+}
+
+/** The label the client sees for a load. */
+export function clientLoadStatusLabel(status: LoadStatus, quoteStage?: string | null): string {
+  return clientLoadStatusLabels[clientLoadStatus(status, quoteStage)];
+}
+
 /** Statuses in which update_load accepts changes (until the load is contracted). */
 const EDITABLE: readonly LoadStatus[] = ['draft', 'published', 'negotiating'];
 

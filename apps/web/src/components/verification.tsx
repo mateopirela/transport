@@ -15,6 +15,19 @@ import { cn } from '@/lib/utils';
 
 const c = onboardingCopy.documents;
 
+// TODO: move these strings to packages/shared/src/copy/verification.ts.
+const expiredCopy = {
+  label: 'Vencido',
+  message: (name: string) =>
+    `El documento «${name}» está vencido. Sube un documento nuevo para renovarlo.`,
+} as const;
+
+/** True when the document's validity date (YYYY-MM-DD) is before today. */
+function isExpiredDate(expiresAt: string | null | undefined): boolean {
+  if (!expiresAt) return false;
+  return expiresAt.slice(0, 10) < new Date().toISOString().slice(0, 10);
+}
+
 /** Pill with the Spanish label of a requirement or verification status. */
 export function StatusBadge({
   state,
@@ -45,6 +58,7 @@ export function RequirementList({
     <ul className="overflow-hidden border bg-cell">
       {progress.map((item) => {
         const { requirement, document, state } = item;
+        const expired = state !== 'missing' && isExpiredDate(document?.expires_at);
         return (
           <li key={requirement.id} className={cn(groupRow, 'space-y-3 px-4 py-3.5')}>
             <div className="flex flex-wrap items-start justify-between gap-2">
@@ -59,8 +73,17 @@ export function RequirementList({
                   <p className="text-subhead text-text-dim">{requirement.description}</p>
                 )}
               </div>
-              <StatusBadge state={state} />
+              {expired ? (
+                <Pill tone={requirementStateTone(state)}>{expiredCopy.label}</Pill>
+              ) : (
+                <StatusBadge state={state} />
+              )}
             </div>
+            {expired && (
+              <p className="text-subhead text-red-text" role="alert">
+                {expiredCopy.message(requirement.name)}
+              </p>
+            )}
             {document && (
               <dl className="grid gap-1 text-subhead sm:grid-cols-[max-content_1fr] sm:gap-x-4">
                 <dt className="text-text-dim">{c.submittedFile}</dt>
@@ -73,7 +96,8 @@ export function RequirementList({
                     <dd>{c.validUntil(formatDate(document.expires_at))}</dd>
                   </>
                 )}
-                {(document.status === 'rejected' || document.status === 'correction_requested') &&
+                {!expired &&
+                  (document.status === 'rejected' || document.status === 'correction_requested') &&
                   document.review_notes && (
                     <>
                       <dt className="text-red-text">

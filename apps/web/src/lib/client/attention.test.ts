@@ -81,7 +81,7 @@ describe('clientAttention', () => {
     expect(items).toEqual([]);
   });
 
-  it('asks to approve a quoted price and to publish a draft', () => {
+  it('asks to approve a quoted price and to send a draft to Logística', () => {
     const items = clientAttention({
       ...none,
       loads: [

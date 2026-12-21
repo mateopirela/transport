@@ -3,32 +3,16 @@ import {
   adminCopy,
   adminPanelCopy,
   authCopy,
-  clientTripsCopy,
   loadsCopy,
   notificationContent,
-  offersCopy,
   onboardingCopy,
   onboardingStepsCopy,
   shellCopy,
-  tripEventTypeLabels,
-  tripStatusLabels,
 } from '@transport/shared';
 
-import {
-  assignTrip,
-  counterOffer,
-  directPublishing,
-  findTrip,
-  makeOffer,
-  pendingShipperOffer,
-  recordTripEvent,
-  signInAs,
-} from '../support/actors';
 import { hoursFromNow, testMoralRfc, toDateInput, toDateTimeLocal } from '../support/data';
-import { carrierName, ids, places } from '../support/demo';
 import { waitForConfirmationPath } from '../support/mailpit';
 import {
-  acceptPendingOffer,
   acceptTermsOnWeb,
   confirmDialog,
   sameAddressAsFiscal,
@@ -36,15 +20,16 @@ import {
   signInOnWeb,
 } from '../support/web';
 
-// Web journey of a new shipper (B26): sign-up → verification → publish →
-// negotiate → accept → follow the trip. The carrier and its operator answer
-// through the RPCs of the mobile app (support/actors.ts). It publishes the load
-// directly, which the admin has to open (W2, D39-E1; the path by default, every
-// load through Logística, is logistics.spec.ts).
+// Web journey of a new shipper (B26): sign-up → verification → send the load
+// to Logística. The shipper has a single way to submit a load: "Enviar carga a
+// Logística" (there is no direct publishing to carriers). What happens after
+// that (quote, carrier search, trip) is covered by logistics.spec.ts and
+// brokered-load.spec.ts.
 
 const f = authCopy.fields;
 const lf = loadsCopy.form;
-const actions = offersCopy.actions;
+const SEND_TO_LOGISTICS = 'Enviar carga a Logística';
+const SENT_TO_LOGISTICS_STATUS = 'Enviada a Logística';
 
 const run = Date.now();
 const shipper = {
@@ -92,10 +77,7 @@ async function approveCompany(page: Page, legalName: string) {
   await expect(page.getByText(adminCopy.companyActions.done)).toBeVisible();
 }
 
-test.beforeAll(() => directPublishing(true));
-test.afterAll(() => directPublishing(false));
-
-test('a new shipper signs up, gets verified, contracts a carrier and follows the trip', async ({
+test('a new shipper signs up, gets verified and sends a load to Logística', async ({
   page,
   browser,
 }) => {
@@ -163,8 +145,7 @@ test('a new shipper signs up, gets verified, contracts a carrier and follows the
     await expect(page.getByText(notice.body).first()).toBeVisible();
   });
 
-  let loadId = '';
-  await test.step('publish a load MTY → GDL', async () => {
+  await test.step('send a load MTY → GDL to Logística', async () => {
     await page.goto('/cliente/cargas/nueva');
     await expect(page).toHaveURL(/\/cliente\/cargas\/nueva/u);
     const streets = page.getByRole('textbox', { name: lf.street });
@@ -181,62 +162,12 @@ test('a new shipper signs up, gets verified, contracts a carrier and follows the
     await page.getByLabel(lf.weightKg).fill('15000');
     await page.getByLabel(lf.unitType).selectOption('refrigerated');
     await page.getByLabel(lf.price).fill('38000');
-    await page.getByRole('button', { name: lf.publish }).click();
+    // A single submit action: there is no "Publicar carga" any more.
+    await expect(page.getByRole('button', { name: 'Publicar carga' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: SEND_TO_LOGISTICS })).toHaveCount(1);
+    await page.getByRole('button', { name: SEND_TO_LOGISTICS }).click();
     await expect(page).toHaveURL(/\/cliente\/cargas\/[0-9a-f-]{36}$/u);
-    loadId = page.url().split('/').at(-1) ?? '';
-    await expect(page.getByText(offersCopy.board.empty)).toBeVisible();
-  });
-
-  const jorge = await signInAs('jorge');
-
-  await test.step('negotiate with the carrier', async () => {
-    await makeOffer(jorge, {
-      loadId,
-      amountCents: 4_000_000,
-      vehicleId: ids.reefer,
-      conditions: 'Caja refrigerada a 4 °C.',
-    });
-    await page.reload();
-    await page.getByRole('link', { name: offersCopy.board.open }).click();
-    // The page heading (the same text can also appear in notifications).
-    await expect(
-      page.getByRole('heading', { name: offersCopy.negotiation.title(carrierName) }),
-    ).toBeVisible();
-
-    await page.getByText(actions.counter, { exact: true }).click();
-    await page.getByLabel(actions.counterAmount).fill('37000');
-    await page.getByRole('button', { name: actions.counterSubmit }).click();
-    // With its counteroffer pending, the shipper has nothing to answer.
-    await expect(page.getByText(actions.counter, { exact: true })).toHaveCount(0);
-
-    await counterOffer(jorge, await pendingShipperOffer(jorge, loadId), 3_850_000);
-  });
-
-  await test.step('accept the carrier counteroffer', async () => {
-    await page.reload();
-    await acceptPendingOffer(page);
-  });
-
-  await test.step('the carrier assigns the trip and the operator departs', async () => {
-    const trip = await findTrip(jorge, { loadId });
-    expect(trip.status).toBe('pending_assignment');
-    await assignTrip(jorge, {
-      tripId: trip.id,
-      vehicleId: ids.reefer,
-      operatorId: ids.raulOperator,
-    });
-    const raul = await signInAs('raul');
-    await recordTripEvent(raul, { tripId: trip.id, event: 'departed', at: places.monterrey });
-  });
-
-  await test.step('follow the trip', async () => {
-    await page.goto(`/cliente/cargas/${loadId}`);
-    await page.getByRole('link', { name: clientTripsCopy.loadLink }).click();
-    await expect(page).toHaveURL(/\/cliente\/viajes\/[0-9a-f-]{36}$/u);
-    await expect(page.getByRole('heading', { name: 'Monterrey → Guadalajara' })).toBeVisible();
-    await expect(page.getByText(tripStatusLabels.en_route_to_pickup).first()).toBeVisible();
-    await expect(
-      page.getByText(tripEventTypeLabels.departed, { exact: true }).first(),
-    ).toBeVisible();
+    await expect(page.getByText(SENT_TO_LOGISTICS_STATUS).first()).toBeVisible();
+    await expect(page.getByText('Contratada')).toHaveCount(0);
   });
 });

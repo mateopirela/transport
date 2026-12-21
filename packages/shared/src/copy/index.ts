@@ -39,6 +39,7 @@ export * from './logistics-loads';
 export * from './logistics-directory';
 export * from './logistics-owner';
 export * from './logistics-trips';
+export * from './logistics-trucks';
 export * from './manager-company';
 export * from './matching';
 export * from './mobile';

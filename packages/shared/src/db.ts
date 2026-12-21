@@ -5890,6 +5890,63 @@ export interface Database {
       };
       logistics_delete_budget: { Args: { p_kind: string; p_month: string }; Returns: undefined };
       logistics_delete_expense: { Args: { p_id: string }; Returns: undefined };
+      logistics_directory_company: { Args: { p_company_id: string }; Returns: Json };
+      logistics_directory_list: {
+        Args: {
+          p_expired_only?: boolean;
+          p_kind?: Database['public']['Enums']['company_type'];
+          p_limit?: number;
+          p_offset?: number;
+          p_search?: string;
+          p_status?: Database['public']['Enums']['verification_status'];
+        };
+        Returns: {
+          available_count: number;
+          billed_cents: number;
+          created_at: string;
+          documents_expired: number;
+          documents_missing: number;
+          documents_required: number;
+          fleet_count: number;
+          id: string;
+          incidents_open: number;
+          incidents_total: number;
+          last_trip_at: string;
+          legal_name: string;
+          operators_count: number;
+          pending_cents: number;
+          rfc: string;
+          routes_count: number;
+          status: Database['public']['Enums']['verification_status'];
+          total_count: number;
+          trips_active: number;
+          trips_cancelled: number;
+          trips_completed: number;
+          trips_total: number;
+          type: Database['public']['Enums']['company_type'];
+        }[];
+      };
+      logistics_directory_stats: {
+        Args: { p_company_id: string; p_money: boolean };
+        Returns: {
+          available_count: number;
+          billed_cents: number;
+          documents_expired: number;
+          documents_missing: number;
+          documents_required: number;
+          fleet_count: number;
+          incidents_open: number;
+          incidents_total: number;
+          last_trip_at: string;
+          operators_count: number;
+          pending_cents: number;
+          routes_count: number;
+          trips_active: number;
+          trips_cancelled: number;
+          trips_completed: number;
+          trips_total: number;
+        }[];
+      };
       logistics_employee_activity: {
         Args: {
           p_before_at?: string;

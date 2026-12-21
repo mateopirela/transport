@@ -411,12 +411,13 @@ as $$
     order by i.list, i.finished_at desc
   )
   select case
-    when (select count(*) from latest) < 2 then 'unknown'
+    -- A known match counts even when the other list was never loaded.
     when exists (
       select 1 from public.sat_listed_taxpayers t
       join latest l on l.id = t.import_id
       where t.rfc = p_rfc and t.status not in ('cleared', 'favorable_ruling')
     ) then 'listed'
+    when (select count(*) from latest) < 2 then 'unknown'
     else 'clear'
   end;
 $$;

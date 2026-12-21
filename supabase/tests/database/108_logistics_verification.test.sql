@@ -22,7 +22,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(147);
+select plan(148);
 
 -- ---------------------------------------------------------------------------
 -- Helpers (rolled back with the transaction)
@@ -343,6 +343,16 @@ select ok(
   'the queue carries the facts of the signals and no storage path');
 select is((select d ->> 'sat_state' from jsonb_array_elements(tests.queue(2)::jsonb -> 'documents') d limit 1), 'unknown',
   'the lists of the SAT were never loaded: unknown, not clear');
+-- With only one list loaded, a known match still fails (the other list does not hide it).
+insert into public.sat_list_imports (id, list, status, list_date, row_count, started_at, finished_at)
+values ('d9900058-0000-4000-8000-000000000001', '69b', 'completed', current_date, 1, now(), now());
+insert into public.sat_listed_taxpayers (import_id, rfc, list, status, published_on)
+values ('d9900058-0000-4000-8000-000000000001', 'EWD050505GH5', '69b', 'definitive', current_date);
+select is(
+  (select d ->> 'sat_state' from jsonb_array_elements(tests.queue(2)::jsonb -> 'documents') d
+   where d ->> 'company_rfc' = 'EWD050505GH5' limit 1), 'listed',
+  'one list loaded and the company on it: listed, not unknown');
+delete from public.sat_list_imports where id = 'd9900058-0000-4000-8000-000000000001';
 
 -- The file of a company: its documents, its SAT lists and its history, without storage paths.
 select is(jsonb_array_length(tests.file(2, 1)::jsonb -> 'documents'), 3, 'the file lists the three documents');

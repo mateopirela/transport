@@ -44,6 +44,8 @@ El Gerente y el Coordinador usan la web desde G10a (D06-E1); en las dos primeras
 
 Las pruebas modifican los datos demo: corren en serie, sin reintentos, y necesitan una base recién creada (`supabase db reset`).
 
+En CI, el job `e2e` reparte los archivos en 4 máquinas (`--shard=n/4`), cada una con su propia base recién creada. Cada máquina corre archivos seguidos en orden alfabético, así que una prueba **no puede contar con lo que dejó otro archivo**: puede haber corrido en otra máquina. Si necesita algo más que la seed, lo prepara ella misma. Para repetir una parte: `supabase db reset` y `pnpm --filter @transport/e2e e2e --shard=2/4`.
+
 ## Correr en local
 
 ```sh
@@ -73,4 +75,4 @@ Variables opcionales:
 
 `pnpm test` solo corre las pruebas unitarias de los helpers (`support/*.test.ts`); la suite de Playwright se corre con `pnpm --filter @transport/e2e e2e`.
 
-Si una prueba falla, el reporte HTML con trazas queda en `e2e/playwright-report/` (en CI, como artefacto `playwright-report`): `pnpm --filter @transport/e2e exec playwright show-report`.
+Si una prueba falla, el reporte HTML con trazas queda en `e2e/playwright-report/` (en CI, como artefacto `playwright-report-<n>`, uno por máquina): `pnpm --filter @transport/e2e exec playwright show-report`.

@@ -336,9 +336,8 @@ interface Profile {
   email: string;
   phone: string;
   permissions: readonly LogisticsPermission[];
-  /** The tabs they open, and the ones they do not (L-D1). */
+  /** The tabs they open; every other one of the seven must stay closed to them (L-D1). */
   opens: readonly string[];
-  closed: readonly string[];
 }
 
 const paths: Record<string, string> = {
@@ -365,7 +364,6 @@ const profiles: Profile[] = [
       'notifications.view',
     ],
     opens: [tabs.home, tabs.loads, notificationsInboxCopy.nav],
-    closed: [tabs.trips, tabs.directory, tabs.finance, tabs.team],
   },
   {
     name: lettersFor(run, 'Hugo Viajes'),
@@ -373,7 +371,6 @@ const profiles: Profile[] = [
     phone: '+528155550192',
     permissions: ['trips.view', 'trips.chats', 'notifications.view'],
     opens: [tabs.trips, notificationsInboxCopy.nav],
-    closed: [tabs.loads, tabs.directory, tabs.finance, tabs.team],
   },
   {
     name: lettersFor(run, 'Dora Directorio'),
@@ -381,7 +378,6 @@ const profiles: Profile[] = [
     phone: '+528155550193',
     permissions: ['directory.view', 'directory.verify', 'directory.invite'],
     opens: [tabs.directory],
-    closed: [tabs.loads, tabs.trips, tabs.finance, tabs.team],
   },
   {
     name: lettersFor(run, 'Nora Sinllaves'),
@@ -389,7 +385,6 @@ const profiles: Profile[] = [
     phone: '+528155550194',
     permissions: [],
     opens: [],
-    closed: [tabs.loads, tabs.trips, tabs.directory, tabs.finance, tabs.team],
   },
 ];
 
@@ -434,7 +429,8 @@ test('the matrix, employee by employee: tabs, routes, figures and what is never 
           page.getByRole('link', { name: new RegExp(`^${label}`, 'u') }).first(),
         ).toBeVisible();
       }
-      for (const label of profile.closed) {
+      const closed = Object.keys(paths).filter((label) => !profile.opens.includes(label));
+      for (const label of closed) {
         await expect(page.getByRole('link', { name: new RegExp(`^${label}`, 'u') })).toHaveCount(0);
         // Hidden is not enough: the server refuses the route too.
         const path = paths[label] ?? '/logistica';

@@ -11,6 +11,7 @@ import {
 } from '@transport/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 
 import { Pager } from '@/components/pager';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -23,7 +24,9 @@ import { Search } from '@/components/ui/search';
 import { Segmented } from '@/components/ui/segmented';
 import { Select } from '@/components/ui/select';
 import { Table, TableCell, TableRow } from '@/components/ui/table';
+import { DirectoryNav } from '@/components/logistics/directory-nav';
 import { StatusBadge } from '@/components/verification';
+import { canInviteToDirectory, canVerifyDirectory, canViewDirectory } from '@/lib/logistics/access';
 import { logisticsContext } from '@/lib/logistics/context';
 import { listDirectory } from '@/lib/logistics/directory';
 import { withParams } from '@/lib/pagination';
@@ -42,7 +45,14 @@ export const metadata: Metadata = { title: c.title };
 export default async function LogisticsDirectoryPage({
   searchParams,
 }: PageProps<'/logistica/directorio'>) {
-  const { supabase } = await logisticsContext(paths.logisticsDirectory, ['directory']);
+  const { supabase, access } = await logisticsContext(paths.logisticsDirectory, ['directory']);
+  const canVerify = canVerifyDirectory(access);
+  const canInvite = canInviteToDirectory(access);
+  // The list needs `directory.view`; an employee who only verifies or invites
+  // starts at their own section.
+  if (!canViewDirectory(access)) {
+    redirect(canVerify ? paths.logisticsVerification : paths.logisticsCompanyInvitations);
+  }
   const filters = parseDirectoryFilters(await searchParams);
   const current = {
     tipo: filters.kind ?? undefined,
@@ -59,6 +69,7 @@ export default async function LogisticsDirectoryPage({
   return (
     <>
       <PageHeader title={c.title} description={c.description} />
+      <DirectoryNav current="companies" canView canVerify={canVerify} canInvite={canInvite} />
       <div className="mb-6 space-y-4">
         <Segmented
           label={c.filters.kind}

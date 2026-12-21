@@ -14,6 +14,7 @@ export const requirementStateLabels: Record<RequirementState, string> = {
   rejected: 'Rechazado',
   expired: 'Vencido',
   suspended: 'Suspendido',
+  correction_requested: 'Corrección solicitada',
 };
 
 export const documentFileIssueMessages: Record<DocumentFileIssue, string> = {
@@ -64,6 +65,7 @@ export const onboardingCopy = {
     submittedFile: 'Archivo enviado',
     validUntil: (date: string) => `Vigente hasta el ${date}`,
     rejectionReason: 'Motivo del rechazo',
+    correctionReason: 'Qué corregir',
     upload: 'Subir documento',
     replace: 'Subir otra versión',
     uploading: 'Subiendo…',

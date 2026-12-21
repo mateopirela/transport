@@ -1,5 +1,12 @@
-import { authCopy, formatDateTime, invitationTokenField, logisticsCopy } from '@transport/shared';
+import {
+  authCopy,
+  formatDateTime,
+  invitationTokenField,
+  logisticsCopy,
+  logisticsVerificationCopy,
+} from '@transport/shared';
 import type { Metadata } from 'next';
+import Link from 'next/link';
 
 import { SignOutButton } from '@/components/app-shell';
 import { AuthCard } from '@/components/auth-card';
@@ -7,10 +14,13 @@ import {
   CoordinatorSignUpForm,
   JoinCompanyForm,
   JoinTeamForm,
+  LinkCompanyForm,
   LogisticsEmployeeSignUpForm,
 } from '@/components/auth-forms';
 import { RedeemForm } from '@/components/invitation-forms';
+import { buttonVariants } from '@/components/ui/button';
 import { Notice } from '@/components/ui/notice';
+import { paths } from '@/lib/routing';
 import { getViewer } from '@/lib/session';
 import { createClient } from '@/lib/supabase/server';
 
@@ -89,6 +99,45 @@ export default async function InvitationPage({ params }: PageProps<'/invitacion/
           <Notice tone="info">{e.wrongAccount}</Notice>
         ) : (
           <LogisticsEmployeeSignUpForm token={parsed.data} name={preview.invitee_name} />
+        )}
+      </AuthCard>
+    );
+  }
+
+  if (preview.kind === 'client_company' || preview.kind === 'carrier_company') {
+    // L9: Logística invites a client or a carrier to register its company. The
+    // link is the way in to the usual registration; once the company exists,
+    // the same link ties it to the invitation.
+    const e = logisticsVerificationCopy.invitations.landing;
+    const viewer = await getViewer();
+    const expectedRole = preview.kind === 'client_company' ? 'shipper' : 'manager';
+    const canLink = viewer?.role === expectedRole && Boolean(viewer.company);
+    return (
+      <AuthCard
+        title={c.title}
+        description={
+          canLink ? e.joinDescription : e.description(preview.inviter_name, preview.kind)
+        }
+        footer={viewer ? <SignOutButton variant="link" /> : undefined}
+      >
+        {details}
+        {canLink ? (
+          <LinkCompanyForm token={parsed.data} />
+        ) : viewer ? (
+          <Notice tone="info">{e.wrongAccount}</Notice>
+        ) : (
+          <div className="space-y-3">
+            <Link href={paths.signUp} className={buttonVariants({ className: 'w-full' })}>
+              {e.createAccount}
+            </Link>
+            <Link
+              href={paths.signIn}
+              className={buttonVariants({ variant: 'secondary', className: 'w-full' })}
+            >
+              {e.haveAccount}
+            </Link>
+            <p className="text-footnote text-text-dim">{e.afterSignUp}</p>
+          </div>
         )}
       </AuthCard>
     );

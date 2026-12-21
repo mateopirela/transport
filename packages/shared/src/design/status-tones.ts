@@ -118,6 +118,9 @@ export function verificationStatusTone(status: VerificationStatus): StateTone {
     case 'expired':
     case 'suspended':
       return 'problem';
+    // The reviewer asked its owner to act: the same tone as a document still to upload.
+    case 'correction_requested':
+      return 'attention';
   }
 }
 

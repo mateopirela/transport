@@ -13,6 +13,7 @@ import {
 } from './catalogs';
 import { logisticsMarginCopy } from './logistics-margin';
 import { logisticsTripsCopy } from './logistics-trips';
+import { logisticsVerificationCopy } from './logistics-verification';
 import { internalChatCopy } from './internal-chat';
 
 export interface NotificationContent {
@@ -163,6 +164,21 @@ export function notificationContent(type: NotificationType, data: unknown): Noti
         body: `Rechazamos ${documentName(data)}.${notes ? ` Motivo: ${notes}` : ''} Sube una nueva versión.`,
       };
     }
+    // L9: a reviewer of Logística asked for a corrected version of a document.
+    case 'correction_requested':
+      return {
+        title: logisticsVerificationCopy.notices.correctionTitle,
+        body: logisticsVerificationCopy.notices.correctionBody(
+          documentName(data),
+          text(data, 'reviewNotes') ?? null,
+        ),
+      };
+    // L9: a company or a document waits for the review of Logística.
+    case 'verification_pending':
+      return {
+        title: logisticsVerificationCopy.notices.pendingTitle,
+        body: logisticsVerificationCopy.notices.pendingBody(text(data, 'companyName') ?? null),
+      };
     case 'document_expiring': {
       const name = text(data, 'requirementName') ?? 'Uno de tus documentos';
       const owner = text(data, 'ownerLabel');

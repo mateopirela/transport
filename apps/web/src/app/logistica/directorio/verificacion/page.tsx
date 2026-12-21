@@ -1,0 +1,197 @@
+import {
+  companyTypeLabels,
+  documentOwnerTypeLabels,
+  formatDateTime,
+  logisticsVerificationCopy,
+} from '@transport/shared';
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+
+import { DirectoryNav } from '@/components/logistics/directory-nav';
+import { VerificationChecks } from '@/components/logistics/verification-checks';
+import { VerificationGuide } from '@/components/logistics/verification-guide';
+import { PageSection } from '@/components/page-section';
+import { buttonVariants } from '@/components/ui/button';
+import { Empty } from '@/components/ui/empty';
+import { Notice } from '@/components/ui/notice';
+import { PageHeader } from '@/components/ui/page-header';
+import { Pill } from '@/components/ui/pill';
+import { Table, TableCell, TableRow } from '@/components/ui/table';
+import { canInviteToDirectory, canVerifyDirectory, canViewDirectory } from '@/lib/logistics/access';
+import { logisticsContext } from '@/lib/logistics/context';
+import { getVerificationQueue } from '@/lib/logistics/verification';
+import { logisticsDirectoryCompanyPath, paths } from '@/lib/routing';
+
+const c = logisticsVerificationCopy;
+const col = c.queue.columns;
+const rowLink = buttonVariants({ variant: 'secondary', size: 'sm' });
+
+export const metadata: Metadata = { title: c.queue.title };
+
+/**
+ * Verificación (L9): the documents and the companies that wait for the manual
+ * review. It reads one RPC that checks the caller in Postgres (the principal or
+ * `directory.verify`) and audits the consult. The queue puts first what fails
+ * an automatic check and then what could not be checked (L-D5); nothing is
+ * approved on its own (D10-E1).
+ */
+export default async function LogisticsVerificationPage() {
+  const { supabase, access } = await logisticsContext(paths.logisticsVerification, ['directory']);
+  if (!canVerifyDirectory(access)) notFound();
+  const result = await getVerificationQueue(supabase).then(
+    (queue) => ({ ok: true as const, queue }),
+    () => ({ ok: false as const }),
+  );
+
+  return (
+    <>
+      <PageHeader title={c.queue.title} description={c.queue.description} />
+      <DirectoryNav
+        current="verification"
+        canView={canViewDirectory(access)}
+        canVerify
+        canInvite={canInviteToDirectory(access)}
+      />
+      {!result.ok ? (
+        <Notice tone="error">{c.queue.loadFailed}</Notice>
+      ) : (
+        <div className="space-y-10">
+          <div className="space-y-3">
+            <p className="text-footnote text-text-dim">{c.queue.order}</p>
+            <VerificationGuide />
+          </div>
+
+          <PageSection
+            title={c.queue.documents}
+            description={c.queue.documentsCount(result.queue.documentsTotal)}
+          >
+            {result.queue.documents.length === 0 ? (
+              <Empty title={c.queue.emptyDocuments} />
+            ) : (
+              <div className="space-y-2">
+                <Table
+                  cards
+                  headers={[
+                    col.document,
+                    col.company,
+                    col.signals,
+                    col.submitted,
+                    { label: col.review, srOnly: true },
+                  ]}
+                >
+                  {result.queue.documents.map((doc) => (
+                    <TableRow key={doc.id}>
+                      <TableCell primary>
+                        <span className="block">{doc.requirementName}</span>
+                        <span className="block text-footnote font-normal text-text-dim">
+                          {documentOwnerTypeLabels[doc.ownerType]}
+                          {doc.ownerLabel ? ` · ${doc.ownerLabel}` : ''}
+                        </span>
+                      </TableCell>
+                      <TableCell label={col.company}>
+                        <span className="block">{doc.companyName}</span>
+                        <span className="block text-footnote text-text-dim">
+                          {companyTypeLabels[doc.companyType]}
+                        </span>
+                      </TableCell>
+                      <TableCell label={col.signals}>
+                        <VerificationChecks checks={doc.checks} />
+                      </TableCell>
+                      <TableCell label={col.submitted} className="whitespace-nowrap tabular-nums">
+                        {formatDateTime(doc.submittedAt)}
+                      </TableCell>
+                      <TableCell action>
+                        <Link
+                          href={`${logisticsDirectoryCompanyPath(doc.companyId)}#doc-${doc.id}`}
+                          className={rowLink}
+                        >
+                          {c.queue.review}
+                          <span className="sr-only"> {doc.requirementName}</span>
+                        </Link>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </Table>
+                {result.queue.documents.length < result.queue.documentsTotal && (
+                  <p className="text-footnote text-text-dim">
+                    {c.queue.shownOf(result.queue.documents.length, result.queue.documentsTotal)}
+                  </p>
+                )}
+              </div>
+            )}
+          </PageSection>
+
+          <PageSection
+            title={c.queue.companies}
+            description={c.queue.companiesCount(result.queue.companiesTotal)}
+          >
+            {result.queue.companies.length === 0 ? (
+              <Empty title={c.queue.emptyCompanies} />
+            ) : (
+              <div className="space-y-2">
+                <Table
+                  cards
+                  headers={[
+                    col.company,
+                    col.signals,
+                    col.pending,
+                    col.submitted,
+                    { label: col.review, srOnly: true },
+                  ]}
+                >
+                  {result.queue.companies.map((company) => (
+                    <TableRow key={company.id}>
+                      <TableCell primary>
+                        <span className="block">{company.legalName}</span>
+                        <span className="block text-footnote font-normal text-text-dim">
+                          {companyTypeLabels[company.type]} · {company.rfc}
+                        </span>
+                      </TableCell>
+                      <TableCell label={col.signals}>
+                        <VerificationChecks checks={company.checks} />
+                      </TableCell>
+                      <TableCell label={col.pending}>
+                        <span className="flex flex-wrap gap-1.5">
+                          {company.pendingDocuments > 0 && (
+                            <Pill tone="pending">
+                              {c.queue.pendingDocuments(company.pendingDocuments)}
+                            </Pill>
+                          )}
+                          {company.correctionDocuments > 0 && (
+                            <Pill tone="attention">
+                              {c.queue.correctionDocuments(company.correctionDocuments)}
+                            </Pill>
+                          )}
+                          {company.missingDocuments > 0 && (
+                            <Pill tone="attention">
+                              {c.queue.missingDocuments(company.missingDocuments)}
+                            </Pill>
+                          )}
+                        </span>
+                      </TableCell>
+                      <TableCell label={col.submitted} className="whitespace-nowrap tabular-nums">
+                        {formatDateTime(company.submittedAt)}
+                      </TableCell>
+                      <TableCell action>
+                        <Link href={logisticsDirectoryCompanyPath(company.id)} className={rowLink}>
+                          {c.queue.openCompany}
+                          <span className="sr-only"> {company.legalName}</span>
+                        </Link>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </Table>
+                {result.queue.companies.length < result.queue.companiesTotal && (
+                  <p className="text-footnote text-text-dim">
+                    {c.queue.shownOf(result.queue.companies.length, result.queue.companiesTotal)}
+                  </p>
+                )}
+              </div>
+            )}
+          </PageSection>
+        </div>
+      )}
+    </>
+  );
+}

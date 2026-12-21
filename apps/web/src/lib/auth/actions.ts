@@ -12,6 +12,8 @@ import {
   legalCopy,
   logisticsCopy,
   logisticsTeamErrorText,
+  logisticsVerificationCopy,
+  logisticsVerificationErrorText,
   newPasswordSchema,
   passwordResetRequestSchema,
   registrationSignUpSchema,
@@ -431,6 +433,26 @@ export async function joinLogisticsTeam(_prev: FormState, formData: FormData): P
   });
   if (error) return { error: logisticsTeamErrorText(error.message, error.details) };
   return redirectHome(supabase);
+}
+
+/**
+ * "Vincular mi empresa" (L9): the account of a client or a carrier that
+ * registered its company takes the link Logística sent it
+ * (accept_company_invitation). The RPC checks that the account's company is of
+ * the kind the link is for.
+ */
+export async function acceptCompanyInvitation(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const entries = formEntries(formData);
+  const token = invitationTokenField.safeParse(entries.token);
+  if (!token.success) return { error: authErrors.invitationInvalid };
+  const supabase = await createClient();
+  if (!supabase) return notConfigured;
+  const { error } = await supabase.rpc('accept_company_invitation', { p_token: token.data });
+  if (error) return { error: logisticsVerificationErrorText(error.message) };
+  return { message: logisticsVerificationCopy.invitations.landing.linked };
 }
 
 /**

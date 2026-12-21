@@ -69,6 +69,8 @@ export function notificationHref(
       const tripId = id(data, 'tripId');
       if (tripId) return logisticsTripPath(tripId);
     }
+    // L9: a company in review opens the queue of the Directorio.
+    if (type === 'verification_pending') return paths.logisticsVerification;
     return loadId && logisticsLoadPath(loadId);
   }
   if (area === 'transportista') {
@@ -91,6 +93,7 @@ export function notificationHref(
       }
       case 'document_approved':
       case 'document_rejected':
+      case 'correction_requested':
       case 'document_expiring':
         return carrierDocumentHref(data);
       // G6: a document of the trip uploaded by the shipper; the shipper's
@@ -166,6 +169,7 @@ export function notificationHref(
       case 'brokered_quote_rejected':
       case 'margin_approval_requested':
       case 'margin_approval_decided':
+      case 'verification_pending':
       case 'brokered_load_quoted':
       case 'brokered_load_contracted':
       case 'quick_pay_requested':
@@ -205,6 +209,7 @@ export function notificationHref(
     // The company documents: "Documentos de la empresa" (I1).
     case 'document_approved':
     case 'document_rejected':
+    case 'correction_requested':
     case 'document_expiring':
       return paths.shipperCompany;
     // The freight ledger (I3): the client's payment or its overdue trip, in
@@ -229,6 +234,7 @@ export function notificationHref(
     case 'brokered_quote_rejected':
     case 'margin_approval_requested':
     case 'margin_approval_decided':
+    case 'verification_pending':
       return null;
     // S1 (D51): the review of the company, as for the carrier.
     case 'company_approved':

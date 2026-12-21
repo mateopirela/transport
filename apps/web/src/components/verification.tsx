@@ -73,12 +73,15 @@ export function RequirementList({
                     <dd>{c.validUntil(formatDate(document.expires_at))}</dd>
                   </>
                 )}
-                {document.status === 'rejected' && document.review_notes && (
-                  <>
-                    <dt className="text-red-text">{c.rejectionReason}</dt>
-                    <dd className="text-red-text">{document.review_notes}</dd>
-                  </>
-                )}
+                {(document.status === 'rejected' || document.status === 'correction_requested') &&
+                  document.review_notes && (
+                    <>
+                      <dt className="text-red-text">
+                        {document.status === 'rejected' ? c.rejectionReason : c.correctionReason}
+                      </dt>
+                      <dd className="text-red-text">{document.review_notes}</dd>
+                    </>
+                  )}
               </dl>
             )}
             {action?.(item)}

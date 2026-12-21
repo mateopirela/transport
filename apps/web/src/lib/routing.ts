@@ -91,6 +91,8 @@ export const paths = {
   logisticsTrips: `${LOGISTICS_PATH}/viajes`,
   logisticsLoads: `${LOGISTICS_PATH}/cargas`,
   logisticsDirectory: `${LOGISTICS_PATH}/directorio`,
+  logisticsVerification: `${LOGISTICS_PATH}/directorio/verificacion`,
+  logisticsCompanyInvitations: `${LOGISTICS_PATH}/directorio/invitaciones`,
   logisticsFinance: `${LOGISTICS_PATH}/finanzas`,
   logisticsTeam: `${LOGISTICS_PATH}/equipo`,
   logisticsNotifications: `${LOGISTICS_PATH}/notificaciones`,
@@ -150,6 +152,10 @@ export const logisticsTeamMemberPath = (userId: string) => `${LOGISTICS_PATH}/eq
 /** Directorio (L8): the file of one client or carrier. */
 export const logisticsDirectoryCompanyPath = (companyId: string) =>
   `${LOGISTICS_PATH}/directorio/${companyId}`;
+
+/** Directorio (L9): the viewer of the file of a document Logística reviews (audited). */
+export const logisticsDocumentFileHref = (documentId: string) =>
+  `${LOGISTICS_PATH}/directorio/documentos/${documentId}/archivo`;
 
 /** Logística (L3): what one employee did, inside Equipo; only the principal opens it. */
 export const logisticsEmployeeActivityPath = (userId: string) =>

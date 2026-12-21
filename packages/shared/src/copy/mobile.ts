@@ -72,6 +72,10 @@ export const mobileInviteCopy = {
   subtitle: 'Tu Gerente o Coordinador te envió un enlace. Ábrelo desde este teléfono.',
   linkLabel: 'Enlace o código de invitación',
   openLinkAction: 'Abrir invitación',
+  webOnlyTitle: 'Esta invitación se abre en la web',
+  webOnlyBody:
+    'Una empresa se registra en el sitio web. Ábrela allí con el mismo enlace y sigue los pasos.',
+  openWebAction: 'Abrir en la web',
   noLinkTitle: 'Falta tu invitación',
   noLinkBody:
     'Tu cuenta aún no pertenece a una empresa. Pide a tu Gerente el enlace de invitación y ábrelo desde este teléfono, o pégalo aquí.',

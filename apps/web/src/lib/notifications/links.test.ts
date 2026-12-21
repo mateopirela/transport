@@ -278,4 +278,30 @@ describe('the notices of Logística (W3, D39-E1)', () => {
       expect(notificationHref(type, { loadId: 'x' }, 'logistica')).toBeNull();
     }
   });
+
+  it('send a company in review to the queue of the Directorio (L9)', () => {
+    expect(notificationHref('verification_pending', { companyId: load }, 'logistica')).toBe(
+      '/logistica/directorio/verificacion',
+    );
+    // Not a screen of the client or of the carrier.
+    expect(notificationHref('verification_pending', { companyId: load })).toBeNull();
+    expect(
+      notificationHref('verification_pending', { companyId: load }, 'transportista'),
+    ).toBeNull();
+  });
+});
+
+describe('the correction a reviewer asks for (L9)', () => {
+  it('opens the documents of the company, as a rejection does', () => {
+    expect(notificationHref('correction_requested', { ownerType: 'company', ownerId: LOAD })).toBe(
+      '/cliente/empresa',
+    );
+    expect(
+      notificationHref(
+        'correction_requested',
+        { ownerType: 'vehicle', ownerId: LOAD },
+        'transportista',
+      ),
+    ).toBe(`/transportista/flota/unidades/${LOAD}`);
+  });
 });

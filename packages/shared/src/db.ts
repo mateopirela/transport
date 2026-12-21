@@ -4732,6 +4732,52 @@ export interface Database {
           },
         ];
       };
+      verification_reviews: {
+        Row: {
+          company_id: string;
+          created_at: string;
+          document_id: string | null;
+          id: string;
+          notes: string | null;
+          previous_status: Database['public']['Enums']['verification_status'];
+          requirement_name: string | null;
+          reviewer_id: string | null;
+          reviewer_role: Database['public']['Enums']['user_role'] | null;
+          source: Database['public']['Enums']['document_review_source'];
+          status: Database['public']['Enums']['verification_status'];
+          subject: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          company_id: string;
+          created_at?: string;
+          document_id?: string | null;
+          id?: string;
+          notes?: string | null;
+          previous_status: Database['public']['Enums']['verification_status'];
+          requirement_name?: string | null;
+          reviewer_id?: string | null;
+          reviewer_role?: Database['public']['Enums']['user_role'] | null;
+          source?: Database['public']['Enums']['document_review_source'];
+          status: Database['public']['Enums']['verification_status'];
+          subject: string;
+        };
+        Update: {
+          company_id?: string;
+          created_at?: string;
+          document_id?: string | null;
+          id?: string;
+          notes?: string | null;
+          previous_status?: Database['public']['Enums']['verification_status'];
+          requirement_name?: string | null;
+          reviewer_id?: string | null;
+          reviewer_role?: Database['public']['Enums']['user_role'] | null;
+          source?: Database['public']['Enums']['document_review_source'];
+          status?: Database['public']['Enums']['verification_status'];
+          subject?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       kpi_carrier_onboarding: {
@@ -4866,6 +4912,7 @@ export interface Database {
       };
     };
     Functions: {
+      accept_company_invitation: { Args: { p_token: string }; Returns: string };
       accept_coordinator_invitation: { Args: { p_token: string }; Returns: string };
       accept_logistics_employee_invitation: { Args: { p_token: string }; Returns: string };
       accept_offer: { Args: { p_offer_id: string }; Returns: string };
@@ -5592,6 +5639,18 @@ export interface Database {
         }[];
       };
       create_load: { Args: { p_load: Json }; Returns: string };
+      create_logistics_company_invitation: {
+        Args: {
+          p_invitee_name?: string;
+          p_kind: Database['public']['Enums']['invitation_kind'];
+          p_valid_for_hours?: number;
+        };
+        Returns: {
+          expires_at: string;
+          invitation_id: string;
+          token: string;
+        }[];
+      };
       create_logistics_employee_invitation: {
         Args: { p_invitee_name?: string; p_valid_for_hours?: number };
         Returns: {
@@ -5998,6 +6057,7 @@ export interface Database {
           unit_type: Database['public']['Enums']['unit_type'];
         }[];
       };
+      logistics_can_verify: { Args: Record<PropertyKey, never>; Returns: boolean };
       logistics_cancel_load: { Args: { p_load_id: string; p_reason: string }; Returns: undefined };
       logistics_cancel_trip: {
         Args: {
@@ -6006,6 +6066,21 @@ export interface Database {
           p_trip_id: string;
         };
         Returns: undefined;
+      };
+      logistics_company_invitations: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          accepted_at: string;
+          accepted_company_id: string;
+          accepted_company_name: string;
+          created_at: string;
+          created_by_name: string;
+          expires_at: string;
+          id: string;
+          invitee_name: string;
+          kind: Database['public']['Enums']['invitation_kind'];
+          revoked_at: string;
+        }[];
       };
       logistics_decide_margin_approval: {
         Args: { p_approval_id: string; p_approve: boolean; p_note?: string };
@@ -6071,6 +6146,8 @@ export interface Database {
           trips_total: number;
         }[];
       };
+      logistics_document_file: { Args: { p_document_id: string }; Returns: string };
+      logistics_document_object_audited: { Args: { p_name: string }; Returns: boolean };
       logistics_employee_activity: {
         Args: {
           p_before_at?: string;
@@ -6328,6 +6405,7 @@ export interface Database {
           status: string;
         }[];
       };
+      logistics_may_invite: { Args: { p_user_id: string }; Returns: boolean };
       logistics_min_margin: { Args: Record<PropertyKey, never>; Returns: number };
       logistics_min_margin_for: { Args: { p_user_id: string }; Returns: number };
       logistics_payment_inbox: {
@@ -6363,6 +6441,20 @@ export interface Database {
         Args: { p_reason: string; p_trip_id: string };
         Returns: undefined;
       };
+      logistics_review_company: {
+        Args: { p_company_id: string; p_decision: string; p_notes?: string };
+        Returns: Database['public']['Enums']['verification_status'];
+      };
+      logistics_review_document: {
+        Args: {
+          p_decision: string;
+          p_document_id: string;
+          p_expires_at?: string;
+          p_notes?: string;
+        };
+        Returns: Database['public']['Enums']['verification_status'];
+      };
+      logistics_sat_state: { Args: { p_rfc: string }; Returns: string };
       logistics_set_budget: {
         Args: { p_amount_cents: number; p_kind: string; p_month: string };
         Returns: string;
@@ -6494,6 +6586,8 @@ export interface Database {
         };
         Returns: undefined;
       };
+      logistics_verification_company: { Args: { p_company_id: string }; Returns: Json };
+      logistics_verification_queue: { Args: Record<PropertyKey, never>; Returns: Json };
       make_offer: {
         Args: {
           p_amount_cents: number;
@@ -6872,6 +6966,10 @@ export interface Database {
       revoke_document_share: { Args: { p_share_id: string }; Returns: undefined };
       revoke_invitation: { Args: { p_invitation_id: string }; Returns: undefined };
       revoke_location_consent: { Args: Record<PropertyKey, never>; Returns: number };
+      revoke_logistics_company_invitation: {
+        Args: { p_invitation_id: string };
+        Returns: undefined;
+      };
       revoke_logistics_employee_invitation: {
         Args: { p_invitation_id: string };
         Returns: undefined;
@@ -7450,7 +7548,13 @@ export interface Database {
         | 'road_blockade'
         | 'other';
       incident_status: 'open' | 'resolved';
-      invitation_kind: 'coordinator' | 'operator' | 'operator_access_reset' | 'logistics_employee';
+      invitation_kind:
+        | 'coordinator'
+        | 'operator'
+        | 'operator_access_reset'
+        | 'logistics_employee'
+        | 'client_company'
+        | 'carrier_company';
       license_type: 'B' | 'C' | 'E';
       load_status:
         | 'draft'
@@ -7500,7 +7604,9 @@ export interface Database {
         | 'incident_reported'
         | 'brokered_quote_rejected'
         | 'margin_approval_requested'
-        | 'margin_approval_decided';
+        | 'margin_approval_decided'
+        | 'verification_pending'
+        | 'correction_requested';
       offer_side: 'shipper' | 'carrier';
       offer_status: 'pending' | 'accepted' | 'rejected' | 'countered' | 'withdrawn' | 'expired';
       pipeline_status:
@@ -7599,7 +7705,13 @@ export interface Database {
         | 'logistics'
         | 'logistics_employee';
       vehicle_kind: 'tractor' | 'rigid' | 'trailer';
-      verification_status: 'pending_review' | 'approved' | 'rejected' | 'expired' | 'suspended';
+      verification_status:
+        | 'pending_review'
+        | 'approved'
+        | 'rejected'
+        | 'expired'
+        | 'suspended'
+        | 'correction_requested';
     };
     CompositeTypes: {
       match_candidate: {
@@ -7789,7 +7901,14 @@ export const Constants = {
         'other',
       ],
       incident_status: ['open', 'resolved'],
-      invitation_kind: ['coordinator', 'operator', 'operator_access_reset', 'logistics_employee'],
+      invitation_kind: [
+        'coordinator',
+        'operator',
+        'operator_access_reset',
+        'logistics_employee',
+        'client_company',
+        'carrier_company',
+      ],
       license_type: ['B', 'C', 'E'],
       load_status: [
         'draft',
@@ -7841,6 +7960,8 @@ export const Constants = {
         'brokered_quote_rejected',
         'margin_approval_requested',
         'margin_approval_decided',
+        'verification_pending',
+        'correction_requested',
       ],
       offer_side: ['shipper', 'carrier'],
       offer_status: ['pending', 'accepted', 'rejected', 'countered', 'withdrawn', 'expired'],
@@ -7947,7 +8068,14 @@ export const Constants = {
         'logistics_employee',
       ],
       vehicle_kind: ['tractor', 'rigid', 'trailer'],
-      verification_status: ['pending_review', 'approved', 'rejected', 'expired', 'suspended'],
+      verification_status: [
+        'pending_review',
+        'approved',
+        'rejected',
+        'expired',
+        'suspended',
+        'correction_requested',
+      ],
     },
   },
 } as const;

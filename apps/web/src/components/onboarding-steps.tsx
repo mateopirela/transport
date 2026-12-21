@@ -10,6 +10,7 @@ import {
   type OnboardingStep,
   type StepWork,
   verificationSummary,
+  isSentBack,
 } from '@transport/shared';
 import Link from 'next/link';
 
@@ -156,7 +157,7 @@ export function DocumentStatusList({
               >
                 <div className="min-w-0 flex-1 space-y-0.5">
                   <p className="text-body text-text">{item.requirement.name}</p>
-                  {item.state === 'rejected' && item.document?.review_notes && (
+                  {isSentBack(item.state) && item.document?.review_notes && (
                     <p className="text-subhead text-red-text">{item.document.review_notes}</p>
                   )}
                   <p className="text-subhead text-text-dim">

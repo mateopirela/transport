@@ -88,6 +88,7 @@ export const onboardingStepsCopy = {
     rejected: 'Corrígelo y súbelo de nuevo.',
     expired: 'Venció: sube uno vigente.',
     suspended: 'Escríbenos para revisarlo.',
+    correction_requested: 'Te pedimos un cambio: corrígelo y súbelo de nuevo.',
   } satisfies Record<RequirementState, string>,
   optionalMissing: 'Opcional: súbelo si aplica.',
   summary: {

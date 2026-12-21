@@ -22,6 +22,7 @@ import {
   type CompanyFiscalColumn,
   type OnboardingStep,
   type StepWork,
+  isSentBack,
 } from '@transport/shared';
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
@@ -75,7 +76,7 @@ function uploads(
     const qr = readableDocumentQr(requirement.code, document);
     return document && qr ? (
       <PendingIneQr kind={qr} documentId={document.id} scanned={documentQrScanned(qr, document)} />
-    ) : state === 'missing' || state === 'rejected' || state === 'expired' ? (
+    ) : state === 'missing' || isSentBack(state) || state === 'expired' ? (
       <DocumentUpload
         companyId={companyId}
         ownerType={owner.type}
@@ -152,7 +153,11 @@ export default async function AccountInReviewPage({
     .join(', ');
 
   // requireAccess only lets company staff with a non-approved company through.
-  const status = company && company.status !== 'approved' ? company.status : 'pending_review';
+  // A company never takes `correction_requested` (only its documents do).
+  const status =
+    company && company.status !== 'approved' && company.status !== 'correction_requested'
+      ? company.status
+      : 'pending_review';
   const text = c[status];
   const editable = !readOnly && (status === 'pending_review' || status === 'rejected');
   const owners = verification?.owners ?? [];

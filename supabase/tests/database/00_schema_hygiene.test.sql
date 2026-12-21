@@ -17,7 +17,7 @@ select enum_has_labels(
 );
 select enum_has_labels(
   'public', 'verification_status',
-  array['pending_review', 'approved', 'rejected', 'expired', 'suspended'],
+  array['pending_review', 'approved', 'rejected', 'expired', 'suspended', 'correction_requested'],
   'verification_status labels'
 );
 

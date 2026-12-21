@@ -136,6 +136,18 @@ values ('5eed0005-0000-4000-8000-000000000026', 'b2400000-0000-4000-8000-0000000
         '5eed0001-0000-4000-8000-000000000015');
 insert into tests.vals values ('logistics_employee', 'b2400000-0000-4000-8000-000000000005'),
   ('logistics_employee_invitation', 'f2400000-0000-4000-8000-000000000004');
+-- ...and a link Logística sent to a client (L9), for the list and the revoking.
+insert into public.invitations (id, company_id, kind, business_unit_ids, token_hash, expires_at, created_by)
+values ('f2400000-0000-4000-8000-000000000009', null, 'client_company', '{}',
+        sha256(convert_to(rpad('b24clientcompanylink', 43, '0'), 'UTF8')), now() + interval '1 day',
+        '5eed0001-0000-4000-8000-000000000015');
+insert into tests.vals values ('company_invitation', 'f2400000-0000-4000-8000-000000000009');
+-- ...and one review of a document, for the history (L9).
+insert into public.verification_reviews (subject, company_id, document_id, requirement_name, previous_status, status,
+                                         notes, reviewer_id, reviewer_role)
+select 'document', d.company_id, d.id, 'Fixture de la matriz', 'pending_review', 'correction_requested', 'Ajeno',
+       '5eed0001-0000-4000-8000-000000000015', 'logistics'
+from public.documents d order by d.id limit 1;
 -- Finanzas de Logística (L10): one expense, one fixed cost and one budget.
 insert into public.finance_expenses (id, spent_on, amount_cents, kind, description)
 values ('f2400000-0000-4000-8000-000000000005', current_date - 1, 100, 'fuel', 'Fixture de la matriz');
@@ -325,6 +337,9 @@ insert into tests.ownership values
   -- Margen mínimo y aprobaciones (L5): the principal and the admin only.
   ('public.logistics_margin_policy', 'false'),
   ('public.logistics_margin_approvals', 'false'),
+  -- L9: the history of the reviews of documents and companies: Logística (the
+  -- principal, or an employee with directory.verify) and the admin only.
+  ('public.verification_reviews', 'false'),
   -- Freight invoices (I5): each side only its own direction of its trips.
   ('public.freight_invoices', $$
      exists (select 1 from public.trips x where x.id = t.trip_id
@@ -455,7 +470,7 @@ insert into tests.unit_ownership values
   ('public.vehicles', 't.business_unit_id = any ($3)'),
   ('public.operators', 't.business_unit_id = any ($3)'),
   ('public.operator_invitations', 'exists (select 1 from public.operators o where o.id = t.operator_id and o.business_unit_id = any ($3))'),
-  ('public.invitations', 't.kind not in (''coordinator'', ''logistics_employee'') and t.business_unit_ids <@ $3'),
+  ('public.invitations', 't.kind not in (''coordinator'', ''logistics_employee'', ''client_company'', ''carrier_company'') and t.business_unit_ids <@ $3'),
   ('public.vehicle_availability', 'exists (select 1 from public.vehicles v where v.id = t.vehicle_id and v.business_unit_id = any ($3))'),
   ('public.vehicle_release_tasks', 'exists (select 1 from public.vehicles v where v.id = t.vehicle_id and v.business_unit_id = any ($3))'),
   ('public.documents', $$
@@ -523,6 +538,7 @@ insert into tests.logistics_ownership values
   -- L5: the minimum margin and the requests of approval are the principal's.
   ('public.logistics_margin_policy', 'true'),
   ('public.logistics_margin_approvals', 'true'),
+  ('public.verification_reviews', 'true'),
   -- L1: the principal runs the team: its staff, permissions and the links of employees.
   ('public.logistics_staff', 'true'),
   ('public.logistics_permissions', 'true'),
@@ -545,6 +561,8 @@ insert into tests.logistics_ownership values
                         where x.id = t.conversation_id and x.kind = ''trip'' and l.brokered)'),
   ('storage.objects', $$
      case t.bucket_id
+       -- L9: the files of the documents are the reviewers' (the principal, or directory.verify).
+       when 'documents' then true
        when 'evidence' then exists (select 1 from public.trips x join public.loads l on l.id = x.load_id
                                     where x.id::text = split_part(t.name, '/', 1) and l.brokered)
        when 'trip-documents' then exists (select 1 from public.trips x join public.loads l on l.id = x.load_id
@@ -950,6 +968,19 @@ insert into tests.rpc_calls values
   -- Directorio (L8, 104_logistics_directory): the principal, or an employee with directory.view.
   ('logistics_directory_list', $$ (select count(*) from public.logistics_directory_list()) $$),
   ('logistics_directory_company', $$ (select public.logistics_directory_company(tests.val('carrier_company')) is not null) $$),
+  -- Verificación e invitaciones del Directorio (L9, 108_logistics_verification): the principal, or an
+  -- employee with directory.verify (review, queue, files) or directory.invite (the links of clients
+  -- and carriers); a registered company takes its own link.
+  ('logistics_verification_queue', $$ (select public.logistics_verification_queue() is not null) $$),
+  ('logistics_verification_company', $$ (select public.logistics_verification_company(tests.val('carrier_company')) is not null) $$),
+  ('logistics_review_document', $$ public.logistics_review_document(tests.val('pending_document'), 'approve', null,
+       now() + interval '1 year') $$),
+  ('logistics_review_company', $$ public.logistics_review_company(tests.val('carrier_company'), 'approve') $$),
+  ('logistics_document_file', $$ public.logistics_document_file(tests.val('document')) $$),
+  ('create_logistics_company_invitation', $$ (select count(*) from public.create_logistics_company_invitation('client_company', 'Ajena', 24)) $$),
+  ('revoke_logistics_company_invitation', $$ public.revoke_logistics_company_invitation(tests.val('company_invitation')) $$),
+  ('logistics_company_invitations', $$ (select count(*) from public.logistics_company_invitations()) $$),
+  ('accept_company_invitation', $$ public.accept_company_invitation(rpad('b24nocompanylink', 43, '0')) $$),
   -- X4: only an admin corrects the person type of a company.
   ('admin_set_company_taxpayer_type', $$ public.admin_set_company_taxpayer_type(tests.val('carrier_company'), 'fisica',
        'Ana Pérez') $$),
@@ -965,8 +996,12 @@ insert into tests.rpc_calls values
 
 -- The seed's notifications, captured as the owner: the outsider cannot read
 -- them (notifications_select_own), so the call must get their ids from here.
+-- (Not those of the principal of Logística: since L9 the seed's company in review
+-- notifies him, and marking his own notice read is his to do, not a breach.)
 create table tests.foreign_notifications as
-  select id from public.notifications where user_id::text not like 'b2400000-%';
+  select n.id from public.notifications n
+  where n.user_id::text not like 'b2400000-%'
+    and not exists (select 1 from public.profiles p where p.id = n.user_id and p.role = 'logistics');
 grant select on tests.foreign_notifications to authenticated;
 select ok(
   exists (select 1 from tests.foreign_notifications where id is not null),
@@ -984,6 +1019,8 @@ insert into tests.self_scoped values
   ('is_admin'), ('is_logistics'),
   -- L1: whether the caller is an active employee with the permission (false for anyone else).
   ('has_logistics_permission'),
+  -- L9: whether the caller consulted a file a moment ago (audit_log); the policy of the reviewers reads it.
+  ('logistics_document_object_audited'),
   -- L7: whether the caller reads the trips (or the chat of one) as Logística; false for everyone else.
   ('logistics_reads_trips'), ('logistics_reads_trip'), ('logistics_reads_trip_chat'),
   -- L12: whether the caller may read the board; false for everyone else.
@@ -1081,7 +1118,12 @@ begin
       -- H2 (D29): the trip link answers every caller it is not meant for
       -- with this one error, so it cannot tell them apart (47_trip_operator_links).
       when invalid_parameter_value then
-        if not (r.fn = 'open_trip_operator_link' and sqlerrm = 'invalid or expired link') then
+        -- L9: a client or a Gerente who registered a company is who takes the link of
+        -- Logística; with a link that is not theirs the answer is the one "invalid" error.
+        if not (
+          (r.fn = 'open_trip_operator_link' and sqlerrm = 'invalid or expired link')
+          or (r.fn = 'accept_company_invitation' and sqlerrm = 'invalid or expired invitation')
+        ) then
           v_breach := r.fn || ' failed with ' || sqlstate || ' instead of 42501: ' || left(sqlerrm, 80);
         end if;
       when others then
@@ -1125,6 +1167,9 @@ select results_eq(
             ('logistics_decide_margin_approval'), ('logistics_load_facts'), ('logistics_margin_approvals_inbox'),
             ('logistics_home'), ('logistics_loads'), ('logistics_team'), ('logistics_directory_company'),
             ('logistics_directory_list'),
+            ('logistics_verification_queue'), ('logistics_verification_company'), ('logistics_review_document'),
+            ('logistics_review_company'), ('logistics_document_file'), ('create_logistics_company_invitation'),
+            ('revoke_logistics_company_invitation'), ('logistics_company_invitations'),
             ('revoke_logistics_employee_invitation'), ('set_logistics_employee_limits'),
             ('set_logistics_employee_permissions') ) v(n) order by 1 $$,
   'RPCs: logistics reaches the brokered load of the seed and, as the principal, the team (and Finanzas) (nothing else answers it)'
@@ -1167,7 +1212,11 @@ select is_empty(
        'logistics_directory_list', 'logistics_directory_company',
        -- L5: the margin is the principal's; the employee here has no offers.respond.
        'logistics_accept_offer', 'logistics_decide_margin_approval', 'logistics_margin_approvals_inbox',
-       'logistics_min_margin', 'set_logistics_min_margin']) $$,
+       'logistics_min_margin', 'set_logistics_min_margin',
+       -- L9: this employee holds neither directory.verify nor directory.invite.
+       'logistics_verification_queue', 'logistics_verification_company', 'logistics_review_document',
+       'logistics_review_company', 'logistics_document_file', 'create_logistics_company_invitation',
+       'revoke_logistics_company_invitation', 'logistics_company_invitations']) $$,
   'RPCs: an employee of Logística cannot run the principal''s RPCs or the brokered load''s (nor assign or cancel without the key, nor read a history, nor open the Directorio without directory.view)'
 );
 

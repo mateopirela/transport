@@ -165,6 +165,7 @@ export function VehicleForm({
             submission={state}
             name="doubleTrailer"
             label={c.doubleTrailerLabel}
+            hint={tractor ? c.tractorHint : undefined}
             error={errors.doubleTrailer}
             value={doubleTrailer}
             onChange={(value) => {

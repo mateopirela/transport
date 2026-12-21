@@ -34,8 +34,11 @@ export const validationMessages = {
   axleConfiguration: 'Selecciona la configuración de ejes.',
   bodyLength: 'Escribe el tamaño en pies, entre 6 y 60.',
   yesOrNo: 'Responde sí o no.',
-  capacityOverGross: (tons: string) =>
-    `El camión, el remolque y la carga juntos no pueden pasar de ${tons} t con esos ejes. Escribe solo lo que carga.`,
+  /** All in tons; `typicalTare` when the empty weight is the usual one of its kind. */
+  capacityOverGross: (t: { gross: string; tare: string; load: string; typicalTare: boolean }) =>
+    `La unidad cargada no puede pasar de ${t.gross} t y vacía pesa ${t.typicalTare ? 'unas ' : ''}${t.tare} t: puede cargar hasta ${t.load} t.${
+      t.typicalTare ? ' Si la tuya pesa menos, escribe su peso vacío en las medidas reales.' : ''
+    }`,
   axleCount: 'Escribe un número de ejes entre 2 y 9.',
   measureRange: (min: number, max: number, unit: 'm' | 'kg') =>
     `Escribe un valor entre ${min.toLocaleString('es-MX')} y ${max.toLocaleString('es-MX')} ${unit}.`,

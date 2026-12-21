@@ -16,6 +16,7 @@ import {
 import { axleConfigurationLabel } from './copy';
 import {
   parseNumberInput,
+  parseTonsInput,
   truckFormTexts,
   truckSchemaInput,
   vehicleFormSchema,
@@ -164,5 +165,10 @@ describe('the form', () => {
     expect(kgToTons(null)).toBe('');
     expect(parseNumberInput('1,200')).toBe(1_200);
     expect(parseNumberInput('doce')).toBeNaN();
+    // Tons: the comma is the decimal one.
+    expect(['2,5', '2.5', ' 46 ', '28,000'].map(parseTonsInput)).toEqual([2.5, 2.5, 46, 28]);
+    expect(parseTonsInput('')).toBeUndefined();
+    expect(['1,234.5', '2,', 'dos'].map(parseTonsInput)).toEqual([NaN, NaN, NaN]);
+    expect(truckSchemaInput({ truck: 'torton', capacityTons: '2,5' }).capacityKg).toBe(2_500);
   });
 });

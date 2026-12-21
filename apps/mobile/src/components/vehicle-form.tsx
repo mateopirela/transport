@@ -283,6 +283,7 @@ export function useVehicleForm({
           error={errors.features}
         />
       </Group>
+      {tractor ? <Footnote>{copy.tractorHint}</Footnote> : null}
       <Footnote>{copy.axlesHint}</Footnote>
       <GroupLabel>{copy.measures.title}</GroupLabel>
       <Group>

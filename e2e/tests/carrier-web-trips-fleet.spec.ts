@@ -167,7 +167,8 @@ test('the carrier staff assign, document and cancel trips and run the fleet on t
     await form.getByLabel(fleetCopy.units.cameraLabel).selectOption('yes');
     await form.getByLabel(fleetCopy.units.gpsLabel).selectOption('no');
     await form.getByRole('button', { name: fleetCopy.units.save }).click();
-    await expect(form.getByText(validationMessages.capacityOverGross('27.5'))).toBeVisible();
+    const refused = { gross: '27.5', tare: '11', load: '16.5', typicalTare: true };
+    await expect(form.getByText(validationMessages.capacityOverGross(refused))).toBeVisible();
     await expect(form.getByLabel(fleetCopy.units.axlesLabel)).toHaveValue('C3-10');
     await expect(form.getByLabel(fleetCopy.units.gpsLabel)).toHaveValue('no');
     await form.getByLabel(fleetCopy.units.capacityTonsLabel).fill('12');

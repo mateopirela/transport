@@ -124,6 +124,24 @@ export const RIGID_TRUCKS: ReadonlyMap<string, RigidSpec> = new Map([
   ['torton', TORTON],
 ]);
 
+/**
+ * The usual empty weight of a unit as it travels, for one whose own is not
+ * recorded: `body` is its unit_type, `trailers` how many it pulls.
+ */
+export function typicalTareKg(unit: {
+  rigid: boolean;
+  body: string | null;
+  axles: number;
+  trailers: number;
+}): number {
+  if (unit.rigid) {
+    const truck = RIGID_TRUCKS.get(unit.body ?? '') ?? (unit.axles === 2 ? RABON : TORTON);
+    return truck.tareKg + unit.trailers * FURTHER_TRAILER_TARE_KG;
+  }
+  const body = TRAILER_BODIES.get(unit.body ?? '') ?? UNKNOWN_BODY;
+  return body.tareKg + (unit.trailers > 1 ? FURTHER_TRAILER_TARE_KG : 0);
+}
+
 /** Gross weight a combination may have, by its axles (NOM-012, table B-2, ET and A). */
 const COMBINATION_MAX_GROSS_KG: ReadonlyMap<number, number> = new Map([
   [3, 30_000],

@@ -19,6 +19,7 @@ import {
 } from '../axle-configurations';
 import { validationMessages as m } from '../copy/validation';
 import { SPECIAL_REQUIREMENTS, VEHICLE_KINDS } from '../enums';
+import { typicalTareKg } from '../roads/truck';
 import type { Tables } from '../db';
 import {
   enumField,
@@ -107,11 +108,11 @@ export const vehicleFormSchema = z
     formError,
   )
   .superRefine((vehicle, ctx) => {
-    if (
+    const tareOverGross =
       vehicle.tareKg !== undefined &&
       vehicle.maxGrossKg !== undefined &&
-      vehicle.tareKg >= vehicle.maxGrossKg
-    ) {
+      vehicle.tareKg >= vehicle.maxGrossKg;
+    if (tareOverGross) {
       ctx.addIssue({ code: 'custom', message: m.tareBelowGross, path: ['tareKg'] });
     }
     const issue = (path: string, message: string) =>
@@ -139,11 +140,35 @@ export const vehicleFormSchema = z
     if (vehicle.bodyLengthFt === undefined) issue('bodyLengthFt', m.bodyLength);
     if (vehicle.capacityKg === undefined) {
       issue('capacityKg', m.capacityRequired);
-    } else if (configuration) {
-      // The limit is of the gross weight: the empty unit counts too.
-      const ceiling = grossCeilingKg(configuration);
-      if (vehicle.capacityKg + (vehicle.tareKg ?? 1) > ceiling) {
-        issue('capacityKg', m.capacityOverGross(kgToTons(ceiling)));
+    } else if (!tareOverGross) {
+      // The limit is of the gross weight, so the empty unit counts too: its own
+      // weight, or the usual one of its kind. The lower of the two limits rules.
+      const ceiling = Math.min(
+        configuration ? grossCeilingKg(configuration) : Number.POSITIVE_INFINITY,
+        vehicle.maxGrossKg ?? Number.POSITIVE_INFINITY,
+      );
+      const rigid = vehicle.kind === 'rigid';
+      const axles = configuration ? configurationAxles(configuration) : (vehicle.axleCount ?? 5);
+      // Without a configuration, a rigid truck of over three axles pulls a trailer.
+      const pulls = configuration ? configuration.trailerAxles > 0 : axles > 3;
+      const tare =
+        vehicle.tareKg ??
+        typicalTareKg({
+          rigid,
+          body: matchingUnitType(vehicle.truckType, vehicle.bodyType) ?? null,
+          axles,
+          trailers: rigid ? Number(pulls) : vehicle.doubleTrailer ? 2 : 1,
+        });
+      if (vehicle.capacityKg + tare > ceiling) {
+        issue(
+          'capacityKg',
+          m.capacityOverGross({
+            gross: kgToTons(ceiling),
+            tare: kgToTons(tare),
+            load: kgToTons(Math.max(0, ceiling - tare)),
+            typicalTare: vehicle.tareKg === undefined,
+          }),
+        );
       }
     }
   }, onlyWhenValid);
@@ -156,6 +181,16 @@ export function parseNumberInput(text: string | undefined): number | undefined {
   const clean = (text ?? '').trim().replace(/[,\s]/gu, '');
   if (clean === '') return undefined;
   return /^\d+(\.\d+)?$/u.test(clean) ? Number(clean) : Number.NaN;
+}
+
+/**
+ * Tons typed in a form → number for zod. A unit never carries thousands of
+ * tons, so a comma is the decimal one: `2,5` is 2.5.
+ */
+export function parseTonsInput(text: string | undefined): number | undefined {
+  const clean = (text ?? '').trim();
+  if (clean === '') return undefined;
+  return /^\d+([.,]\d+)?$/u.test(clean) ? Number(clean.replace(',', '.')) : Number.NaN;
 }
 
 /** The fields of N1 as a form keeps them, all text. */
@@ -197,7 +232,7 @@ export function truckSchemaInput(texts: Partial<TruckFormTexts>) {
       : parseNumberInput(
           texts.bodyLength === OTHER_LENGTH ? texts.bodyLengthOther : texts.bodyLength,
         ),
-    capacityKg: tractor ? undefined : tonsToKg(parseNumberInput(texts.capacityTons)),
+    capacityKg: tractor ? undefined : tonsToKg(parseTonsInput(texts.capacityTons)),
     // Only a fifth wheel is asked.
     doubleTrailer: choice?.kind === 'rigid' ? false : answer(texts.doubleTrailer),
     axleConfiguration: texts.axleConfiguration || undefined,

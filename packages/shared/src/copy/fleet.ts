@@ -70,6 +70,9 @@ export const fleetCopy = {
     capacityTonsLabel: 'Capacidad máxima de carga (toneladas)',
     capacityHint: 'Solo lo que carga, sin el peso del camión.',
     doubleTrailerLabel: 'Sencillo o full',
+    /** A trip names one unit, so a tractor's axles are those it travels with. */
+    tractorHint:
+      'Responde con el remolque que jala: los ejes de los dos juntos deciden las casetas del viaje.',
     single: 'Sencillo (un remolque)',
     double: 'Full (dos remolques)',
     axlesLabel: 'Ejes totales',

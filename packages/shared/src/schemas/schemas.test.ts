@@ -289,11 +289,24 @@ describe('vehicleFormSchema', () => {
   });
 
   it('refuses a capacity that with the empty unit passes the gross weight (N-D3)', () => {
-    const over = (tons: string) => ({ capacityKg: m.capacityOverGross(tons) });
+    const over = (gross: string, tare: string, load: string, typicalTare = false) => ({
+      capacityKg: m.capacityOverGross({ gross, tare, load, typicalTare }),
+    });
+    const dryVan = { ...trailer, bodyType: 'dry_van' } as const;
     // JP's table says 46.5 t for a T3-S2: truck, trailer and load together.
-    expect(issues(vehicleFormSchema, { ...trailer, capacityKg: 46_500 })).toEqual(over('46.5'));
+    expect(issues(vehicleFormSchema, { ...dryVan, capacityKg: 46_500 })).toEqual(
+      over('46.5', '16', '30.5', true),
+    );
+    // Without its empty weight, the usual one of its body counts.
+    expect(vehicleFormSchema.safeParse({ ...dryVan, capacityKg: 30_500 }).success).toBe(true);
+    expect(issues(vehicleFormSchema, { ...dryVan, capacityKg: 40_000 })).toEqual(
+      over('46.5', '16', '30.5', true),
+    );
+    expect(
+      vehicleFormSchema.safeParse({ ...dryVan, capacityKg: 32_000, tareKg: 14_500 }).success,
+    ).toBe(true);
     expect(issues(vehicleFormSchema, { ...trailer, capacityKg: 31_000, tareKg: 16_000 })).toEqual(
-      over('46.5'),
+      over('46.5', '16', '30.5'),
     );
     expect(
       vehicleFormSchema.safeParse({ ...trailer, capacityKg: 30_500, tareKg: 16_000 }).success,
@@ -301,7 +314,41 @@ describe('vehicleFormSchema', () => {
     // A full may be authorized over the table (NOM-012, 6.1.2.2).
     const full = { ...trailer, doubleTrailer: true, axleConfiguration: 'T3-S2-R4', tareKg: 25_000 };
     expect(vehicleFormSchema.safeParse({ ...full, capacityKg: 50_500 }).success).toBe(true);
-    expect(issues(vehicleFormSchema, { ...full, capacityKg: 50_501 })).toEqual(over('75.5'));
+    expect(issues(vehicleFormSchema, { ...full, capacityKg: 50_501 })).toEqual(
+      over('75.5', '25', '50.5'),
+    );
+  });
+
+  it('holds the capacity to the gross weight the carrier declares, when it is lower', () => {
+    const over = (gross: string, tare: string, load: string, typicalTare = false) => ({
+      capacityKg: m.capacityOverGross({ gross, tare, load, typicalTare }),
+    });
+    const declared = { ...trailer, bodyType: 'dry_van', maxGrossKg: 40_000 } as const;
+    const measured = { ...declared, tareKg: 16_000 };
+    expect(issues(vehicleFormSchema, { ...measured, capacityKg: 30_000 })).toEqual(
+      over('40', '16', '24'),
+    );
+    expect(vehicleFormSchema.safeParse({ ...measured, capacityKg: 24_000 }).success).toBe(true);
+    // Over the catalog, the catalog rules.
+    expect(
+      issues(vehicleFormSchema, { ...measured, maxGrossKg: 60_000, capacityKg: 31_000 }),
+    ).toEqual(over('46.5', '16', '30.5'));
+    // Another configuration has only the declared limit, or none.
+    const other = { ...declared, axleConfiguration: 'other', axleCount: 5 };
+    expect(issues(vehicleFormSchema, { ...other, capacityKg: 24_001 })).toEqual(
+      over('40', '16', '24', true),
+    );
+    expect(
+      vehicleFormSchema.safeParse({ ...other, maxGrossKg: undefined, capacityKg: 60_000 }).success,
+    ).toBe(true);
+    // A rigid truck, alone and with a trailer of its own.
+    const torton = { ...trailer, kind: 'rigid', truckType: 'torton', capacityKg: 40_000 };
+    expect(issues(vehicleFormSchema, { ...torton, axleConfiguration: 'C3-10' })).toEqual(
+      over('27.5', '11', '16.5', true),
+    );
+    expect(issues(vehicleFormSchema, { ...torton, axleConfiguration: 'C3-R2' })).toEqual(
+      over('44.5', '20', '24.5', true),
+    );
   });
 
   it('rejects body data on a tractor, bad plates and years', () => {
@@ -327,6 +374,7 @@ describe('vehicleFormSchema', () => {
     ).toBe(5);
     // The real dimensions (X6): optional, in range, empty below gross.
     const measured = {
+      capacityKg: 500,
       heightCm: 150,
       widthCm: 400,
       lengthCm: 3_500,

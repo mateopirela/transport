@@ -154,7 +154,7 @@ export const vehicleKindLabels: Record<VehicleKind, string> = {
 /** The question "Tipo de camión" of the unit form (N1). */
 export const truckChoiceLabels: Record<TruckChoice, string> = {
   fifth_wheel: 'Quinta rueda (remolque)',
-  tractor: 'Tractocamión sin remolque',
+  tractor: 'Tractocamión (remolque aparte)',
   torton: 'Tórton',
   rabon: 'Rabón',
   pickup_3_5t: 'Camioneta 3.5 t',

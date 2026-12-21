@@ -658,7 +658,7 @@ Límites:
 
 ## Viajes de Logística (L7, L-D1, L-D3, L-D8)
 
-Migraciones `20261230000000` y `20261230000100`, suite 103, la 83, la 18 y la matriz. Revierte, solo para Logística y solo en viajes de cargas intermediadas, lo que W2 cerró.
+Migraciones `20261229000000` y `20261229000100`, suite 102, la 83, la 18 y la matriz. Revierte, solo para Logística y solo en viajes de cargas intermediadas, lo que W2 cerró.
 
 - **Lectura:** el principal (`is_logistics()`) y el empleado con `trips.view` leen el viaje, sus eventos, evidencias, incidencias, posiciones, documentos y archivos (`logistics_reads_trip`, `can_see_trip`). Los viajes de cargas directas siguen siendo del admin. Sin `aal2`, empleado desactivado o sin la clave: nada.
 - **Listas y detalle por RPC** (`logistics_trips`, `logistics_trip_map`, `logistics_trip_detail`, `logistics_incidents`): solo nombres de las dos empresas, unidad y operador; nunca precios ni documentos de empresa. `costs_registered` es un booleano.

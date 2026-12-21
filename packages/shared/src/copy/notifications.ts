@@ -12,6 +12,7 @@ import {
   tripStatusLabels,
 } from './catalogs';
 import { logisticsMarginCopy } from './logistics-margin';
+import { logisticsNoticesCopy } from './logistics-notices';
 import { logisticsTripsCopy } from './logistics-trips';
 import { logisticsVerificationCopy } from './logistics-verification';
 import { internalChatCopy } from './internal-chat';
@@ -55,6 +56,15 @@ function paidAmount(data: unknown): string {
 function pending(data: unknown): string {
   const cents = count(data, 'amountCents');
   return cents === undefined ? '' : ` (pendiente: ${formatMxn(cents)})`;
+}
+
+/** A notice written for Logística (L13): its data carries `logistics: true`. */
+function isLogisticsNotice(data: unknown): boolean {
+  return (
+    typeof data === 'object' &&
+    data !== null &&
+    (data as Record<string, unknown>).logistics === true
+  );
 }
 
 function documentName(data: unknown): string {
@@ -182,6 +192,17 @@ export function notificationContent(type: NotificationType, data: unknown): Noti
     case 'document_expiring': {
       const name = text(data, 'requirementName') ?? 'Uno de tus documentos';
       const owner = text(data, 'ownerLabel');
+      // L13: the copy of Logística names the company and sends to its file.
+      if (isLogisticsNotice(data)) {
+        return {
+          title: logisticsNoticesCopy.documentExpiringTitle,
+          body: logisticsNoticesCopy.documentExpiringBody(
+            `${name}${owner ? ` (${owner})` : ''}`,
+            text(data, 'companyName') ?? null,
+            expiry(data),
+          ),
+        };
+      }
       return {
         title: 'Documento por vencer',
         body: `${name}${owner ? ` (${owner})` : ''} ${expiry(data)}. Actualízalo para seguir operando.`,

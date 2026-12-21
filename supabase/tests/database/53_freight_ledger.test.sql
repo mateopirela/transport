@@ -23,7 +23,7 @@ create extension if not exists pgtap with schema extensions;
 -- This file publishes direct loads (W2, D39-E1: off by default).
 update public.platform_settings set value = 'true' where key = 'loads.direct_publishing';
 
-select plan(97);
+select plan(99);
 
 -- ---------------------------------------------------------------------------
 -- Test helpers (rolled back with the transaction)
@@ -179,6 +179,15 @@ select tests.new_user('a5100000-0000-4000-8000-000000000005', 'coordinator');
 select tests.new_user('a5100000-0000-4000-8000-000000000006', 'operator');
 select tests.new_user('a5100000-0000-4000-8000-000000000007', 'manager');
 select tests.new_user('a5100000-0000-4000-8000-000000000008', 'shipper');
+-- L13: the principal of Logística (009) and an employee with every permission of
+-- the plan that opens a notice (010): the overdue payment is the principal's alone.
+select tests.new_user('a5100000-0000-4000-8000-000000000009', 'shipper');
+select tests.new_user('a5100000-0000-4000-8000-000000000010', 'logistics_employee');
+update public.profiles set role = 'logistics', role_before_logistics = 'shipper'
+where id = 'a5100000-0000-4000-8000-000000000009';
+insert into public.logistics_staff (user_id, active) values ('a5100000-0000-4000-8000-000000000010', true);
+insert into public.logistics_permissions (user_id, perm)
+select 'a5100000-0000-4000-8000-000000000010', k.perm from public.logistics_permission_keys k;
 update public.profiles set role = 'admin' where id = 'a5100000-0000-4000-8000-000000000008';
 
 insert into public.companies (id, type, legal_name, rfc, status) values
@@ -598,6 +607,10 @@ select is(tests.notified('a5100000-0000-4000-8000-000000000008', 'freight_overdu
   'the admin is told of the overdue client');
 select is(tests.notified('a5100000-0000-4000-8000-000000000001', 'freight_overdue', tests.val('trip2')), 1,
   'and so is the shipper');
+select is(tests.notified('a5100000-0000-4000-8000-000000000009', 'freight_overdue', tests.val('trip2')), 1,
+  'L13: and the principal of Logística');
+select is(tests.notified('a5100000-0000-4000-8000-000000000010', 'freight_overdue', tests.val('trip2')), 0,
+  'L13: never an employee of Logística, whatever permission they hold (Finanzas is not delegable)');
 select is(
   (select string_agg(n.user_id::text, ',' order by n.user_id) from public.notifications n
    where n.type = 'freight_on_hold' and n.data ->> 'tripId' = tests.val('trip2')::text),

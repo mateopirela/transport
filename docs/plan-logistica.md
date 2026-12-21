@@ -288,22 +288,26 @@ Cada bloque lista alcance, fuera de alcance, pruebas y dependencias. P8 no es de
 
 ---
 
-## 3. Avisos de Logística: lo que funciona hoy (respuesta a JP)
+## 3. Avisos de Logística: lo que funciona tras la ola (respuesta a JP)
 
-Hoy Logística recibe avisos en la app (`/logistica/notificaciones`) y por correo. No tiene push (L-D6: tampoco en esta ola).
+Logística recibe avisos en la app (`/logistica/notificaciones`) y por correo. No tiene push (L-D6: tampoco en esta ola). Cada persona recibe y ve solo los avisos de lo que puede ver: el principal, todos; un empleado, los de los permisos que tiene hoy (si se le quita un permiso, deja de verlos y de recibirlos por correo; si se le desactiva, no recibe ninguno). La tabla de ruteo vive en Postgres (`logistics_notice_perm`, L13) y se espeja en `packages/shared/src/logistics-notices.ts`.
 
-| Evento | Hoy | ¿Llega a Logística? | Quién lo agrega |
-|---|---|---|---|
-| Cliente envía carga | `brokered_load_requested` | Sí | — |
-| Cliente acepta cotización | `brokered_quote_approved` | Sí | — |
-| Cliente rechaza cotización | No existe la acción | No | L4 |
-| Transportista oferta o contraoferta | `offer_received` y `counter_offer_received` | Sí | — |
-| Viaje confirmado | Solo al cliente, al transportista y al operador | No | L7 |
-| Retraso, robo, accidente, incidencia | No existe el tipo | No | L7 |
-| Aprobación de margen | No existe | No | L5 |
-| Verificación pendiente y corrección solicitada | No existen | No | L9 |
-| Documento por vencer | Solo a la empresa dueña (`document_expiring`) | No | L13 |
-| Pago vencido | Solo al admin y al cliente (`freight_overdue`) | No | L13 |
+| Evento | Aviso | Principal | Empleado con el permiso | Bloque |
+|---|---|---|---|---|
+| Cliente envía carga | `brokered_load_requested` | Sí | `loads.view` | W2, L13 |
+| Cliente acepta cotización | `brokered_quote_approved` | Sí | `loads.view` | W2, L13 |
+| Cliente rechaza cotización | `brokered_quote_rejected` | Sí | `loads.view` | L4 |
+| Transportista oferta o contraoferta | `offer_received` y `counter_offer_received` | Sí | `loads.view` | W2, L13 |
+| Viaje confirmado | `trip_confirmed_logistics` | Sí | `trips.view` | L7 |
+| Retraso, robo, accidente, incidencia | `incident_reported` | Sí | `trips.view` | L7 |
+| Aprobación de margen por decidir | `margin_approval_requested` | Sí | No (no se delega) | L5 |
+| Respuesta a su solicitud de margen | `margin_approval_decided` | No aplica | El empleado que la pidió | L5 |
+| Verificación pendiente | `verification_pending` | Sí | `directory.verify` | L9 |
+| Corrección solicitada | `correction_requested` | Es de la empresa, no de Logística | | L9 |
+| Documento por vencer | `document_expiring` (con la empresa) | Sí | `directory.view` | L13 |
+| Pago vencido | `freight_overdue` | Sí | No (Finanzas no se delega) | L13 |
+
+Los avisos se crean una vez por persona al ocurrir el evento; el documento por vencer avisa a 30 y a 7 días, y el pago vencido, el día después de la fecha de pago (cron diario).
 
 ---
 

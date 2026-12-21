@@ -305,3 +305,17 @@ describe('the correction a reviewer asks for (L9)', () => {
     ).toBe(`/transportista/flota/unidades/${LOAD}`);
   });
 });
+
+describe('the transversal notices of Logística (L13)', () => {
+  it('send a document about to expire to the file of its company, and an overdue payment to Finanzas (L13)', () => {
+    expect(notificationHref('document_expiring', { companyId: LOAD }, 'logistica')).toBe(
+      `/logistica/directorio/${LOAD}`,
+    );
+    expect(notificationHref('document_expiring', {}, 'logistica')).toBeNull();
+    expect(notificationHref('freight_overdue', { tripId: LOAD }, 'logistica')).toBe(
+      '/logistica/finanzas',
+    );
+    // The client's and the carrier's screens do not change.
+    expect(notificationHref('freight_overdue', { tripId: LOAD })).toBe('/cliente/cartera');
+  });
+});

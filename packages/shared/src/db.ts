@@ -6408,6 +6408,18 @@ export interface Database {
       logistics_may_invite: { Args: { p_user_id: string }; Returns: boolean };
       logistics_min_margin: { Args: Record<PropertyKey, never>; Returns: number };
       logistics_min_margin_for: { Args: { p_user_id: string }; Returns: number };
+      logistics_notice_allowed: {
+        Args: { p_type: Database['public']['Enums']['notification_type']; p_user_id: string };
+        Returns: boolean;
+      };
+      logistics_notice_perm: {
+        Args: { p_type: Database['public']['Enums']['notification_type'] };
+        Returns: string;
+      };
+      logistics_notice_visible: {
+        Args: { p_type: Database['public']['Enums']['notification_type'] };
+        Returns: boolean;
+      };
       logistics_payment_inbox: {
         Args: Record<PropertyKey, never>;
         Returns: {

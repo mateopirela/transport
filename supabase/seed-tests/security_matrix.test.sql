@@ -1021,6 +1021,8 @@ insert into tests.self_scoped values
   ('has_logistics_permission'),
   -- L9: whether the caller consulted a file a moment ago (audit_log); the policy of the reviewers reads it.
   ('logistics_document_object_audited'),
+  -- L13: whether a notice of Logística may reach the caller now (their permissions only; it takes no user).
+  ('logistics_notice_visible'),
   -- L7: whether the caller reads the trips (or the chat of one) as Logística; false for everyone else.
   ('logistics_reads_trips'), ('logistics_reads_trip'), ('logistics_reads_trip_chat'),
   -- L12: whether the caller may read the board; false for everyone else.

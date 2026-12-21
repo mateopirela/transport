@@ -1,0 +1,98 @@
+# Plan de cierre de Logística (ola M)
+
+La ola L ([plan-logistica.md](plan-logistica.md)) dejó en producción las siete pestañas que JP pidió el 2026-12-18. Al comparar su lista con lo que quedó en `main` (commit `4dd89e96`, L14), cuatro cosas no salieron como las pidió. Esta ola las cierra. Las decisiones están en [decisiones.md](decisiones.md), "Enmiendas del 2026-12-21" (M-D1 a M-D3), y son propuestas pendientes de confirmar con JP.
+
+Qué no entra: publicar la app móvil con los cambios de L4 y L9, redesplegar los jobs de Blaxel con el arreglo de P8, las pruebas e2e inestables de `main` (`return-trip` y `road-intelligence`), términos y condiciones, los comentarios de JP sobre los perfiles Cliente, Coordinador y Operador, y una app móvil de Logística.
+
+---
+
+## 0. Cómo se ejecuta
+
+### 0.1 Definición de terminado
+
+La de [plan-v1.md](plan-v1.md) §0.3 y la de [plan-logistica.md](plan-logistica.md) §0.1. Un PR por bloque, rama `v1/<id>-<slug>` desde `origin/main`, gate D14.
+
+### 0.2 Reglas propias de la ola
+
+1. Los permisos siguen el modelo aditivo de L1: el principal pasa por `is_logistics()` y el empleado por `has_logistics_permission(perm)`. Ningún bloque relaja una RLS o una RPC existente.
+2. Finanzas y la autorización de pagos no se delegan (L-D2). Ningún bloque le da a un empleado una función de pagos.
+3. Las migraciones van después de `20261231001000` y se mergean en orden de fecha. pgTAP desde la 110.
+4. M3 y M4 no empiezan hasta que JP confirme M-D3 y M-D2.
+
+### 0.3 Orden
+
+M0, luego M1 y M2 en paralelo, luego M3 y M4 cuando JP confirme, y M5 al final.
+
+| Bloque | Decisiones de las que depende |
+|---|---|
+| M1 | L-D2; M-D1 solo para registrar pagos |
+| M2 | L-D1, L-D4 |
+| M3 | M-D3 |
+| M4 | M-D2 |
+| M5 | todas |
+
+---
+
+## 1. Qué falta y qué hay en el código
+
+| # | Lo que pidió JP | Qué hay en `main` | Qué falta |
+|---|---|---|---|
+| 1 | Que solo él autorice pagos | Las RPC existen y solo le contestan al principal: `logistics_payment_inbox()`, `logistics_quick_pay_exposure()`, `logistics_approve_quick_pay()` y `logistics_reject_quick_pay()` (`20261228000000_logistics_finance.sql`). Ninguna pantalla las llama | La pantalla. Registrar un cobro o un pago hecho sigue siendo solo del admin (`admin_record_freight_payment`) |
+| 2 | Avisos en la app, por correo y push | App y correo. `dispatch-notifications` manda push por Expo a la app móvil, y Logística no tiene app. La web no tiene service worker | Push web |
+| 3 | Que la mayoría de los documentos se valide sola | Nada se aprueba solo (D10-E1, L-D5). `documents.review_source` admite `automatic` y `document_requirements.auto_review_eligible` existe, pero ninguna RPC los usa. Las señales (RFC, listas del SAT, QR) solo ordenan la cola | El revisor automático |
+| 4 | Ver todo en el Directorio | `logistics_directory_company` corta en 200 vehículos y 300 documentos. `logistics_verification_queue` corta en 300 documentos y 300 empresas. Las pantallas dicen cuántos hay y no dejan ver el resto | Paginación |
+
+Las listas del SAT sí se cargan en producción: el 2026-12-21 `sat_list_imports` tenía 20 cargas, las 20 en `completed`, la última del 2026-12-20 09:20 UTC, y el cron `import-sat-lists` estaba activo.
+
+Límite del punto 3: hoy el QR pasa cuando el teléfono de quien subió el documento lo leyó. El servidor no consulta la fuente oficial. Para aprobar algo solo, el servidor tiene que comprobarlo contra el SAT o el INE. Eso es viable para la Constancia de Situación Fiscal y quizá para el INE. Las licencias, las pólizas y las tarjetas de circulación no tienen una fuente pública que consultar y siguen siendo manuales.
+
+---
+
+## 2. Bloques
+
+#### M0 · Plan y decisiones (este PR)
+
+Este documento, M-D1 a M-D3 en `decisiones.md` y el enlace en `plan-v1.md`. Solo documentación.
+
+#### M1 🔒 · Pagos por autorizar
+
+- Alcance: vista `pagos` en `/logistica/finanzas` (se agrega a `FINANCE_VIEWS` en `apps/web/src/lib/logistics/finance-url.ts`). Lista de solicitudes de pronto pago y de pagos autorizados por enviar, con transportista, monto, comisión, fechas y el bloqueo del CFDI (`carrier_invoice_blocker`). Exposición contra el límite. Aprobar, con confirmación si pasa el límite, y rechazar con motivo obligatorio. Mosaico "Pagos por autorizar" en Inicio, solo para el principal. Aviso `quick_pay_requested` también al principal, sin permiso delegable.
+- Reutiliza `packages/shared/src/freight/quick-pay.ts` y el patrón de `apps/web/src/lib/freight/quick-pay-actions.ts`.
+- Fuera de alcance: registrar cobros y pagos hechos desde Logística. Si JP confirma M-D1, va en un bloque aparte con `logistics_record_freight_payment`, que llama a la misma regla que `admin_record_freight_payment`.
+- Pruebas: pgTAP (un empleado con todas las claves no recibe el aviso ni llama las RPC de pagos), Vitest de la lógica pura y e2e de aprobar y rechazar.
+- Revertir: quitar `pagos` de `FINANCE_VIEWS` y la ruta del aviso.
+
+#### M2 · Directorio y cola sin topes
+
+- Alcance: RPC paginadas para los vehículos y los documentos de una empresa y para la cola de verificación, con los mismos permisos (`directory.view`, `directory.verify`) y las mismas columnas que hoy. La ficha y la cola dejan pasar de página. La consulta de una ficha se anota una vez en `audit_log`, no una por página.
+- Fuera de alcance: la lista del Directorio (`logistics_directory_list`), que ya pagina.
+- Pruebas: pgTAP de permisos y de que la segunda página trae lo que antes se cortaba.
+- Revertir: borrar las funciones nuevas.
+
+#### M3 🔒 · Validación automática
+
+- Depende de M-D3.
+- Alcance: (a) una función del servidor lee la URL del QR de la constancia, comprueba que sea del dominio oficial (`packages/shared/src/official-url.ts`), consulta la fuente y compara RFC, nombre y situación. Guarda el resultado. Si la fuente no responde queda como "no se pudo comprobar". (b) Una RPC interna aprueba con `review_source = 'automatic'` solo si el requisito tiene `auto_review_eligible`, la comprobación pasó, el dígito del RFC pasa y `logistics_sat_state` da `clear`. Queda en `verification_reviews` y en `audit_log`. (c) Un interruptor en la configuración y un botón para que quien verifica revierta una aprobación automática. (d) La cola marca lo que se aprobó solo.
+- Riesgo: que el SAT no atienda desde la región del proyecto, como ya se anotó para las listas ([release.md](release.md) §3.10). Se prueba primero. Si no responde, el bloque se queda en (a) como señal de la cola y nada se aprueba solo.
+- La aprobación de la empresa sigue siendo manual.
+
+#### M4 · Push web
+
+- Depende de M-D2.
+- Alcance: tabla `web_push_subscriptions` con RLS (cada quien lee y borra las suyas) y RPC para registrar y borrar. Service worker en `apps/web/public/` y botón "Activar avisos en este dispositivo" en `/logistica/notificaciones`. Tercer canal en `dispatch-notifications` (`web_push_state`) con el mismo reclamo y los mismos reintentos que push y correo, así respeta el ruteo por permiso de L13 y a los empleados desactivados.
+- Variables: `VAPID_PUBLIC_KEY` y `VAPID_PRIVATE_KEY`. Si faltan, el canal se omite y el botón no aparece.
+- Límite: en iPhone solo funciona si la persona agrega la web a la pantalla de inicio.
+
+#### M5 · Cierre
+
+- e2e de autorizar y rechazar un pago, de la segunda página del Directorio y, si M3 entró, de una constancia aprobada sola.
+- Filas nuevas en `supabase/seed-tests/security_matrix.test.sql`.
+- Actualizar [plan-logistica.md](plan-logistica.md) §3, [producto-v1.md](producto-v1.md), [seguridad.md](seguridad.md), [demo-local.md](demo-local.md) y una entrada en Novedades.
+
+---
+
+## 3. Pasos para Mateo
+
+1. Llevar M-D1, M-D2 y M-D3 a JP, junto con L-D1 a L-D8 si siguen sin confirmar.
+2. Para M4: generar el par de llaves VAPID y ponerlo en los secretos de Supabase y en Vercel. No se crea ninguna cuenta.
+3. Para M3: revisar con JP el aviso a las empresas de que su constancia se comprueba contra el SAT.

@@ -968,10 +968,16 @@ insert into tests.rpc_calls values
   -- Directorio (L8, 104_logistics_directory): the principal, or an employee with directory.view.
   ('logistics_directory_list', $$ (select count(*) from public.logistics_directory_list()) $$),
   ('logistics_directory_company', $$ (select public.logistics_directory_company(tests.val('carrier_company')) is not null) $$),
+  -- The same file, paged (M2, 111_logistics_directory_pagination): same keys, same callers.
+  ('logistics_directory_company_summary', $$ (select public.logistics_directory_company_summary(tests.val('carrier_company')) is not null) $$),
+  ('logistics_directory_company_vehicles', $$ (select public.logistics_directory_company_vehicles(tests.val('carrier_company'), 10, 0) is not null) $$),
+  ('logistics_directory_company_documents', $$ (select public.logistics_directory_company_documents(tests.val('carrier_company'), 10, 0) is not null) $$),
   -- Verificación e invitaciones del Directorio (L9, 108_logistics_verification): the principal, or an
   -- employee with directory.verify (review, queue, files) or directory.invite (the links of clients
   -- and carriers); a registered company takes its own link.
   ('logistics_verification_queue', $$ (select public.logistics_verification_queue() is not null) $$),
+  ('logistics_verification_queue_documents', $$ (select public.logistics_verification_queue_documents(10, 0) is not null) $$),
+  ('logistics_verification_queue_companies', $$ (select public.logistics_verification_queue_companies(10, 0) is not null) $$),
   ('logistics_verification_company', $$ (select public.logistics_verification_company(tests.val('carrier_company')) is not null) $$),
   ('logistics_review_document', $$ public.logistics_review_document(tests.val('pending_document'), 'approve', null,
        now() + interval '1 year') $$),
@@ -1168,7 +1174,9 @@ select results_eq(
             ('logistics_assignees'), ('logistics_available_trucks'), ('logistics_cancel_load'),
             ('logistics_decide_margin_approval'), ('logistics_load_facts'), ('logistics_margin_approvals_inbox'),
             ('logistics_home'), ('logistics_loads'), ('logistics_team'), ('logistics_directory_company'),
-            ('logistics_directory_list'),
+            ('logistics_directory_list'), ('logistics_directory_company_summary'),
+            ('logistics_directory_company_vehicles'), ('logistics_directory_company_documents'),
+            ('logistics_verification_queue_documents'), ('logistics_verification_queue_companies'),
             ('logistics_verification_queue'), ('logistics_verification_company'), ('logistics_review_document'),
             ('logistics_review_company'), ('logistics_document_file'), ('create_logistics_company_invitation'),
             ('revoke_logistics_company_invitation'), ('logistics_company_invitations'),
@@ -1211,12 +1219,14 @@ select is_empty(
        -- L4: the employee here holds loads.view only: no cancelling, no rejecting a client's quote.
        'logistics_cancel_load', 'reject_brokered_quote',
        -- L8: the Directorio needs directory.view.
-       'logistics_directory_list', 'logistics_directory_company',
+       'logistics_directory_list', 'logistics_directory_company', 'logistics_directory_company_summary',
+       'logistics_directory_company_vehicles', 'logistics_directory_company_documents',
        -- L5: the margin is the principal's; the employee here has no offers.respond.
        'logistics_accept_offer', 'logistics_decide_margin_approval', 'logistics_margin_approvals_inbox',
        'logistics_min_margin', 'set_logistics_min_margin',
        -- L9: this employee holds neither directory.verify nor directory.invite.
        'logistics_verification_queue', 'logistics_verification_company', 'logistics_review_document',
+       'logistics_verification_queue_documents', 'logistics_verification_queue_companies',
        'logistics_review_company', 'logistics_document_file', 'create_logistics_company_invitation',
        'revoke_logistics_company_invitation', 'logistics_company_invitations']) $$,
   'RPCs: an employee of Logística cannot run the principal''s RPCs or the brokered load''s (nor assign or cancel without the key, nor read a history, nor open the Directorio without directory.view)'
@@ -1381,7 +1391,17 @@ insert into tests.employee_probes (name, kind, call, needs, principal) values
   ('logistics_directory_list', 'rpc', 'select count(*) from public.logistics_directory_list()', '{directory.view}', true),
   ('logistics_directory_company', 'rpc',
    format('select public.logistics_directory_company(%L)', tests.val('carrier_company')), '{directory.view}', true),
+  ('logistics_directory_company_summary', 'rpc',
+   format('select public.logistics_directory_company_summary(%L)', tests.val('carrier_company')), '{directory.view}', true),
+  ('logistics_directory_company_vehicles', 'rpc',
+   format('select public.logistics_directory_company_vehicles(%L, 10, 0)', tests.val('carrier_company')), '{directory.view}', true),
+  ('logistics_directory_company_documents', 'rpc',
+   format('select public.logistics_directory_company_documents(%L, 10, 0)', tests.val('carrier_company')), '{directory.view}', true),
   ('logistics_verification_queue', 'rpc', 'select public.logistics_verification_queue()', '{directory.verify}', true),
+  ('logistics_verification_queue_documents', 'rpc', 'select public.logistics_verification_queue_documents(10, 0)',
+   '{directory.verify}', true),
+  ('logistics_verification_queue_companies', 'rpc', 'select public.logistics_verification_queue_companies(10, 0)',
+   '{directory.verify}', true),
   ('verification_reviews (rows)', 'rows', 'select count(*) from public.verification_reviews', '{directory.verify}', true),
   ('logistics_company_invitations', 'rpc', 'select count(*) from public.logistics_company_invitations()',
    '{directory.invite}', true),

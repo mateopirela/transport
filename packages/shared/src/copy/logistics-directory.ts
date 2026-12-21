@@ -89,7 +89,6 @@ export const logisticsDirectoryCopy = {
     routesEmpty: 'Todavía no tiene viajes.',
     routeTrips: (n: number) => (n === 1 ? '1 viaje' : `${n} viajes`),
     fleet: 'Flota y disponibilidad',
-    shownOf: (shown: number, total: number) => `Se muestran ${shown} de ${total}.`,
     fleetEmpty: 'No tiene unidades registradas.',
     fleetColumns: {
       plate: 'Placas',

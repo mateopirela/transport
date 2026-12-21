@@ -2,27 +2,60 @@ import 'server-only';
 
 import {
   COMPANY_INVITATION_KINDS,
+  VERIFICATION_PAGE_SIZE,
+  pageOffset,
+  parseVerificationCompaniesPage,
   parseVerificationCompany,
-  parseVerificationQueue,
+  parseVerificationDocumentsPage,
   type CompanyInvitationKind,
   type CompanyInvitationRow,
+  type PageOf,
+  type QueueCompany,
+  type QueueDocument,
   type VerificationCompanyFile,
-  type VerificationQueue,
+  type VerificationQueuePages,
 } from '@transport/shared';
 
 import type { Supabase } from '../viewer';
 
+export interface VerificationQueuePage {
+  documents: PageOf<QueueDocument>;
+  companies: PageOf<QueueCompany>;
+}
+
 /**
- * The queue of the manual review (L9): one RPC that checks the caller in
- * Postgres (the principal or `directory.verify`) and writes the consult to the
- * audit log. Logística reads no table of documents or companies.
+ * One page of each list of the manual review (L9, M2): two RPCs that check the
+ * caller in Postgres (the principal or `directory.verify`) and write the
+ * consult to the audit log once, not once per page. Logística reads no table of
+ * documents or companies. The database pages by group and age; each page is
+ * ranked here with every signal.
  */
-export async function getVerificationQueue(supabase: Supabase): Promise<VerificationQueue> {
-  const { data, error } = await supabase.rpc('logistics_verification_queue');
-  if (error) throw new Error(`logistics_verification_queue failed: ${error.message}`);
-  const queue = parseVerificationQueue(data);
-  if (!queue) throw new Error('logistics_verification_queue returned an unexpected shape');
-  return queue;
+export async function getVerificationQueuePage(
+  supabase: Supabase,
+  pages: VerificationQueuePages,
+): Promise<VerificationQueuePage> {
+  const [documents, companies] = await Promise.all([
+    supabase.rpc('logistics_verification_queue_documents', {
+      p_limit: VERIFICATION_PAGE_SIZE,
+      p_offset: pageOffset(pages.documents, VERIFICATION_PAGE_SIZE),
+    }),
+    supabase.rpc('logistics_verification_queue_companies', {
+      p_limit: VERIFICATION_PAGE_SIZE,
+      p_offset: pageOffset(pages.companies, VERIFICATION_PAGE_SIZE),
+    }),
+  ]);
+  if (documents.error) {
+    throw new Error(`logistics_verification_queue_documents failed: ${documents.error.message}`);
+  }
+  if (companies.error) {
+    throw new Error(`logistics_verification_queue_companies failed: ${companies.error.message}`);
+  }
+  const parsedDocuments = parseVerificationDocumentsPage(documents.data);
+  const parsedCompanies = parseVerificationCompaniesPage(companies.data);
+  if (!parsedDocuments || !parsedCompanies) {
+    throw new Error('the verification queue returned an unexpected shape');
+  }
+  return { documents: parsedDocuments, companies: parsedCompanies };
 }
 
 /** The file of a company for the reviewer; null when it does not exist (the RPC says P0002). */

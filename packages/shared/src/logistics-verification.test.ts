@@ -11,8 +11,11 @@ import {
   companyReadyToApprove,
   decisionNeedsReason,
   logisticsCompanyDecisions,
+  parseVerificationCompaniesPage,
   parseVerificationCompany,
+  parseVerificationDocumentsPage,
   parseVerificationQueue,
+  parseVerificationQueuePages,
   sortVerificationQueue,
   worstCheck,
   type VerificationCheck,
@@ -479,5 +482,79 @@ describe('copy', () => {
     const urls = logisticsVerificationCopy.guide.sources.map((source) => new URL(source.url));
     expect(urls.map((url) => url.protocol)).toEqual(['https:', 'https:']);
     expect(urls.map((url) => url.hostname)).toEqual(['www.ine.mx', 'sat.gob.mx']);
+  });
+});
+
+describe('the pages of the queue (M2)', () => {
+  it('ranks a page of documents with every signal and keeps the total of the whole queue', () => {
+    const page = parseVerificationDocumentsPage({
+      items: [
+        doc({ id: ID, submitted_at: '2026-12-01T10:00:00Z' }),
+        // The right check digit ends in 6: this RFC fails, so it goes first in its page.
+        doc({ id: ID2, submitted_at: '2026-12-02T10:00:00Z', company_rfc: 'EWD050505GH5' }),
+      ],
+      total: 412,
+      limit: 50,
+      offset: 100,
+    });
+    expect(page?.total).toBe(412);
+    expect(page?.items.map((d) => d.id)).toEqual([ID2, ID]);
+  });
+
+  it('never reports fewer in total than the page holds', () => {
+    expect(parseVerificationDocumentsPage({ items: [doc()], total: 0 })?.total).toBe(1);
+    expect(parseVerificationCompaniesPage({ items: [], total: '7' })?.total).toBe(7);
+  });
+
+  it('reads a page of companies and drops the rows it cannot read', () => {
+    const page = parseVerificationCompaniesPage({
+      items: [
+        {
+          id: ID,
+          legal_name: 'Acme',
+          type: 'carrier',
+          rfc: 'EWD050505GH6',
+          taxpayer_type: 'moral',
+          submitted_at: '2026-12-01T10:00:00Z',
+          pending_documents: '2',
+          correction_documents: 0,
+          missing_documents: 1,
+          sat_state: 'clear',
+        },
+        {
+          id: ID2,
+          legal_name: 'Sin tipo',
+          type: 'nadie',
+          rfc: 'X',
+          submitted_at: '2026-12-01T10:00:00Z',
+        },
+      ],
+      total: 51,
+    });
+    expect(page?.items).toHaveLength(1);
+    expect(page?.items[0]).toMatchObject({ pendingDocuments: 2, missingDocuments: 1 });
+    expect(page?.total).toBe(51);
+  });
+
+  it('is null when the answer is not a page', () => {
+    expect(parseVerificationDocumentsPage(null)).toBeNull();
+    expect(parseVerificationDocumentsPage({ documents: [] })).toBeNull();
+    expect(parseVerificationCompaniesPage({ items: 'no', total: 3 })).toBeNull();
+  });
+
+  it('reads the page of each list from the URL', () => {
+    expect(parseVerificationQueuePages({})).toEqual({ documents: 1, companies: 1 });
+    expect(parseVerificationQueuePages({ documentos: '3', empresas: '2' })).toEqual({
+      documents: 3,
+      companies: 2,
+    });
+    expect(parseVerificationQueuePages({ documentos: '-2', empresas: 'x' })).toEqual({
+      documents: 1,
+      companies: 1,
+    });
+    expect(parseVerificationQueuePages({ documentos: ['4', '9'], empresas: '99999999' })).toEqual({
+      documents: 4,
+      companies: 1_000_000,
+    });
   });
 });

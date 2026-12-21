@@ -701,3 +701,22 @@ Sin migraciones. Cierra la ola L con la prueba de todo el modelo, empleado por e
 - **Recorrido completo (E2E).** El cliente envía una carga, Logística recibe el aviso y cotiza, el cliente acepta, el transportista oferta, Logística negocia y contrata, el coordinador asigna, el operador carga y entrega con fotos, Logística sigue el viaje y Finanzas da ingreso, costo y margen. En el camino el cliente nunca lee ofertas ni la tarifa, el transportista nunca el precio al cliente, y ninguno de los dos llama una RPC de Logística.
 - **Empleados en la web.** Cuatro perfiles (cargas, viajes, directorio, sin permisos) abren exactamente sus pestañas; el servidor lleva al resto de las rutas a otra pantalla (o al aviso de "sin acceso"), el margen es una cifra solo con `margin.view` y desactivar a alguien corta sus RPC de inmediato.
 - **Pasos para Mateo:** ninguno en el panel.
+
+## Directorio y cola de verificación sin topes (M2, L-D1, L-D4, L-D5)
+
+Migración `20261231001200_logistics_directory_pagination.sql`, suite 111 (`supabase/tests/database/111_logistics_directory_pagination.test.sql`), la 18 y la matriz. La ficha de una empresa cortaba en 200 unidades y 300 documentos, y la cola de verificación en 300 documentos y 300 empresas. Estas funciones leen el resto, una página a la vez. No abren ninguna tabla, no cambian ninguna política y devuelven las mismas columnas que las funciones anteriores (matriz §1.2 del plan de Logística).
+
+| Función | Quién | Qué devuelve |
+| --- | --- | --- |
+| `logistics_directory_company_summary(p_company_id)` | principal o `directory.view`, `aal2` | la ficha sin unidades ni documentos (mismas llaves que `logistics_directory_company`) |
+| `logistics_directory_company_vehicles(p_company_id, p_limit, p_offset)` | igual | una página de la flota, por placas e `id` |
+| `logistics_directory_company_documents(p_company_id, p_limit, p_offset)` | igual | una página de documentos sin archivos, por dueño, requisito, el más nuevo primero e `id` |
+| `logistics_verification_queue_documents(p_limit, p_offset)` | principal o `directory.verify`, `aal2` | una página de documentos por revisar |
+| `logistics_verification_queue_companies(p_limit, p_offset)` | igual | una página de empresas en revisión |
+
+- **Límites.** `p_limit` de 1 a 100 y `p_offset` de 0 en adelante; fuera de eso responden `22023`. No se recorta en silencio, para que el número de página nunca mienta. La web pide 25 por página en la ficha y 50 en la cola.
+- **Orden de la cola.** La base pagina por el grupo que ya usaba el tope (RFC mal formado o en lista del SAT primero, luego lo que no se pudo validar, luego el resto), después por antigüedad y `id`. La web ordena cada página con todas las señales (`checkWeight`), incluida la del QR, que solo puede leer el servidor de la web. El orden es exacto dentro de la página y por grupo entre páginas. No cambia qué documentos aparecen ni quién los ve.
+- **Bitácora (L-D4).** Ver una ficha o la cola es una fila de `directory_views`, no una por página. Todas las funciones pasan por `logistics_directory_record_view`, que escribe la fila salvo que la misma persona ya tenga una para la misma empresa (o para la cola) en los últimos 10 minutos; un cerrojo consultivo evita que dos llamadas paralelas de la misma carga escriban dos. Una página abierta directo desde un enlace también queda registrada. Pasados los 10 minutos, otra lectura es otra fila.
+- **Lo que no cambia.** `logistics_directory_company` y `logistics_verification_queue` siguen igual (la primera arma su encabezado con la misma función interna que el resumen) y escriben su fila en cada llamada; la web ya no las usa. El dinero (facturado y pendiente) sigue siendo nulo para un empleado.
+- **Internas** (sin permiso para nadie): `logistics_directory_record_view` y `logistics_directory_company_summary_json`.
+- **Revertir:** `drop function` de las cinco funciones públicas y de las dos internas, y volver a crear `logistics_directory_company` con el cuerpo de `20261230000200_logistics_directory.sql`. La web de esta versión necesita las funciones nuevas; revierte primero la web.

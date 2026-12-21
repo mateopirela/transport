@@ -3,9 +3,12 @@ import { describe, expect, it } from 'vitest';
 import {
   directoryAttention,
   directoryCompliance,
+  parseDirectoryDocumentsPage,
+  parseDirectoryFilePages,
   parseDirectoryFilters,
   parseDirectoryProfile,
   parseDirectoryStats,
+  parseDirectoryUnitsPage,
 } from './logistics-directory';
 
 describe('parseDirectoryFilters', () => {
@@ -197,5 +200,89 @@ describe('parseDirectoryProfile', () => {
         company: { id: 'c', legal_name: 'x', type: 'admin', status: 'approved' },
       }),
     ).toBeNull();
+  });
+});
+
+describe('the pages of the file of a company (M2)', () => {
+  it('reads a page of the fleet and keeps the total of the whole fleet', () => {
+    const page = parseDirectoryUnitsPage({
+      items: [
+        { id: 'v1', plate: 'ABC123', capacity_kg: 30000, missing_documents: '2' },
+        { id: 'v2' },
+      ],
+      total: 230,
+      limit: 25,
+      offset: 200,
+    });
+    expect(page?.total).toBe(230);
+    expect(page?.items).toHaveLength(2);
+    expect(page?.items[0]).toMatchObject({
+      plate: 'ABC123',
+      missingDocuments: 2,
+      capacityKg: 30000,
+    });
+    expect(page?.items[1]).toMatchObject({ plate: '—', availableCity: null });
+  });
+
+  it('reads a page of documents and drops the ones with an unknown owner or state', () => {
+    const page = parseDirectoryDocumentsPage({
+      items: [
+        {
+          id: 'd1',
+          requirement: 'Póliza',
+          owner_type: 'vehicle',
+          status: 'approved',
+          expired: true,
+        },
+        { id: 'd2', requirement: 'Malo', owner_type: 'nadie', status: 'approved' },
+      ],
+      total: 320,
+    });
+    expect(page?.items.map((d) => d.id)).toEqual(['d1']);
+    expect(page?.total).toBe(320);
+  });
+
+  it('never reports fewer in total than the page holds, and an empty page keeps its total', () => {
+    expect(parseDirectoryUnitsPage({ items: [{ id: 'v1' }], total: 0 })?.total).toBe(1);
+    expect(parseDirectoryUnitsPage({ items: [], total: 230 })).toEqual({ items: [], total: 230 });
+  });
+
+  it('is null when the answer is not a page', () => {
+    expect(parseDirectoryUnitsPage(null)).toBeNull();
+    expect(parseDirectoryUnitsPage({ fleet: [] })).toBeNull();
+    expect(parseDirectoryDocumentsPage({ items: {}, total: 1 })).toBeNull();
+  });
+
+  it('reads the page of each list from the URL, bounded', () => {
+    expect(parseDirectoryFilePages({})).toEqual({ fleet: 1, documents: 1 });
+    expect(parseDirectoryFilePages({ unidades: '2', documentos: '5' })).toEqual({
+      fleet: 2,
+      documents: 5,
+    });
+    expect(parseDirectoryFilePages({ unidades: '0', documentos: 'abc' })).toEqual({
+      fleet: 1,
+      documents: 1,
+    });
+    expect(parseDirectoryFilePages({ unidades: ['3', '4'], documentos: '99999999' })).toEqual({
+      fleet: 3,
+      documents: 1_000_000,
+    });
+  });
+
+  it('reads the file without its lists (the summary)', () => {
+    const profile = parseDirectoryProfile({
+      company: { id: 'c1', legal_name: 'Fletes', type: 'carrier', status: 'approved' },
+      stats: {},
+      routes: [],
+      fleet_total: 230,
+      documents_total: 320,
+      missing_documents: [],
+    });
+    expect(profile).toMatchObject({
+      fleet: [],
+      documents: [],
+      fleetTotal: 230,
+      documentsTotal: 320,
+    });
   });
 });

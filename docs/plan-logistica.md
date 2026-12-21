@@ -250,6 +250,7 @@ Cada bloque lista alcance, fuera de alcance, pruebas y dependencias. P8 no es de
 - **Alcance:** cola de revisión manual con aprobar, rechazar y **solicitar corrección** (estado nuevo de `document_review_status`, con aviso a la empresa), tabla de historial de revisiones y orden de la cola con el resultado de las validaciones automáticas (L-D5; nada se aprueba solo, D10-E1). Invitar clientes y transportistas (tipos nuevos de invitación sobre D43, con `directory.invite`). Guía para el revisor con las fuentes oficiales del INE y de la Constancia de Situación Fiscal (solicitud de JP del 10-dic).
 - **Avisos propios:** `verification_pending` para Logística y `correction_requested` para la empresa.
 - **Fuera de alcance:** aprobar documentos en automático (se decide aparte, L-D5).
+- **Nota (M2):** la ficha y la cola ya no cortan en 200 y 300: se leen por páginas con funciones de solo lectura (`logistics_directory_company_summary`, `_vehicles`, `_documents`, `logistics_verification_queue_documents` y `_companies`). Cómo funcionan y cómo revertirlas: [docs/seguridad.md](seguridad.md), sección "Directorio y cola de verificación sin topes".
 - **Pruebas:** pgTAP de las transiciones por RPC (cada estado y quién), de que el historial es inmutable y de las invitaciones; Vitest del orden de la cola.
 - **Dependencias:** L8.
 

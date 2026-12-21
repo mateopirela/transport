@@ -46,7 +46,7 @@ Orden: N0. Después N1, N4, N6, N7 y N8 en paralelo, coordinando las fechas de l
 1. La columna "Peso máximo" es peso bruto: camión, remolque y carga juntos. No es la capacidad de carga. Un T3-S3 de 54 t con unas 16 t de tara carga cerca de 38 t. El formulario pide la capacidad y valida que tara más capacidad no pase del límite de su configuración.
 2. Los pesos y largos son los máximos de los mejores caminos (ET y A). La NOM-012 baja los límites en otros caminos. La app debe mostrarlos como referencia.
 3. El alto de 2.70 m es el de la caja, no el del camión en la carretera. `vehicles.height_cm` guarda el alto total y con él se pide la ruta. El código usa 4.15 m para una caja seca. Si se guardara 2.70 ahí, la ruta podría mandar un tráiler por debajo de un puente bajo. El alto de la caja va en un campo aparte.
-4. Para cuatro ejes, el código usa 38.5 t y JP pone 38 t (T2-S2) y 37.5 t (rabón con remolque). Hay que revisarlo en la NOM-012 antes de cargar el catálogo.
+4. Los pesos de la tabla de JP coinciden con la tabla B-2 de la [NOM-012-SCT-2-2017](https://dof.gob.mx/nota_detalle_popup.php?codigo=5508944) para caminos ET y A. El código usa 38.5 t para cualquier combinación de cuatro ejes, que es el valor del T3-S1. El T2-S2 tiene 38 t y el rabón con remolque 37.5 t. N1 guarda la configuración y no solo el número de ejes.
 5. La tabla trae diez configuraciones. Una que no esté se registra con "otra" y pasa a revisión, para no bloquear a un transportista.
 6. Hoy "torton" y "rabón" están en la misma lista que "caja seca" y "plataforma" (`unit_type`). JP los quiere separados, así que N1 migra las unidades y las cargas que ya existen. En producción hay 8 unidades, ninguna con ejes registrados.
 

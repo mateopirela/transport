@@ -14,6 +14,7 @@ import {
 } from './enums';
 import { ineQrState } from './ine-qr';
 import { rfcReviewIssue, type RfcKind } from './rfc';
+import { parsePageParam, type PageOf } from './paging';
 import type { SatListingRow } from './sat-lists';
 
 /** What an automatic check found: it holds, it fails, or it could not be checked. */
@@ -174,16 +175,35 @@ export interface VerificationQueue {
   /** Sorted: what fails first, then what could not be validated, then the rest. */
   documents: QueueDocument[];
   companies: QueueCompany[];
-  /** How many wait in all: the RPC returns at most 300 of each. */
+  /** How many wait in all, whatever the page. */
   documentsTotal: number;
   companiesTotal: number;
 }
 
-/** The queue out of the json of logistics_verification_queue, sorted; null if it is not one. */
-export function parseVerificationQueue(raw: unknown): VerificationQueue | null {
-  if (typeof raw !== 'object' || raw === null) return null;
-  const root = raw as Record<string, unknown>;
-  const documents = list(root.documents).flatMap((d): QueueDocument[] => {
+/** Rows per page of each list of the queue (M2). */
+export const VERIFICATION_PAGE_SIZE = 50;
+
+/** Which page of each list of the queue the URL asks for (M2). */
+export interface VerificationQueuePages {
+  documents: number;
+  companies: number;
+}
+
+/**
+ * The pages of the queue from an untrusted query string: `documentos` and
+ * `empresas`. Each is at least 1 and at most 1000; anything else is the first.
+ */
+export function parseVerificationQueuePages(
+  params: Record<string, string | string[] | undefined>,
+): VerificationQueuePages {
+  return {
+    documents: parsePageParam(params.documentos),
+    companies: parsePageParam(params.empresas),
+  };
+}
+
+function queueDocuments(raw: unknown): QueueDocument[] {
+  return list(raw).flatMap((d): QueueDocument[] => {
     const id = text(d.id);
     const companyId = text(d.company_id);
     const submittedAt = text(d.submitted_at);
@@ -220,7 +240,10 @@ export function parseVerificationQueue(raw: unknown): VerificationQueue | null {
       },
     ];
   });
-  const companies = list(root.companies).flatMap((c): QueueCompany[] => {
+}
+
+function queueCompanies(raw: unknown): QueueCompany[] {
+  return list(raw).flatMap((c): QueueCompany[] => {
     const id = text(c.id);
     const submittedAt = text(c.submitted_at);
     const rfc = text(c.rfc);
@@ -247,12 +270,49 @@ export function parseVerificationQueue(raw: unknown): VerificationQueue | null {
       },
     ];
   });
+}
+
+/** The queue out of the json of logistics_verification_queue, sorted; null if it is not one. */
+export function parseVerificationQueue(raw: unknown): VerificationQueue | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const root = raw as Record<string, unknown>;
+  const documents = queueDocuments(root.documents);
+  const companies = queueCompanies(root.companies);
   return {
     documents: sortVerificationQueue(documents),
     companies: sortVerificationQueue(companies),
     documentsTotal: Math.max(count(root.documents_total), documents.length),
     companiesTotal: Math.max(count(root.companies_total), companies.length),
   };
+}
+
+function pageTotal(raw: unknown): number | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const root = raw as Record<string, unknown>;
+  return Array.isArray(root.items) ? count(root.total) : null;
+}
+
+/**
+ * One page of the pending documents out of the json of
+ * logistics_verification_queue_documents; null if it is not one. The database
+ * pages by group (a malformed RFC or a SAT listing first, then what could not
+ * be validated, then the rest) and age; the page is then ranked here with every
+ * signal, including the QR, which only this side can read (L-D5). So the order
+ * is exact inside a page and by group across pages.
+ */
+export function parseVerificationDocumentsPage(raw: unknown): PageOf<QueueDocument> | null {
+  const total = pageTotal(raw);
+  if (total === null) return null;
+  const items = queueDocuments((raw as Record<string, unknown>).items);
+  return { items: sortVerificationQueue(items), total: Math.max(total, items.length) };
+}
+
+/** One page of the companies in review, as the documents above. */
+export function parseVerificationCompaniesPage(raw: unknown): PageOf<QueueCompany> | null {
+  const total = pageTotal(raw);
+  if (total === null) return null;
+  const items = queueCompanies((raw as Record<string, unknown>).items);
+  return { items: sortVerificationQueue(items), total: Math.max(total, items.length) };
 }
 
 // ---------------------------------------------------------------------------

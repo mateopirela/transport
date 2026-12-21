@@ -1,9 +1,11 @@
 import {
+  DIRECTORY_FILE_PAGE_SIZE,
   companyTypeLabels,
   directoryCompliance,
   formatDate,
   logisticsDirectoryCopy,
   logisticsVerificationCopy,
+  parseDirectoryFilePages,
   unitTypeLabels,
   uuidField,
   vehicleKindLabels,
@@ -14,6 +16,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
 import { BackLink } from '@/components/page-section';
+import { Pager } from '@/components/pager';
 import { KpiGrid, KpiTile } from '@/components/ui/kpi-tile';
 import { Notice } from '@/components/ui/notice';
 import { PageHeader } from '@/components/ui/page-header';
@@ -24,8 +27,13 @@ import { StatusBadge } from '@/components/verification';
 import { CompanyVerification } from '@/components/logistics/company-verification';
 import { canVerifyDirectory, canViewDirectory } from '@/lib/logistics/access';
 import { logisticsContext } from '@/lib/logistics/context';
-import { getDirectoryProfile } from '@/lib/logistics/directory';
+import {
+  getDirectoryProfile,
+  listDirectoryDocuments,
+  listDirectoryUnits,
+} from '@/lib/logistics/directory';
 import { getVerificationCompany } from '@/lib/logistics/verification';
+import { withParams } from '@/lib/pagination';
 import { logisticsDirectoryCompanyPath, paths } from '@/lib/routing';
 
 const c = logisticsDirectoryCopy;
@@ -49,8 +57,9 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
  */
 export default async function LogisticsDirectoryCompanyPage({
   params,
+  searchParams,
 }: PageProps<'/logistica/directorio/[id]'>) {
-  const { id } = await params;
+  const [{ id }, query] = await Promise.all([params, searchParams]);
   const companyId = uuidField.safeParse(id);
   if (!companyId.success) notFound();
   const { supabase, access } = await logisticsContext(
@@ -60,6 +69,7 @@ export default async function LogisticsDirectoryCompanyPage({
   // The file needs `directory.view`; the verification of the company, `directory.verify`
   // (L9). Each one is an RPC that checks its own permission in Postgres.
   const canView = canViewDirectory(access);
+  const pages = parseDirectoryFilePages(query);
   const [profile, verification] = await Promise.all([
     canView ? getDirectoryProfile(supabase, companyId.data) : null,
     canVerifyDirectory(access) ? getVerificationCompany(supabase, companyId.data) : null,
@@ -83,6 +93,18 @@ export default async function LogisticsDirectoryCompanyPage({
     );
   }
   const { company, stats } = profile;
+  // The fleet and the documents come a page at a time; the page is in the URL.
+  const [fleet, documents] = await Promise.all([
+    company.type === 'carrier'
+      ? listDirectoryUnits(supabase, company.id, pages.fleet)
+      : { items: [], total: 0 },
+    listDirectoryDocuments(supabase, company.id, pages.documents),
+  ]);
+  const current = {
+    unidades: pages.fleet > 1 ? String(pages.fleet) : undefined,
+    documentos: pages.documents > 1 ? String(pages.documents) : undefined,
+  };
+  const filePath = logisticsDirectoryCompanyPath(company.id);
   const isCarrier = company.type === 'carrier';
   const compliance = directoryCompliance(stats);
   const taxpayer = company.taxpayerType
@@ -175,126 +197,146 @@ export default async function LogisticsDirectoryCompanyPage({
         </Panel>
 
         {isCarrier && (
-          <Panel title={p.fleet}>
-            {profile.fleet.length === 0 ? (
-              <p className="p-5 text-subhead text-text-dim">{p.fleetEmpty}</p>
-            ) : (
+          <div id="unidades" className="scroll-mt-24">
+            <Panel title={p.fleet}>
+              {fleet.total === 0 ? (
+                <p className="p-5 text-subhead text-text-dim">{p.fleetEmpty}</p>
+              ) : fleet.items.length === 0 ? null : (
+                <Table
+                  cards
+                  className="border-0"
+                  headers={[
+                    p.fleetColumns.plate,
+                    p.fleetColumns.unit,
+                    { label: p.fleetColumns.capacity, align: 'right' },
+                    p.fleetColumns.availability,
+                    p.fleetColumns.documents,
+                  ]}
+                >
+                  {fleet.items.map((unit) => (
+                    <TableRow key={unit.id}>
+                      <TableCell primary>
+                        {unit.plate}
+                        {unit.fleetNumber && (
+                          <span className="ml-2 text-footnote font-normal text-text-dim">
+                            {unit.fleetNumber}
+                          </span>
+                        )}
+                      </TableCell>
+                      <TableCell label={p.fleetColumns.unit}>
+                        {[
+                          unit.unitType ? unitTypeLabels[unit.unitType as UnitType] : null,
+                          unit.kind ? vehicleKindLabels[unit.kind as VehicleKind] : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ') || c.none}
+                      </TableCell>
+                      <TableCell label={p.fleetColumns.capacity} numeric>
+                        {unit.capacityKg ? `${unit.capacityKg.toLocaleString('es-MX')} kg` : c.none}
+                      </TableCell>
+                      <TableCell label={p.fleetColumns.availability}>
+                        {unit.availableCity
+                          ? p.available(unit.availableCity, unit.availableState)
+                          : p.notAvailable}
+                      </TableCell>
+                      <TableCell label={p.fleetColumns.documents}>
+                        {unit.missingDocuments > 0 ? (
+                          <Pill tone="pending">{p.unitDocsMissing(unit.missingDocuments)}</Pill>
+                        ) : (
+                          p.unitDocsOk
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </Table>
+              )}
+              {fleet.total > 0 && (
+                <div className="border-t p-3 empty:hidden">
+                  <Pager
+                    page={pages.fleet}
+                    pageSize={DIRECTORY_FILE_PAGE_SIZE}
+                    shown={fleet.items.length}
+                    total={fleet.total}
+                    href={(n) =>
+                      `${withParams(filePath, current, { unidades: n > 1 ? n : undefined })}#unidades`
+                    }
+                  />
+                </div>
+              )}
+            </Panel>
+          </div>
+        )}
+
+        <div id="documentos" className="scroll-mt-24">
+          <Panel title={p.compliance}>
+            <div className="space-y-4 p-5">
+              <p className="text-subhead text-text">
+                {compliance
+                  ? `${compliance.percent} % · ${p.complianceLine(compliance.met, compliance.required)}`
+                  : p.noRequirements}
+              </p>
+              {profile.missingDocuments.length > 0 && (
+                <p className="text-subhead text-text-dim">
+                  {p.missing}: {profile.missingDocuments.join(', ')}.
+                </p>
+              )}
+              {stats.documentsExpired > 0 && (
+                <Notice tone="attention">{p.expiredNotice(stats.documentsExpired)}</Notice>
+              )}
+            </div>
+            {documents.total === 0 ? (
+              <p className="border-t px-5 py-4 text-subhead text-text-dim">{p.documentsEmpty}</p>
+            ) : documents.items.length === 0 ? null : (
               <Table
                 cards
-                className="border-0"
+                className="border-0 border-t"
                 headers={[
-                  p.fleetColumns.plate,
-                  p.fleetColumns.unit,
-                  { label: p.fleetColumns.capacity, align: 'right' },
-                  p.fleetColumns.availability,
-                  p.fleetColumns.documents,
+                  p.documentColumns.document,
+                  p.documentColumns.owner,
+                  p.documentColumns.status,
+                  p.documentColumns.expires,
                 ]}
               >
-                {profile.fleet.map((unit) => (
-                  <TableRow key={unit.id}>
-                    <TableCell primary>
-                      {unit.plate}
-                      {unit.fleetNumber && (
-                        <span className="ml-2 text-footnote font-normal text-text-dim">
-                          {unit.fleetNumber}
-                        </span>
-                      )}
+                {documents.items.map((doc) => (
+                  <TableRow key={doc.id}>
+                    <TableCell primary>{doc.requirement}</TableCell>
+                    <TableCell label={p.documentColumns.owner}>
+                      {p.owners[doc.ownerType]}
+                      {doc.ownerLabel ? ` · ${doc.ownerLabel}` : ''}
                     </TableCell>
-                    <TableCell label={p.fleetColumns.unit}>
-                      {[
-                        unit.unitType ? unitTypeLabels[unit.unitType as UnitType] : null,
-                        unit.kind ? vehicleKindLabels[unit.kind as VehicleKind] : null,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ') || c.none}
-                    </TableCell>
-                    <TableCell label={p.fleetColumns.capacity} numeric>
-                      {unit.capacityKg ? `${unit.capacityKg.toLocaleString('es-MX')} kg` : c.none}
-                    </TableCell>
-                    <TableCell label={p.fleetColumns.availability}>
-                      {unit.availableCity
-                        ? p.available(unit.availableCity, unit.availableState)
-                        : p.notAvailable}
-                    </TableCell>
-                    <TableCell label={p.fleetColumns.documents}>
-                      {unit.missingDocuments > 0 ? (
-                        <Pill tone="pending">{p.unitDocsMissing(unit.missingDocuments)}</Pill>
+                    <TableCell label={p.documentColumns.status}>
+                      {doc.expired ? (
+                        <Pill tone="problem">{p.expired}</Pill>
                       ) : (
-                        p.unitDocsOk
+                        <StatusBadge state={doc.status} kind="verification" />
                       )}
+                    </TableCell>
+                    <TableCell
+                      label={p.documentColumns.expires}
+                      className="whitespace-nowrap tabular-nums"
+                    >
+                      {doc.expiresAt ? formatDate(doc.expiresAt) : c.none}
                     </TableCell>
                   </TableRow>
                 ))}
               </Table>
             )}
-            {profile.fleet.length < profile.fleetTotal && (
-              <p className="border-t px-5 py-3 text-footnote text-text-dim">
-                {p.shownOf(profile.fleet.length, profile.fleetTotal)}
-              </p>
+            {documents.total > 0 && (
+              <div className="border-t p-3 empty:hidden">
+                <Pager
+                  page={pages.documents}
+                  pageSize={DIRECTORY_FILE_PAGE_SIZE}
+                  shown={documents.items.length}
+                  total={documents.total}
+                  href={(n) =>
+                    `${withParams(filePath, current, { documentos: n > 1 ? n : undefined })}#documentos`
+                  }
+                />
+              </div>
             )}
+            <p className="border-t px-5 py-3 text-footnote text-text-dim">{p.filesNote}</p>
           </Panel>
-        )}
-
-        <Panel title={p.compliance}>
-          <div className="space-y-4 p-5">
-            <p className="text-subhead text-text">
-              {compliance
-                ? `${compliance.percent} % · ${p.complianceLine(compliance.met, compliance.required)}`
-                : p.noRequirements}
-            </p>
-            {profile.missingDocuments.length > 0 && (
-              <p className="text-subhead text-text-dim">
-                {p.missing}: {profile.missingDocuments.join(', ')}.
-              </p>
-            )}
-            {stats.documentsExpired > 0 && (
-              <Notice tone="attention">{p.expiredNotice(stats.documentsExpired)}</Notice>
-            )}
-          </div>
-          {profile.documents.length === 0 ? (
-            <p className="border-t px-5 py-4 text-subhead text-text-dim">{p.documentsEmpty}</p>
-          ) : (
-            <Table
-              cards
-              className="border-0 border-t"
-              headers={[
-                p.documentColumns.document,
-                p.documentColumns.owner,
-                p.documentColumns.status,
-                p.documentColumns.expires,
-              ]}
-            >
-              {profile.documents.map((doc) => (
-                <TableRow key={doc.id}>
-                  <TableCell primary>{doc.requirement}</TableCell>
-                  <TableCell label={p.documentColumns.owner}>
-                    {p.owners[doc.ownerType]}
-                    {doc.ownerLabel ? ` · ${doc.ownerLabel}` : ''}
-                  </TableCell>
-                  <TableCell label={p.documentColumns.status}>
-                    {doc.expired ? (
-                      <Pill tone="problem">{p.expired}</Pill>
-                    ) : (
-                      <StatusBadge state={doc.status} kind="verification" />
-                    )}
-                  </TableCell>
-                  <TableCell
-                    label={p.documentColumns.expires}
-                    className="whitespace-nowrap tabular-nums"
-                  >
-                    {doc.expiresAt ? formatDate(doc.expiresAt) : c.none}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </Table>
-          )}
-          {profile.documents.length < profile.documentsTotal && (
-            <p className="border-t px-5 py-3 text-footnote text-text-dim">
-              {p.shownOf(profile.documents.length, profile.documentsTotal)}
-            </p>
-          )}
-          <p className="border-t px-5 py-3 text-footnote text-text-dim">{p.filesNote}</p>
-        </Panel>
+        </div>
 
         {verification && <CompanyVerification file={verification} />}
       </div>

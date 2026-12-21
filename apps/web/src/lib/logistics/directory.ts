@@ -1,13 +1,20 @@
 import 'server-only';
 
 import {
+  DIRECTORY_FILE_PAGE_SIZE,
   DIRECTORY_PAGE_SIZE,
+  pageOffset,
+  parseDirectoryDocumentsPage,
   parseDirectoryProfile,
   parseDirectoryStats,
+  parseDirectoryUnitsPage,
   type CompanyType,
+  type DirectoryDocument,
   type DirectoryFilters,
   type DirectoryProfile,
   type DirectoryStats,
+  type DirectoryUnit,
+  type PageOf,
   type VerificationStatus,
 } from '@transport/shared';
 
@@ -53,17 +60,56 @@ export async function listDirectory(
   };
 }
 
-/** The file of one company; null when it does not exist (the RPC says P0002). */
+/**
+ * The file of one company without its fleet and documents (those are read a
+ * page at a time below); null when it does not exist (the RPC says P0002).
+ */
 export async function getDirectoryProfile(
   supabase: Supabase,
   companyId: string,
 ): Promise<DirectoryProfile | null> {
-  const { data, error } = await supabase.rpc('logistics_directory_company', {
+  const { data, error } = await supabase.rpc('logistics_directory_company_summary', {
     p_company_id: companyId,
   });
   if (error) {
     if (error.code === 'P0002') return null;
-    throw new Error(`logistics_directory_company failed: ${error.message}`);
+    throw new Error(`logistics_directory_company_summary failed: ${error.message}`);
   }
   return parseDirectoryProfile(data);
+}
+
+/** One page of the fleet of a company (1-based), in the order of the RPC: plate, then id. */
+export async function listDirectoryUnits(
+  supabase: Supabase,
+  companyId: string,
+  page: number,
+): Promise<PageOf<DirectoryUnit>> {
+  const { data, error } = await supabase.rpc('logistics_directory_company_vehicles', {
+    p_company_id: companyId,
+    p_limit: DIRECTORY_FILE_PAGE_SIZE,
+    p_offset: pageOffset(page, DIRECTORY_FILE_PAGE_SIZE),
+  });
+  if (error) throw new Error(`logistics_directory_company_vehicles failed: ${error.message}`);
+  const result = parseDirectoryUnitsPage(data);
+  if (!result) throw new Error('logistics_directory_company_vehicles returned an unexpected shape');
+  return result;
+}
+
+/** One page of the documents of a company (1-based), without their files. */
+export async function listDirectoryDocuments(
+  supabase: Supabase,
+  companyId: string,
+  page: number,
+): Promise<PageOf<DirectoryDocument>> {
+  const { data, error } = await supabase.rpc('logistics_directory_company_documents', {
+    p_company_id: companyId,
+    p_limit: DIRECTORY_FILE_PAGE_SIZE,
+    p_offset: pageOffset(page, DIRECTORY_FILE_PAGE_SIZE),
+  });
+  if (error) throw new Error(`logistics_directory_company_documents failed: ${error.message}`);
+  const result = parseDirectoryDocumentsPage(data);
+  if (!result) {
+    throw new Error('logistics_directory_company_documents returned an unexpected shape');
+  }
+  return result;
 }

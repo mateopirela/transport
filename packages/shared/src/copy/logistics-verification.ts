@@ -20,7 +20,7 @@ export const logisticsVerificationCopy = {
     description:
       'Documentos y empresas que esperan tu revisión. Nada se aprueba solo: las señales solo ponen primero lo que falla o no se pudo validar.',
     order:
-      'Orden: primero lo que falla, luego lo que no se pudo validar y al final lo que pasa las validaciones; dentro de cada grupo, lo más antiguo.',
+      'Orden: primero lo que falla, luego lo que no se pudo validar y al final lo que pasa las validaciones; dentro de cada grupo, lo más antiguo. La cola se lee por páginas y cada página va ordenada con todas las señales.',
     loadFailed: 'No pudimos cargar la cola de verificación. Inténtalo de nuevo.',
     documents: 'Documentos por revisar',
     companies: 'Empresas en revisión',
@@ -28,8 +28,6 @@ export const logisticsVerificationCopy = {
       total === 1 ? '1 documento por revisar' : `${total} documentos por revisar`,
     companiesCount: (total: number) =>
       total === 1 ? '1 empresa en revisión' : `${total} empresas en revisión`,
-    shownOf: (shown: number, total: number) =>
-      `Se muestran ${shown} de ${total}, los primeros de la cola.`,
     emptyDocuments: 'No hay documentos por revisar.',
     emptyCompanies: 'No hay empresas en revisión.',
     columns: {

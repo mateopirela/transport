@@ -312,6 +312,11 @@ select set_eq(
     -- directory.view reads the companies with their numbers and a file, audited;
     -- the numbers of a company are internal (granted to nobody).
     'logistics_directory_list', 'logistics_directory_company',
+    -- M2 (111_logistics_directory_pagination): the same file and queue, one page at a time; the
+    -- two helpers (the audit once per 10 minutes, the file's header) are granted to nobody.
+    'logistics_directory_company_summary', 'logistics_directory_company_vehicles',
+    'logistics_directory_company_documents', 'logistics_verification_queue_documents',
+    'logistics_verification_queue_companies',
     -- Camiones disponibles (L6, 105_logistics_available_trucks): the principal or an employee with
     -- loads.view reads the units the carriers marked as free, without private fleet data.
     'logistics_available_trucks',

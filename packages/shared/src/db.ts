@@ -6089,6 +6089,19 @@ export interface Database {
       logistics_delete_budget: { Args: { p_kind: string; p_month: string }; Returns: undefined };
       logistics_delete_expense: { Args: { p_id: string }; Returns: undefined };
       logistics_directory_company: { Args: { p_company_id: string }; Returns: Json };
+      logistics_directory_company_documents: {
+        Args: { p_company_id: string; p_limit?: number; p_offset?: number };
+        Returns: Json;
+      };
+      logistics_directory_company_summary: { Args: { p_company_id: string }; Returns: Json };
+      logistics_directory_company_summary_json: {
+        Args: { p_company_id: string; p_money: boolean };
+        Returns: Json;
+      };
+      logistics_directory_company_vehicles: {
+        Args: { p_company_id: string; p_limit?: number; p_offset?: number };
+        Returns: Json;
+      };
       logistics_directory_doc_expired: { Args: { p_document_id: string }; Returns: boolean };
       logistics_directory_list: {
         Args: {
@@ -6124,6 +6137,10 @@ export interface Database {
           trips_total: number;
           type: Database['public']['Enums']['company_type'];
         }[];
+      };
+      logistics_directory_record_view: {
+        Args: { p_actor: string; p_company_id: string; p_data?: Json; p_view: string };
+        Returns: undefined;
       };
       logistics_directory_stats: {
         Args: { p_company_id: string; p_money: boolean };
@@ -6600,6 +6617,14 @@ export interface Database {
       };
       logistics_verification_company: { Args: { p_company_id: string }; Returns: Json };
       logistics_verification_queue: { Args: Record<PropertyKey, never>; Returns: Json };
+      logistics_verification_queue_companies: {
+        Args: { p_limit?: number; p_offset?: number };
+        Returns: Json;
+      };
+      logistics_verification_queue_documents: {
+        Args: { p_limit?: number; p_offset?: number };
+        Returns: Json;
+      };
       make_offer: {
         Args: {
           p_amount_cents: number;

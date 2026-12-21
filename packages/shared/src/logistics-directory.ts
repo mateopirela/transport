@@ -8,9 +8,31 @@ import {
   type CompanyType,
   type VerificationStatus,
 } from './enums';
+import { parsePageParam, type PageOf } from './paging';
 
 /** Rows per page of the list. */
 export const DIRECTORY_PAGE_SIZE = 25;
+
+/** Rows per page of the fleet and of the documents in the file of a company (M2). */
+export const DIRECTORY_FILE_PAGE_SIZE = 25;
+
+/** Which page of each long list of a company's file the URL asks for (M2). */
+export interface DirectoryFilePages {
+  fleet: number;
+  documents: number;
+}
+
+/**
+ * The pages of the file of a company from an untrusted query string: `unidades`
+ * for the fleet and `documentos` for the documents. Each is at least 1 and at
+ * most 1000; anything else is the first page.
+ */
+export function parseDirectoryFilePages(params: Record<string, Param>): DirectoryFilePages {
+  return {
+    fleet: parsePageParam(params.unidades),
+    documents: parsePageParam(params.documentos),
+  };
+}
 
 export interface DirectoryFilters {
   kind: CompanyType | null;
@@ -185,7 +207,7 @@ export interface DirectoryProfile {
   fleet: DirectoryUnit[];
   documents: DirectoryDocument[];
   missingDocuments: string[];
-  /** How many units and documents the company has: the file lists up to 200 and 300. */
+  /** How many units and documents the company has in all (the lists are read a page at a time). */
   fleetTotal: number;
   documentsTotal: number;
 }
@@ -198,7 +220,62 @@ function list(value: unknown): Record<string, unknown>[] {
     : [];
 }
 
-/** The file of a company out of the json of logistics_directory_company; null if it is not one. */
+function directoryUnits(raw: unknown): DirectoryUnit[] {
+  return list(raw).map((v) => ({
+    id: text(v.id) ?? '',
+    plate: text(v.plate) ?? '—',
+    fleetNumber: text(v.fleet_number),
+    kind: text(v.kind),
+    unitType: text(v.unit_type),
+    capacityKg: typeof v.capacity_kg === 'number' ? v.capacity_kg : null,
+    missingDocuments: count(v.missing_documents),
+    availableCity: text(v.available_city),
+    availableState: text(v.available_state),
+    availableFrom: text(v.available_from),
+  }));
+}
+
+function directoryDocuments(raw: unknown): DirectoryDocument[] {
+  return list(raw)
+    .filter(
+      (d) =>
+        (VERIFICATION_STATUSES as readonly unknown[]).includes(d.status) &&
+        ['company', 'vehicle', 'operator'].includes(String(d.owner_type)),
+    )
+    .map((d) => ({
+      id: text(d.id) ?? '',
+      requirement: text(d.requirement) ?? '—',
+      ownerType: d.owner_type as DirectoryDocument['ownerType'],
+      ownerLabel: text(d.owner_label),
+      status: d.status as VerificationStatus,
+      expiresAt: text(d.expires_at),
+      expired: d.expired === true,
+    }));
+}
+
+function pageTotal(raw: unknown): number | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const root = raw as Record<string, unknown>;
+  return Array.isArray(root.items) ? count(root.total) : null;
+}
+
+/** One page of the fleet out of the json of logistics_directory_company_vehicles; null if it is not one. */
+export function parseDirectoryUnitsPage(raw: unknown): PageOf<DirectoryUnit> | null {
+  const total = pageTotal(raw);
+  if (total === null) return null;
+  const items = directoryUnits((raw as Record<string, unknown>).items);
+  return { items, total: Math.max(total, items.length) };
+}
+
+/** One page of the documents out of the json of logistics_directory_company_documents; null if it is not one. */
+export function parseDirectoryDocumentsPage(raw: unknown): PageOf<DirectoryDocument> | null {
+  const total = pageTotal(raw);
+  if (total === null) return null;
+  const items = directoryDocuments((raw as Record<string, unknown>).items);
+  return { items, total: Math.max(total, items.length) };
+}
+
+/** The file of a company out of the json of logistics_directory_company or of logistics_directory_company_summary (no fleet or documents then); null if it is not one. */
 export function parseDirectoryProfile(raw: unknown): DirectoryProfile | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const root = raw as Record<string, unknown>;
@@ -237,33 +314,8 @@ export function parseDirectoryProfile(raw: unknown): DirectoryProfile | null {
       destination: text(r.destination_city) ?? '—',
       trips: count(r.trips),
     })),
-    fleet: list(root.fleet).map((v) => ({
-      id: text(v.id) ?? '',
-      plate: text(v.plate) ?? '—',
-      fleetNumber: text(v.fleet_number),
-      kind: text(v.kind),
-      unitType: text(v.unit_type),
-      capacityKg: typeof v.capacity_kg === 'number' ? v.capacity_kg : null,
-      missingDocuments: count(v.missing_documents),
-      availableCity: text(v.available_city),
-      availableState: text(v.available_state),
-      availableFrom: text(v.available_from),
-    })),
-    documents: list(root.documents)
-      .filter(
-        (d) =>
-          (VERIFICATION_STATUSES as readonly unknown[]).includes(d.status) &&
-          ['company', 'vehicle', 'operator'].includes(String(d.owner_type)),
-      )
-      .map((d) => ({
-        id: text(d.id) ?? '',
-        requirement: text(d.requirement) ?? '—',
-        ownerType: d.owner_type as DirectoryDocument['ownerType'],
-        ownerLabel: text(d.owner_label),
-        status: d.status as VerificationStatus,
-        expiresAt: text(d.expires_at),
-        expired: d.expired === true,
-      })),
+    fleet: directoryUnits(root.fleet),
+    documents: directoryDocuments(root.documents),
     fleetTotal: count(root.fleet_total),
     documentsTotal: count(root.documents_total),
     missingDocuments: Array.isArray(root.missing_documents)

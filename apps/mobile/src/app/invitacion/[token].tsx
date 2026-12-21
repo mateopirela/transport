@@ -10,7 +10,7 @@ import {
 } from '@transport/shared';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState, type ReactNode, type RefObject } from 'react';
-import { View, type ScrollView } from 'react-native';
+import { Linking, View, type ScrollView } from 'react-native';
 
 import { CheckEmail } from '../../components/check-email';
 import { useFieldScroll } from '../../components/field-scroll';
@@ -97,13 +97,13 @@ export default function InvitationScreen() {
   }
   // An employee of Logística, and a client or a carrier invited by Logística, join on the web
   // (the app does not run Logística, and a company registers there).
+  if (!preview) return <InvalidInvitation />;
   if (
-    !preview ||
     preview.kind === 'logistics_employee' ||
     preview.kind === 'client_company' ||
     preview.kind === 'carrier_company'
   ) {
-    return <InvalidInvitation />;
+    return <OpenOnWebInvitation token={token} />;
   }
 
   return preview.kind === 'coordinator' ? (
@@ -126,6 +126,23 @@ function subtitleFor(preview: Preview): string {
     case 'carrier_company':
       return '';
   }
+}
+
+// Public web URL (B27), inlined by Expo. Without it (local dev) the link cannot be built.
+const SITE_URL = process.env.EXPO_PUBLIC_SITE_URL;
+
+/** A valid invitation that is accepted on the web: the same link, kept with its token. */
+function OpenOnWebInvitation({ token }: { token: string }) {
+  const base = SITE_URL?.trim().replace(/\/+$/u, '');
+  if (!base) return <InvalidInvitation />;
+  return (
+    <Screen title={copy.webOnlyTitle} subtitle={copy.webOnlyBody}>
+      <Button
+        label={copy.openWebAction}
+        onPress={() => void Linking.openURL(`${base}/invitacion/${encodeURIComponent(token)}`)}
+      />
+    </Screen>
+  );
 }
 
 function InvalidInvitation() {

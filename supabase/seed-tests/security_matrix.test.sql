@@ -968,7 +968,7 @@ insert into tests.rpc_calls values
   -- Directorio (L8, 104_logistics_directory): the principal, or an employee with directory.view.
   ('logistics_directory_list', $$ (select count(*) from public.logistics_directory_list()) $$),
   ('logistics_directory_company', $$ (select public.logistics_directory_company(tests.val('carrier_company')) is not null) $$),
-  -- Verificación e invitaciones del Directorio (L9, 107_logistics_verification): the principal, or an
+  -- Verificación e invitaciones del Directorio (L9, 108_logistics_verification): the principal, or an
   -- employee with directory.verify (review, queue, files) or directory.invite (the links of clients
   -- and carriers); a registered company takes its own link.
   ('logistics_verification_queue', $$ (select public.logistics_verification_queue() is not null) $$),

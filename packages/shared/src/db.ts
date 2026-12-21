@@ -6067,6 +6067,21 @@ export interface Database {
         };
         Returns: undefined;
       };
+      logistics_company_invitations: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          accepted_at: string;
+          accepted_company_id: string;
+          accepted_company_name: string;
+          created_at: string;
+          created_by_name: string;
+          expires_at: string;
+          id: string;
+          invitee_name: string;
+          kind: Database['public']['Enums']['invitation_kind'];
+          revoked_at: string;
+        }[];
+      };
       logistics_decide_margin_approval: {
         Args: { p_approval_id: string; p_approve: boolean; p_note?: string };
         Returns: string;
@@ -6390,6 +6405,7 @@ export interface Database {
           status: string;
         }[];
       };
+      logistics_may_invite: { Args: { p_user_id: string }; Returns: boolean };
       logistics_min_margin: { Args: Record<PropertyKey, never>; Returns: number };
       logistics_min_margin_for: { Args: { p_user_id: string }; Returns: number };
       logistics_payment_inbox: {
@@ -7588,7 +7604,9 @@ export interface Database {
         | 'incident_reported'
         | 'brokered_quote_rejected'
         | 'margin_approval_requested'
-        | 'margin_approval_decided';
+        | 'margin_approval_decided'
+        | 'verification_pending'
+        | 'correction_requested';
       offer_side: 'shipper' | 'carrier';
       offer_status: 'pending' | 'accepted' | 'rejected' | 'countered' | 'withdrawn' | 'expired';
       pipeline_status:
@@ -7942,6 +7960,8 @@ export const Constants = {
         'brokered_quote_rejected',
         'margin_approval_requested',
         'margin_approval_decided',
+        'verification_pending',
+        'correction_requested',
       ],
       offer_side: ['shipper', 'carrier'],
       offer_status: ['pending', 'accepted', 'rejected', 'countered', 'withdrawn', 'expired'],

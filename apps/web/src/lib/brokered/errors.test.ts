@@ -1,4 +1,4 @@
-import { brokeredCopy, loadsCopy } from '@transport/shared';
+import { brokeredCopy, loadsCopy, logisticsMarginCopy } from '@transport/shared';
 import { describe, expect, it } from 'vitest';
 
 import { loadErrorMessage } from '../loads/errors';
@@ -71,5 +71,25 @@ describe('loadErrorMessage for brokered loads', () => {
     expect(loadErrorMessage({ code: '55000', message: 'a brokered load cannot be edited' })).toBe(
       e.notEditable,
     );
+  });
+});
+
+describe('brokeredAdminErrorMessage, minimum margin (L5)', () => {
+  it('explains what an employee cannot do under their minimum', () => {
+    expect(
+      brokeredAdminErrorMessage({
+        code: '55000',
+        message: 'the counteroffer leaves the margin under the minimum',
+      }),
+    ).toBe(logisticsMarginCopy.errors.belowMinimum);
+    expect(
+      brokeredAdminErrorMessage({
+        code: '55000',
+        message: 'the principal did not approve this margin',
+      }),
+    ).toBe(logisticsMarginCopy.errors.notApproved);
+    expect(
+      brokeredAdminErrorMessage({ code: '42501', message: 'not allowed to answer offers' }),
+    ).toBe(logisticsMarginCopy.errors.notAllowed);
   });
 });

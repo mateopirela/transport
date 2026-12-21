@@ -7,6 +7,8 @@ import {
   brokeredQuoteProblem,
   isDirectPublishingClosedError,
   isDirectPublishingOpen,
+  marginBelowMinimum,
+  marginShortfallCents,
 } from './brokered';
 import { brokeredCopy, PLATFORM_NAME } from './copy/brokered';
 import { notificationEmail, notificationWebPath } from './copy/notification-email';
@@ -195,5 +197,30 @@ describe('brokered notifications', () => {
     expect(brokeredCopy.shipper.approve('$12,000.00')).toBe('Aceptar $12,000.00');
     expect(brokeredCopy.admin.pendingOffers(1)).toBe('1 oferta pendiente');
     expect(brokeredCopy.admin.pendingOffers(3)).toBe('3 ofertas pendientes');
+  });
+});
+
+describe('the minimum margin (L5)', () => {
+  it('asks for approval only under the minimum, not at it', () => {
+    expect(marginBelowMinimum(99_999, 100_000)).toBe(true);
+    expect(marginBelowMinimum(100_000, 100_000)).toBe(false);
+    expect(marginBelowMinimum(100_001, 100_000)).toBe(false);
+  });
+
+  it('never asks when there is no minimum', () => {
+    expect(marginBelowMinimum(0, 0)).toBe(false);
+  });
+
+  it('says how far the margin is from the minimum', () => {
+    expect(marginShortfallCents(60_000, 100_000)).toBe(40_000);
+    expect(marginShortfallCents(0, 100_000)).toBe(100_000);
+    expect(marginShortfallCents(100_000, 100_000)).toBe(0);
+    expect(marginShortfallCents(150_000, 100_000)).toBe(0);
+  });
+
+  it('refuses values that are not whole non-negative cents', () => {
+    expect(() => marginBelowMinimum(-1, 0)).toThrow(RangeError);
+    expect(() => marginBelowMinimum(10.5, 0)).toThrow(RangeError);
+    expect(() => marginBelowMinimum(0, Number.NaN)).toThrow(RangeError);
   });
 });

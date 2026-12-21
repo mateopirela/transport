@@ -371,6 +371,21 @@ Migración `20261231000300_logistics_available_trucks.sql`, suite 105, la 18 y l
 - **Filtros.** Tipo de unidad (enum) y texto de ubicación (parte de la ciudad o del estado, `%` y `_` literales, 100 caracteres como mucho). Páginas de 25 con `total_count`.
 - **Fuera de alcance.** Asignar o contactar unidades; la consulta no queda en `audit_log` (la matriz no lo pide para camiones; el mecanismo de consultas registradas es de L8).
 
+## Margen mínimo y aprobaciones (L5, L-D1)
+
+Migraciones `20261231000500` y `20261231000600`, suite 107, la 18 y la matriz. **Propuesta pendiente de confirmar con JP (19-dic)**; se revierte borrando las funciones, el trigger y las dos tablas, y volviendo a crear `lock_offer_for_response`, `accept_offer`, `counter_offer` y `open_conversation` con su versión anterior (`20261211000200`, `20261017000000`, `20261110090100`).
+
+- **Entra apagado.** El margen mínimo general vale 0 hasta que el principal lo cambia: con 0 nadie queda por debajo y nada cambia. El del empleado (`logistics_staff.min_margin_cents`, L1) manda sobre el general cuando existe.
+- **Tablas con RLS.** `logistics_margin_policy` (una fila) y `logistics_margin_approvals` (solicitudes con las cifras de ese momento). Las leen solo el principal (`is_logistics()`, `aal2`) y el admin; ningún rol del cliente escribe: todo cambio pasa por RPC. La bitácora (`audit_log`) registra cada solicitud y cada respuesta por el trigger `audit_admin_action`, y el cambio del mínimo, de forma explícita.
+- **El empleado con `offers.respond` responde como Logística** (`lock_offer_for_response`, `open_conversation`). Para aceptar usa `logistics_accept_offer`: si el margen llega a su mínimo (igual también) contrata como siempre; por debajo crea **una** solicitud por oferta (dos aceptaciones de la misma oferta comparten la solicitud: el bloqueo de la carga y la oferta las serializa, y un índice único parcial lo respalda), la oferta queda `pending` (sin contratar) y avisa solo al principal. `accept_offer` rechaza al empleado con `42501`, así que no hay otro camino para contratar sin aprobación.
+- **Contraofertas.** Una contraoferta de un empleado por debajo de su mínimo se rechaza (`margin_below_minimum`): el transportista podría aceptarla y la carga se contrataría sin aprobación. `assert_brokered_margin` no cambió: sigue impidiendo que la tarifa supere el precio del cliente.
+- **Solo el principal decide** (`logistics_decide_margin_approval`): ni el empleado que pidió, ni otro empleado, ni el admin, ni cliente, ni transportista, ni `anon`, y el principal necesita `aal2`. Aprobar contrata la oferta con `apply_offer_acceptance` (rechaza las demás ofertas y crea el viaje en la misma transacción); no aprobar deja la oferta pendiente y el empleado ya no puede volver a pedirla (`margin_approval_rejected`), pero sí contraofertar o rechazar.
+- **Solicitudes que se cierran solas.** Un trigger pasa a `void` la solicitud cuando su oferta deja de estar pendiente (se contrató otra, se canceló la carga, el transportista la retiró). Una solicitud cerrada no se puede aprobar.
+- **Confidencialidad (§1.2).** El mínimo y las cifras son del principal. El empleado lee solo el estado de la solicitud de una carga y la nota del principal (`logistics_load_margin_approvals` le devuelve `margin_cents` y `min_margin_cents` en `null`) y no la bandeja. El cliente y el transportista no leen nada de esto ni reciben los avisos; un empleado sin la clave o desactivado tampoco.
+- **Avisos.** `margin_approval_requested` al principal (con la oferta y quién la pidió, sin el mínimo) y `margin_approval_decided` al empleado que pidió (con la nota). Llegan también por correo.
+- **Pendiente.** Una carga contratada así crea su libro de flete con el margen real; la bandeja de pagos sigue en L10. La consulta de ofertas por el empleado en `audit_log` queda para L8 (ver L4).
+- **Pasos para Mateo:** ninguno en el panel. JP decide el margen mínimo general en Equipo y, si quiere, uno por empleado.
+
 ## Ruta de camión con HERE (W5, D31-E3)
 
 Migración `20261212000000_truck_route.sql` y Edge Function `trip-route-path`. No hay tablas, roles ni políticas nuevas: las columnas nuevas de `trip_routes` (proveedor, camión y casetas de HERE) las lee quien ya leía la ruta (`trip_routes_select`) y las escriben solo las RPC.

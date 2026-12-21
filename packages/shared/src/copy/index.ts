@@ -38,6 +38,7 @@ export * from './logistics-finance';
 export * from './logistics-home';
 export * from './logistics-loads';
 export * from './logistics-directory';
+export * from './logistics-margin';
 export * from './logistics-owner';
 export * from './logistics-trips';
 export * from './logistics-trucks';

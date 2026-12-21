@@ -10,6 +10,7 @@ import Link from 'next/link';
 import { BrokeredTable } from '@/components/brokered/brokered-table';
 import { AvailableTrucks } from '@/components/logistics/available-trucks';
 import { LoadFilters } from '@/components/logistics/load-filters';
+import { MarginInbox } from '@/components/logistics/margin-inbox';
 import { Pager } from '@/components/pager';
 import { buttonVariants } from '@/components/ui/button';
 import { Empty } from '@/components/ui/empty';
@@ -26,6 +27,7 @@ import { canReadLoads } from '@/lib/logistics/access';
 import { logisticsContext } from '@/lib/logistics/context';
 import { isTrucksView, parseTruckFilters, TRUCKS_VIEW } from '@/lib/logistics/trucks';
 import { listAvailableTrucks } from '@/lib/logistics/trucks-query';
+import { listMarginApprovals } from '@/lib/logistics/margin';
 import { listAssignees } from '@/lib/logistics/responsible';
 import { parsePage, withParams } from '@/lib/pagination';
 import { logisticsLoadPath, paths } from '@/lib/routing';
@@ -90,9 +92,11 @@ export default async function LogisticsLoadsPage({ searchParams }: PageProps<'/l
   }
   const filters = parseLogisticsLoadFilters(params);
   const page = parsePage(params.p);
-  const [{ rows, total }, assignees] = await Promise.all([
+  const [{ rows, total }, assignees, approvals] = await Promise.all([
     listLogisticsLoads(supabase, filters, page),
     listAssignees(supabase),
+    // The requests of margin are the principal's (L5): the RPC refuses anyone else.
+    access.principal ? listMarginApprovals(supabase) : Promise.resolve([]),
   ]);
   const current = logisticsLoadFilterParams(filters);
   const people = (assignees ?? []).map((a) => ({
@@ -117,6 +121,7 @@ export default async function LogisticsLoadsPage({ searchParams }: PageProps<'/l
     <>
       <PageHeader title={c.title} description={c.description} />
       {views}
+      <MarginInbox approvals={approvals} />
       <Segmented
         label={c.filters.stage}
         value={filters.stage ?? 'all'}

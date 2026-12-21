@@ -266,6 +266,8 @@ describe('the notices of Logística (W3, D39-E1)', () => {
       'brokered_load_requested',
       'brokered_quote_approved',
       'brokered_quote_rejected',
+      'margin_approval_requested',
+      'margin_approval_decided',
       'offer_received',
       'counter_offer_received',
       'offer_accepted',

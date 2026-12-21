@@ -11,6 +11,7 @@ import {
   tripEventTypeLabels,
   tripStatusLabels,
 } from './catalogs';
+import { logisticsMarginCopy } from './logistics-margin';
 import { logisticsTripsCopy } from './logistics-trips';
 import { internalChatCopy } from './internal-chat';
 
@@ -361,6 +362,32 @@ export function notificationContent(type: NotificationType, data: unknown): Noti
           route(data),
         ),
       };
+    }
+    // L5: an employee wants to contract an offer under the minimum margin (the
+    // principal); the principal's answer (that employee).
+    case 'margin_approval_requested':
+      return {
+        title: logisticsMarginCopy.notices.requestedTitle,
+        body: logisticsMarginCopy.notices.requestedBody(
+          text(data, 'requesterName') ?? null,
+          route(data),
+          amount(data),
+        ),
+      };
+    case 'margin_approval_decided': {
+      const approved =
+        typeof data === 'object' &&
+        data !== null &&
+        (data as Record<string, unknown>).approved === true;
+      return approved
+        ? {
+            title: logisticsMarginCopy.notices.approvedTitle,
+            body: logisticsMarginCopy.notices.approvedBody(route(data), text(data, 'note') ?? null),
+          }
+        : {
+            title: logisticsMarginCopy.notices.rejectedTitle,
+            body: logisticsMarginCopy.notices.rejectedBody(route(data), text(data, 'note') ?? null),
+          };
     }
     // S1 (D51): the admin's decision on the company, to its staff; a
     // rejection carries the reason the admin wrote.

@@ -143,6 +143,9 @@ insert into public.finance_fixed_costs (id, name, kind, amount_cents, starts_on)
 values ('f2400000-0000-4000-8000-000000000006', 'Fixture de la matriz', 'rent', 100, date_trunc('month', current_date)::date);
 insert into public.finance_budgets (id, month, kind, amount_cents)
 values ('f2400000-0000-4000-8000-000000000007', date_trunc('month', current_date)::date, 'fuel', 100);
+-- Margen mínimo y aprobaciones (L5): a request of the matrix's employee on an offer of the seed.
+insert into public.logistics_margin_approvals (offer_id, load_id, requested_by, amount_cents, client_price_cents, margin_cents, min_margin_cents)
+select o.id, o.load_id, 'b2400000-0000-4000-8000-000000000005', 1000, 1200, 200, 300 from public.offers o limit 1;
 insert into tests.vals values ('finance_expense', 'f2400000-0000-4000-8000-000000000005'),
   ('finance_fixed_cost', 'f2400000-0000-4000-8000-000000000006');
 -- The business units of the carrier, by id: an outsider cannot read them, so
@@ -319,6 +322,9 @@ insert into tests.ownership values
   ('public.finance_expenses', 'false'),
   ('public.finance_fixed_costs', 'false'),
   ('public.finance_budgets', 'false'),
+  -- Margen mínimo y aprobaciones (L5): the principal and the admin only.
+  ('public.logistics_margin_policy', 'false'),
+  ('public.logistics_margin_approvals', 'false'),
   -- Freight invoices (I5): each side only its own direction of its trips.
   ('public.freight_invoices', $$
      exists (select 1 from public.trips x where x.id = t.trip_id
@@ -514,6 +520,9 @@ insert into tests.logistics_ownership values
   ('public.finance_expenses', 'true'),
   ('public.finance_fixed_costs', 'true'),
   ('public.finance_budgets', 'true'),
+  -- L5: the minimum margin and the requests of approval are the principal's.
+  ('public.logistics_margin_policy', 'true'),
+  ('public.logistics_margin_approvals', 'true'),
   -- L1: the principal runs the team: its staff, permissions and the links of employees.
   ('public.logistics_staff', 'true'),
   ('public.logistics_permissions', 'true'),
@@ -883,6 +892,14 @@ insert into tests.rpc_calls values
   -- Inicio (L12, 106_logistics_home): the counts and the urgent loads, by key.
   ('logistics_home', $$ (select count(*) from public.logistics_home()) $$),
   ('logistics_home_urgent_loads', $$ (select count(*) from public.logistics_home_urgent_loads(5)) $$),
+  -- Margen mínimo y aprobaciones (L5, 107_logistics_margin): an employee with offers.respond
+  -- accepts under their minimum; the principal reads and answers the requests and sets the minimum.
+  ('logistics_accept_offer', $$ (select count(*) from public.logistics_accept_offer(gen_random_uuid())) $$),
+  ('logistics_decide_margin_approval', $$ public.logistics_decide_margin_approval(gen_random_uuid(), true) $$),
+  ('logistics_margin_approvals_inbox', $$ (select count(*) from public.logistics_margin_approvals_inbox()) $$),
+  ('logistics_load_margin_approvals', $$ (select count(*) from public.logistics_load_margin_approvals('5eed0005-0000-4000-8000-000000000026')) $$),
+  ('logistics_min_margin', $$ public.logistics_min_margin() $$),
+  ('set_logistics_min_margin', $$ public.set_logistics_min_margin(0) $$),
   -- Logística (W2): a client sends its own draft; only an admin gives the role.
   ('request_brokered_draft', $$ public.request_brokered_draft(tests.val('draft_load'), 1000000) $$),
   ('admin_set_logistics', $$ public.admin_set_logistics('5eed0001-0000-4000-8000-000000000015', false) $$),
@@ -1104,7 +1121,8 @@ select results_eq(
             ('logistics_finance_budget_vs_actual'), ('logistics_approve_quick_pay'),
             ('logistics_reject_quick_pay'), ('logistics_quick_pay_exposure'),
             ('create_logistics_employee_invitation'), ('deactivate_logistics_employee'), ('load_is_brokered'),
-            ('logistics_assignees'), ('logistics_available_trucks'), ('logistics_cancel_load'), ('logistics_load_facts'),
+            ('logistics_assignees'), ('logistics_available_trucks'), ('logistics_cancel_load'),
+            ('logistics_decide_margin_approval'), ('logistics_load_facts'), ('logistics_margin_approvals_inbox'),
             ('logistics_home'), ('logistics_loads'), ('logistics_team'), ('logistics_directory_company'),
             ('logistics_directory_list'),
             ('revoke_logistics_employee_invitation'), ('set_logistics_employee_limits'),
@@ -1146,7 +1164,10 @@ select is_empty(
        -- L4: the employee here holds loads.view only: no cancelling, no rejecting a client's quote.
        'logistics_cancel_load', 'reject_brokered_quote',
        -- L8: the Directorio needs directory.view.
-       'logistics_directory_list', 'logistics_directory_company']) $$,
+       'logistics_directory_list', 'logistics_directory_company',
+       -- L5: the margin is the principal's; the employee here has no offers.respond.
+       'logistics_accept_offer', 'logistics_decide_margin_approval', 'logistics_margin_approvals_inbox',
+       'logistics_min_margin', 'set_logistics_min_margin']) $$,
   'RPCs: an employee of Logística cannot run the principal''s RPCs or the brokered load''s (nor assign or cancel without the key, nor read a history, nor open the Directorio without directory.view)'
 );
 

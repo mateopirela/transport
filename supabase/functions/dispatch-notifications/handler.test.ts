@@ -281,6 +281,32 @@ Deno.test(
   },
 );
 
+Deno.test(
+  'the principal of Logística gets the email of a margin approval, on its load (L5)',
+  async () => {
+    const { deps, of, recorded } = setup({
+      batches: [
+        [
+          row('n1', {
+            type: 'margin_approval_requested',
+            role: 'logistics',
+            email: 'jp@x.test',
+            data: { ...ROUTE, amountCents: 1_100_000, requesterName: 'Ana' },
+          }),
+        ],
+      ],
+      env: { SITE_URL: 'https://transport.example' },
+    });
+    await handleDispatch(post(), deps);
+    assert.equal(of(RESEND_URL).length, 1);
+    assert.match(
+      JSON.stringify(of(RESEND_URL)[0]!.body),
+      new RegExp(`transport\\.example/logistica/cargas/${LOAD}`, 'u'),
+    );
+    assert.equal(recorded()[0]!.email, 'sent');
+  },
+);
+
 Deno.test('internal chat messages go by push only, never by email (H1)', async () => {
   const TRIP = '5eed0008-0000-4000-8000-000000000001';
   const CONVERSATION = '6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b';

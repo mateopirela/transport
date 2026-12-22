@@ -12,7 +12,7 @@ import {
   type ClientAccess,
   type ClientPermission,
 } from '@transport/shared';
-import { useActionState, useId, useState } from 'react';
+import { startTransition, useActionState, useId, useState, type FormEvent } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { ConfirmSubmit } from '@/components/ui/confirm-submit';
@@ -29,6 +29,19 @@ import {
 import type { FormState } from '@/lib/forms';
 
 const c = clientTeamCopy;
+
+/**
+ * Sends the form without the reset React does after a form action: the reset
+ * puts the checkboxes back to what they were on load, controlled or not, and
+ * the next save would then send the old set of permissions.
+ */
+function submitWithoutReset(action: (data: FormData) => void) {
+  return (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    startTransition(() => action(data));
+  };
+}
 
 /**
  * The permissions, grouped as the bar is. Ticking one ticks the one it needs
@@ -145,6 +158,12 @@ export function InviteEmployeeForm({
     {},
   );
   const [checked, setChecked] = useState<ClientPermission[]>([]);
+  // Once a link exists, the form is empty again for the next employee.
+  const [shown, setShown] = useState(state.link);
+  if (state.link !== shown) {
+    setShown(state.link);
+    if (state.link) setChecked([]);
+  }
   const [copied, setCopied] = useState<string | null>(null);
   const t = c.invite;
   const nameError = state.fieldErrors?.inviteeName;
@@ -162,9 +181,10 @@ export function InviteEmployeeForm({
   }
 
   return (
-    <form action={action} className="space-y-5" noValidate>
+    <form action={action} onSubmit={submitWithoutReset(action)} className="space-y-5" noValidate>
       <Field label={t.nameLabel} htmlFor={`${id}-name`} error={nameError}>
         <Input
+          key={state.link}
           id={`${id}-name`}
           name="inviteeName"
           autoComplete="off"
@@ -272,7 +292,7 @@ export function PermissionsForm({
   const [state, action, pending] = useActionState<FormState, FormData>(saveClientPermissions, {});
   const [checked, setChecked] = useState<readonly string[]>(held);
   return (
-    <form action={action} className="space-y-5" noValidate>
+    <form action={action} onSubmit={submitWithoutReset(action)} className="space-y-5" noValidate>
       <input type="hidden" name="userId" value={userId} />
       <PermissionFields
         viewer={viewer}

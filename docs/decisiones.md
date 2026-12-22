@@ -211,6 +211,28 @@ Salen de los mensajes de JP del 2026-12-21, de sus dos tablas de camiones y de s
 | N-D7 | **Evaluaciones de 1 a 5 con comentario opcional.** El cliente evalúa al transportista por viaje terminado, el gerente a sus coordinadores y el coordinador a sus operadores | Confirmada (JP). Falta saber la frecuencia de las internas y quién ve los resultados |
 | N-D8 | **Equipo del cliente.** El administrador principal de la empresa invita empleados por enlace y decide sus permisos. La administración se puede transferir sin depender del correo anterior | Confirmada (JP) |
 
+### Permisos del equipo del cliente (N8): propuesta, pendiente de confirmar con JP
+
+JP dio como ejemplo "publicar cargas, aceptar cotizaciones, revisar viajes, consultar pagos o administrar empleados" (petición df1ca502, §7). La lista sale de esos ejemplos y de lo que un cliente ya puede hacer en la plataforma. El administrador principal los marca uno por uno al invitar y los cambia cuando quiera.
+
+| Permiso | Qué permite | Necesita |
+|---|---|---|
+| Ver cargas (`loads.view`) | Ver las cargas de la empresa, su estado y el precio cotizado | |
+| Publicar cargas (`loads.send`) | Crear, editar, enviar a Logística, compartir y cancelar cargas | Ver cargas |
+| Aceptar cotizaciones (`quotes.respond`) | Aceptar o rechazar el precio de Logística | Ver cargas |
+| Revisar viajes (`trips.view`) | Ver mapa, fotos, documentos, incidencias y chat | |
+| Atender viajes (`trips.manage`) | Confirmar entregas, cancelar, reportar incidencias, subir documentos, compartir el seguimiento y escribir en el chat | Revisar viajes |
+| Consultar pagos (`payments.view`) | Ver Cartera y bajar facturas | |
+| Administrar la empresa (`company.manage`) | Ver y actualizar los datos y los documentos de la empresa | |
+| Administrar empleados (`team.manage`) | Invitar, cambiar permisos, desactivar y leer el historial | |
+
+- **Administrador principal:** la primera cuenta de la empresa. Puede todo, hay uno por empresa y nadie lo puede desactivar ni limitar desde Equipo. Transferir la administración es N9.
+- **Quien administra empleados** solo da o quita los permisos que tiene, y no puede cambiar su propia cuenta, la del principal ni la de otra persona que administre empleados. Ese permiso solo lo da el principal.
+- **Cuentas que ya existían:** la primera de cada empresa queda como principal y las demás conservan todo lo que podían hacer, salvo administrar empleados, que no existía.
+- **Al desactivar** se cierran las sesiones y la base deja de responder a esa cuenta. Lo que hizo se queda en la empresa. Si se reactiva, vuelve sin permisos.
+
+Por confirmar con JP: si la lista le sirve, si está bien que quien ve las cargas vea también el precio cotizado, y si quiere que un empleado pueda administrar a otros con esos límites o que solo lo haga el principal.
+
 ## D16 · Documentos por perfil (lista de JP)
 
 | Perfil | Datos del registro | Documentos |

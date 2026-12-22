@@ -50,7 +50,7 @@ export const clientTeamCopy = {
     'team.manage': {
       label: 'Administrar empleados',
       description:
-        'Invita empleados, los desactiva y les da permisos que esta persona también tiene. Solo tú decides quién administra empleados.',
+        'Invita empleados, los desactiva y les da permisos que esta persona también tiene. Solo el administrador principal decide quién administra empleados.',
     },
   } satisfies Record<ClientPermission, { label: string; description: string }>,
   form: {

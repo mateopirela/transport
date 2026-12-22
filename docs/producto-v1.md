@@ -67,6 +67,7 @@
 - **Tiempo típico en tu sitio** (D32): en cada carga y viaje, cuánto tardan los camiones en cargar y descargar en sus propios sitios (espera + maniobra), medido con sus viajes anteriores.
 - **Compartir** una carga o el seguimiento de un viaje con un enlace público de solo lectura (D23). El seguimiento público muestra el mismo fin estimado de descarga que ve el cliente, solo la hora: sin decir en cuántos viajes se basa.
 - Reportar incidencias.
+- **Equipo** (N-D8, N8): el administrador principal de la empresa invita empleados con un enlace que vence en 7 días y sirve una vez, y elige qué puede hacer cada uno. El empleado solo escribe su correo y una contraseña. Cada quien ve en el menú lo que sus permisos abren. El principal puede cambiar los permisos, desactivar y reactivar, y lee un historial con los cambios del equipo y con quién envió, aceptó, rechazó o canceló cargas. La lista de permisos está en [decisiones.md](decisiones.md) y falta que JP la confirme.
 - **Cómo avanza una carga** (D39, D39-E1, N-D4): toda carga del cliente se envía a Logística (la atiende Logística o el administrador), con un precio objetivo opcional ("Por cotizar" si se deja vacío). Logística le envía **su precio**; cuando el cliente lo acepta, la carga se publica a los transportistas y Logística negocia con ellos. El cliente no edita esa carga ni ve las ofertas: ve su precio, cuando hay transportista asignado y el viaje como cualquier otro. Nunca ve la tarifa del transportista.
 - **Estados que ve el cliente** en sus cargas y viajes (N-D5), en este orden. Los estados internos, y lo que leen los transportistas y Logística, no cambian:
 
@@ -213,6 +214,8 @@ Hardware propio, pago del flete dentro de la plataforma y comisiones, emisión o
 ## 6. Permisos por perfil
 
 ✅ puede · 🔸 solo en sus unidades de negocio · 👁 solo lectura · — no
+
+La columna Cliente es la del administrador principal de la empresa; sus empleados hacen solo lo que él les permite (N8).
 
 Logística no está en la tabla: solo cotiza y negocia las cargas que envían los clientes y ve el estado de sus viajes (§3).
 

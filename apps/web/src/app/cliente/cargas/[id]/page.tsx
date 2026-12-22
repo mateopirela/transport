@@ -64,7 +64,7 @@ export const metadata: Metadata = { title: loadsCopy.list.title };
  */
 export default async function LoadDetailPage({ params }: PageProps<'/cliente/cargas/[id]'>) {
   const { id } = await params;
-  const { supabase, companyId } = await shipperContext(loadPath(id));
+  const { supabase, companyId, can } = await shipperContext(loadPath(id), 'loads.view');
   const load = await getCompanyLoad(supabase, companyId, id);
   if (!load) notFound();
   // A load sent to Logística (I6) is negotiated by it: the client never sees
@@ -170,7 +170,7 @@ export default async function LoadDetailPage({ params }: PageProps<'/cliente/car
           // The one primary: follow the trip once contracted, send a draft,
           // approve the quoted price. While offers wait, it is on the best one.
           <>
-            {(shareable || shareLinks.length > 0) && (
+            {can('loads.send') && (shareable || shareLinks.length > 0) && (
               <ShareDialog
                 kind="load_public"
                 targetId={load.id}
@@ -178,7 +178,7 @@ export default async function LoadDetailPage({ params }: PageProps<'/cliente/car
                 canCreate={shareable}
               />
             )}
-            {actions.edit && (
+            {can('loads.send') && actions.edit && (
               <Link
                 href={editLoadPath(load.id)}
                 className={buttonVariants({ variant: 'secondary' })}
@@ -186,15 +186,15 @@ export default async function LoadDetailPage({ params }: PageProps<'/cliente/car
                 {c.edit}
               </Link>
             )}
-            {tripId && (
+            {tripId && can('trips.view') && (
               <Link href={tripPath(tripId)} className={buttonVariants()}>
                 {clientTripsCopy.loadLink}
               </Link>
             )}
-            {actions.send && load.proposed_price_cents !== null && (
+            {can('loads.send') && actions.send && load.proposed_price_cents !== null && (
               <SendDraftButton loadId={load.id} targetPriceCents={load.proposed_price_cents} />
             )}
-            {state === 'quoted' && load.proposed_price_cents !== null && (
+            {can('quotes.respond') && state === 'quoted' && load.proposed_price_cents !== null && (
               <>
                 <RejectQuoteButton loadId={load.id} priceCents={load.proposed_price_cents} />
                 <ApproveQuoteButton loadId={load.id} priceCents={load.proposed_price_cents} />
@@ -224,7 +224,7 @@ export default async function LoadDetailPage({ params }: PageProps<'/cliente/car
                 {range(load.delivery_window_start, load.delivery_window_end)}
               </p>
             </RailSection>
-            {actions.cancel && (
+            {can('loads.send') && actions.cancel && (
               <RailSection>
                 <RailActions>
                   <CancelLoadForm loadId={load.id} />
@@ -250,7 +250,12 @@ export default async function LoadDetailPage({ params }: PageProps<'/cliente/car
         ) : actions.send ? null : (
           <PageSection title={o.title} description={`${o.description} ${o.live}`}>
             {offers.length > 0 ? (
-              <OfferBoard loadId={load.id} rows={offers} providerStates={providerStates} />
+              <OfferBoard
+                loadId={load.id}
+                rows={offers}
+                providerStates={providerStates}
+                canRespond={can('quotes.respond')}
+              />
             ) : (
               <Empty title={o.empty} />
             )}

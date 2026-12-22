@@ -13,9 +13,12 @@ import { decodeJwtPayload, SIGNUP_ATTRIBUTE } from './cognito';
 export interface SignupMetadata {
   role: string;
   full_name: string;
-  phone: string;
+  /** Missing only for the employee of a client, whose link asks for no phone (N8). */
+  phone?: string;
   terms_version: string;
   pending_company_kind?: string;
+  /** SHA-256 of the link of a client's employee (N8): what lets the account go without a phone. */
+  client_invitation?: string;
   [PENDING_COMPANY_KEY]?: unknown;
 }
 

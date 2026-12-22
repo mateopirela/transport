@@ -70,7 +70,8 @@ begin
   into v_metadata
   from jsonb_each(coalesce(p_metadata, '{}'::jsonb)) e
   where e.key in (
-    'role', 'full_name', 'phone', 'terms_version', 'pending_company_kind', 'pending_company'
+    'role', 'full_name', 'phone', 'terms_version', 'pending_company_kind', 'pending_company',
+    'client_invitation'
   );
 
   begin

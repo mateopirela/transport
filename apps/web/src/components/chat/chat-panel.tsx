@@ -67,6 +67,7 @@ export function ChatPanel({
   area = 'cliente',
   internal = false,
   supervised = false,
+  readOnly = false,
 }: {
   conversationId: string;
   viewerId: string;
@@ -79,6 +80,8 @@ export function ChatPanel({
   internal?: boolean;
   /** Logística reads this chat (L-D8): a permanent notice, so nobody writes without knowing. */
   supervised?: boolean;
+  /** An employee of the client who reads the chat but may not write in it (N8). */
+  readOnly?: boolean;
 }) {
   // What arrived after the server render (Realtime, catch-up, own sends);
   // merged with the server data, so a refresh of the page adds to it too.
@@ -342,81 +345,89 @@ export function ChatPanel({
           );
         })}
       </ol>
-      <form
-        className="space-y-3 border-t p-3 sm:p-4"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (pending || (!body.trim() && drafts.length === 0)) return;
-          setError(null);
-          setPending(true);
-          send()
-            .catch(() => setError(chatCopy.errors.send))
-            .finally(() => setPending(false));
-        }}
-      >
-        {error && <Notice tone="error">{error}</Notice>}
-        <label htmlFor="chat-body" className="sr-only">
-          {chatCopy.placeholder}
-        </label>
-        <Textarea
-          id="chat-body"
-          value={body}
-          onChange={(event) => {
-            clientMessageId.current = null;
-            setBody(event.target.value);
+      {!readOnly && (
+        <form
+          className="space-y-3 border-t p-3 sm:p-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (pending || (!body.trim() && drafts.length === 0)) return;
+            setError(null);
+            setPending(true);
+            send()
+              .catch(() => setError(chatCopy.errors.send))
+              .finally(() => setPending(false));
           }}
-          rows={2}
-          maxLength={MAX_MESSAGE_LENGTH}
-          placeholder={chatCopy.placeholder}
-          disabled={pending}
-          className="min-h-11 resize-none"
-        />
-        {drafts.length > 0 && (
-          <ul className="flex flex-wrap gap-2">
-            {drafts.map((draft) => (
-              <li
-                key={draft.key}
-                className="flex max-w-full items-center gap-1 rounded-full bg-surface-high py-1 pr-1 pl-3 text-footnote text-text"
-              >
-                <span className="truncate">{draft.file.name}</span>
-                <button
-                  type="button"
-                  className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-text-dim hover:text-text"
-                  aria-label={chatCopy.removeAttachment(draft.file.name)}
-                  disabled={pending}
-                  onClick={() => {
-                    clientMessageId.current = null;
-                    setDrafts(drafts.filter((d) => d.key !== draft.key));
-                  }}
-                >
-                  <X aria-hidden className="size-3.5" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-3 text-subhead font-semibold text-text-dim transition-colors hover:bg-surface-high hover:text-text has-focus-visible:ring-[3px] has-focus-visible:ring-ring/40">
-            <Paperclip aria-hidden className="size-4" />
-            {chatCopy.attach}
-            <input
-              type="file"
-              accept={ACCEPT}
-              multiple
-              className="sr-only"
-              disabled={pending}
-              onChange={(event) => {
-                addFiles(event.target.files);
-                event.target.value = '';
-              }}
-            />
+        >
+          {error && <Notice tone="error">{error}</Notice>}
+          <label htmlFor="chat-body" className="sr-only">
+            {chatCopy.placeholder}
           </label>
-          <Button type="submit" variant="secondary" size="sm" disabled={pending} loading={pending}>
-            {pending ? chatCopy.sending : chatCopy.send}
-          </Button>
-        </div>
-        <p className="px-1 text-caption text-text-dim">{chatCopy.attachHint}</p>
-      </form>
+          <Textarea
+            id="chat-body"
+            value={body}
+            onChange={(event) => {
+              clientMessageId.current = null;
+              setBody(event.target.value);
+            }}
+            rows={2}
+            maxLength={MAX_MESSAGE_LENGTH}
+            placeholder={chatCopy.placeholder}
+            disabled={pending}
+            className="min-h-11 resize-none"
+          />
+          {drafts.length > 0 && (
+            <ul className="flex flex-wrap gap-2">
+              {drafts.map((draft) => (
+                <li
+                  key={draft.key}
+                  className="flex max-w-full items-center gap-1 rounded-full bg-surface-high py-1 pr-1 pl-3 text-footnote text-text"
+                >
+                  <span className="truncate">{draft.file.name}</span>
+                  <button
+                    type="button"
+                    className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-text-dim hover:text-text"
+                    aria-label={chatCopy.removeAttachment(draft.file.name)}
+                    disabled={pending}
+                    onClick={() => {
+                      clientMessageId.current = null;
+                      setDrafts(drafts.filter((d) => d.key !== draft.key));
+                    }}
+                  >
+                    <X aria-hidden className="size-3.5" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-3 text-subhead font-semibold text-text-dim transition-colors hover:bg-surface-high hover:text-text has-focus-visible:ring-[3px] has-focus-visible:ring-ring/40">
+              <Paperclip aria-hidden className="size-4" />
+              {chatCopy.attach}
+              <input
+                type="file"
+                accept={ACCEPT}
+                multiple
+                className="sr-only"
+                disabled={pending}
+                onChange={(event) => {
+                  addFiles(event.target.files);
+                  event.target.value = '';
+                }}
+              />
+            </label>
+            <Button
+              type="submit"
+              variant="secondary"
+              size="sm"
+              disabled={pending}
+              loading={pending}
+            >
+              {pending ? chatCopy.sending : chatCopy.send}
+            </Button>
+          </div>
+          <p className="px-1 text-caption text-text-dim">{chatCopy.attachHint}</p>
+        </form>
+      )}
     </section>
   );
 }

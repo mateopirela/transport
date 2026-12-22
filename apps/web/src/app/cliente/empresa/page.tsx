@@ -32,7 +32,7 @@ export const metadata: Metadata = { title: c.title };
  * replaces the old, D10).
  */
 export default async function ShipperCompanyPage() {
-  const { supabase, companyId } = await shipperContext(paths.shipperCompany);
+  const { supabase, companyId } = await shipperContext(paths.shipperCompany, 'company.manage');
   const verification = await loadCompanyVerification(supabase, companyId);
   if (!verification) notFound();
   const progress = verification.owners[0]?.progress ?? [];

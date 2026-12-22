@@ -33,7 +33,7 @@ const TABS: { value: TripsView; label: string; href: string }[] = [
  * the route (the way into the trip), the carrier, the pickup and the status.
  */
 export default async function TripsPage({ searchParams }: PageProps<'/cliente/viajes'>) {
-  const { supabase, companyId } = await shipperContext(paths.shipperTrips);
+  const { supabase, companyId } = await shipperContext(paths.shipperTrips, 'trips.view');
   const params = await searchParams;
   const view = parseTripsView(params.vista);
   const page = parsePage(params.p);

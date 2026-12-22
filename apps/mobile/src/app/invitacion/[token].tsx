@@ -95,11 +95,12 @@ export default function InvitationScreen() {
       </Screen>
     );
   }
-  // An employee of Logística, and a client or a carrier invited by Logística, join on the web
-  // (the app does not run Logística, and a company registers there).
+  // An employee of Logística or of a client, and a company invited by Logística, join on the web
+  // (the app runs neither Logística nor the client, and a company registers there).
   if (!preview) return <InvalidInvitation />;
   if (
     preview.kind === 'logistics_employee' ||
+    preview.kind === 'client_employee' ||
     preview.kind === 'client_company' ||
     preview.kind === 'carrier_company'
   ) {
@@ -122,6 +123,7 @@ function subtitleFor(preview: Preview): string {
     case 'operator_access_reset':
       return copy.resetSubtitle(preview.company_legal_name);
     case 'logistics_employee':
+    case 'client_employee':
     case 'client_company':
     case 'carrier_company':
       return '';

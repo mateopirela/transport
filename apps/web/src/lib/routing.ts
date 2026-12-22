@@ -50,6 +50,10 @@ export const paths = {
   shipperCompany: '/cliente/empresa',
   /** Cartera (I3): what the shipper owes Fulmis for each trip. */
   shipperPortfolio: '/cliente/cartera',
+  /** Equipo (N8): the employees of a client and what each one may do. */
+  shipperTeam: '/cliente/equipo',
+  /** An employee whose client company deactivated their account (N8). */
+  disabledAccess: '/acceso-desactivado',
   carrier: '/transportista',
   carrierLoads: '/transportista/cargas',
   carrierNegotiations: '/transportista/negociaciones',
@@ -131,6 +135,9 @@ export const negotiationPath = (loadId: string, negotiationId: string) =>
 
 /** Shipper trip tracking (B15). */
 export const tripPath = (tripId: string) => `/cliente/viajes/${tripId}`;
+
+/** Equipo (N8): the permissions and the access of one employee of the client. */
+export const shipperTeamMemberPath = (userId: string) => `${paths.shipperTeam}/${userId}`;
 
 /** Logística (W3, D39-E1): the prices of a brokered load, its offers and its trip. */
 export const logisticsLoadPath = (loadId: string) => `${LOGISTICS_PATH}/cargas/${loadId}`;
@@ -234,6 +241,8 @@ export const adminDocumentFilePath = (documentId: string) =>
 export type Viewer = {
   role: UserRole;
   company: { status: VerificationStatus } | null;
+  /** An account of a client (N8): false `active` once its company deactivated it. */
+  client?: { active: boolean } | null;
   /**
    * False when the account has not accepted the current version of the
    * terms (TERMS_VERSION, I1): every screen sends it to /aceptar-terminos
@@ -285,6 +294,7 @@ const HOME_ONLY = [
   paths.logistics,
   paths.review,
   paths.completeCompany,
+  paths.disabledAccess,
   paths.mobileOnly,
 ] as const;
 
@@ -338,6 +348,9 @@ export function homeFor(viewer: NonNullable<Viewer>): string {
       // one sees is Postgres' (is_logistics, has_logistics_permission).
       return needsSecondFactor(viewer) ? paths.secondFactor : paths.logistics;
     case 'shipper':
+      // N8: Postgres hides the company from a deactivated employee, so this
+      // goes before the registration, which is for a client without a company.
+      if (viewer.client?.active === false) return paths.disabledAccess;
       if (!viewer.company) return paths.completeCompany;
       return viewer.company.status === 'approved' ? paths.shipper : paths.review;
     case 'manager':

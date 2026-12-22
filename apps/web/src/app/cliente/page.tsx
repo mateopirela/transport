@@ -1,5 +1,6 @@
 import {
   clientHomeCopy,
+  clientTeamCopy,
   formatMoney,
   freightCopy,
   loadsCopy,
@@ -22,11 +23,11 @@ import { Money } from '@/components/ui/money';
 import { PageHeader } from '@/components/ui/page-header';
 import { Pill } from '@/components/ui/pill';
 import { Steps } from '@/components/ui/steps';
+import { attentionOf } from '@/lib/client/attention';
 import { ATTENTION_SHOWN, loadClientDashboard } from '@/lib/client/dashboard';
 import { tripProgress } from '@/lib/client/trip-progress';
 import { shipperContext } from '@/lib/loads/queries';
 import { paths, tripPath } from '@/lib/routing';
-import { requireAccess } from '@/lib/session';
 
 const c = clientHomeCopy;
 
@@ -39,11 +40,26 @@ export const metadata: Metadata = { title: shellCopy.shipperHome.title };
  * filled primary is "Nueva carga", in the header.
  */
 export default async function ShipperHomePage() {
-  const viewer = await requireAccess(paths.shipper);
-  const { supabase, companyId } = await shipperContext(paths.shipper);
+  const { supabase, companyId, viewer, can } = await shipperContext(paths.shipper);
+  const seesLoads = can('loads.view');
+  const seesTrips = can('trips.view');
+  const seesPayments = can('payments.view');
+  if (!seesLoads && !seesTrips && !seesPayments) {
+    // N8: an employee without a permission that has a panel here.
+    const n = clientTeamCopy.noPermissions;
+    return (
+      <>
+        <PageHeader title={c.title} description={viewer.company?.legalName} />
+        {!can('company.manage', 'team.manage') && (
+          <Empty title={n.title} description={n.description} />
+        )}
+      </>
+    );
+  }
   const data = await loadClientDashboard(supabase, companyId);
   const { kpis, totals, currentTrip } = data;
-  const attention = data.attention.slice(0, ATTENTION_SHOWN);
+  const waiting = attentionOf(data.attention, can);
+  const attention = waiting.slice(0, ATTENTION_SHOWN);
 
   return (
     <>
@@ -51,144 +67,158 @@ export default async function ShipperHomePage() {
         title={c.title}
         description={viewer.company?.legalName}
         action={
-          <Link href={paths.newLoad} className={buttonVariants()}>
-            {loadsCopy.home.cta}
-          </Link>
+          can('loads.send') && (
+            <Link href={paths.newLoad} className={buttonVariants()}>
+              {loadsCopy.home.cta}
+            </Link>
+          )
         }
       />
 
       <KpiGrid aria-label={c.summary} className="mb-8">
-        {/* The carriers' offers are the client's only on a load published
+        {seesLoads && (
+          <>
+            {/* The carriers' offers are the client's only on a load published
             directly before N4; otherwise, its quotes. */}
-        {kpis.offers > 0 ? (
+            {kpis.offers > 0 ? (
+              <KpiTile
+                label={c.kpis.offers}
+                value={kpis.offers}
+                hint={c.kpis.offersHint(kpis.offerLoads)}
+                href={`${paths.shipperLoads}?estado=searching`}
+                attention
+              />
+            ) : (
+              <KpiTile
+                label={waveWWebCopy.clientLoads.quotesKpi}
+                value={kpis.quotes}
+                hint={waveWWebCopy.clientLoads.quotesHint(kpis.toQuote)}
+                href={`${paths.shipperLoads}?estado=quoted`}
+                attention={kpis.quotes > 0}
+              />
+            )}
+            <KpiTile
+              label={c.kpis.searching}
+              value={kpis.searching}
+              hint={c.kpis.searchingHint(kpis.searching)}
+              href={`${paths.shipperLoads}?estado=searching`}
+            />
+          </>
+        )}
+        {seesTrips && (
           <KpiTile
-            label={c.kpis.offers}
-            value={kpis.offers}
-            hint={c.kpis.offersHint(kpis.offerLoads)}
-            href={`${paths.shipperLoads}?estado=searching`}
-            attention
-          />
-        ) : (
-          <KpiTile
-            label={waveWWebCopy.clientLoads.quotesKpi}
-            value={kpis.quotes}
-            hint={waveWWebCopy.clientLoads.quotesHint(kpis.toQuote)}
-            href={`${paths.shipperLoads}?estado=quoted`}
-            attention={kpis.quotes > 0}
+            label={c.kpis.trips}
+            value={kpis.trips}
+            hint={c.kpis.tripsHint(kpis.toConfirm)}
+            href={paths.shipperTrips}
           />
         )}
-        <KpiTile
-          label={c.kpis.searching}
-          value={kpis.searching}
-          hint={c.kpis.searchingHint(kpis.searching)}
-          href={`${paths.shipperLoads}?estado=searching`}
-        />
-        <KpiTile
-          label={c.kpis.trips}
-          value={kpis.trips}
-          hint={c.kpis.tripsHint(kpis.toConfirm)}
-          href={paths.shipperTrips}
-        />
-        <KpiTile
-          label={c.kpis.balance}
-          value={formatMoney(totals.balanceCents)}
-          hint={
-            totals.overdueCents > 0
-              ? c.kpis.balanceOverdue(formatMoney(totals.overdueCents))
-              : c.kpis.balanceClear
-          }
-          href={paths.shipperPortfolio}
-        />
+        {seesPayments && (
+          <KpiTile
+            label={c.kpis.balance}
+            value={formatMoney(totals.balanceCents)}
+            hint={
+              totals.overdueCents > 0
+                ? c.kpis.balanceOverdue(formatMoney(totals.overdueCents))
+                : c.kpis.balanceClear
+            }
+            href={paths.shipperPortfolio}
+          />
+        )}
       </KpiGrid>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start">
         <div className="min-w-0 space-y-6">
           <Panel
             title={c.attention.title}
-            count={
-              data.attention.length > 0 && <Pill tone="attention">{data.attention.length}</Pill>
-            }
+            count={waiting.length > 0 && <Pill tone="attention">{waiting.length}</Pill>}
           >
-            <ShipperAttention items={attention} hidden={data.attention.length - attention.length} />
+            <ShipperAttention items={attention} hidden={waiting.length - attention.length} />
           </Panel>
 
-          <Panel
-            title={c.activeLoads.title}
-            action={
-              data.activeLoadsTotal > 0 && (
-                <Link href={paths.shipperLoads} className={panelLink}>
-                  {c.activeLoads.seeAll}
-                </Link>
-              )
-            }
-          >
-            {data.activeLoads.length === 0 ? (
-              <Empty
-                variant="plain"
-                title={c.activeLoads.empty}
-                description={waveWWebCopy.clientLoads.activeHelp}
-                className="py-10"
-              />
-            ) : (
-              <LoadsTable
-                rows={data.activeLoads}
-                className="border-0 max-sm:px-4 max-sm:pt-4 max-sm:pb-4"
-              />
-            )}
-          </Panel>
+          {seesLoads && (
+            <Panel
+              title={c.activeLoads.title}
+              action={
+                data.activeLoadsTotal > 0 && (
+                  <Link href={paths.shipperLoads} className={panelLink}>
+                    {c.activeLoads.seeAll}
+                  </Link>
+                )
+              }
+            >
+              {data.activeLoads.length === 0 ? (
+                <Empty
+                  variant="plain"
+                  title={c.activeLoads.empty}
+                  description={waveWWebCopy.clientLoads.activeHelp}
+                  className="py-10"
+                />
+              ) : (
+                <LoadsTable
+                  rows={data.activeLoads}
+                  className="border-0 max-sm:px-4 max-sm:pt-4 max-sm:pb-4"
+                />
+              )}
+            </Panel>
+          )}
         </div>
 
         <div className="min-w-0 space-y-6">
-          <Panel
-            title={c.currentTrip.title}
-            action={
-              <Link
-                href={currentTrip ? tripPath(currentTrip.id) : paths.shipperTrips}
-                className={panelLink}
-              >
-                {currentTrip ? c.currentTrip.open : c.currentTrip.seeAll}
-              </Link>
-            }
-          >
-            {currentTrip ? (
-              <div className="space-y-5 px-5 py-4">
-                <div className="space-y-2">
-                  <ClientTripBadge status={currentTrip.status} />
-                  <p className="text-title3 text-text">{currentTrip.route}</p>
-                  {currentTrip.carrierName && (
-                    <p className="text-footnote text-text-dim">{currentTrip.carrierName}</p>
-                  )}
+          {seesTrips && (
+            <Panel
+              title={c.currentTrip.title}
+              action={
+                <Link
+                  href={currentTrip ? tripPath(currentTrip.id) : paths.shipperTrips}
+                  className={panelLink}
+                >
+                  {currentTrip ? c.currentTrip.open : c.currentTrip.seeAll}
+                </Link>
+              }
+            >
+              {currentTrip ? (
+                <div className="space-y-5 px-5 py-4">
+                  <div className="space-y-2">
+                    <ClientTripBadge status={currentTrip.status} />
+                    <p className="text-title3 text-text">{currentTrip.route}</p>
+                    {currentTrip.carrierName && (
+                      <p className="text-footnote text-text-dim">{currentTrip.carrierName}</p>
+                    )}
+                  </div>
+                  <Steps label={tripProgressCopy.label} steps={tripProgress(currentTrip.status)} />
                 </div>
-                <Steps label={tripProgressCopy.label} steps={tripProgress(currentTrip.status)} />
-              </div>
-            ) : (
-              <Empty
-                variant="plain"
-                title={c.currentTrip.none}
-                description={waveWWebCopy.clientLoads.tripsHelp}
-                className="py-10"
-              />
-            )}
-          </Panel>
+              ) : (
+                <Empty
+                  variant="plain"
+                  title={c.currentTrip.none}
+                  description={waveWWebCopy.clientLoads.tripsHelp}
+                  className="py-10"
+                />
+              )}
+            </Panel>
+          )}
 
-          <Panel
-            title={c.portfolio.title}
-            action={
-              <Link href={paths.shipperPortfolio} className={panelLink}>
-                {c.portfolio.open}
-              </Link>
-            }
-          >
-            <ValueRow label={freightCopy.portfolio.overdue}>
-              <Money
-                cents={totals.overdueCents}
-                className={totals.overdueCents > 0 ? 'text-red-text' : undefined}
-              />
-            </ValueRow>
-            <ValueRow label={freightCopy.portfolio.upcoming}>
-              <Money cents={totals.upcomingCents} />
-            </ValueRow>
-          </Panel>
+          {seesPayments && (
+            <Panel
+              title={c.portfolio.title}
+              action={
+                <Link href={paths.shipperPortfolio} className={panelLink}>
+                  {c.portfolio.open}
+                </Link>
+              }
+            >
+              <ValueRow label={freightCopy.portfolio.overdue}>
+                <Money
+                  cents={totals.overdueCents}
+                  className={totals.overdueCents > 0 ? 'text-red-text' : undefined}
+                />
+              </ValueRow>
+              <ValueRow label={freightCopy.portfolio.upcoming}>
+                <Money cents={totals.upcomingCents} />
+              </ValueRow>
+            </Panel>
+          )}
         </div>
       </div>
     </>

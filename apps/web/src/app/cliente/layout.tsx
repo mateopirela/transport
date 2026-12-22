@@ -1,12 +1,15 @@
 import {
+  clientCan,
+  clientTeamCopy,
   clientTripsCopy,
   freightCopy,
   loadsCopy,
   notificationsInboxCopy,
   shellCopy,
   shipperCompanyCopy,
+  type ClientPermission,
 } from '@transport/shared';
-import { Bell, Building2, House, Package, Plus, Truck, Wallet } from 'lucide-react';
+import { Bell, Building2, House, Package, Plus, Truck, Users, Wallet } from 'lucide-react';
 
 import { AppShell, type ShellNavGroup, type ShellNavItem } from '@/components/app-shell';
 import { NotificationBadge } from '@/components/notifications/notification-badge';
@@ -21,26 +24,48 @@ const PUBLISH: ShellNavItem = {
   icon: <Plus aria-hidden />,
 };
 
-/** Shipper area: only shippers whose company is approved. */
+/** Shipper area: only shippers whose company is approved, with the sections each one may open (N8). */
 export default async function ShipperLayout({ children }: { children: React.ReactNode }) {
   const viewer = await requireAccess(paths.shipper);
   const unread = await unreadNotificationCount(viewer.userId);
+  const can = (perm: ClientPermission) => clientCan(viewer.client, perm);
   const groups: ShellNavGroup[] = [
     {
       items: [
         { href: paths.shipper, label: loadsCopy.nav.home, icon: <House aria-hidden /> },
-        { href: paths.shipperLoads, label: loadsCopy.nav.loads, icon: <Package aria-hidden /> },
-        { href: paths.shipperTrips, label: clientTripsCopy.nav, icon: <Truck aria-hidden /> },
-        {
-          href: paths.shipperPortfolio,
-          label: freightCopy.portfolio.title,
-          icon: <Wallet aria-hidden />,
-        },
-        {
-          href: paths.shipperCompany,
-          label: shipperCompanyCopy.nav,
-          icon: <Building2 aria-hidden />,
-        },
+        ...(can('loads.view')
+          ? [
+              {
+                href: paths.shipperLoads,
+                label: loadsCopy.nav.loads,
+                icon: <Package aria-hidden />,
+              },
+            ]
+          : []),
+        ...(can('trips.view')
+          ? [{ href: paths.shipperTrips, label: clientTripsCopy.nav, icon: <Truck aria-hidden /> }]
+          : []),
+        ...(can('payments.view')
+          ? [
+              {
+                href: paths.shipperPortfolio,
+                label: freightCopy.portfolio.title,
+                icon: <Wallet aria-hidden />,
+              },
+            ]
+          : []),
+        ...(can('company.manage')
+          ? [
+              {
+                href: paths.shipperCompany,
+                label: shipperCompanyCopy.nav,
+                icon: <Building2 aria-hidden />,
+              },
+            ]
+          : []),
+        ...(can('team.manage')
+          ? [{ href: paths.shipperTeam, label: clientTeamCopy.nav, icon: <Users aria-hidden /> }]
+          : []),
         {
           href: paths.shipperNotifications,
           label: notificationsInboxCopy.nav,
@@ -51,7 +76,12 @@ export default async function ShipperLayout({ children }: { children: React.Reac
     },
   ];
   return (
-    <AppShell area={shellCopy.shipperArea} groups={groups} cta={PUBLISH} viewer={viewer}>
+    <AppShell
+      area={shellCopy.shipperArea}
+      groups={groups}
+      cta={can('loads.send') ? PUBLISH : undefined}
+      viewer={viewer}
+    >
       {children}
     </AppShell>
   );

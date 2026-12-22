@@ -1,26 +1,39 @@
 import 'server-only';
 
 import {
+  clientCan,
   roadDistanceFactor,
   uuidField,
   type BrokeredQuoteStatus,
   type ClientLoadState,
+  type ClientPermission,
   type Tables,
   type TripStatus,
 } from '@transport/shared';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 
+import { paths } from '../routing';
 import { requireAccess } from '../session';
 import { createClient } from '../supabase/server';
 import type { Supabase } from '../viewer';
 import { CLIENT_STATE_ROWS } from './status';
 
-/** The signed-in shipper's client and company for a loads screen (access checked). */
-export async function shipperContext(pathname: string) {
+/**
+ * The signed-in shipper's client and company for a screen of /cliente (access
+ * checked). With `perms`, an employee without any of them goes to the start
+ * page (N8); the data is Postgres' either way.
+ */
+export async function shipperContext(pathname: string, ...perms: ClientPermission[]) {
   const viewer = await requireAccess(pathname);
+  if (perms.length > 0 && !clientCan(viewer.client, ...perms)) redirect(paths.shipper);
   const supabase = await createClient();
   if (!supabase || !viewer.company) notFound();
-  return { supabase, companyId: viewer.company.id };
+  return {
+    supabase,
+    viewer,
+    companyId: viewer.company.id,
+    can: (...asked: ClientPermission[]) => clientCan(viewer.client, ...asked),
+  };
 }
 
 /** ROAD_DISTANCE_FACTOR for the distance estimate (server env, with a default). */

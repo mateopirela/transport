@@ -2,6 +2,7 @@
 
 import {
   authCopy,
+  clientTeamCopy,
   COMPANY_REGISTRATION_KINDS,
   firstSignUpStepWithError,
   fiscalFieldsFor,
@@ -41,12 +42,14 @@ import {
   completeCompany,
   joinCompany,
   acceptCompanyInvitation,
+  joinClientTeam,
   joinLogisticsTeam,
   openInvitation,
   requestPasswordReset,
   signIn,
   signUp,
   signUpCoordinator,
+  signUpClientEmployee,
   signUpLogisticsEmployee,
   updatePassword,
 } from '@/lib/auth/actions';
@@ -926,6 +929,47 @@ export function JoinTeamForm({ token }: { token: string }) {
   const c = logisticsCopy.employeeInvitation;
   return (
     <ActionForm action={joinLogisticsTeam} submit={c.join} pending={c.joinPending}>
+      {() => <input type="hidden" name="token" value={token} />}
+    </ActionForm>
+  );
+}
+
+/** /invitacion/[token] (N8): an employee of a client types an email and a password. */
+export function ClientEmployeeSignUpForm({ token }: { token: string }) {
+  const c = clientTeamCopy.landing;
+  return (
+    <ActionForm action={signUpClientEmployee} submit={c.submit} pending={c.pending}>
+      {(state) => (
+        <>
+          <input type="hidden" name="token" value={token} />
+          <Field name="email" type="email" autoComplete="email" label={f.email} state={state} />
+          <Field
+            name="password"
+            type="password"
+            autoComplete="new-password"
+            label={f.password}
+            hint={f.passwordHint}
+            state={state}
+          />
+          <Field
+            name="passwordConfirmation"
+            type="password"
+            autoComplete="new-password"
+            label={f.passwordConfirmation}
+            state={state}
+          />
+          <TermsCheckbox state={state} />
+        </>
+      )}
+    </ActionForm>
+  );
+}
+
+/** /invitacion/[token] (N8): the signed-in account joins the company that invited it. */
+export function JoinClientTeamForm({ token }: { token: string }) {
+  const c = clientTeamCopy.landing;
+  return (
+    <ActionForm action={joinClientTeam} submit={c.join} pending={c.joinPending}>
       {() => <input type="hidden" name="token" value={token} />}
     </ActionForm>
   );

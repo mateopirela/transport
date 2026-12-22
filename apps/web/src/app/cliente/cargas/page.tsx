@@ -29,7 +29,7 @@ export const metadata: Metadata = { title: c.title };
  * the one primary, in the header.
  */
 export default async function LoadsPage({ searchParams }: PageProps<'/cliente/cargas'>) {
-  const { supabase, companyId } = await shipperContext(paths.shipperLoads);
+  const { supabase, companyId, can } = await shipperContext(paths.shipperLoads, 'loads.view');
   const params = await searchParams;
   const state = parseStateFilter(params.estado);
   const page = parsePage(params.p);
@@ -51,9 +51,11 @@ export default async function LoadsPage({ searchParams }: PageProps<'/cliente/ca
         title={c.title}
         description={c.description}
         action={
-          <Link href={paths.newLoad} className={buttonVariants()}>
-            {c.newLoad}
-          </Link>
+          can('loads.send') && (
+            <Link href={paths.newLoad} className={buttonVariants()}>
+              {c.newLoad}
+            </Link>
+          )
         }
       />
 

@@ -49,7 +49,10 @@ export default async function NegotiationPage({
   params,
 }: PageProps<'/cliente/cargas/[id]/negociaciones/[negotiationId]'>) {
   const { id, negotiationId } = await params;
-  const { supabase, companyId } = await shipperContext(negotiationPath(id, negotiationId));
+  const { supabase, companyId, can } = await shipperContext(
+    negotiationPath(id, negotiationId),
+    'loads.view',
+  );
   const found = await getCompanyLoad(supabase, companyId, id);
   // A load sent to the platform (I6) is negotiated by Transport, not the client.
   if (!found || found.brokered || found.proposed_price_cents === null) notFound();
@@ -94,7 +97,7 @@ export default async function NegotiationPage({
                 {c.proposedPrice(formatMoney(load.proposed_price_cents))}
               </p>
             </RailSection>
-            {row.state === 'respond' && (
+            {can('quotes.respond') && row.state === 'respond' && (
               <RailSection>
                 <OfferResponse
                   offerId={row.latest.id}
@@ -131,6 +134,7 @@ export default async function NegotiationPage({
               ownCompanyUserIds={chat.ownCompanyUserIds}
               initialMessages={chat.messages}
               initialReads={chat.reads}
+              readOnly={!can('quotes.respond')}
             />
           )}
         </PageSection>

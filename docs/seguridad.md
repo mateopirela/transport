@@ -767,6 +767,8 @@ Migraciones `20270105000000_coverage_confirmation_kind.sql` y `20270105000100_cl
 
 - **El administrador de la plataforma** no recibe las notas por ninguna de estas funciones.
 - **La salida.** `record_trip_event` pide la confirmación en el mismo punto en que ya pedía la póliza (I1). Vale para el documento que se revisó: si se reemplaza, deja de valer. `confirm_trip_coverage` recibe el documento que la persona tenía en pantalla y rechaza (`55000`) si ya no es el vigente.
+- **Salida sin señal.** Como la póliza (I1), la confirmación se evalúa a la hora que registró el operador y no a la de sincronización. Si el cliente cambia la póliza después de esa hora, cuenta la confirmación de la anterior.
+- **Bitácora.** La confirmación guarda el valor declarado con el que se revisó, y el administrador lo puede leer en `audit_log`. Las notas no se auditan.
 - **La póliza anual del cliente** es un documento de la empresa. Quien tiene `trips.coverage` la abre con `logistics_document_file`, que queda en la bitácora, y solo mientras un viaje que cubre esté pendiente de salir.
 - **Dinero.** Los importes son enteros en centavos con tope y se validan en el servidor. Las casetas van dentro del precio y no se suman en ningún cálculo.
 - **Avisos.** `coverage_confirmation_pending` va al principal y a quien tiene `trips.coverage`, con la ruta y el viaje. No cita montos, requisitos ni notas.

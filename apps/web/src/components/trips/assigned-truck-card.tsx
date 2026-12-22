@@ -14,20 +14,26 @@ import { Group } from '@/components/ui/group';
  * The truck assigned to the client's trip (N5): type, size, plates, carrier,
  * operator, camera and GPS (client_assigned_truck). What the carrier did not
  * record says so, and camera and GPS say whose word they are. Without a truck
- * it says that there is none yet.
+ * it says that there is none yet, under the carrier that took the trip.
  */
 export function AssignedTruckCard({
   truck,
-  carrierStatus = null,
+  carrier = null,
   cancelled = false,
 }: {
   truck: AssignedTruck | null;
-  carrierStatus?: VerificationStatus | null;
+  /** The carrier of the trip and its verification, known before there is a truck. */
+  carrier?: { name: string; status: VerificationStatus } | null;
   cancelled?: boolean;
 }) {
   if (!truck) {
     return (
       <Group label={c.title} data-testid="assigned-truck">
+        {carrier && (
+          <ValueRow label={c.carrier}>
+            <CarrierValue name={carrier.name} status={carrier.status} />
+          </ValueRow>
+        )}
         <Empty
           variant="plain"
           title={cancelled ? c.noneCancelled : c.none}
@@ -48,16 +54,22 @@ export function AssignedTruckCard({
         <ValueRow key={key} label={label}>
           {value === null ? (
             <span className="font-normal text-text-dim">{c.missing}</span>
-          ) : key === 'carrier' && carrierStatus ? (
-            <span className="inline-flex flex-wrap items-center justify-end gap-2">
-              {value}
-              <VerificationBadge status={carrierStatus} />
-            </span>
+          ) : key === 'carrier' && carrier ? (
+            <CarrierValue name={value} status={carrier.status} />
           ) : (
             value
           )}
         </ValueRow>
       ))}
     </Group>
+  );
+}
+
+function CarrierValue({ name, status }: { name: string; status: VerificationStatus }) {
+  return (
+    <span className="inline-flex flex-wrap items-center justify-end gap-2">
+      {name}
+      <VerificationBadge status={status} />
+    </span>
   );
 }

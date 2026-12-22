@@ -200,7 +200,7 @@ export default async function TripPage({ params }: PageProps<'/cliente/viajes/[i
       >
         <AssignedTruckCard
           truck={truck}
-          carrierStatus={parties?.carrierStatus}
+          carrier={parties && { name: parties.carrierName, status: parties.carrierStatus }}
           cancelled={trip.status === 'cancelled'}
         />
         {endEstimate && endEstimate.source !== 'finished' && (

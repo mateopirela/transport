@@ -2,10 +2,15 @@
 // (instant feedback) and the server action (authoritative) validate the same
 // way, and it can be unit-tested.
 import {
-  brokeredCopy,
+  configurationsFor,
   loadFormSchema,
+  loadTruck,
+  loadUnitAnswers,
   mexicoCityDateTime,
   mexicoCityParts,
+  OTHER_LENGTH,
+  ANY_AXLES,
+  BODY_LENGTHS_FT,
   parsePesosToCents,
   toCents,
   type LoadFormInput,
@@ -38,6 +43,12 @@ function toNumber(value: string | undefined): number | undefined {
   return text ? Number(text) : undefined;
 }
 
+/** Pesos typed by a person → cents; empty → undefined, garbage → NaN ("monto no válido"). */
+function toAmount(value: string | undefined): number | undefined {
+  if (!value?.trim()) return undefined;
+  return parsePesosToCents(value) ?? Number.NaN;
+}
+
 function toPlace(entries: Record<string, string>, key: PlaceKey) {
   const get = (field: string) => entries[`${key}.${field}`];
   // Nothing picked: the schema reports "selecciona una ubicación".
@@ -60,7 +71,7 @@ export function toLoadInput(
   entries: Record<string, string>,
   specialRequirements: readonly string[],
 ): Record<keyof LoadFormInput, unknown> {
-  const price = entries.price ? parsePesosToCents(entries.price) : undefined;
+  const truck = loadTruck(entries.truck);
   return {
     origin: toPlace(entries, 'origin'),
     destination: toPlace(entries, 'destination'),
@@ -76,13 +87,33 @@ export function toLoadInput(
     description: entries.description,
     weightKg: toNumber(entries.weightKg),
     volumeM3: toNumber(entries.volumeM3),
-    unitType: entries.unitType,
+    truckType: truck?.truckType,
+    doubleTrailer: truck?.doubleTrailer,
+    bodyType: entries.bodyType,
+    bodyLengthFt: toNumber(
+      entries.bodyLength === OTHER_LENGTH ? entries.bodyLengthOther : entries.bodyLength,
+    ),
+    axleConfiguration: entries.axleConfiguration,
+    loadingMinutes: toNumber(entries.loadingMinutes),
+    unloadingMinutes: toNumber(entries.unloadingMinutes),
     specialRequirements: [...specialRequirements],
-    // A price that does not parse is NaN, so it reports "monto no válido".
-    proposedPriceCents: price === null ? Number.NaN : price,
-    notes: entries.notes,
+    requirementsText: entries.requirementsText,
+    proposedPriceCents: toAmount(entries.price),
+    tollsCents: toAmount(entries.tolls),
+    declaredValueCents: toAmount(entries.declaredValue),
+    insuranceRequirements: entries.insuranceRequirements,
+    managerNotes: entries.managerNotes,
   };
 }
+
+/** The schema keys whose field has another name. */
+const FIELD_OF_KEY: Record<string, string> = {
+  proposedPriceCents: 'price',
+  tollsCents: 'tolls',
+  declaredValueCents: 'declaredValue',
+  truckType: 'truck',
+  bodyLengthFt: 'bodyLength',
+};
 
 /** The form field that shows the error of a schema path. */
 export function fieldForPath(path: readonly PropertyKey[]): string {
@@ -90,8 +121,7 @@ export function fieldForPath(path: readonly PropertyKey[]): string {
   if (head === 'pickupWindow' || head === 'deliveryWindow') {
     return WINDOW_FIELDS[head][sub === 'end' ? 1 : 0];
   }
-  if (head === 'proposedPriceCents') return 'price';
-  return head ?? '';
+  return (head && FIELD_OF_KEY[head]) ?? head ?? '';
 }
 
 export type ParsedLoadForm =
@@ -123,31 +153,17 @@ export type ParsedBrokeredLoadForm =
   | { success: false; state: FormState };
 
 /**
- * A load sent to the platform (I6): the same fields, except that the price is
- * the client's optional target ("Por cotizar" when empty). The RPC ignores
- * the load's price (Transport sets the carriers' rate), so an empty target
- * only stands in for it to validate the rest.
+ * A load sent to the platform (I6): its price is the client's target, or null
+ * ("Por cotizar") when empty. The RPC takes it apart from the load, whose own
+ * price is the carriers' rate and Logística's to set.
  */
 export function parseBrokeredLoadForm(
   entries: Record<string, string>,
   specialRequirements: readonly string[],
 ): ParsedBrokeredLoadForm {
-  const target = entries.price?.trim() ?? '';
-  const parsed = parseLoadForm(
-    { ...entries, price: target === '' ? '1' : target },
-    specialRequirements,
-  );
-  if (!parsed.success) {
-    return {
-      success: false,
-      state: { ...parsed.state, values: { ...parsed.state.values, price: entries.price ?? '' } },
-    };
-  }
-  return {
-    success: true,
-    data: parsed.data,
-    targetPriceCents: target === '' ? null : parsed.data.proposedPriceCents,
-  };
+  const parsed = parseLoadForm(entries, specialRequirements);
+  if (!parsed.success) return parsed;
+  return { ...parsed, targetPriceCents: parsed.data.proposedPriceCents ?? null };
 }
 
 /** The submit buttons of a new load (the form's `intent`). */
@@ -161,25 +177,6 @@ export const SEND_INTENT = 'send';
  */
 export function newLoadIntent(intent: string | null | undefined): 'draft' | 'send' {
   return intent === DRAFT_INTENT ? DRAFT_INTENT : SEND_INTENT;
-}
-
-/**
- * A draft of a load that will go to the platform (W2, D39-E1): a stored load
- * needs a price, so an empty target says how to go on without one.
- */
-export function parseDraftForPlatform(
-  entries: Record<string, string>,
-  specialRequirements: readonly string[],
-): ParsedLoadForm {
-  const parsed = parseLoadForm(entries, specialRequirements);
-  if (parsed.success || (entries.price?.trim() ?? '') !== '') return parsed;
-  return {
-    success: false,
-    state: {
-      ...parsed.state,
-      fieldErrors: { ...parsed.state.fieldErrors, price: brokeredCopy.shipper.draftPrice },
-    },
-  };
 }
 
 /** Cents → the text a person would type: 1250050 → "12500.50". */
@@ -201,11 +198,45 @@ export function toLocalInput(timestamp: string): string {
   return `${date}T${time}`;
 }
 
-/** The columns of a load the edit form fills (its price is null only for a brokered load, I6). */
+/** What the client wrote that not everyone who reads the load may see (N2, client_loads). */
+export interface LoadPrivateDetails {
+  requirements_text: string | null;
+  manager_notes: string | null;
+  tolls_cents: number | null;
+  declared_value_cents: number | null;
+  insurance_requirements: string | null;
+}
+
+/** The columns of a load the edit form fills (no price: a draft without one, or a load to quote). */
 type LoadRow = Omit<
   Tables<'loads'>,
   'proposed_price_cents' | 'origin_location' | 'destination_location'
-> & { proposed_price_cents: number | null };
+> & { proposed_price_cents: number | null } & LoadPrivateDetails;
+
+const amountText = (cents: number | null) => (cents === null ? '' : centsToPesosText(cents));
+
+/**
+ * The unit of the edit form. A load from before N2 fills only what it said;
+ * the length and the axles are asked before saving it.
+ */
+function unitValues(load: LoadRow) {
+  const { truck, body } = loadUnitAnswers(load);
+  const length = load.body_length_ft === null ? '' : String(load.body_length_ft);
+  const usual = length === '' || BODY_LENGTHS_FT.some((feet) => String(feet) === length);
+  return {
+    truck,
+    bodyType: body,
+    bodyLength: usual ? length : OTHER_LENGTH,
+    bodyLengthOther: usual ? '' : length,
+    axleConfiguration: load.axle_configuration ?? (load.truck_type === null ? '' : ANY_AXLES),
+  };
+}
+
+/** The axles on offer for a truck of the form (none until one is chosen). */
+export function axlesOfTruck(value: string) {
+  const truck = loadTruck(value);
+  return truck ? configurationsFor(truck.truckType, truck.doubleTrailer) : [];
+}
 
 /** A stored load → the form's initial values (edit screen). */
 export function loadToFormValues(load: LoadRow): Record<string, string> {
@@ -228,10 +259,16 @@ export function loadToFormValues(load: LoadRow): Record<string, string> {
     description: load.description,
     weightKg: String(load.weight_kg),
     volumeM3: load.volume_m3 === null ? '' : String(load.volume_m3),
-    unitType: load.unit_type,
+    ...unitValues(load),
+    loadingMinutes: load.loading_minutes === null ? '' : String(load.loading_minutes),
+    unloadingMinutes: load.unloading_minutes === null ? '' : String(load.unloading_minutes),
     specialRequirements: load.special_requirements.join(','),
-    price: load.proposed_price_cents === null ? '' : centsToPesosText(load.proposed_price_cents),
-    notes: load.notes ?? '',
+    requirementsText: load.requirements_text ?? '',
+    price: amountText(load.proposed_price_cents),
+    tolls: amountText(load.tolls_cents),
+    declaredValue: amountText(load.declared_value_cents),
+    insuranceRequirements: load.insurance_requirements ?? '',
+    managerNotes: load.manager_notes ?? '',
   };
 }
 

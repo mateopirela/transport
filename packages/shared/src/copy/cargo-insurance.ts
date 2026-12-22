@@ -22,6 +22,12 @@ export const cargoInsuranceCopy = {
     missing: 'Falta',
     not_required: 'No se pide',
   } satisfies Record<CargoInsuranceState['kind'], string>,
+  /** N2: Logística confirms that the policy covers the trip before it leaves. */
+  confirmation: {
+    pill: 'Por confirmar',
+    pending: 'Logística revisa la póliza. La unidad puede salir cuando confirme la cobertura.',
+    confirmed: (date: string) => `Logística confirmó la cobertura el ${date}`,
+  },
   blocks: 'Sin seguro, el viaje no puede salir.',
   warnsOnly: 'Lo que falta se avisa; no detiene la salida.',
   upload: 'Subir la póliza del viaje',

@@ -7,9 +7,9 @@ import {
   formatDateTime,
   formatMoney,
   loadsCopy,
+  loadUnitFacts,
   offersCopy,
   specialRequirementLabels,
-  unitTypeLabels,
   waveWWebCopy,
 } from '@transport/shared';
 import { ChevronLeft } from 'lucide-react';
@@ -113,6 +113,7 @@ export default async function LoadDetailPage({ params }: PageProps<'/cliente/car
 
   const optional = (value: string | null, format: (v: string) => string) =>
     value === null ? null : format(value);
+  const money = (cents: number | null) => (cents === null ? null : formatMoney(cents));
   // Label and value; rows without a value are left out. The price and the
   // windows live in the rail.
   const rows: [string, string | null][] = [
@@ -120,21 +121,26 @@ export default async function LoadDetailPage({ params }: PageProps<'/cliente/car
     [c.cargo, load.description],
     [c.weight, c.weightValue(number.format(load.weight_kg))],
     [c.volume, load.volume_m3 === null ? null : c.volumeValue(number.format(load.volume_m3))],
-    [c.unitType, unitTypeLabels[load.unit_type]],
+    ...loadUnitFacts(load),
     [
       c.requirements,
       load.special_requirements.length === 0
         ? c.noRequirements
         : load.special_requirements.map((r) => specialRequirementLabels[r]).join(', '),
     ],
+    [c.requirementsText, load.requirements_text],
+    [c.declaredValue, money(load.declared_value_cents)],
+    [c.insuranceRequirements, load.insurance_requirements],
     ...(load.brokered
-      ? ([
-          [
-            b.targetLabel,
-            load.target_price_cents === null ? null : formatMoney(load.target_price_cents),
-          ],
-        ] satisfies [string, string | null][])
+      ? ([[b.targetLabel, money(load.target_price_cents)]] satisfies [string, string | null][])
       : []),
+    [
+      (load.brokered ? load.target_price_cents : load.proposed_price_cents) === null
+        ? c.tollsNoPrice
+        : c.tolls,
+      money(load.tolls_cents),
+    ],
+    [c.managerNotes, load.manager_notes],
     [c.notes, load.notes],
     [c.created, formatDateTime(load.created_at)],
     [waveWWebCopy.clientLoads.quotedAt, optional(load.quoted_at, formatDateTime)],
@@ -194,7 +200,7 @@ export default async function LoadDetailPage({ params }: PageProps<'/cliente/car
                 {clientTripsCopy.loadLink}
               </Link>
             )}
-            {can('loads.send') && actions.send && load.proposed_price_cents !== null && (
+            {can('loads.send') && actions.send && (
               <SendDraftButton loadId={load.id} targetPriceCents={load.proposed_price_cents} />
             )}
             {can('quotes.respond') && state === 'quoted' && load.proposed_price_cents !== null && (

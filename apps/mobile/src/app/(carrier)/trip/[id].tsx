@@ -29,6 +29,7 @@ import { AssignedRouteSection, RouteLegend } from '../../../components/assigned-
 import { KeyboardBottomBar } from '../../../components/keyboard-bar';
 import { ChatPanel } from '../../../components/chat-panel';
 import { DetailRow } from '../../../components/detail-row';
+import { ClientDetailsSection } from '../../../components/client-details-section';
 import { CargoInsuranceSection } from '../../../components/cargo-insurance-section';
 import { HelpCell } from '../../../components/help-cell';
 import { RecommendationCell } from '../../../components/load-card';
@@ -288,6 +289,8 @@ function TripBody({
           />
           <TripEndRow estimate={detail.endEstimate} />
         </Group>
+
+        <ClientDetailsSection details={detail.clientDetails} />
 
         {cancelled ? null : assignment.section}
         {trip.unitName && trip.operatorName ? (

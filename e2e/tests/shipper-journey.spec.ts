@@ -15,6 +15,7 @@ import {
 } from '@transport/shared';
 
 import {
+  confirmTripCoverage,
   assignTrip,
   acceptOffer,
   counterOffer,
@@ -29,6 +30,7 @@ import { hoursFromNow, testMoralRfc, toDateInput, toDateTimeLocal } from '../sup
 import { ids, places } from '../support/demo';
 import { waitForConfirmationPath } from '../support/mailpit';
 import {
+  fillLoadUnit,
   acceptTermsOnWeb,
   confirmDialog,
   sameAddressAsFiscal,
@@ -175,7 +177,13 @@ test('a new shipper signs up, gets verified, contracts a carrier and follows the
     await page.getByLabel(lf.cargoType).selectOption('perishable');
     await page.getByLabel(lf.description).fill('Fruta fresca en tarimas');
     await page.getByLabel(lf.weightKg).fill('15000');
-    await page.getByLabel(lf.unitType).selectOption('refrigerated');
+    await fillLoadUnit(page, {
+      truck: 'fifth_wheel',
+      body: 'refrigerated',
+      feet: 53,
+      axles: 'any',
+      declaredValue: '450000',
+    });
     await page.getByLabel(b.targetPrice).fill('38000');
     await page.getByRole('button', { name: b.submit }).click();
     await expect(page).toHaveURL(/\/cliente\/cargas\/[0-9a-f-]{36}$/u);
@@ -231,6 +239,7 @@ test('a new shipper signs up, gets verified, contracts a carrier and follows the
       operatorId: ids.raulOperator,
     });
     const raul = await signInAs('raul');
+    await confirmTripCoverage(trip.id);
     await recordTripEvent(raul, { tripId: trip.id, event: 'departed', at: places.monterrey });
   });
 

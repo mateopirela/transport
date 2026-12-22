@@ -7,11 +7,15 @@ import { z } from 'zod';
 import { formEntries, invalidForm, refillValues, type FormState } from '../forms';
 import { logisticsTripPath, paths } from '../routing';
 import { createClient } from '../supabase/server';
-import { cancelLogisticsTripErrorMessage, postTripMessageErrorMessage } from './trip-errors';
+import {
+  cancelLogisticsTripErrorMessage,
+  confirmCoverageErrorMessage,
+  postTripMessageErrorMessage,
+} from './trip-errors';
 
 // Server actions of the trips of Logística (L7). Each write is an RPC that
 // checks in Postgres who the caller is (the principal, or an employee with
-// `trips.cancel` / `trips.chats`): nothing here decides who may do what.
+// `trips.cancel`, `trips.chats` or `trips.coverage`): nothing here decides who may do what.
 
 const notConfigured: FormState = { error: authErrors.notConfigured };
 
@@ -76,4 +80,27 @@ export async function postTripMessageAction(
     return { error: postTripMessageErrorMessage(error), values: { body: parsed.data.body } };
   revalidatePath(logisticsTripPath(parsed.data.tripId));
   return { message: logisticsTripsCopy.chat.sent };
+}
+
+/**
+ * confirm_trip_coverage (N2): the policy that was on screen covers the trip.
+ * Postgres refuses it if the client uploaded another one meanwhile.
+ */
+export async function confirmTripCoverageAction(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const tripId = uuidField.safeParse(formData.get('tripId'));
+  const documentId = uuidField.safeParse(formData.get('documentId'));
+  if (!tripId.success || !documentId.success) {
+    return { error: logisticsTripsCopy.errors.tripNotFound };
+  }
+  const supabase = await createClient();
+  if (!supabase) return notConfigured;
+  const { error } = await supabase.rpc('confirm_trip_coverage', {
+    p_trip_id: tripId.data,
+    p_document_id: documentId.data,
+  });
+  revalidatePath(logisticsTripPath(tripId.data));
+  return error ? { error: confirmCoverageErrorMessage(error) } : {};
 }

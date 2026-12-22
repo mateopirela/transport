@@ -12,6 +12,7 @@ import {
 } from '@transport/shared';
 
 import {
+  confirmTripCoverage,
   addEvidencePhoto,
   assignTrip,
   counterOffer,
@@ -192,6 +193,7 @@ test('the journey: from the client who sends a load to the margin of the deliver
 
   await test.step('the operator loads and leaves; Logística sees the trip on the road with its photos', async () => {
     const trip = journey.tripId;
+    await confirmTripCoverage(trip);
     await recordTripEvent(raul, { tripId: trip, event: 'departed', at: places.monterrey });
     await recordTripEvent(raul, { tripId: trip, event: 'arrived_at_pickup', at: places.monterrey });
     await recordTripEvent(raul, { tripId: trip, event: 'loading_started', at: places.monterrey });

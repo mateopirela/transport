@@ -90,7 +90,12 @@ export function notificationWebPath(
   if (role === 'logistics' || role === 'logistics_employee') {
     // L7: a trip confirmed or an incident reported opens the trip.
     const logisticsTripId = uuid(data, 'tripId');
-    if ((type === 'trip_confirmed_logistics' || type === 'incident_reported') && logisticsTripId) {
+    if (
+      (type === 'trip_confirmed_logistics' ||
+        type === 'incident_reported' ||
+        type === 'coverage_confirmation_pending') &&
+      logisticsTripId
+    ) {
       return `${LOGISTICS_PATH}/viajes/${logisticsTripId}`;
     }
     if (

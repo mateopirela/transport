@@ -1779,6 +1779,55 @@ export interface Database {
           },
         ];
       };
+      load_private_details: {
+        Row: {
+          created_at: string;
+          declared_value_cents: number | null;
+          insurance_requirements: string | null;
+          load_id: string;
+          manager_notes: string | null;
+          requirements_text: string | null;
+          tolls_cents: number | null;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          declared_value_cents?: number | null;
+          insurance_requirements?: string | null;
+          load_id: string;
+          manager_notes?: string | null;
+          requirements_text?: string | null;
+          tolls_cents?: number | null;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          declared_value_cents?: number | null;
+          insurance_requirements?: string | null;
+          load_id?: string;
+          manager_notes?: string | null;
+          requirements_text?: string | null;
+          tolls_cents?: number | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'load_private_details_load_id_fkey';
+            columns: ['load_id'];
+            isOneToOne: true;
+            referencedRelation: 'kpi_load_times';
+            referencedColumns: ['load_id'];
+          },
+          {
+            foreignKeyName: 'load_private_details_load_id_fkey';
+            columns: ['load_id'];
+            isOneToOne: true;
+            referencedRelation: 'loads';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       load_responsibles: {
         Row: {
           assigned_at: string;
@@ -1828,6 +1877,9 @@ export interface Database {
           accepted_offer_id: string | null;
           agreed_price_cents: number | null;
           archived_at: string | null;
+          axle_configuration: string | null;
+          body_length_ft: number | null;
+          body_type: Database['public']['Enums']['unit_type'] | null;
           brokered: boolean;
           cancellation_reason: string | null;
           cancelled_at: string | null;
@@ -1846,7 +1898,9 @@ export interface Database {
           destination_location: unknown;
           destination_place_id: string | null;
           destination_state: string;
+          double_trailer: boolean | null;
           id: string;
+          loading_minutes: number | null;
           notes: string | null;
           origin_address: string;
           origin_city: string;
@@ -1862,7 +1916,9 @@ export interface Database {
           shipper_company_id: string;
           special_requirements: Database['public']['Enums']['special_requirement'][];
           status: Database['public']['Enums']['load_status'];
+          truck_type: Database['public']['Enums']['truck_type'] | null;
           unit_type: Database['public']['Enums']['unit_type'];
+          unloading_minutes: number | null;
           updated_at: string;
           volume_m3: number | null;
           weight_kg: number;
@@ -1873,6 +1929,9 @@ export interface Database {
           accepted_offer_id?: string | null;
           agreed_price_cents?: number | null;
           archived_at?: string | null;
+          axle_configuration?: string | null;
+          body_length_ft?: number | null;
+          body_type?: Database['public']['Enums']['unit_type'] | null;
           brokered?: boolean;
           cancellation_reason?: string | null;
           cancelled_at?: string | null;
@@ -1891,7 +1950,9 @@ export interface Database {
           destination_location?: never;
           destination_place_id?: string | null;
           destination_state: string;
+          double_trailer?: boolean | null;
           id?: string;
+          loading_minutes?: number | null;
           notes?: string | null;
           origin_address: string;
           origin_city: string;
@@ -1907,7 +1968,9 @@ export interface Database {
           shipper_company_id: string;
           special_requirements?: Database['public']['Enums']['special_requirement'][];
           status?: Database['public']['Enums']['load_status'];
+          truck_type?: Database['public']['Enums']['truck_type'] | null;
           unit_type: Database['public']['Enums']['unit_type'];
+          unloading_minutes?: number | null;
           updated_at?: string;
           volume_m3?: number | null;
           weight_kg: number;
@@ -1916,6 +1979,9 @@ export interface Database {
           accepted_offer_id?: string | null;
           agreed_price_cents?: number | null;
           archived_at?: string | null;
+          axle_configuration?: string | null;
+          body_length_ft?: number | null;
+          body_type?: Database['public']['Enums']['unit_type'] | null;
           brokered?: boolean;
           cancellation_reason?: string | null;
           cancelled_at?: string | null;
@@ -1934,7 +2000,9 @@ export interface Database {
           destination_location?: never;
           destination_place_id?: string | null;
           destination_state?: string;
+          double_trailer?: boolean | null;
           id?: string;
+          loading_minutes?: number | null;
           notes?: string | null;
           origin_address?: string;
           origin_city?: string;
@@ -1950,7 +2018,9 @@ export interface Database {
           shipper_company_id?: string;
           special_requirements?: Database['public']['Enums']['special_requirement'][];
           status?: Database['public']['Enums']['load_status'];
+          truck_type?: Database['public']['Enums']['truck_type'] | null;
           unit_type?: Database['public']['Enums']['unit_type'];
+          unloading_minutes?: number | null;
           updated_at?: string;
           volume_m3?: number | null;
           weight_kg?: number;
@@ -1962,6 +2032,13 @@ export interface Database {
             isOneToOne: false;
             referencedRelation: 'offers';
             referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'loads_axle_configuration_fkey';
+            columns: ['axle_configuration'];
+            isOneToOne: false;
+            referencedRelation: 'axle_configurations';
+            referencedColumns: ['code'];
           },
           {
             foreignKeyName: 'loads_carrier_company_id_fkey';
@@ -3780,6 +3857,73 @@ export interface Database {
           },
         ];
       };
+      trip_coverage_confirmations: {
+        Row: {
+          company_document_id: string | null;
+          confirmed_at: string;
+          confirmed_by: string | null;
+          declared_value_cents: number | null;
+          id: string;
+          trip_document_id: string | null;
+          trip_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          company_document_id?: string | null;
+          confirmed_at?: string;
+          confirmed_by?: string | null;
+          declared_value_cents?: number | null;
+          id?: string;
+          trip_document_id?: string | null;
+          trip_id: string;
+        };
+        Update: {
+          company_document_id?: string | null;
+          confirmed_at?: string;
+          confirmed_by?: string | null;
+          declared_value_cents?: number | null;
+          id?: string;
+          trip_document_id?: string | null;
+          trip_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'trip_coverage_confirmations_company_document_id_fkey';
+            columns: ['company_document_id'];
+            isOneToOne: false;
+            referencedRelation: 'documents';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'trip_coverage_confirmations_trip_document_id_fkey';
+            columns: ['trip_document_id'];
+            isOneToOne: false;
+            referencedRelation: 'trip_documents';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'trip_coverage_confirmations_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: true;
+            referencedRelation: 'kpi_trip_metrics';
+            referencedColumns: ['previous_trip_id'];
+          },
+          {
+            foreignKeyName: 'trip_coverage_confirmations_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: true;
+            referencedRelation: 'kpi_trip_metrics';
+            referencedColumns: ['trip_id'];
+          },
+          {
+            foreignKeyName: 'trip_coverage_confirmations_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: true;
+            referencedRelation: 'trips';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       trip_document_requirements: {
         Row: {
           blocks_departure: boolean;
@@ -4488,6 +4632,7 @@ export interface Database {
           cancelled_by_side: Database['public']['Enums']['trip_cancellation_side'] | null;
           carrier_company_id: string;
           closed_at: string | null;
+          coverage_confirmation_required: boolean;
           created_at: string;
           delivered_at: string | null;
           estimated_unload_end_at: string | null;
@@ -4519,6 +4664,7 @@ export interface Database {
           cancelled_by_side?: Database['public']['Enums']['trip_cancellation_side'] | null;
           carrier_company_id: string;
           closed_at?: string | null;
+          coverage_confirmation_required?: boolean;
           created_at?: string;
           delivered_at?: string | null;
           estimated_unload_end_at?: string | null;
@@ -4541,6 +4687,7 @@ export interface Database {
           cancelled_by_side?: Database['public']['Enums']['trip_cancellation_side'] | null;
           carrier_company_id?: string;
           closed_at?: string | null;
+          coverage_confirmation_required?: boolean;
           created_at?: string;
           delivered_at?: string | null;
           estimated_unload_end_at?: string | null;
@@ -5405,6 +5552,9 @@ export interface Database {
           accepted_offer_id: string | null;
           agreed_price_cents: number | null;
           archived_at: string | null;
+          axle_configuration: string | null;
+          body_length_ft: number | null;
+          body_type: Database['public']['Enums']['unit_type'] | null;
           brokered: boolean;
           cancellation_reason: string | null;
           cancelled_at: string | null;
@@ -5423,7 +5573,9 @@ export interface Database {
           destination_location: unknown;
           destination_place_id: string | null;
           destination_state: string;
+          double_trailer: boolean | null;
           id: string;
+          loading_minutes: number | null;
           notes: string | null;
           origin_address: string;
           origin_city: string;
@@ -5439,7 +5591,74 @@ export interface Database {
           shipper_company_id: string;
           special_requirements: Database['public']['Enums']['special_requirement'][];
           status: Database['public']['Enums']['load_status'];
+          truck_type: Database['public']['Enums']['truck_type'] | null;
           unit_type: Database['public']['Enums']['unit_type'];
+          unloading_minutes: number | null;
+          updated_at: string;
+          volume_m3: number | null;
+          weight_kg: number;
+        };
+        SetofOptions: {
+          from: '*';
+          to: 'loads';
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
+      apply_load_unit: {
+        Args: {
+          p_load: Omit<
+            Database['public']['Tables']['loads']['Row'],
+            Database['public']['Tables']['loads']['ComputedFields']
+          >;
+          p_payload: Json;
+        };
+        Returns: {
+          accepted_offer_id: string | null;
+          agreed_price_cents: number | null;
+          archived_at: string | null;
+          axle_configuration: string | null;
+          body_length_ft: number | null;
+          body_type: Database['public']['Enums']['unit_type'] | null;
+          brokered: boolean;
+          cancellation_reason: string | null;
+          cancelled_at: string | null;
+          cargo_type: Database['public']['Enums']['cargo_type'];
+          carrier_company_id: string | null;
+          contracted_at: string | null;
+          created_at: string;
+          created_by: string | null;
+          delivery_window_end: string;
+          delivery_window_start: string;
+          description: string;
+          destination_address: string;
+          destination_city: string;
+          destination_lat: number;
+          destination_lng: number;
+          destination_location: unknown;
+          destination_place_id: string | null;
+          destination_state: string;
+          double_trailer: boolean | null;
+          id: string;
+          loading_minutes: number | null;
+          notes: string | null;
+          origin_address: string;
+          origin_city: string;
+          origin_lat: number;
+          origin_lng: number;
+          origin_location: unknown;
+          origin_place_id: string | null;
+          origin_state: string;
+          pickup_window_end: string;
+          pickup_window_start: string;
+          proposed_price_cents: number;
+          published_at: string | null;
+          shipper_company_id: string;
+          special_requirements: Database['public']['Enums']['special_requirement'][];
+          status: Database['public']['Enums']['load_status'];
+          truck_type: Database['public']['Enums']['truck_type'] | null;
+          unit_type: Database['public']['Enums']['unit_type'];
+          unloading_minutes: number | null;
           updated_at: string;
           volume_m3: number | null;
           weight_kg: number;
@@ -5485,6 +5704,10 @@ export interface Database {
       assert_pickup_open: { Args: { p_load_id: string }; Returns: undefined };
       assert_road_source: {
         Args: { p_date: string; p_date_field: string; p_source: string; p_source_url: string };
+        Returns: undefined;
+      };
+      assert_tolls_in_price: {
+        Args: { p_price_cents: number; p_tolls_cents: number };
         Returns: undefined;
       };
       assert_trip_event_order: {
@@ -5728,6 +5951,9 @@ export interface Database {
           accepted_offer_id: string;
           agreed_price_cents: number;
           archived_at: string;
+          axle_configuration: string;
+          body_length_ft: number;
+          body_type: Database['public']['Enums']['unit_type'];
           brokered: boolean;
           brokered_status: Database['public']['Enums']['brokered_quote_status'];
           cancellation_reason: string;
@@ -5737,6 +5963,7 @@ export interface Database {
           contracted_at: string;
           created_at: string;
           created_by: string;
+          declared_value_cents: number;
           delivery_window_end: string;
           delivery_window_start: string;
           description: string;
@@ -5746,7 +5973,11 @@ export interface Database {
           destination_lng: number;
           destination_place_id: string;
           destination_state: string;
+          double_trailer: boolean;
           id: string;
+          insurance_requirements: string;
+          loading_minutes: number;
+          manager_notes: string;
           notes: string;
           origin_address: string;
           origin_city: string;
@@ -5759,12 +5990,16 @@ export interface Database {
           proposed_price_cents: number;
           published_at: string;
           quoted_at: string;
+          requirements_text: string;
           shipper_company_id: string;
           special_requirements: Database['public']['Enums']['special_requirement'][];
           status: Database['public']['Enums']['load_status'];
           target_price_cents: number;
+          tolls_cents: number;
           trip_status: Database['public']['Enums']['trip_status'];
+          truck_type: Database['public']['Enums']['truck_type'];
           unit_type: Database['public']['Enums']['unit_type'];
+          unloading_minutes: number;
           updated_at: string;
           volume_m3: number;
           weight_kg: number;
@@ -5872,6 +6107,10 @@ export interface Database {
       };
       confirm_delivery: {
         Args: { p_client_event_id?: string; p_notes?: string; p_trip_id: string };
+        Returns: undefined;
+      };
+      confirm_trip_coverage: {
+        Args: { p_document_id: string; p_trip_id: string };
         Returns: undefined;
       };
       confirmed_phone_at: { Args: { p_phone: string; p_user_id: string }; Returns: string };
@@ -6292,6 +6531,7 @@ export interface Database {
           cancelled_by_side: Database['public']['Enums']['trip_cancellation_side'] | null;
           carrier_company_id: string;
           closed_at: string | null;
+          coverage_confirmation_required: boolean;
           created_at: string;
           delivered_at: string | null;
           estimated_unload_end_at: string | null;
@@ -6387,6 +6627,7 @@ export interface Database {
         };
         Returns: undefined;
       };
+      logistics_checks_policy: { Args: { p_document_id: string }; Returns: boolean };
       logistics_company_invitations: {
         Args: Record<PropertyKey, never>;
         Returns: {
@@ -6627,28 +6868,40 @@ export interface Database {
       logistics_load_facts: {
         Args: { p_load_id: string };
         Returns: {
+          axle_configuration: string;
+          body_length_ft: number;
+          body_type: Database['public']['Enums']['unit_type'];
           cancellation_reason: string;
           cargo_type: Database['public']['Enums']['cargo_type'];
+          declared_value_cents: number;
           delivery_window_end: string;
           delivery_window_start: string;
           description: string;
           destination_address: string;
           destination_city: string;
           destination_state: string;
+          double_trailer: boolean;
           id: string;
+          insurance_requirements: string;
+          loading_minutes: number;
+          manager_notes: string;
           notes: string;
           origin_address: string;
           origin_city: string;
           origin_state: string;
           pickup_window_end: string;
           pickup_window_start: string;
+          requirements_text: string;
           special_requirements: Database['public']['Enums']['special_requirement'][];
+          tolls_cents: number;
           trip_carrier_name: string;
           trip_delivered_at: string;
           trip_estimated_unload_end_at: string;
           trip_id: string;
           trip_status: Database['public']['Enums']['trip_status'];
+          truck_type: Database['public']['Enums']['truck_type'];
           unit_type: Database['public']['Enums']['unit_type'];
+          unloading_minutes: number;
           volume_m3: number;
           weight_kg: number;
         }[];
@@ -6821,6 +7074,22 @@ export interface Database {
           phone: string;
           rate_change_limit_cents: number;
           user_id: string;
+        }[];
+      };
+      logistics_trip_coverage: {
+        Args: { p_trip_id: string };
+        Returns: {
+          can_confirm: boolean;
+          confirmation_required: boolean;
+          confirmed_at: string;
+          confirmed_by_name: string;
+          declared_value_cents: number;
+          document_date: string;
+          document_id: string;
+          document_source: string;
+          insurance_requirements: string;
+          requirements_text: string;
+          shipper_company_id: string;
         }[];
       };
       logistics_trip_detail: {
@@ -7038,6 +7307,10 @@ export interface Database {
         };
         Returns: undefined;
       };
+      notify_coverage_pending: {
+        Args: { p_since?: string; p_trip_id: string };
+        Returns: undefined;
+      };
       notify_documents_shared: {
         Args: {
           p_count: number;
@@ -7124,6 +7397,7 @@ export interface Database {
       };
       owner_operator_id: { Args: { p_company_id: string }; Returns: string };
       owner_operator_ready: { Args: { p_company_id: string }; Returns: boolean };
+      payload_cents: { Args: { p_key: string; p_payload: Json }; Returns: number };
       phone_login_email: { Args: { p_phone: string }; Returns: string };
       phone_login_taken: { Args: Record<PropertyKey, never>; Returns: boolean };
       phone_verification_required: { Args: Record<PropertyKey, never>; Returns: boolean };
@@ -7385,6 +7659,10 @@ export interface Database {
       };
       route_deviation_streak: { Args: Record<PropertyKey, never>; Returns: number };
       route_deviation_threshold_m: { Args: { p_source: string }; Returns: number };
+      save_load_private_details: {
+        Args: { p_load_id: string; p_payload: Json; p_price_cents: number };
+        Returns: undefined;
+      };
       send_message: {
         Args: {
           p_attachments?: Json;
@@ -7640,6 +7918,8 @@ export interface Database {
           annual_policy_approved_at: string;
           annual_policy_expires_at: string;
           blocks_departure: boolean;
+          confirmation_required: boolean;
+          confirmed_at: string;
           required: boolean;
           trip_policy_at: string;
         }[];
@@ -7656,6 +7936,8 @@ export interface Database {
           stage: string;
         }[];
       };
+      trip_coverage_confirmed_at: { Args: { p_at?: string; p_trip_id: string }; Returns: string };
+      trip_coverage_required: { Args: { p_trip_id: string }; Returns: boolean };
       trip_document_object_readable: {
         Args: { p_name: string; p_owner_id: string };
         Returns: boolean;
@@ -7703,6 +7985,13 @@ export interface Database {
       trip_is_active: {
         Args: { p_status: Database['public']['Enums']['trip_status'] };
         Returns: boolean;
+      };
+      trip_load_details: {
+        Args: { p_trip_id: string };
+        Returns: {
+          manager_notes: string;
+          requirements_text: string;
+        }[];
       };
       trip_operator_link_issuable: {
         Args: { p_status: Database['public']['Enums']['trip_status'] };
@@ -7995,7 +8284,8 @@ export interface Database {
         | 'margin_approval_requested'
         | 'margin_approval_decided'
         | 'verification_pending'
-        | 'correction_requested';
+        | 'correction_requested'
+        | 'coverage_confirmation_pending';
       offer_side: 'shipper' | 'carrier';
       offer_status: 'pending' | 'accepted' | 'rejected' | 'countered' | 'withdrawn' | 'expired';
       pipeline_status:
@@ -8353,6 +8643,7 @@ export const Constants = {
         'margin_approval_decided',
         'verification_pending',
         'correction_requested',
+        'coverage_confirmation_pending',
       ],
       offer_side: ['shipper', 'carrier'],
       offer_status: ['pending', 'accepted', 'rejected', 'countered', 'withdrawn', 'expired'],

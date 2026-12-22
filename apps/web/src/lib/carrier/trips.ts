@@ -297,6 +297,7 @@ export async function getCarrierTrip(
     requirements,
     insurance,
     route,
+    clientDetails,
     assignment,
   ] = await Promise.all([
     getCarrierLoad(supabase, trip.load_id),
@@ -353,6 +354,9 @@ export async function getCarrierTrip(
     supabase.rpc('trip_cargo_insurance', { p_trip_id: trip.id }).maybeSingle(),
     // D31-E1: the route stored with the trip when it was assigned, if any.
     supabase.from('trip_routes').select(TRIP_ROUTE_SELECT).eq('trip_id', trip.id).maybeSingle(),
+    // N2: what the client wrote for the contracted carrier. Postgres leaves the
+    // notes for the manager out for everyone else.
+    supabase.rpc('trip_load_details', { p_trip_id: trip.id }).maybeSingle(),
     assignmentOptions(
       supabase,
       companyId,
@@ -376,6 +380,7 @@ export async function getCarrierTrip(
     requirements,
     insurance,
     route,
+    clientDetails,
   })) {
     if (result.error) throw new Error(`Trip ${name} query failed: ${result.error.message}`);
   }
@@ -400,6 +405,7 @@ export async function getCarrierTrip(
     /** Kinds the carrier side may upload (trip_document_requirements), in order. */
     uploadableKinds: uploadableTripDocumentKinds(requirements.data ?? [], 'carrier'),
     /** The cargo insurance of the trip (I1): the shipper's, shown as a state. */
+    clientDetails: clientDetails.data as TripLoadDetails | null,
     cargoInsurance: insurance.data ? cargoInsuranceState(insurance.data) : null,
     // Oldest first, to draw the trail in order.
     locations: (locations.data ?? []).reverse(),
@@ -421,6 +427,12 @@ export async function getCarrierTrip(
     }),
     assignment,
   };
+}
+
+/** trip_load_details (N2): the generated type says every column is there. */
+export interface TripLoadDetails {
+  requirements_text: string | null;
+  manager_notes: string | null;
 }
 
 export type CarrierTripDetail = NonNullable<Awaited<ReturnType<typeof getCarrierTrip>>>;

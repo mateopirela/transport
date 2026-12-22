@@ -395,6 +395,12 @@ export function notificationContent(type: NotificationType, data: unknown): Noti
         title: logisticsTripsCopy.notices.confirmedTitle,
         body: logisticsTripsCopy.notices.confirmedBody(route(data)),
       };
+    // N2: a policy waits to be checked. It never carries the value nor what the client wrote.
+    case 'coverage_confirmation_pending':
+      return {
+        title: logisticsTripsCopy.notices.coverageTitle,
+        body: logisticsTripsCopy.notices.coverageBody(route(data)),
+      };
     case 'incident_reported': {
       const kind = text(data, 'kind');
       return {

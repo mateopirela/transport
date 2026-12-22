@@ -32,6 +32,11 @@ export const validationMessages = {
   plate: 'Escribe unas placas válidas (5 a 8 letras o números).',
   vehicleYear: 'Escribe un año de modelo válido.',
   axleConfiguration: 'Selecciona la configuración de ejes.',
+  /** The load form (N2). */
+  loadAxles: 'Selecciona los ejes, o deja que Logística los defina.',
+  cargoOverAxles: (tons: string) =>
+    `Con esos ejes el camión, el remolque y la carga pesan juntos hasta ${tons} t. Elige más ejes o revisa el peso.`,
+  tollsOverPrice: 'Las casetas ya van dentro del precio: escribe un monto menor que el precio.',
   bodyLength: 'Escribe el tamaño en pies, entre 6 y 60.',
   yesOrNo: 'Responde sí o no.',
   /** All in tons; `typicalTare` when the empty weight is the usual one of its kind. */

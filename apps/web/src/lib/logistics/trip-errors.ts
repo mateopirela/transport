@@ -44,3 +44,20 @@ export function postTripMessageErrorMessage(error: PostgrestLikeError): string {
       return chat.generic;
   }
 }
+
+/** Spanish message for an error of confirm_trip_coverage (N2). */
+export function confirmCoverageErrorMessage(error: PostgrestLikeError): string {
+  const message = error?.message ?? '';
+  switch (error?.code) {
+    case '42501':
+      return message.startsWith('trip not found')
+        ? e.tripNotFound
+        : logisticsTripsCopy.coverage.noPermission;
+    case '55000':
+      return message.startsWith('the policy changed')
+        ? logisticsTripsCopy.coverage.errors.changed
+        : logisticsTripsCopy.coverage.errors.status;
+    default:
+      return e.generic;
+  }
+}

@@ -211,6 +211,27 @@ Salen de los mensajes de JP del 2026-12-21, de sus dos tablas de camiones y de s
 | N-D7 | **Evaluaciones de 1 a 5 con comentario opcional.** El cliente evalúa al transportista por viaje terminado, el gerente a sus coordinadores y el coordinador a sus operadores | Confirmada (JP). Falta saber la frecuencia de las internas y quién ve los resultados |
 | N-D8 | **Equipo del cliente.** El administrador principal de la empresa invita empleados por enlace y decide sus permisos. La administración se puede transferir sin depender del correo anterior | Confirmada (JP) |
 
+### Nueva carga del cliente (N2): propuestas, pendientes de confirmar con JP
+
+JP pidió el formulario en la petición e0661df0. Donde su texto no decide, se tomó la opción que menos muestra y menos bloquea.
+
+| # | Propuesta |
+|---|---|
+| N-D9 | **"Notas para el gerente del transportista".** Las leen Logística (el principal y quien ve cargas) y el gerente de la empresa contratada, desde que se contrata y mientras el viaje no se cancele. No las recibe el coordinador, el operador, otra empresa, el administrador de la plataforma ni un enlace compartido. El cliente que las escribe las puede releer, igual que sus empleados con "Ver cargas". Ningún aviso las cita |
+| N-D10 | **Requisitos escritos.** Los leen Logística y, al contratar, el gerente, el coordinador y el operador, como lo pidió JP. Una empresa que solo está ofertando todavía no los ve |
+| N-D11 | **Precio opcional, sin IVA.** La carga se guarda y se envía sin precio, y Logística la cotiza |
+| N-D12 | **Casetas.** Si el cliente las anota, son una parte del precio que escribió y se muestran aparte: el total no cambia. Tienen que ser menores que ese precio. Logística ve el estimado al cotizar. El transportista no lo ve |
+| N-D13 | **Valor declarado y requisitos del seguro.** El formulario nuevo pide el valor. Los ven el cliente y Logística, no el transportista. Un borrador anterior sin valor se puede enviar |
+| N-D14 | **Logística confirma la cobertura antes de la salida.** Con la póliza cargada (D35-E1), la unidad no sale hasta que Logística la revisa y la confirma. Si la póliza cambia, hay que confirmarla de nuevo. Aplica a los viajes de cargas enviadas a Logística que se contraten desde N2; los que ya existían salen como antes. Se apaga con el mismo interruptor del catálogo que hace obligatoria la póliza |
+| N-D15 | **Permiso nuevo "Confirmar la cobertura del seguro" (`trips.coverage`).** Lo tiene el principal de Logística. A los empleados se les da en Equipo y ninguno lo recibe solo |
+
+Por confirmar con JP:
+
+1. ¿Las empresas que ofertan deben ver los requisitos escritos antes de contratar? Hoy no los ven.
+2. ¿El transportista debe ver el valor declarado o las casetas que estimó el cliente?
+3. ¿Logística debe desglosar las casetas en su cotización, o basta con su precio total?
+4. ¿Está bien que la unidad no salga mientras Logística no confirme la cobertura, también de noche y en fin de semana?
+
 ### Permisos del equipo del cliente (N8): propuesta, pendiente de confirmar con JP
 
 JP dio como ejemplo "publicar cargas, aceptar cotizaciones, revisar viajes, consultar pagos o administrar empleados" (petición df1ca502, §7). La lista sale de esos ejemplos y de lo que un cliente ya puede hacer en la plataforma. El administrador principal los marca uno por uno al invitar y los cambia cuando quiera.

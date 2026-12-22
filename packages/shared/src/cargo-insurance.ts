@@ -73,12 +73,20 @@ export interface TripCargoInsuranceRow {
   trip_policy_at: string | null;
   annual_policy_expires_at: string | null;
   annual_policy_approved_at: string | null;
+  /** N2: whether Logística has to confirm the coverage, and when it did. */
+  confirmation_required: boolean;
+  confirmed_at: string | null;
+}
+
+/** N2: the confirmation of Logística, only on the trips that need it. */
+interface Confirmable {
+  confirmation?: { confirmedAt: string | null };
 }
 
 /** What the screens say about the insurance of a trip. */
 export type CargoInsuranceState =
-  | { kind: 'trip_policy'; uploadedAt: string }
-  | { kind: 'annual_policy'; expiresAt: string }
+  | ({ kind: 'trip_policy'; uploadedAt: string } & Confirmable)
+  | ({ kind: 'annual_policy'; expiresAt: string } & Confirmable)
   | { kind: 'missing'; blocksDeparture: boolean }
   | { kind: 'not_required' };
 
@@ -88,10 +96,24 @@ export type CargoInsuranceState =
  * catalog requires it.
  */
 export function cargoInsuranceState(row: TripCargoInsuranceRow): CargoInsuranceState {
-  if (row.trip_policy_at) return { kind: 'trip_policy', uploadedAt: row.trip_policy_at };
+  const confirmation = row.confirmation_required
+    ? { confirmation: { confirmedAt: row.confirmed_at } }
+    : {};
+  if (row.trip_policy_at) {
+    return { kind: 'trip_policy', uploadedAt: row.trip_policy_at, ...confirmation };
+  }
   if (row.annual_policy_expires_at) {
-    return { kind: 'annual_policy', expiresAt: row.annual_policy_expires_at };
+    return { kind: 'annual_policy', expiresAt: row.annual_policy_expires_at, ...confirmation };
   }
   if (!row.required) return { kind: 'not_required' };
   return { kind: 'missing', blocksDeparture: row.blocks_departure };
+}
+
+/** What the confirmation of Logística (N2) says about the trip; null when it is not asked. */
+export function coverageConfirmation(
+  state: CargoInsuranceState,
+): 'pending' | { confirmedAt: string } | null {
+  if (!('confirmation' in state) || !state.confirmation) return null;
+  const { confirmedAt } = state.confirmation;
+  return confirmedAt === null ? 'pending' : { confirmedAt };
 }

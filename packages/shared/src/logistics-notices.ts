@@ -21,6 +21,7 @@ export const LOGISTICS_NOTICE_PERMISSION = {
   offer_accepted: 'loads.view',
   trip_confirmed_logistics: 'trips.view',
   incident_reported: 'trips.view',
+  coverage_confirmation_pending: 'trips.coverage',
   verification_pending: 'directory.verify',
   document_expiring: 'directory.view',
   margin_approval_decided: 'any',

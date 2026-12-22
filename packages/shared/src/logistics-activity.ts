@@ -74,6 +74,7 @@ export const LOGISTICS_ACTIVITY_SUBJECTS = [
   'negotiations',
   'documents',
   'trips',
+  'trip_coverage_confirmations',
   'incidents',
   'companies',
   'load_responsibles',

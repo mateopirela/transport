@@ -53,6 +53,7 @@
   - mercancía, tipo de carga, peso y volumen
   - tipo de unidad requerida y requisitos especiales
   - precio objetivo (MXN, opcional)
+- **Datos de la carga** (N2): tipo de camión, tipo de unidad, tamaño en pies, sencillo o full y ejes, con las mismas opciones que Flota (cada una deja ver solo las que le corresponden); tiempos aproximados de carga y descarga; requisitos escritos; "Notas para el gerente del transportista"; precio opcional sin IVA, con las casetas incluidas y desglosadas si las anota; valor declarado de la mercancía y requisitos del seguro. Quién lee cada dato está en N-D9 a N-D13.
 - Guardar un borrador, editarlo y enviarlo después. Cancelar una carga enviada mientras no esté contratada.
 - Aceptar o rechazar el precio que le manda Logística. La lista de cargas filtra por los estados del cliente y el inicio muestra los precios por aceptar.
 - En las cargas que publicó directo antes de N-D4: sigue leyendo sus ofertas y termina la negociación que tenía, con chat con el coordinador. Ya no hay forma de publicar otra así.
@@ -151,6 +152,7 @@
 ### Logística (web)
 Logística es el centro de operaciones de la plataforma: siete pestañas en `/logistica` (propuesta del 18-dic, pendiente de confirmar con JP; ver [plan-logistica.md](plan-logistica.md)). Entra con segundo factor.
 - **Inicio:** el tablero con lo que espera acción (por cotizar, ofertas por responder, cargas urgentes, viajes en curso y con retraso, incidencias abiertas) y, solo para el principal, los pagos por autorizar y los mosaicos de ingresos y margen del mes.
+- **Cobertura del seguro** (N-D14): en el detalle del viaje, el valor declarado, los requisitos del cliente y la póliza vigente. El principal, o un empleado con "Confirmar la cobertura del seguro", la confirma antes de la salida. Mientras no lo haga, el operador no puede marcar la salida.
 - **Cargas:** las cargas que envían los clientes, por etapa y con filtros (cliente, ruta, fecha, responsable). Les pone el **precio al cliente** y la **tarifa al transportista**; cuando el cliente acepta su precio, la carga se publica con la tarifa. Responde las ofertas en nombre de Transport (aceptar, rechazar o contraofertar, nunca por encima del precio al cliente), sin chat, con un margen mínimo: por debajo, la oferta espera la aprobación del principal. Puede asignar un responsable, cancelar con motivo y ver los camiones disponibles.
 - **Viajes:** lista, mapa general y detalle de cada viaje (transportista, unidad y operador, línea de tiempo, evidencias, documentos, incidencias y lista de cierre), el seguimiento de incidencias, la lectura del chat del viaje contratado (con aviso a los participantes), escribir mientras hay una incidencia abierta y cancelar antes de "en tránsito".
 - **Directorio:** clientes y transportistas con su ficha, flota y cumplimiento; verificación manual de documentos y empresas; invitaciones por enlace.

@@ -6,7 +6,7 @@ import type { TripChecklistResponsible, TripChecklistStage } from '../trip-check
 
 export const tripChecklistCopy = {
   title: 'Documentos del viaje',
-  help: 'Lo que el viaje necesita, por etapa. Lo que falta se avisa; solo el seguro de la mercancía detiene la salida (D22, D35-E1).',
+  help: 'Lo que el viaje necesita, por etapa. Lo que falta se avisa; solo el seguro de la mercancía y su confirmación detienen la salida.',
   stages: {
     before_departure: 'Antes de salir',
     pickup: 'Al recoger',
@@ -19,9 +19,11 @@ export const tripChecklistCopy = {
     shipper: 'Cliente',
     carrier: 'Transportista',
     operator: 'Operador',
+    logistics: 'Logística',
   } satisfies Record<TripChecklistResponsible, string>,
   /** Checklist codes that are not document kinds. */
   items: {
+    cargo_insurance_confirmation: 'Confirmación del seguro',
     pickup_evidence: 'Evidencia de recolección (fotos)',
     delivery_evidence: 'Evidencia de entrega (fotos)',
     delivery_receipt: 'Entrega firmada (quién recibió)',

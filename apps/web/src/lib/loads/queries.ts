@@ -16,6 +16,7 @@ import { paths } from '../routing';
 import { requireAccess } from '../session';
 import { createClient } from '../supabase/server';
 import type { Supabase } from '../viewer';
+import type { LoadPrivateDetails } from './form';
 import { CLIENT_STATE_ROWS } from './status';
 
 /**
@@ -57,7 +58,7 @@ export type ClientLoad = Omit<
   quoted_at: string | null;
   /** The status of its trip; null until a carrier is contracted. */
   trip_status: TripStatus | null;
-};
+} & LoadPrivateDetails;
 
 /** Rows per page of the loads list. */
 export const LOADS_PAGE_SIZE = 25;

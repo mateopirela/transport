@@ -79,21 +79,21 @@ export function RejectQuoteButton({ loadId, priceCents }: { loadId: string; pric
 
 /**
  * Sends a draft to Logística (N-D4): the primary of a draft's screen. Its
- * price goes as the client's target.
+ * price goes as the client's target; without one, it asks for a quote.
  */
 export function SendDraftButton({
   loadId,
   targetPriceCents,
 }: {
   loadId: string;
-  targetPriceCents: number;
+  targetPriceCents: number | null;
 }) {
   const [state, action, pending] = useActionState(sendDraftToPlatform, {});
   return (
     <form action={action} className="space-y-2">
       {state.error && <Notice tone="error">{state.error}</Notice>}
       <input type="hidden" name="loadId" value={loadId} />
-      <input type="hidden" name="targetPriceCents" value={targetPriceCents} />
+      <input type="hidden" name="targetPriceCents" value={targetPriceCents ?? ''} />
       <Button type="submit" className="w-full" disabled={pending} loading={pending}>
         {pending ? c.submitting : c.submit}
       </Button>

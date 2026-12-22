@@ -24,7 +24,7 @@ import {
 } from '../support/actors';
 import { hoursFromNow, toDateTimeLocal } from '../support/data';
 import { ids } from '../support/demo';
-import { confirmDialog, signInOnWeb } from '../support/web';
+import { fillLoadUnit, confirmDialog, signInOnWeb } from '../support/web';
 
 // Logística (W2, D39-E1, N-D4): every load of a client goes through it.
 //   1. Sofía keeps a load as a draft (it needs a price), sends it to
@@ -50,8 +50,9 @@ test('a draft goes to Logística and Logística takes it to a contract', async (
     await expect(page.getByRole('button', { name: /publicar/iu })).toHaveCount(0);
   });
 
+  const managerNotes = 'La báscula cierra a las 18:00 (N2)';
   let loadId = '';
-  await test.step('Sofía keeps a draft, which asks for a price', async () => {
+  await test.step('Sofía keeps a draft without a price (N2)', async () => {
     const streets = page.getByRole('textbox', { name: lf.street });
     await page.locator('#field-origin').selectOption({ label: 'Monterrey, Nuevo León' });
     await streets.nth(0).fill('Av. Constitución 400, Centro');
@@ -64,14 +65,37 @@ test('a draft goes to Logística and Logística takes it to a contract', async (
     await page.getByLabel(lf.cargoType).selectOption('palletized');
     await page.getByLabel(lf.description).fill('Empaques en tarimas (W2)');
     await page.getByLabel(lf.weightKg).fill('9000');
-    await page.getByLabel(lf.unitType).selectOption('torton');
-    await page.getByRole('button', { name: lf.saveDraft }).click();
-    await expect(page.getByText(b.shipper.draftPrice)).toBeVisible();
-    await page.getByLabel(b.shipper.targetPrice).fill('21000');
+    // The axles on offer follow the truck, and another truck clears them.
+    const axles = page.getByLabel(lf.axles, { exact: true });
+    await page.getByLabel(lf.truck, { exact: true }).selectOption('fifth_wheel');
+    await axles.selectOption('T3-S2');
+    await page.getByLabel(lf.truck, { exact: true }).selectOption('torton');
+    await expect(axles).toHaveValue('');
+    await expect(axles.locator('option[value="T3-S2"]')).toHaveCount(0);
+    await fillLoadUnit(page, {
+      truck: 'torton',
+      body: 'dry_van',
+      feet: 24,
+      axles: 'any',
+      declaredValue: '380000',
+    });
+    await page.getByLabel(lf.loadingMinutes).selectOption('90');
+    await page.getByLabel(lf.requirementsText).fill('Botas y casco para entrar a la planta');
+    await page.getByLabel(lf.insuranceRequirements).fill('Cobertura de robo total');
+    await page.getByLabel(lf.managerNotes).fill(managerNotes);
+    await page.getByLabel(lf.tolls).fill('1800');
     await page.getByRole('button', { name: lf.saveDraft }).click();
     await expect(page).toHaveURL(/\/cliente\/cargas\/[0-9a-f-]{36}$/u);
     loadId = page.url().split('/').at(-1) ?? '';
     await expect(page.getByText(b.shipper.draftNotice)).toBeVisible();
+    // She reads back what she wrote.
+    await expect(page.getByText(managerNotes)).toBeVisible();
+    await expect(page.getByText('$380,000')).toBeVisible();
+    await page.goto(`/cliente/cargas/${loadId}/editar`);
+    await expect(page.getByLabel(lf.managerNotes)).toHaveValue(managerNotes);
+    await page.getByLabel(b.shipper.draftTargetPrice).fill('21000');
+    await page.getByRole('button', { name: lf.saveChanges }).click();
+    await expect(page).toHaveURL(/\/cliente\/cargas\/[0-9a-f-]{36}$/u);
     await expect(page.getByRole('button', { name: /publicar/iu })).toHaveCount(0);
   });
 
@@ -184,6 +208,17 @@ test('a draft goes to Logística and Logística takes it to a contract', async (
     await expect(truck).toContainText(assignedTruckCopy.none);
     await expect(truck).toContainText('José Sánchez Medina');
     await expect(truck).toContainText(offersCopy.verification.approved);
+
+    // N2: the manager of the contracted company reads the requirements and the
+    // notes, and neither the declared value nor the tolls of the client.
+    const manager = await browser.newPage();
+    await signInOnWeb(manager, 'jose');
+    await manager.goto(`/transportista/viajes/${trip?.[0]?.id ?? ''}`);
+    await expect(manager.getByText('Botas y casco para entrar a la planta')).toBeVisible();
+    await expect(manager.getByText(managerNotes)).toBeVisible();
+    await expect(manager.getByText('$380,000')).toHaveCount(0);
+    await expect(manager.getByText('Cobertura de robo total')).toHaveCount(0);
+    await manager.close();
   });
 });
 

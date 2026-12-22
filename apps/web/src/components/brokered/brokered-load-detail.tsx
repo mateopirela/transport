@@ -7,6 +7,7 @@ import {
   formatDateTime,
   formatMoney,
   loadsCopy,
+  loadUnitFacts,
   logisticsMarginCopy,
   offerStatusLabels,
   specialRequirementLabels,
@@ -17,6 +18,7 @@ import {
 import Link from 'next/link';
 
 import { OfferResponseForm, QuoteForm } from '@/components/brokered/admin-brokered-forms';
+import { Notice } from '@/components/ui/notice';
 import { MarginDecisionForm } from '@/components/logistics/margin-forms';
 import { BrokeredStagePill } from '@/components/brokered/brokered-stage-pill';
 import { BackLink, PageSection, textLink } from '@/components/page-section';
@@ -30,6 +32,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { Pill } from '@/components/ui/pill';
 import { Table, TableCell, TableRow } from '@/components/ui/table';
 import type { AdminBrokeredLoad, BrokeredLoadDetails } from '@/lib/brokered/queries';
+import type { LoadPrivateDetails } from '@/lib/loads/form';
 import type { LoadMarginApproval } from '@/lib/logistics/margin';
 import { offerStatusTone } from '@/lib/status-tones';
 
@@ -38,7 +41,8 @@ import { offerStatusTone } from '@/lib/status-tones';
  * tables) and Logística's (getLogisticsLoadDetails, from RPCs) both fit it.
  */
 export interface LoadDetailsView {
-  load: BrokeredLoadDetails['load'];
+  /** What the client wrote for Logística only (N2) comes from its RPC: the admin's read lacks it. */
+  load: BrokeredLoadDetails['load'] & Partial<LoadPrivateDetails>;
   offers: Pick<
     BrokeredLoadDetails['offers'][number],
     | 'id'
@@ -72,8 +76,10 @@ const place = (address: string, city: string, state: string) =>
   address.includes(city) ? address : `${address}, ${city}, ${state}`;
 
 /** What is moved, where and when: what whoever quotes needs to know. */
-function LoadFacts({ load }: { load: BrokeredLoadDetails['load'] }) {
-  const facts: [string, string | null][] = [
+function LoadFacts({ load, hasPrice }: { load: LoadDetailsView['load']; hasPrice: boolean }) {
+  const money = (cents: number | null | undefined) =>
+    cents === null || cents === undefined ? null : formatMoney(cents);
+  const facts: [string, string | null | undefined][] = [
     [w.load.origin, place(load.origin_address, load.origin_city, load.origin_state)],
     [
       w.load.destination,
@@ -94,20 +100,25 @@ function LoadFacts({ load }: { load: BrokeredLoadDetails['load'] }) {
     [d.cargo, load.description],
     [d.weight, d.weightValue(number.format(load.weight_kg))],
     [d.volume, load.volume_m3 === null ? null : d.volumeValue(number.format(load.volume_m3))],
-    [d.unitType, unitTypeLabels[load.unit_type]],
+    ...loadUnitFacts(load),
     [
       d.requirements,
       load.special_requirements.length === 0
         ? d.noRequirements
         : load.special_requirements.map((r) => specialRequirementLabels[r]).join(', '),
     ],
+    [d.requirementsText, load.requirements_text],
+    [d.declaredValue, money(load.declared_value_cents)],
+    [d.insuranceRequirements, load.insurance_requirements],
+    [hasPrice ? d.tolls : d.tollsNoPrice, money(load.tolls_cents)],
+    [d.managerNotes, load.manager_notes],
     [d.notes, load.notes],
   ];
   return (
     <PageSection title={w.load.title}>
       <Group>
         {facts
-          .filter((fact): fact is [string, string] => fact[1] !== null)
+          .filter((fact): fact is [string, string] => Boolean(fact[1]))
           .map(([label, value]) => (
             <ValueRow key={label} label={label}>
               <span className="wrap-anywhere">{value}</span>
@@ -314,7 +325,10 @@ export function BrokeredLoadDetail({
 
         {quotable && (
           <PageSection title={c.quoteTitle}>
-            <div className="border bg-cell p-5" data-testid="brokered-quote">
+            <div className="space-y-4 border bg-cell p-5" data-testid="brokered-quote">
+              {details.load.tolls_cents ? (
+                <Notice tone="info">{c.quoteTolls(formatMoney(details.load.tolls_cents))}</Notice>
+              ) : null}
               <QuoteForm
                 loadId={row.load_id}
                 clientPriceCents={row.client_price_cents}
@@ -425,7 +439,7 @@ export function BrokeredLoadDetail({
           )}
         </PageSection>
 
-        <LoadFacts load={details.load} />
+        <LoadFacts load={details.load} hasPrice={row.target_price_cents !== null} />
       </DetailLayout>
     </>
   );

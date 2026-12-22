@@ -76,34 +76,34 @@ export default async function ShipperHomePage() {
       />
 
       <KpiGrid aria-label={c.summary} className="mb-8">
-        {seesLoads && (
-          <>
-            {/* The carriers' offers are the client's only on a load published
-            directly before N4; otherwise, its quotes. */}
-            {kpis.offers > 0 ? (
-              <KpiTile
-                label={c.kpis.offers}
-                value={kpis.offers}
-                hint={c.kpis.offersHint(kpis.offerLoads)}
-                href={`${paths.shipperLoads}?estado=searching`}
-                attention
-              />
-            ) : (
-              <KpiTile
-                label={waveWWebCopy.clientLoads.quotesKpi}
-                value={kpis.quotes}
-                hint={waveWWebCopy.clientLoads.quotesHint(kpis.toQuote)}
-                href={`${paths.shipperLoads}?estado=quoted`}
-                attention={kpis.quotes > 0}
-              />
-            )}
+        {/* Each tile is a direct child: the grid takes its columns from how many there are.
+            The carriers' offers are the client's only on a load published directly
+            before N4; otherwise, its quotes. */}
+        {seesLoads &&
+          (kpis.offers > 0 ? (
             <KpiTile
-              label={c.kpis.searching}
-              value={kpis.searching}
-              hint={c.kpis.searchingHint(kpis.searching)}
+              label={c.kpis.offers}
+              value={kpis.offers}
+              hint={c.kpis.offersHint(kpis.offerLoads)}
               href={`${paths.shipperLoads}?estado=searching`}
+              attention
             />
-          </>
+          ) : (
+            <KpiTile
+              label={waveWWebCopy.clientLoads.quotesKpi}
+              value={kpis.quotes}
+              hint={waveWWebCopy.clientLoads.quotesHint(kpis.toQuote)}
+              href={`${paths.shipperLoads}?estado=quoted`}
+              attention={kpis.quotes > 0}
+            />
+          ))}
+        {seesLoads && (
+          <KpiTile
+            label={c.kpis.searching}
+            value={kpis.searching}
+            hint={c.kpis.searchingHint(kpis.searching)}
+            href={`${paths.shipperLoads}?estado=searching`}
+          />
         )}
         {seesTrips && (
           <KpiTile

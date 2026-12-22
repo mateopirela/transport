@@ -1,5 +1,6 @@
 import {
   cargoInsuranceCopy as c,
+  coverageConfirmation,
   formatDate,
   formatDateTime,
   type CargoInsuranceState,
@@ -56,6 +57,7 @@ export function CargoInsuranceCard({
   registerAction?: (input: unknown) => Promise<{ error?: string }>;
 }) {
   const missing = state.kind === 'missing';
+  const confirmation = coverageConfirmation(state);
   return (
     <section className="space-y-3" aria-labelledby={`cargo-insurance-${tripId}`}>
       <div className="space-y-1 px-1">
@@ -75,8 +77,19 @@ export function CargoInsuranceCard({
           >
             {cargoInsuranceText(state)}
           </p>
-          <Pill tone={tones[state.kind]}>{c.pill[state.kind]}</Pill>
+          {confirmation === 'pending' ? (
+            <Pill tone="pending">{c.confirmation.pill}</Pill>
+          ) : (
+            <Pill tone={tones[state.kind]}>{c.pill[state.kind]}</Pill>
+          )}
         </div>
+        {confirmation !== null && (
+          <p className="text-footnote text-text-dim" data-testid="coverage-confirmation">
+            {confirmation === 'pending'
+              ? c.confirmation.pending
+              : c.confirmation.confirmed(formatDateTime(confirmation.confirmedAt))}
+          </p>
+        )}
         {missing && (
           <p className="text-footnote text-text-dim">
             {state.blocksDeparture ? c.blocks : c.warnsOnly}

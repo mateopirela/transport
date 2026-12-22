@@ -31,6 +31,7 @@ export function loadErrorMessage(error: PostgrestLikeError): string {
     case '22023':
       if (message.includes('reason is too long')) return brokeredCopy.errors.reasonTooLong;
       if (message.includes('pickup window already ended')) return e.pickupEnded;
+      if (message.includes('the tolls are part of the price')) return e.tollsOverPrice;
       if (message.includes('dates out of range')) return e.datesOutOfRange;
       return e.invalid;
     default:

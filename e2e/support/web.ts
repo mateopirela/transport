@@ -1,7 +1,12 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import {
+  BODY_LENGTHS_FT,
   authCopy,
   companyAddressCopy,
+  fleetCopy,
+  loadsCopy,
+  type BodyType,
+  type LoadTruck,
   legalCopy,
   offersCopy,
   secondFactorCopy,
@@ -149,4 +154,26 @@ export async function acceptTermsOnWeb(page: Page): Promise<void> {
  */
 export async function confirmDialog(page: Page, label: string): Promise<void> {
   await page.getByRole('alertdialog').getByRole('button', { name: label, exact: true }).click();
+}
+
+/**
+ * The part of the client's load form about the unit and the insurance (N2):
+ * every field here is required.
+ */
+export async function fillLoadUnit(
+  page: Page,
+  unit: { truck: LoadTruck; body: BodyType; feet: number; axles: string; declaredValue: string },
+): Promise<void> {
+  const lf = loadsCopy.form;
+  await page.getByLabel(lf.truck, { exact: true }).selectOption(unit.truck);
+  await page.getByLabel(lf.bodyType, { exact: true }).selectOption(unit.body);
+  const length = page.getByLabel(lf.length, { exact: true });
+  if ((BODY_LENGTHS_FT as readonly number[]).includes(unit.feet)) {
+    await length.selectOption(String(unit.feet));
+  } else {
+    await length.selectOption({ label: fleetCopy.units.lengthOther });
+    await page.getByLabel(fleetCopy.units.lengthOtherLabel).fill(String(unit.feet));
+  }
+  await page.getByLabel(lf.axles, { exact: true }).selectOption(unit.axles);
+  await page.getByLabel(lf.declaredValue).fill(unit.declaredValue);
 }

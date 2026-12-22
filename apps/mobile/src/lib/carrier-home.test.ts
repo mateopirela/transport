@@ -31,6 +31,13 @@ function load(id: string, status: CarrierLoad['status'] = 'negotiating'): Carrie
     proposed_price_cents: 3_000_000,
     notes: null,
     brokered: false,
+    truck_type: null,
+    body_type: null,
+    body_length_ft: null,
+    double_trailer: null,
+    axle_configuration: null,
+    loading_minutes: null,
+    unloading_minutes: null,
   };
 }
 

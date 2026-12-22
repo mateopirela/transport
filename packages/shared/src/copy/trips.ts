@@ -75,6 +75,10 @@ export const operatorTripCopy = {
   /** The departure was refused for missing trip documents (D22, blocks_departure). */
   rejectedMissingDocuments: (documents: string) =>
     `No puedes salir todavía: falta ${documents}. Pide a tu coordinador que lo suba y vuelve a registrar la salida.`,
+  /** N2: the policy is there; Logística has not confirmed that it covers the trip. */
+  rejectedCoverage:
+    'No puedes salir todavía: Logística no ha confirmado el seguro de la mercancía. Avisa a tu coordinador y vuelve a registrar la salida cuando esté confirmado.',
+  requirementsText: 'Otros requisitos del cliente',
   dismiss: 'Entendido',
   saveFailed: 'No pudimos guardar el registro en el teléfono. Inténtalo de nuevo.',
   // Timeline.

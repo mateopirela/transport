@@ -59,6 +59,7 @@ export const logisticsOwnerCopy = {
       negotiations: 'una negociación',
       documents: 'un documento',
       trips: 'un viaje',
+      trip_coverage_confirmations: 'la confirmación del seguro de un viaje',
       incidents: 'una incidencia',
       companies: 'una empresa',
       load_responsibles: 'el responsable de una carga',

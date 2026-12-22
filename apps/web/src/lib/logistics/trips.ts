@@ -169,6 +169,26 @@ export async function listLogisticsIncidents(
 }
 
 /**
+ * What Logística checks before the unit leaves (logistics_trip_coverage, N2):
+ * the policy in force and what the client asked of it. The generated type says
+ * that every column is there.
+ */
+export interface TripCoverage {
+  confirmation_required: boolean;
+  confirmed_at: string | null;
+  confirmed_by_name: string | null;
+  document_id: string | null;
+  document_source: 'trip' | 'annual' | null;
+  /** When the policy of the trip was uploaded, or when the annual one ends. */
+  document_date: string | null;
+  shipper_company_id: string;
+  declared_value_cents: number | null;
+  insurance_requirements: string | null;
+  requirements_text: string | null;
+  can_confirm: boolean;
+}
+
+/**
  * Everything the trip screen shows (L7), or null when the trip does not exist
  * or the caller does not read it. The timeline, evidence, incidents, documents
  * and positions come from the tables whose policies Logística passes since L7;
@@ -181,7 +201,7 @@ export async function getLogisticsTrip(supabase: Supabase, tripId: string) {
   const trip = detail.data;
   if (!trip) return null;
 
-  const [events, incidents, evidence, documents, locations, checklist, conversation] =
+  const [events, incidents, evidence, documents, locations, checklist, conversation, coverage] =
     await Promise.all([
       supabase
         .from('trip_events')
@@ -221,6 +241,7 @@ export async function getLogisticsTrip(supabase: Supabase, tripId: string) {
         .eq('trip_id', tripId)
         .eq('kind', 'trip')
         .maybeSingle(),
+      supabase.rpc('logistics_trip_coverage', { p_trip_id: tripId }).maybeSingle(),
     ]);
   for (const [name, result] of Object.entries({
     events,
@@ -230,6 +251,7 @@ export async function getLogisticsTrip(supabase: Supabase, tripId: string) {
     locations,
     checklist,
     conversation,
+    coverage,
   })) {
     if (result.error)
       throw new Error(`Logistics trip ${name} query failed: ${result.error.message}`);
@@ -271,6 +293,7 @@ export async function getLogisticsTrip(supabase: Supabase, tripId: string) {
     // Oldest first, to draw the trail in order.
     locations: (locations.data ?? []).reverse(),
     conversationId: conversation.data?.id ?? null,
+    coverage: coverage.data as TripCoverage | null,
   };
 }
 

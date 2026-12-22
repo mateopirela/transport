@@ -3,6 +3,7 @@ import {
   adminCopy,
   adminPanelCopy,
   cargoInsuranceCopy,
+  logisticsTripsCopy,
   formatDate,
   notificationContent,
   onboardingCopy,
@@ -90,6 +91,26 @@ test('a trip without cargo insurance cannot leave until the annual policy is app
     await confirmDialog(admin, adminPanelCopy.confirm.approveDocument.confirm);
     await expect(approve).toHaveCount(0);
     await adminContext.close();
+  });
+
+  await test.step('Logística has to confirm the policy first (N2)', async () => {
+    await expect(
+      recordTripEvent(jose, { tripId, event: 'departed', at: places.monterrey }),
+    ).rejects.toThrow('cargo_insurance_confirmation');
+    const context = await browser.newContext();
+    const desk = await context.newPage();
+    await signInOnWeb(desk, 'logistica');
+    await desk.goto(`/logistica/viajes/${tripId}`);
+    await expect(desk.getByText(logisticsTripsCopy.coverage.noDeclaredValue)).toBeVisible();
+    await expect(
+      desk.getByRole('link', { name: logisticsTripsCopy.coverage.openPolicy }),
+    ).toBeVisible();
+    await desk.getByTestId('confirm-coverage').click();
+    await confirmDialog(desk, logisticsTripsCopy.coverage.confirm);
+    await expect(
+      desk.getByText(logisticsTripsCopy.coverage.confirmed, { exact: true }),
+    ).toBeVisible();
+    await context.close();
   });
 
   await test.step('the same trip is covered and José leaves', async () => {

@@ -330,6 +330,8 @@ export interface CarrierTripDetail {
   provider: { status: ProviderStatus; notes: string | null } | null;
   /** The cargo insurance of the trip (I1): the shipper's, shown as a state. */
   cargoInsurance: CargoInsuranceState | null;
+  /** What the client wrote for the contracted carrier (N2); the notes, only for the manager. */
+  clientDetails: { requirements: string | null; managerNotes: string | null };
 }
 
 export type TripDocument = Pick<
@@ -434,6 +436,7 @@ export async function loadCarrierTrip(
     shared,
     provider,
     insurance,
+    clientDetails,
   ] = await Promise.all([
     client.from('loads').select(LOAD_COLUMNS).eq('id', trip.load_id).single(),
     namesOf(client, companyId),
@@ -488,9 +491,12 @@ export async function loadCarrierTrip(
       .maybeSingle(),
     // I1: whether the shipper proved the cargo insurance (the state, never the policy).
     client.rpc('trip_cargo_insurance', { p_trip_id: trip.id }).maybeSingle(),
+    // N2: Postgres leaves the notes for the manager out for a coordinator.
+    client.rpc('trip_load_details', { p_trip_id: trip.id }).maybeSingle(),
   ]);
   if (provider.error) throw provider.error;
   if (insurance.error) throw insurance.error;
+  if (clientDetails.error) throw clientDetails.error;
   if (conversation.error) throw conversation.error;
   if (internalConversation.error) throw internalConversation.error;
   if (staff.error) throw staff.error;
@@ -523,6 +529,10 @@ export async function loadCarrierTrip(
     uploadableKinds: uploadableTripDocumentKinds(check(requirements), 'carrier'),
     sharedDocuments: check(shared),
     provider: provider.data,
+    clientDetails: {
+      requirements: clientDetails.data?.requirements_text ?? null,
+      managerNotes: clientDetails.data?.manager_notes ?? null,
+    },
     cargoInsurance: insurance.data ? cargoInsuranceState(insurance.data) : null,
   };
 }

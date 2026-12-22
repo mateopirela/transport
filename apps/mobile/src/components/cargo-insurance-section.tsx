@@ -1,5 +1,6 @@
 import {
   cargoInsuranceCopy as c,
+  coverageConfirmation,
   formatDate,
   formatDateTime,
   type CargoInsuranceState,
@@ -35,6 +36,16 @@ export function cargoInsuranceText(state: CargoInsuranceState): string {
  */
 export function CargoInsuranceSection({ state }: { state: CargoInsuranceState }) {
   const missing = state.kind === 'missing';
+  const confirmation = coverageConfirmation(state);
+  const detail = missing
+    ? state.blocksDeparture
+      ? c.blocks
+      : c.warnsOnly
+    : confirmation === 'pending'
+      ? c.confirmation.pending
+      : confirmation
+        ? c.confirmation.confirmed(formatDateTime(confirmation.confirmedAt))
+        : null;
   return (
     <>
       <SectionHeader title={c.title} />
@@ -42,8 +53,13 @@ export function CargoInsuranceSection({ state }: { state: CargoInsuranceState })
       <Group>
         <Cell
           title={cargoInsuranceText(state)}
-          subtitle={missing ? (state.blocksDeparture ? c.blocks : c.warnsOnly) : null}
-          pill={{ label: c.pill[state.kind], tone: tones[state.kind] }}
+          subtitle={detail}
+          subtitleLines={0}
+          pill={
+            confirmation === 'pending'
+              ? { label: c.confirmation.pill, tone: 'pending' }
+              : { label: c.pill[state.kind], tone: tones[state.kind] }
+          }
           lines={2}
         />
       </Group>

@@ -266,6 +266,13 @@ export function LoadSection({ trip }: { trip: OperatorTrip }) {
               subtitleLines={0}
             />
           ) : null}
+          {trip.requirementsText ? (
+            <Cell
+              title={copy.requirementsText}
+              subtitle={trip.requirementsText}
+              subtitleLines={0}
+            />
+          ) : null}
           {load.notes ? <TextCell tone="dim">{copy.notes(load.notes)}</TextCell> : null}
         </Group>
       </View>

@@ -8,7 +8,7 @@ import { formEntries, refillValues, type FormState } from '../forms';
 import { loadPath, paths } from '../routing';
 import { createClient } from '../supabase/server';
 import { loadErrorMessage } from './errors';
-import { newLoadIntent, parseBrokeredLoadForm, parseDraftForPlatform, parseLoadForm } from './form';
+import { newLoadIntent, parseBrokeredLoadForm, parseLoadForm } from './form';
 
 const notConfigured: FormState = { error: authErrors.notConfigured };
 
@@ -30,10 +30,7 @@ export async function saveLoad(_prev: FormState, formData: FormData): Promise<Fo
   const intent = formData.has('loadId') ? null : newLoadIntent(entries.intent);
   // A new load the client sends to the platform (I6): its own RPC.
   if (intent === 'send') return requestBrokeredLoad(entries, requirements);
-  const parsed =
-    intent === 'draft'
-      ? parseDraftForPlatform(entries, requirements)
-      : parseLoadForm(entries, requirements);
+  const parsed = parseLoadForm(entries, requirements);
   if (!parsed.success) return { ...parsed.state, error: loadsCopy.form.fixErrors };
   const supabase = await createClient();
   if (!supabase) return notConfigured;
@@ -86,15 +83,16 @@ async function requestBrokeredLoad(
 
 /**
  * Sends a draft to the platform (W2, D39-E1): request_brokered_draft, with the
- * draft's price on screen as the client's target.
+ * draft's price on screen as the client's target, or none ("Por cotizar").
  */
 export async function sendDraftToPlatform(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
   const loadId = loadIdOf(formData);
-  const target = Number(formData.get('targetPriceCents'));
-  if (!loadId || !Number.isSafeInteger(target) || target <= 0) {
+  const raw = formData.get('targetPriceCents');
+  const target = raw === null || raw === '' ? undefined : Number(raw);
+  if (!loadId || (target !== undefined && (!Number.isSafeInteger(target) || target <= 0))) {
     return { error: loadsCopy.errors.notFound };
   }
   const supabase = await createClient();

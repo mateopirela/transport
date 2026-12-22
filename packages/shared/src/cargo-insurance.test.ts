@@ -4,6 +4,7 @@ import {
   annualPolicyCoversTrip,
   cargoInsuranceReferenceInstant,
   cargoInsuranceState,
+  coverageConfirmation,
   coveringAnnualPolicy,
   type AnnualPolicyDocument,
   type InsuredTripDates,
@@ -101,6 +102,8 @@ describe('cargoInsuranceState', () => {
     trip_policy_at: null,
     annual_policy_expires_at: null,
     annual_policy_approved_at: null,
+    confirmation_required: false,
+    confirmed_at: null,
   };
 
   it('is missing, and says whether it blocks the departure', () => {
@@ -119,6 +122,27 @@ describe('cargoInsuranceState', () => {
       kind: 'annual_policy',
       expiresAt: day(90),
     });
+  });
+
+  it('says whether Logística confirmed the policy, only when it has to (N2)', () => {
+    const covered = { ...row, trip_policy_at: day(-1) };
+    expect(coverageConfirmation(cargoInsuranceState(covered))).toBeNull();
+    const asked = { ...covered, confirmation_required: true };
+    expect(coverageConfirmation(cargoInsuranceState(asked))).toBe('pending');
+    expect(
+      coverageConfirmation(
+        cargoInsuranceState({
+          ...row,
+          annual_policy_expires_at: day(90),
+          confirmation_required: true,
+          confirmed_at: day(0),
+        }),
+      ),
+    ).toEqual({ confirmedAt: day(0) });
+    // Without a policy there is nothing to confirm yet.
+    expect(
+      coverageConfirmation(cargoInsuranceState({ ...row, confirmation_required: true })),
+    ).toBeNull();
   });
 
   it('is not required when the admin switches it off', () => {

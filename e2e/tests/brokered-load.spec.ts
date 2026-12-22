@@ -10,7 +10,7 @@ import {
 import { makeOffer, signInAs } from '../support/actors';
 import { hoursFromNow, toDateTimeLocal } from '../support/data';
 import { ids } from '../support/demo';
-import { confirmDialog, signInOnWeb } from '../support/web';
+import { fillLoadUnit, confirmDialog, signInOnWeb } from '../support/web';
 
 // Brokered loads (I6, D39). The client never sees the carriers' rate, the
 // carrier never sees the client's price, and only the admin sees the margin.
@@ -48,7 +48,13 @@ test('the client sends a load to Transport, approves its price and the carriers 
     await ana.getByLabel(lf.cargoType).selectOption('palletized');
     await ana.getByLabel(lf.description).fill('Perfiles de acero en tarimas');
     await ana.getByLabel(lf.weightKg).fill('12000');
-    await ana.getByLabel(lf.unitType).selectOption('dry_van');
+    await fillLoadUnit(ana, {
+      truck: 'fifth_wheel',
+      body: 'dry_van',
+      feet: 53,
+      axles: 'T3-S2',
+      declaredValue: '600000',
+    });
     await ana.getByRole('button', { name: b.shipper.submit }).click();
     await expect(ana.getByText(loadsCopy.errors.datesOutOfRange)).toBeVisible();
     await expect(ana).toHaveURL(/\/cliente\/cargas\/nueva$/u);
@@ -69,7 +75,13 @@ test('the client sends a load to Transport, approves its price and the carriers 
     await ana.getByLabel(lf.cargoType).selectOption('palletized');
     await ana.getByLabel(lf.description).fill('Perfiles de acero en tarimas');
     await ana.getByLabel(lf.weightKg).fill('12000');
-    await ana.getByLabel(lf.unitType).selectOption('dry_van');
+    await fillLoadUnit(ana, {
+      truck: 'fifth_wheel',
+      body: 'dry_van',
+      feet: 53,
+      axles: 'T3-S2',
+      declaredValue: '600000',
+    });
     await ana.getByLabel(b.shipper.targetPrice).fill('11500');
     await ana.getByRole('button', { name: b.shipper.submit }).click();
     await expect(ana).toHaveURL(/\/cliente\/cargas\/[0-9a-f-]{36}$/u);

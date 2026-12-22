@@ -32,7 +32,7 @@ import type { Metadata } from 'next';
 import { randomUUID } from 'node:crypto';
 import Link from 'next/link';
 
-import { LoadDetails, loadRoute } from '@/components/carrier/load-details';
+import { ClientDetails, LoadDetails, loadRoute } from '@/components/carrier/load-details';
 import { RECOMMENDATION_LIST, RecommendationCard } from '@/components/carrier/recommendation-card';
 import { SectionAnchors } from '@/components/carrier/section-anchors';
 import { TripAssignForm } from '@/components/carrier/trip-assign-form';
@@ -540,6 +540,7 @@ export default async function CarrierTripPage({
             <TripEndRow estimate={endEstimate} />
           </Group>
           <LoadDetails load={load} />
+          <ClientDetails details={data.clientDetails} />
         </PageSection>
 
         <PageSection id={SECTION.incidents} title={d.incidents}>

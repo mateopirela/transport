@@ -316,10 +316,17 @@ export async function emptyLegs(
 }
 
 const LOAD_COLUMNS =
-  'id, status, origin_city, origin_state, origin_lat, origin_lng, destination_city, destination_state, destination_lat, destination_lng, pickup_window_start, pickup_window_end, delivery_window_start, delivery_window_end, cargo_type, description, weight_kg, volume_m3, unit_type, special_requirements, proposed_price_cents, notes, brokered';
+  'id, status, origin_city, origin_state, origin_lat, origin_lng, destination_city, destination_state, destination_lat, destination_lng, pickup_window_start, pickup_window_end, delivery_window_start, delivery_window_end, cargo_type, description, weight_kg, volume_m3, unit_type, special_requirements, proposed_price_cents, notes, brokered, truck_type, body_type, body_length_ft, double_trailer, axle_configuration, loading_minutes, unloading_minutes';
 
 export type CarrierLoad = Pick<
   Tables<'loads'>,
+  | 'truck_type'
+  | 'body_type'
+  | 'body_length_ft'
+  | 'double_trailer'
+  | 'axle_configuration'
+  | 'loading_minutes'
+  | 'unloading_minutes'
   | 'id'
   | 'status'
   | 'origin_city'

@@ -20,14 +20,7 @@ import {
 } from '@transport/shared';
 import { Eye, EyeOff } from 'lucide-react';
 import Link from 'next/link';
-import {
-  useActionState,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  useTransition,
-} from 'react';
+import { useActionState, useEffect, useRef, useState, useTransition } from 'react';
 
 import { BusinessUnitsField } from '@/components/business-units-field';
 import { CompanyAddressField } from '@/components/company-address';
@@ -60,6 +53,7 @@ import {
 } from '@/lib/auth/cognito-actions';
 import { formEntries, invalidForm, type FormState } from '@/lib/forms';
 import { paths } from '@/lib/routing';
+import { useHydrated } from '@/lib/use-hydrated';
 import { cn } from '@/lib/utils';
 
 const f = authCopy.fields;
@@ -502,18 +496,6 @@ function AccountFields({ state }: { state: FormState }) {
         state={state}
       />
     </div>
-  );
-}
-
-/** Nothing to listen to: whether the page is hydrated never changes afterwards. */
-const noSubscription = () => () => undefined;
-
-/** False while the page is only server HTML, true once React runs it. */
-function useHydrated(): boolean {
-  return useSyncExternalStore(
-    noSubscription,
-    () => true,
-    () => false,
   );
 }
 

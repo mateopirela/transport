@@ -26,6 +26,7 @@ import {
   type ClientInvitationState,
 } from '@/lib/client/team-actions';
 import type { FormState } from '@/lib/forms';
+import { useHydrated } from '@/lib/use-hydrated';
 
 const c = clientTeamCopy;
 
@@ -46,7 +47,9 @@ function submitWithoutReset(action: (data: FormData) => void) {
  * The permissions, grouped as the bar is. Ticking one ticks the one it needs
  * and clearing one clears what depended on it, as the database does. What the
  * viewer may not give is shown disabled, except what the person already holds
- * (`held`): anybody who may change them may take it away.
+ * (`held`): anybody who may change them may take it away. The boxes wait for
+ * the page to be ready, or a click before that would be undone by the next one;
+ * the submit of each form waits too, since a disabled box sends nothing.
  */
 function PermissionFields({
   viewer,
@@ -62,6 +65,7 @@ function PermissionFields({
   disabled?: boolean;
 }) {
   const id = useId();
+  const hydrated = useHydrated();
   // `held` is closed under what each permission needs, and so is what an account
   // may give, so ticking an open box never asks for a closed one.
   const open = CLIENT_PERMISSIONS.filter(
@@ -80,7 +84,7 @@ function PermissionFields({
         </div>
       )}
       {CLIENT_PERMISSION_GROUPS.map((group) => (
-        <fieldset key={group} disabled={disabled} className="border bg-cell">
+        <fieldset key={group} disabled={disabled || !hydrated} className="border bg-cell">
           <legend className="sr-only">{c.groups[group]}</legend>
           <p aria-hidden className="border-b px-4 py-2 text-label text-text-dim">
             {c.groups[group]}
@@ -140,6 +144,7 @@ export function InviteEmployeeForm({
     inviteClientEmployee,
     {},
   );
+  const hydrated = useHydrated();
   const [checked, setChecked] = useState<ClientPermission[]>([]);
   // Once a link exists, the form is empty again for the next employee.
   const [shown, setShown] = useState(state.link);
@@ -223,7 +228,12 @@ export function InviteEmployeeForm({
           </div>
         </div>
       )}
-      <Button type="submit" variant={state.link ? 'secondary' : 'primary'} loading={pending}>
+      <Button
+        type="submit"
+        variant={state.link ? 'secondary' : 'primary'}
+        disabled={!hydrated}
+        loading={pending}
+      >
         {pending ? t.pending : state.link ? t.another : t.submit}
       </Button>
     </form>
@@ -273,6 +283,7 @@ export function PermissionsForm({
   editable: boolean;
 }) {
   const [state, action, pending] = useActionState<FormState, FormData>(saveClientPermissions, {});
+  const hydrated = useHydrated();
   const [checked, setChecked] = useState<readonly string[]>(held);
   return (
     <form action={action} onSubmit={submitWithoutReset(action)} className="space-y-5" noValidate>
@@ -287,7 +298,7 @@ export function PermissionsForm({
       {state.error && <Notice tone="error">{state.error}</Notice>}
       {state.message && <Notice tone="success">{state.message}</Notice>}
       {editable && (
-        <Button type="submit" variant="primary" loading={pending}>
+        <Button type="submit" variant="primary" disabled={!hydrated} loading={pending}>
           {pending ? c.member.pending : c.member.submit}
         </Button>
       )}

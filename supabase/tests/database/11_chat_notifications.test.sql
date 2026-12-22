@@ -165,6 +165,10 @@ from (values
   ('a7000000-0000-4000-8000-000000000007', 'c7000000-0000-4000-8000-000000000003')
 ) as c(uid, id)
 where p.id = c.uid;
+-- N8: the colleagues of the main administrator of a client, with every permission.
+insert into public.client_permissions (user_id, perm)
+select m.user_id, k.perm from public.client_members m cross join public.client_permission_keys k
+where not m.is_principal and m.user_id::text like 'a7000000-%';
 update public.profiles set role = 'admin' where id = 'a7000000-0000-4000-8000-000000000008';
 
 insert into public.operators (id, company_id, profile_id, full_name) values

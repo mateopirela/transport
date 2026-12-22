@@ -341,6 +341,12 @@ select set_eq(
     -- Notices of Logística (L13, 109_logistics_notifications): the policy over notifications asks it
     -- as the caller, about their own permissions only (it takes no user).
     'logistics_notice_visible',
+    -- Equipo del cliente (N8, 132_client_team): what the caller may do in their own client company
+    -- (no user argument), and the RPCs of whoever administers the team.
+    'auth_client_company_id', 'client_allows', 'auth_managed_company_id', 'client_pays_trip',
+    'client_notice_visible', 'create_client_employee_invitation', 'revoke_client_employee_invitation',
+    'accept_client_employee_invitation', 'set_client_employee_permissions', 'deactivate_client_employee',
+    'reactivate_client_employee', 'client_team', 'client_team_history',
     -- Person type of a company (X4, 93_admin_taxpayer_type): admins only, audited.
     'admin_set_company_taxpayer_type',
     -- Quick pay (I4): the carrier staff read the fee and request it; the

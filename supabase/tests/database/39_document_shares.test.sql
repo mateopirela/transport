@@ -153,6 +153,10 @@ update public.profiles set company_id = 'c3400000-0000-4000-8000-000000000003'
 where id = 'a3400000-0000-4000-8000-000000000006';
 update public.profiles set company_id = 'c3400000-0000-4000-8000-000000000004'
 where id = 'a3400000-0000-4000-8000-000000000010';
+-- N8: the colleagues of the main administrator of a client, with every permission.
+insert into public.client_permissions (user_id, perm)
+select m.user_id, k.perm from public.client_members m cross join public.client_permission_keys k
+where not m.is_principal and m.user_id::text like 'a3400000-%';
 
 insert into public.business_units (id, company_id, name) values
   ('b3400000-0000-4000-8000-000000000002', 'c3400000-0000-4000-8000-000000000002', 'Norte');

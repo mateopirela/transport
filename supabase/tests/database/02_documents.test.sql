@@ -108,6 +108,10 @@ update public.profiles set company_id = 'c0000000-0000-4000-8000-00000000000b'
 where id in ('a0000000-0000-4000-8000-000000000003', 'a0000000-0000-4000-8000-000000000004');
 update public.profiles set company_id = 'c0000000-0000-4000-8000-00000000000c'
 where id = 'a0000000-0000-4000-8000-000000000006';
+-- N8: the colleagues of the main administrator of a client, with every permission.
+insert into public.client_permissions (user_id, perm)
+select m.user_id, k.perm from public.client_members m cross join public.client_permission_keys k
+where not m.is_principal and m.user_id::text like 'a0000000-%';
 update public.profiles set role = 'admin' where id = 'a0000000-0000-4000-8000-000000000005';
 
 -- D16 archived the carrier-only company requirements; this suite still needs

@@ -1,5 +1,6 @@
 import type { createServerClient } from '@supabase/ssr';
 import {
+  normalizeClientPermissions,
   parseAccountPhoneStatus,
   phoneVerificationStep,
   sessionAuthTimes,
@@ -7,6 +8,7 @@ import {
   type PhoneVerificationStep,
   type SessionAuthTimes,
   type TaxpayerType,
+  type ClientAccess,
   type Database,
   type UserRole,
   type VerificationStatus,
@@ -32,6 +34,12 @@ export interface ViewerDetails {
     /** A hombre-camión (D13): the Gerente also drives. */
     isOwnerOperator: boolean;
   } | null;
+  /**
+   * What an account of a client may do (N8), or null for the other roles and
+   * for a client that has not registered its company. It only decides what the
+   * screens show; the data is Postgres' (client_allows).
+   */
+  client: ClientAccess | null;
   /** Whether the account accepted the current version of the terms (I1). */
   termsAccepted: boolean;
   /** What is left to do about the phone (D15-E4); `none` with the setting off. */
@@ -64,7 +72,7 @@ export async function loadViewer(supabase: Supabase): Promise<ViewerDetails | nu
     supabase
       .from('profiles')
       .select(
-        'role, full_name, company:companies(id, legal_name, rfc, taxpayer_type, status, status_reason, is_owner_operator), terms_acceptances(terms_version)',
+        'role, full_name, company:companies(id, legal_name, rfc, taxpayer_type, status, status_reason, is_owner_operator), terms_acceptances(terms_version), client_members!client_members_user_id_fkey(is_principal, active, client_permissions(perm))',
       )
       .eq('id', userId)
       .eq('terms_acceptances.terms_version', TERMS_VERSION)
@@ -91,10 +99,22 @@ export async function loadViewer(supabase: Supabase): Promise<ViewerDetails | nu
       statusReason: company.status_reason,
       isOwnerOperator: company.is_owner_operator,
     },
+    client: clientAccess(profile.client_members),
     termsAccepted: profile.terms_acceptances.length > 0,
     phoneStep: phoneStatus ? phoneVerificationStep(phoneStatus, profile.role) : 'none',
     aal: claims.aal === 'aal2' ? 'aal2' : 'aal1',
     sessionId: typeof claims.session_id === 'string' ? claims.session_id : null,
     authTimes: sessionAuthTimes(claims.amr),
+  };
+}
+
+function clientAccess(
+  member: { is_principal: boolean; active: boolean; client_permissions: { perm: string }[] } | null,
+): ClientAccess | null {
+  if (!member) return null;
+  return {
+    principal: member.is_principal,
+    active: member.active,
+    permissions: normalizeClientPermissions(member.client_permissions.map((row) => row.perm)),
   };
 }

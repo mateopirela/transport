@@ -4,7 +4,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(26);
+select plan(28);
 
 create function pg_temp.claims(p jsonb) returns void language sql as $$
   select set_config('request.jwt.claims', coalesce(p::text, ''), true)
@@ -146,6 +146,28 @@ select is((select email from auth.users where id = 'a1a1a1a1-0000-4000-8000-0000
   'nueva@example.com', 'a real email is never replaced');
 select is((select email from auth.users where id = 'a1a1a1a1-0000-4000-8000-000000000012'),
   '528133330012@tel.transport.invalid', 'nor does a real one replace a synthetic one');
+
+-- N8 (compat/12_client_invitation.sql): the employee of a client signs up
+-- without a phone, only with the hash of a live invitation.
+insert into public.companies (id, type, legal_name, rfc, status)
+values ('c1a1a1a1-0000-4000-8000-000000000001', 'shipper', 'Cliente N8 SA de CV', 'CNO080808AB1', 'approved');
+update public.profiles set company_id = 'c1a1a1a1-0000-4000-8000-000000000001'
+where id = 'a1a1a1a1-0000-4000-8000-000000000001';
+insert into public.invitations (company_id, kind, business_unit_ids, token_hash, expires_at, created_by, invitee_name, client_permissions)
+values ('c1a1a1a1-0000-4000-8000-000000000001', 'client_employee', '{}', extensions.digest('n8-token', 'sha256'),
+        now() + interval '7 days', 'a1a1a1a1-0000-4000-8000-000000000001', 'Julia', '{loads.view}');
+set local role authenticated;
+select pg_temp.claims(pg_temp.token('a1a1a1a1-0000-4000-8000-000000000021', '{"app_email": "julia@example.com"}'));
+select lives_ok(
+  format($$ select public.cognito_sync_account('{"role": "shipper", "full_name": "Julia", "client_invitation": "%s"}') $$,
+         encode(sha256('n8-token'), 'hex')),
+  'an employee of a client signs up with a live invitation and no phone');
+select pg_temp.claims(pg_temp.token('a1a1a1a1-0000-4000-8000-000000000022', '{"app_email": "otra@example.com"}'));
+select throws_ok(
+  format($$ select public.cognito_sync_account('{"role": "shipper", "full_name": "Otra", "client_invitation": "%s"}') $$,
+         encode(sha256('otro'), 'hex')),
+  '22023', null, 'and not with one that does not exist');
+reset role;
 
 select * from finish();
 rollback;

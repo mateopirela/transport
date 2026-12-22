@@ -1,5 +1,7 @@
 import {
   adminPanelCopy,
+  clientCan,
+  clientTeamCopy,
   BUSINESS_UNIT_SELECT,
   carrierWebCopy,
   clientProgress,
@@ -107,6 +109,15 @@ export default async function AccountInReviewPage({
   searchParams,
 }: PageProps<'/cuenta-en-revision'>) {
   const viewer = await requireAccess(paths.review);
+  // N8: the documents and the data belong to whoever manages the company; the
+  // rest of the client's team only learns why they cannot work yet.
+  if (viewer.client && !clientCan(viewer.client, 'company.manage')) {
+    return (
+      <AppShell viewer={viewer}>
+        <PageHeader title={c.pending_review.title} description={clientTeamCopy.review} />
+      </AppShell>
+    );
+  }
   const params = await searchParams;
   const supabase = await createClient();
   const verification =

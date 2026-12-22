@@ -93,9 +93,10 @@ function EmptyLine({ children }: { children: React.ReactNode }) {
  */
 export default async function TripPage({ params }: PageProps<'/cliente/viajes/[id]'>) {
   const { id } = await params;
-  const { supabase, companyId } = await shipperContext(tripPath(id));
+  const { supabase, companyId, can } = await shipperContext(tripPath(id), 'trips.view');
   const data = await getCompanyTrip(supabase, companyId, id);
   const viewer = await getViewer();
+  const manage = can('trips.manage');
   const load = data?.trip.load;
   if (!data || !load || !viewer) notFound();
   const { trip, parties, events, incidents, evidence, documents, locations } = data;
@@ -147,13 +148,15 @@ export default async function TripPage({ params }: PageProps<'/cliente/viajes/[i
         description={parties?.carrierName}
         action={
           <>
-            <Link
-              href={loadPath(trip.load_id)}
-              className={buttonVariants({ variant: 'secondary' })}
-            >
-              {d.load}
-            </Link>
-            {(shareable || shareLinks.length > 0) && (
+            {can('loads.view') && (
+              <Link
+                href={loadPath(trip.load_id)}
+                className={buttonVariants({ variant: 'secondary' })}
+              >
+                {d.load}
+              </Link>
+            )}
+            {manage && (shareable || shareLinks.length > 0) && (
               <ShareDialog
                 kind="trip_tracking_public"
                 targetId={trip.id}
@@ -174,7 +177,7 @@ export default async function TripPage({ params }: PageProps<'/cliente/viajes/[i
         rail={
           <div className="space-y-4">
             {/* The one primary of a delivered trip, first in the rail (§0.4). */}
-            {trip.status === 'delivered' && (
+            {manage && trip.status === 'delivered' && (
               <ConfirmDeliveryForm tripId={trip.id} clientEventId={randomUUID()} />
             )}
             <DetailRail>
@@ -187,7 +190,7 @@ export default async function TripPage({ params }: PageProps<'/cliente/viajes/[i
                 </RailSection>
               )}
             </DetailRail>
-            {canCancelTrip(trip.status) && (
+            {manage && canCancelTrip(trip.status) && (
               <TripCancelForm
                 tripId={trip.id}
                 action={cancelShipperTrip}
@@ -335,7 +338,7 @@ export default async function TripPage({ params }: PageProps<'/cliente/viajes/[i
                   </ul>
                 </Group>
               )}
-              {trip.status !== 'cancelled' && (
+              {manage && trip.status !== 'cancelled' && (
                 <ReportIncidentForm tripId={trip.id} clientEventId={randomUUID()} />
               )}
             </div>
@@ -385,15 +388,17 @@ export default async function TripPage({ params }: PageProps<'/cliente/viajes/[i
             state={data.cargoInsurance}
             side="shipper"
             tripId={trip.id}
-            canUpload={trip.status === 'pending_assignment' || trip.status === 'assigned'}
-            companyHref={paths.shipperCompany}
+            canUpload={
+              manage && (trip.status === 'pending_assignment' || trip.status === 'assigned')
+            }
+            companyHref={can('company.manage') ? paths.shipperCompany : undefined}
           />
         )}
 
         <PageSection title={c.documents.title} description={c.documents.description}>
           <div className="space-y-4">
             <TripChecklist rows={data.checklist} cargoInsurance={data.cargoInsurance} />
-            {trip.status !== 'cancelled' && (
+            {manage && trip.status !== 'cancelled' && (
               <TripDocumentUpload tripId={trip.id} kinds={data.uploadableKinds} />
             )}
             {documents.length === 0 ? (
@@ -438,17 +443,20 @@ export default async function TripPage({ params }: PageProps<'/cliente/viajes/[i
               initialMessages={chat.messages}
               initialReads={chat.reads}
               supervised={chat.supervised}
+              readOnly={!manage}
             />
           </PageSection>
         )}
 
         <SiteDwellGroup pickup={siteDwells.pickup} delivery={siteDwells.delivery} />
 
-        <ProviderStatusForm
-          carrierCompanyId={trip.carrier_company_id}
-          status={decision?.status ?? null}
-          decidedAt={decision?.decidedAt ?? null}
-        />
+        {can('quotes.respond', 'trips.manage') && (
+          <ProviderStatusForm
+            carrierCompanyId={trip.carrier_company_id}
+            status={decision?.status ?? null}
+            decidedAt={decision?.decidedAt ?? null}
+          />
+        )}
       </DetailLayout>
     </>
   );

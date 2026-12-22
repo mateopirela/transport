@@ -51,8 +51,9 @@ insert into public.companies (id, type, legal_name, rfc, contact_phone) values
   ('c0000000-0000-4000-8000-00000000000a', 'shipper', 'Acme Envíos SA de CV', 'ACE010101AB3', '8110000000'),
   ('c0000000-0000-4000-8000-00000000000b', 'carrier', 'Transportes Beta SA de CV', 'TBE020202CDA', '3330000000');
 
-update public.profiles set company_id = 'c0000000-0000-4000-8000-00000000000a'
-where id in ('a0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000002');
+-- One at a time: the first of a client company is its main administrator (N8).
+update public.profiles set company_id = 'c0000000-0000-4000-8000-00000000000a' where id = 'a0000000-0000-4000-8000-000000000001';
+update public.profiles set company_id = 'c0000000-0000-4000-8000-00000000000a' where id = 'a0000000-0000-4000-8000-000000000002';
 update public.profiles set company_id = 'c0000000-0000-4000-8000-00000000000b'
 where id in ('a0000000-0000-4000-8000-000000000003', 'a0000000-0000-4000-8000-000000000004');
 -- Admins are promoted with a privileged role, never through sign-up.

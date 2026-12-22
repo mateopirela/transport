@@ -2,6 +2,7 @@ import {
   isRenewalDue,
   isSentBack,
   type BrokeredQuoteStatus,
+  type ClientPermission,
   type FreightClientStatus,
   type LoadStatus,
   type RequirementState,
@@ -96,6 +97,24 @@ const ORDER: Record<AttentionItem['kind'], number> = {
   overdue: 4,
   draft: 5,
 };
+
+/** The permission that acts on each kind (N8): without it, the row is not theirs to attend. */
+const ACTS: Record<AttentionItem['kind'], ClientPermission> = {
+  offer: 'quotes.respond',
+  quote: 'quotes.respond',
+  delivery: 'trips.manage',
+  document: 'company.manage',
+  overdue: 'payments.view',
+  draft: 'loads.send',
+};
+
+/** The rows an employee can act on. */
+export function attentionOf(
+  items: readonly AttentionItem[],
+  can: (perm: ClientPermission) => boolean,
+): AttentionItem[] {
+  return items.filter((item) => can(ACTS[item.kind]));
+}
 
 /** "Monterrey → Guadalajara". */
 export function routeOf(place: { origin_city: string; destination_city: string }): string {

@@ -21,7 +21,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(48);
+select plan(49);
 
 create schema tests;
 grant usage on schema tests to anon, authenticated;
@@ -42,7 +42,10 @@ values
    '{"provisioned_by": "redeem-invitation"}'::jsonb, '{"role":"operator","phone":"+525500000000"}', now(), now()),
   -- An employee of Logística (L1): on the team of the seed's principal.
   ('b2400000-0000-4000-8000-000000000005', 'authenticated', 'authenticated', 'elena@fuera.test', now(),
-   null, '{"role":"logistics_employee","phone":"+525500000000"}', now(), now());
+   null, '{"role":"logistics_employee","phone":"+525500000000"}', now(), now()),
+  -- An employee of Aceros del Norte (N8), with one permission.
+  ('b2400000-0000-4000-8000-000000000006', 'authenticated', 'authenticated', 'emilio@fuera.test', now(),
+   null, '{"role":"shipper","phone":"+525500000000"}', now(), now());
 insert into public.companies (id, type, legal_name, rfc, status) values
   ('c2400000-0000-4000-8000-000000000001', 'shipper', 'Envíos Ajenos, S.A. de C.V.', 'EAJ150301KQ3', 'approved'),
   ('c2400000-0000-4000-8000-000000000002', 'carrier', 'Fletes Ajenos, S.A. de C.V.', 'FAJ150301KQ4', 'approved');
@@ -134,6 +137,17 @@ values ('f2400000-0000-4000-8000-000000000004', null, 'logistics_employee', '{}'
 insert into public.load_responsibles (load_id, responsible_id, assigned_by)
 values ('5eed0005-0000-4000-8000-000000000026', 'b2400000-0000-4000-8000-000000000005',
         '5eed0001-0000-4000-8000-000000000015');
+-- Equipo del cliente (N8): the employee's permission and a pending link of their company.
+update public.profiles set company_id = '5eed0002-0000-4000-8000-000000000001'
+where id = 'b2400000-0000-4000-8000-000000000006';
+insert into public.client_permissions (user_id, perm) values ('b2400000-0000-4000-8000-000000000006', 'trips.view');
+insert into public.invitations (id, company_id, kind, business_unit_ids, invitee_name, client_permissions, token_hash,
+                                expires_at, created_by)
+values ('f2400000-0000-4000-8000-000000000006', '5eed0002-0000-4000-8000-000000000001', 'client_employee', '{}',
+        'Ajena', '{loads.view}', sha256(convert_to(rpad('b24clientemployeelink', 43, '0'), 'UTF8')),
+        now() + interval '1 day', '5eed0001-0000-4000-8000-000000000002');
+insert into tests.vals values ('client_employee', 'b2400000-0000-4000-8000-000000000006'),
+  ('client_employee_invitation', 'f2400000-0000-4000-8000-000000000006');
 insert into tests.vals values ('logistics_employee', 'b2400000-0000-4000-8000-000000000005'),
   ('logistics_employee_invitation', 'f2400000-0000-4000-8000-000000000004');
 -- ...and a link Logística sent to a client (L9), for the list and the revoking.
@@ -380,6 +394,11 @@ insert into tests.ownership values
   ('public.logistics_staff', 't.user_id = $2'),
   ('public.logistics_permissions', 't.user_id = $2'),
   ('public.logistics_permission_keys', 'false'),
+  -- Equipo del cliente (N8): the team, for whoever administers it, and each one's own row.
+  ('public.client_members', 't.company_id = $1 or t.user_id = $2'),
+  ('public.client_permissions', $$ t.user_id = $2 or exists (
+     select 1 from public.client_members x where x.user_id = t.user_id and x.company_id = $1) $$),
+  ('public.client_permission_keys', 'true'),
   -- L3: who is in charge of a brokered load is read by Logística alone, never by the client or the carrier.
   ('public.load_responsibles', 't.responsible_id = $2'),
   ('public.carrier_routes', 't.company_id = $1'),
@@ -471,7 +490,7 @@ insert into tests.unit_ownership values
   ('public.vehicles', 't.business_unit_id = any ($3)'),
   ('public.operators', 't.business_unit_id = any ($3)'),
   ('public.operator_invitations', 'exists (select 1 from public.operators o where o.id = t.operator_id and o.business_unit_id = any ($3))'),
-  ('public.invitations', 't.kind not in (''coordinator'', ''logistics_employee'', ''client_company'', ''carrier_company'') and t.business_unit_ids <@ $3'),
+  ('public.invitations', 't.kind not in (''coordinator'', ''logistics_employee'', ''client_company'', ''carrier_company'', ''client_employee'') and t.business_unit_ids <@ $3'),
   ('public.vehicle_availability', 'exists (select 1 from public.vehicles v where v.id = t.vehicle_id and v.business_unit_id = any ($3))'),
   ('public.vehicle_release_tasks', 'exists (select 1 from public.vehicles v where v.id = t.vehicle_id and v.business_unit_id = any ($3))'),
   ('public.documents', $$
@@ -932,6 +951,13 @@ insert into tests.rpc_calls values
   ('deactivate_logistics_employee', $$ public.deactivate_logistics_employee(tests.val('logistics_employee')) $$),
   ('reactivate_logistics_employee', $$ public.reactivate_logistics_employee(tests.val('logistics_employee')) $$),
   ('logistics_team', $$ (select count(*) from public.logistics_team()) $$),
+  -- Equipo del cliente (N8, 132_client_team): the employee and the link of another client company.
+  ('revoke_client_employee_invitation', $$ public.revoke_client_employee_invitation(tests.val('client_employee_invitation')) $$),
+  ('accept_client_employee_invitation', $$ public.accept_client_employee_invitation(rpad('b24clientemployeelink', 43, '0')) $$),
+  ('set_client_employee_permissions', $$ public.set_client_employee_permissions(tests.val('client_employee'), array['loads.view']) $$),
+  ('deactivate_client_employee', $$ public.deactivate_client_employee(tests.val('client_employee')) $$),
+  ('reactivate_client_employee', $$ public.reactivate_client_employee(tests.val('client_employee')) $$),
+  ('client_pays_trip', $$ public.client_pays_trip(tests.val('trip')) $$),
   -- Responsable e historial (L3, 100_logistics_owner_audit): the principal (or an employee with the key)
   -- assigns and lists; only the principal reads an employee's history.
   ('assign_load_responsible', $$ public.assign_load_responsible('5eed0005-0000-4000-8000-000000000026',
@@ -1028,6 +1054,10 @@ insert into tests.self_scoped values
   ('is_admin'), ('is_logistics'),
   -- L1: whether the caller is an active employee with the permission (false for anyone else).
   ('has_logistics_permission'),
+  -- N8: what the caller may do in their own client company, and the links, the team and the history of
+  -- that company alone (no argument names another one).
+  ('auth_client_company_id'), ('client_allows'), ('auth_managed_company_id'), ('client_notice_visible'),
+  ('create_client_employee_invitation'), ('client_team'), ('client_team_history'),
   -- L9: whether the caller consulted a file a moment ago (audit_log); the policy of the reviewers reads it.
   ('logistics_document_object_audited'),
   -- L13: whether a notice of Logística may reach the caller now (their permissions only; it takes no user).

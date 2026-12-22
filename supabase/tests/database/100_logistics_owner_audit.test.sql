@@ -559,7 +559,8 @@ select is(
 );
 select tests.touch_as(6);
 select is(
-  (select count(*)::integer from public.audit_log where actor_id = tests.id(6)), 0,
+  (select count(*)::integer from public.audit_log where actor_id = tests.id(6)
+     and not new_data ? 'client_event'), 0,
   'one under a client is not recorded either (the trigger records Logística and the admin only)'
 );
 select tests.touch_as(1);

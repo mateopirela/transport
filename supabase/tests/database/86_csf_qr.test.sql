@@ -83,7 +83,9 @@ insert into public.companies (id, type, legal_name, rfc, status) values
   ('c8600000-0000-4000-8000-000000000001', 'shipper', 'Envíos X1', 'EXU010101AB1', 'pending_review'),
   ('c8600000-0000-4000-8000-000000000002', 'carrier', 'Fletes X1', 'FXU010101AB1', 'pending_review'),
   ('c8600000-0000-4000-8000-000000000006', 'carrier', 'Otros Fletes X1', 'OXU010101AB1', 'pending_review');
-update public.profiles set company_id = 'c8600000-0000-4000-8000-000000000001' where id in (tests.id(1), tests.id(7));
+-- One at a time: the first of a client company is its main administrator (N8).
+update public.profiles set company_id = 'c8600000-0000-4000-8000-000000000001' where id = tests.id(1);
+update public.profiles set company_id = 'c8600000-0000-4000-8000-000000000001' where id = tests.id(7);
 update public.profiles set company_id = 'c8600000-0000-4000-8000-000000000002'
 where id in (tests.id(2), tests.id(3), tests.id(4));
 update public.profiles set company_id = 'c8600000-0000-4000-8000-000000000006' where id = tests.id(6);

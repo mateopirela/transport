@@ -46,6 +46,29 @@ const suspendedCoordinator: SignedIn = { role: 'coordinator', company: { status:
 const newManager: SignedIn = { role: 'manager', company: null };
 const operator: SignedIn = { role: 'operator', company: null };
 
+describe('employees of a client (N8)', () => {
+  const employee: SignedIn = { ...approvedShipper, client: { active: true } };
+  // Postgres hides the company from a deactivated account.
+  const disabled: SignedIn = { role: 'shipper', company: null, client: { active: false } };
+
+  it('an active one lands in the client area', () => {
+    expect(homeFor(employee)).toBe('/cliente');
+    expect(resolveRoute('/cliente/equipo', employee)).toBeNull();
+    expect(resolveRoute(paths.disabledAccess, employee)).toBe('/cliente');
+  });
+
+  it('a deactivated one only opens the page that says so', () => {
+    expect(resolveRoute(paths.disabledAccess, disabled)).toBeNull();
+    for (const path of ['/', '/cliente', '/cliente/cargas', '/completar-registro', '/login']) {
+      expect(resolveRoute(path, disabled)).toBe('/acceso-desactivado');
+    }
+  });
+
+  it('a client without a company still registers it', () => {
+    expect(homeFor({ ...newShipper, client: null })).toBe('/completar-registro');
+  });
+});
+
 describe('invitation links (G2)', () => {
   it('are open to everyone, signed in or not', () => {
     const path = invitationPath('a'.repeat(43));

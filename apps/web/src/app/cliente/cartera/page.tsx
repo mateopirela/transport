@@ -35,7 +35,7 @@ export const metadata: Metadata = { title: c.title };
  * direction) and downloaded signed.
  */
 export default async function PortfolioPage() {
-  const { supabase, companyId } = await shipperContext(paths.shipperPortfolio);
+  const { supabase, companyId } = await shipperContext(paths.shipperPortfolio, 'payments.view');
   const [rows, invoices, company] = await Promise.all([
     loadShipperFreight(supabase),
     loadFreightInvoices(supabase, 'fulmis_to_client'),

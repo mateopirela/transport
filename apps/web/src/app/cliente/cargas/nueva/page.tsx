@@ -11,7 +11,7 @@ const c = loadsCopy.form;
 export const metadata: Metadata = { title: c.newTitle };
 
 export default async function NewLoadPage() {
-  await shipperContext(paths.newLoad);
+  await shipperContext(paths.newLoad, 'loads.send');
   return (
     <>
       <PageHeader title={c.newTitle} description={brokeredCopy.shipper.formDescription} />

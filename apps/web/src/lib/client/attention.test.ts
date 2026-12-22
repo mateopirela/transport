@@ -2,6 +2,7 @@ import type { RequirementState } from '@transport/shared';
 import { describe, expect, it } from 'vitest';
 
 import {
+  attentionOf,
   clientAttention,
   routeOf,
   type AttentionFreight,
@@ -208,5 +209,29 @@ describe('clientAttention', () => {
 describe('routeOf', () => {
   it('joins the cities with an arrow', () => {
     expect(routeOf({ origin_city: 'León', destination_city: 'Apodaca' })).toBe('León → Apodaca');
+  });
+});
+
+describe('attentionOf (N8)', () => {
+  const items = clientAttention({
+    loads: [
+      load('quoted', { status: 'draft', brokered: true, brokered_status: 'quoted' }),
+      load('draft', { status: 'draft' }),
+    ],
+    offers: [],
+    trips: [{ id: 't1', status: 'delivered', route: null }],
+    freight: [],
+    documents: [
+      { requirement: { id: 'd1', name: 'Constancia' }, document: null, state: 'expired' },
+    ],
+  });
+
+  it('keeps only what the employee can act on', () => {
+    const kinds = (held: string[]) =>
+      attentionOf(items, (perm) => held.includes(perm)).map((item) => item.kind);
+    expect(kinds(['quotes.respond'])).toEqual(['quote']);
+    expect(kinds(['loads.send', 'trips.manage'])).toEqual(['delivery', 'draft']);
+    expect(kinds(['company.manage'])).toEqual(['document']);
+    expect(kinds(['loads.view', 'trips.view'])).toEqual([]);
   });
 });

@@ -21,6 +21,7 @@ export * from './app-version';
 export * from './dwell';
 export * from './client-load-state';
 export * from './client-trips';
+export * from './client-team';
 export * from './client-web';
 export * from './document-authenticity';
 export * from './document-gate';

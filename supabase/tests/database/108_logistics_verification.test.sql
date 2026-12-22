@@ -281,7 +281,8 @@ delete from public.notifications where user_id in (tests.id(1), tests.id(2), tes
 -- Schema and privileges
 -- ---------------------------------------------------------------------------
 select enum_has_labels('public', 'invitation_kind',
-  array['coordinator', 'operator', 'operator_access_reset', 'logistics_employee', 'client_company', 'carrier_company'],
+  array['coordinator', 'operator', 'operator_access_reset', 'logistics_employee', 'client_company', 'carrier_company',
+        'client_employee'],
   'invitation_kind labels');
 select ok('correction_requested' = any (enum_range(null::public.verification_status)::text[]),
   'a document can be asked for a correction');

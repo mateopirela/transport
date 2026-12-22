@@ -80,11 +80,14 @@ export function OfferBoard({
   loadId,
   rows,
   providerStates = {},
+  canRespond = true,
 }: {
   loadId: string;
   rows: readonly BoardRow[];
   /** Provider status by carrier company id; missing = pending. */
   providerStates?: Readonly<Record<string, ProviderState>>;
+  /** False for an employee of the client without `quotes.respond` (N8). */
+  canRespond?: boolean;
 }) {
   const first = rows.find((row) => row.state === 'respond')?.negotiationId;
   return (
@@ -135,7 +138,7 @@ export function OfferBoard({
               )}
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              {row.state === 'respond' && (
+              {canRespond && row.state === 'respond' && (
                 <OfferResponse
                   offerId={row.latest.id}
                   amount={formatMoney(row.latest.amount_cents)}

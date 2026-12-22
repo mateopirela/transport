@@ -424,6 +424,139 @@ export interface Database {
         };
         Relationships: [];
       };
+      client_members: {
+        Row: {
+          active: boolean;
+          company_id: string;
+          created_at: string;
+          deactivated_at: string | null;
+          deactivated_by: string | null;
+          invitation_id: string | null;
+          invited_by: string | null;
+          is_principal: boolean;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          active?: boolean;
+          company_id: string;
+          created_at?: string;
+          deactivated_at?: string | null;
+          deactivated_by?: string | null;
+          invitation_id?: string | null;
+          invited_by?: string | null;
+          is_principal?: boolean;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          active?: boolean;
+          company_id?: string;
+          created_at?: string;
+          deactivated_at?: string | null;
+          deactivated_by?: string | null;
+          invitation_id?: string | null;
+          invited_by?: string | null;
+          is_principal?: boolean;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'client_members_company_id_fkey';
+            columns: ['company_id'];
+            isOneToOne: false;
+            referencedRelation: 'companies';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'client_members_company_id_fkey';
+            columns: ['company_id'];
+            isOneToOne: false;
+            referencedRelation: 'kpi_carrier_onboarding';
+            referencedColumns: ['company_id'];
+          },
+          {
+            foreignKeyName: 'client_members_invitation_id_fkey';
+            columns: ['invitation_id'];
+            isOneToOne: false;
+            referencedRelation: 'invitations';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'client_members_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: true;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      client_permission_keys: {
+        Row: {
+          description: string;
+          perm: string;
+          requires: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          description: string;
+          perm: string;
+          requires?: string | null;
+        };
+        Update: {
+          description?: string;
+          perm?: string;
+          requires?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'client_permission_keys_requires_fkey';
+            columns: ['requires'];
+            isOneToOne: false;
+            referencedRelation: 'client_permission_keys';
+            referencedColumns: ['perm'];
+          },
+        ];
+      };
+      client_permissions: {
+        Row: {
+          granted_at: string;
+          granted_by: string | null;
+          perm: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          granted_at?: string;
+          granted_by?: string | null;
+          perm: string;
+          user_id: string;
+        };
+        Update: {
+          granted_at?: string;
+          granted_by?: string | null;
+          perm?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'client_permissions_perm_fkey';
+            columns: ['perm'];
+            isOneToOne: false;
+            referencedRelation: 'client_permission_keys';
+            referencedColumns: ['perm'];
+          },
+          {
+            foreignKeyName: 'client_permissions_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: false;
+            referencedRelation: 'client_members';
+            referencedColumns: ['user_id'];
+          },
+        ];
+      };
       companies: {
         Row: {
           address: string | null;
@@ -1471,6 +1604,7 @@ export interface Database {
           accepted_at: string | null;
           accepted_by: string | null;
           business_unit_ids: string[];
+          client_permissions: string[] | null;
           company_id: string | null;
           created_at: string;
           created_by: string | null;
@@ -1482,12 +1616,14 @@ export interface Database {
           operator_id: string | null;
           revoked_at: string | null;
           token_hash: string;
+          client_invitation_alive: boolean | null;
         };
-        ComputedFields: never;
+        ComputedFields: 'client_invitation_alive';
         Insert: {
           accepted_at?: string | null;
           accepted_by?: string | null;
           business_unit_ids: string[];
+          client_permissions?: string[] | null;
           company_id?: string | null;
           created_at?: string;
           created_by?: string | null;
@@ -1504,6 +1640,7 @@ export interface Database {
           accepted_at?: string | null;
           accepted_by?: string | null;
           business_unit_ids?: string[];
+          client_permissions?: string[] | null;
           company_id?: string | null;
           created_at?: string;
           created_by?: string | null;
@@ -4971,6 +5108,7 @@ export interface Database {
       };
     };
     Functions: {
+      accept_client_employee_invitation: { Args: { p_token: string }; Returns: string };
       accept_company_invitation: { Args: { p_token: string }; Returns: string };
       accept_coordinator_invitation: { Args: { p_token: string }; Returns: string };
       accept_logistics_employee_invitation: { Args: { p_token: string }; Returns: string };
@@ -5332,6 +5470,16 @@ export interface Database {
         Args: { p_amount_cents: number; p_load_id: string };
         Returns: undefined;
       };
+      assert_client_may_grant: {
+        Args: {
+          p_manager: Omit<
+            Database['public']['Tables']['client_members']['Row'],
+            Database['public']['Tables']['client_members']['ComputedFields']
+          >;
+          p_perms: string[];
+        };
+        Returns: undefined;
+      };
       assert_coordinates: { Args: { p_lat: number; p_lng: number }; Returns: undefined };
       assert_operator_documents_ready: { Args: { p_operator_id: string }; Returns: undefined };
       assert_pickup_open: { Args: { p_load_id: string }; Returns: undefined };
@@ -5382,9 +5530,11 @@ export interface Database {
       };
       auth_business_unit_ids: { Args: Record<PropertyKey, never>; Returns: string[] };
       auth_carrier_company_id: { Args: Record<PropertyKey, never>; Returns: string };
+      auth_client_company_id: { Args: { p_perms: string[] }; Returns: string };
       auth_company_id: { Args: Record<PropertyKey, never>; Returns: string };
       auth_fleet_company_id: { Args: Record<PropertyKey, never>; Returns: string };
       auth_is_manager: { Args: Record<PropertyKey, never>; Returns: boolean };
+      auth_managed_company_id: { Args: Record<PropertyKey, never>; Returns: string };
       auth_operator_id: { Args: Record<PropertyKey, never>; Returns: string };
       auth_role: {
         Args: Record<PropertyKey, never>;
@@ -5548,6 +5698,16 @@ export interface Database {
         }[];
       };
       clear_vehicle_availability: { Args: { p_vehicle_id: string }; Returns: undefined };
+      client_allows: { Args: { p_perm: string }; Returns: boolean };
+      client_invitation_alive: {
+        Args: {
+          p_invitation: Omit<
+            Database['public']['Tables']['invitations']['Row'],
+            Database['public']['Tables']['invitations']['ComputedFields']
+          >;
+        };
+        Returns: boolean;
+      };
       client_loads: {
         Args: Record<PropertyKey, never>;
         Returns: {
@@ -5600,6 +5760,53 @@ export interface Database {
         Args: { p_data: Json; p_type: Database['public']['Enums']['notification_type'] };
         Returns: boolean;
       };
+      client_notice_perm: {
+        Args: { p_data: Json; p_type: Database['public']['Enums']['notification_type'] };
+        Returns: string;
+      };
+      client_notice_reaches: {
+        Args: {
+          p_data: Json;
+          p_type: Database['public']['Enums']['notification_type'];
+          p_user_id: string;
+        };
+        Returns: boolean;
+      };
+      client_notice_visible: {
+        Args: { p_data: Json; p_type: Database['public']['Enums']['notification_type'] };
+        Returns: boolean;
+      };
+      client_pays_trip: { Args: { p_trip_id: string }; Returns: boolean };
+      client_permission_set: { Args: { p_perms: string[] }; Returns: string[] };
+      client_reads_conversation: { Args: { p_conversation_id: string }; Returns: boolean };
+      client_team: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          active: boolean;
+          created_at: string;
+          deactivated_at: string;
+          email: string;
+          full_name: string;
+          is_principal: boolean;
+          permissions: string[];
+          user_id: string;
+        }[];
+      };
+      client_team_history: {
+        Args: { p_before_at?: string; p_before_id?: string; p_limit?: number };
+        Returns: {
+          actor_name: string;
+          event: string;
+          id: string;
+          load_id: string;
+          load_route: string;
+          occurred_at: string;
+          permissions_after: string[];
+          permissions_before: string[];
+          subject_name: string;
+        }[];
+      };
+      client_user_holds: { Args: { p_perms: string[]; p_user_id: string }; Returns: boolean };
       company_billing_state: {
         Args: { p_company_id?: string };
         Returns: {
@@ -5677,6 +5884,14 @@ export interface Database {
         Returns: string;
       };
       create_business_unit: { Args: { p_name: string }; Returns: string };
+      create_client_employee_invitation: {
+        Args: { p_invitee_name: string; p_perms: string[]; p_valid_for_hours?: number };
+        Returns: {
+          expires_at: string;
+          invitation_id: string;
+          token: string;
+        }[];
+      };
       create_company: {
         Args: {
           p_contact_email?: string;
@@ -5746,6 +5961,7 @@ export interface Database {
         }[];
       };
       current_terms_version: { Args: Record<PropertyKey, never>; Returns: string };
+      deactivate_client_employee: { Args: { p_user_id: string }; Returns: undefined };
       deactivate_logistics_employee: { Args: { p_user_id: string }; Returns: undefined };
       delete_push_tokens: { Args: { p_tokens: string[] }; Returns: number };
       device_time_ahead: { Args: { p_at: string }; Returns: boolean };
@@ -5996,6 +6212,33 @@ export interface Database {
         }[];
       };
       load_route_truck: { Args: { p_load_id: string }; Returns: Json };
+      lock_client_employee: {
+        Args: {
+          p_manager: Omit<
+            Database['public']['Tables']['client_members']['Row'],
+            Database['public']['Tables']['client_members']['ComputedFields']
+          >;
+          p_user_id: string;
+        };
+        Returns: {
+          active: boolean;
+          company_id: string;
+          created_at: string;
+          deactivated_at: string | null;
+          deactivated_by: string | null;
+          invitation_id: string | null;
+          invited_by: string | null;
+          is_principal: boolean;
+          updated_at: string;
+          user_id: string;
+        };
+        SetofOptions: {
+          from: '*';
+          to: 'client_members';
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
       lock_company_approved: { Args: { p_company_id: string }; Returns: boolean };
       lock_offer_for_response: {
         Args: { p_by: string; p_offer_id: string };
@@ -6929,6 +7172,7 @@ export interface Database {
         Returns: number;
       };
       rate_limit_policy: { Args: { p_bucket: string }; Returns: Record<string, unknown> };
+      reactivate_client_employee: { Args: { p_user_id: string }; Returns: undefined };
       reactivate_logistics_employee: { Args: { p_user_id: string }; Returns: undefined };
       realtime_channel_allowed: { Args: { p_channel?: string }; Returns: boolean };
       record_freight_invoice_service: {
@@ -7045,6 +7289,27 @@ export interface Database {
           truck: Json;
         }[];
       };
+      require_client_team_manager: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          active: boolean;
+          company_id: string;
+          created_at: string;
+          deactivated_at: string | null;
+          deactivated_by: string | null;
+          invitation_id: string | null;
+          invited_by: string | null;
+          is_principal: boolean;
+          updated_at: string;
+          user_id: string;
+        };
+        SetofOptions: {
+          from: '*';
+          to: 'client_members';
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
       require_manager_company_id: { Args: Record<PropertyKey, never>; Returns: string };
       resolve_incident: {
         Args: { p_incident_id: string; p_resolution: string };
@@ -7067,6 +7332,7 @@ export interface Database {
         };
         Returns: Database['public']['Enums']['verification_status'];
       };
+      revoke_client_employee_invitation: { Args: { p_invitation_id: string }; Returns: undefined };
       revoke_document_share: { Args: { p_share_id: string }; Returns: undefined };
       revoke_invitation: { Args: { p_invitation_id: string }; Returns: undefined };
       revoke_location_consent: { Args: Record<PropertyKey, never>; Returns: number };
@@ -7121,6 +7387,10 @@ export interface Database {
           p_segment_id: string;
         };
         Returns: string;
+      };
+      set_client_employee_permissions: {
+        Args: { p_perms: string[]; p_user_id: string };
+        Returns: undefined;
       };
       set_coordinator_units: {
         Args: { p_profile_id: string; p_unit_ids: string[] };
@@ -7658,7 +7928,8 @@ export interface Database {
         | 'operator_access_reset'
         | 'logistics_employee'
         | 'client_company'
-        | 'carrier_company';
+        | 'carrier_company'
+        | 'client_employee';
       license_type: 'B' | 'C' | 'E';
       load_status:
         | 'draft'
@@ -8013,6 +8284,7 @@ export const Constants = {
         'logistics_employee',
         'client_company',
         'carrier_company',
+        'client_employee',
       ],
       license_type: ['B', 'C', 'E'],
       load_status: [

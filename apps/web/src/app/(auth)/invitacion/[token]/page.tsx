@@ -1,5 +1,6 @@
 import {
   authCopy,
+  clientTeamCopy,
   formatDateTime,
   invitationTokenField,
   logisticsCopy,
@@ -11,7 +12,9 @@ import Link from 'next/link';
 import { SignOutButton } from '@/components/app-shell';
 import { AuthCard } from '@/components/auth-card';
 import {
+  ClientEmployeeSignUpForm,
   CoordinatorSignUpForm,
+  JoinClientTeamForm,
   JoinCompanyForm,
   JoinTeamForm,
   LinkCompanyForm,
@@ -20,7 +23,7 @@ import {
 import { RedeemForm } from '@/components/invitation-forms';
 import { buttonVariants } from '@/components/ui/button';
 import { Notice } from '@/components/ui/notice';
-import { paths } from '@/lib/routing';
+import { invitationPath, paths } from '@/lib/routing';
 import { getViewer } from '@/lib/session';
 import { createClient } from '@/lib/supabase/server';
 
@@ -99,6 +102,45 @@ export default async function InvitationPage({ params }: PageProps<'/invitacion/
           <Notice tone="info">{e.wrongAccount}</Notice>
         ) : (
           <LogisticsEmployeeSignUpForm token={parsed.data} name={preview.invitee_name} />
+        )}
+      </AuthCard>
+    );
+  }
+
+  if (preview.kind === 'client_employee') {
+    // N8: an employee of a client creates their account with an email and a
+    // password and, back from the confirmation email, joins the company.
+    const e = clientTeamCopy.landing;
+    const viewer = await getViewer();
+    const canJoin = viewer?.role === 'shipper' && !viewer.company && !viewer.client;
+    return (
+      <AuthCard
+        title={c.title}
+        description={
+          canJoin
+            ? e.joinDescription(preview.company_legal_name)
+            : e.description(preview.company_legal_name)
+        }
+        footer={
+          viewer ? (
+            <SignOutButton variant="link" />
+          ) : (
+            <Link
+              href={`${paths.signIn}?next=${encodeURIComponent(invitationPath(parsed.data))}`}
+              className={buttonVariants({ variant: 'link' })}
+            >
+              {e.signIn}
+            </Link>
+          )
+        }
+      >
+        {details}
+        {canJoin ? (
+          <JoinClientTeamForm token={parsed.data} />
+        ) : viewer ? (
+          <Notice tone="info">{e.wrongAccount}</Notice>
+        ) : (
+          <ClientEmployeeSignUpForm token={parsed.data} />
         )}
       </AuthCard>
     );

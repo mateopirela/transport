@@ -3,6 +3,9 @@
 import {
   authCopy,
   authErrors,
+  clientEmployeeSignUpSchema,
+  clientTeamCopy,
+  clientTeamErrorText,
   companyAddressSchema,
   companyFromSignUp,
   companyRegistrationWithAddressSchema,
@@ -24,6 +27,7 @@ import {
 } from '@transport/shared';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { createHash } from 'node:crypto';
 import { isIP } from 'node:net';
 import type { z } from 'zod';
 
@@ -432,6 +436,68 @@ export async function joinLogisticsTeam(_prev: FormState, formData: FormData): P
     p_token: token.data,
   });
   if (error) return { error: logisticsTeamErrorText(error.message, error.details) };
+  return redirectHome(supabase);
+}
+
+/**
+ * /invitacion/[token] for an employee of a client (N8): email and password
+ * only, as JP asked; the name is the one the company wrote in the link. The
+ * metadata carries the hash of the link, never the token: handle_new_user
+ * takes a client's account without a phone only while that link is alive.
+ */
+export async function signUpClientEmployee(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const entries = formEntries(formData);
+  const token = invitationTokenField.safeParse(entries.token);
+  if (!token.success) return { error: authErrors.invitationInvalid };
+  const parsed = clientEmployeeSignUpSchema.safeParse(entries);
+  if (!parsed.success) return invalidForm(parsed.error, entries);
+  const supabase = await createClient();
+  if (!supabase) return notConfigured;
+  const { data: found } = await supabase.rpc('invitation_preview', { p_token: token.data });
+  const invitation = found?.[0];
+  if (invitation?.kind !== 'client_employee' || !invitation.invitee_name) {
+    return { error: authErrors.invitationInvalid };
+  }
+  const { email, password } = parsed.data;
+  const metadata = {
+    role: 'shipper',
+    full_name: invitation.invitee_name,
+    terms_version: TERMS_VERSION,
+    client_invitation: createHash('sha256').update(token.data).digest('hex'),
+  };
+  if (cognitoAccountFlows()) {
+    return signUpWithCognito(
+      { email, password, fullName: metadata.full_name, metadata },
+      entries,
+      invitationPath(token.data),
+    );
+  }
+  const { data, error } = await supabase.auth.signUp({
+    email,
+    password,
+    options: { emailRedirectTo: await confirmUrl(invitationPath(token.data)), data: metadata },
+  });
+  if (error) return authFailureState(error, entries);
+  if (data.session) redirect(invitationPath(token.data));
+  return { message: clientTeamCopy.landing.checkEmail };
+}
+
+/** "Unirme al equipo" (N8): the signed-in account takes the link of its company. */
+export async function joinClientTeam(_prev: FormState, formData: FormData): Promise<FormState> {
+  const entries = formEntries(formData);
+  const token = invitationTokenField.safeParse(entries.token);
+  if (!token.success) return { error: authErrors.invitationInvalid };
+  const supabase = await createClient();
+  if (!supabase) return notConfigured;
+  const { error } = await supabase.rpc('accept_client_employee_invitation', {
+    p_token: token.data,
+  });
+  // D15-E4: with the setting on, the phone is confirmed first, and back here.
+  if (isPhoneNotConfirmedError(error)) redirect(confirmPhonePath(invitationPath(token.data)));
+  if (error) return { error: clientTeamErrorText(error.message, error.details) };
   return redirectHome(supabase);
 }
 

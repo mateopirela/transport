@@ -49,6 +49,7 @@ export const invitationKindLabels: Record<InvitationKind, string> = {
   logistics_employee: 'Invitación de empleado de Logística',
   client_company: 'Invitación de cliente',
   carrier_company: 'Invitación de transportista',
+  client_employee: 'Invitación de empleado de un cliente',
 };
 
 export const verificationStatusLabels: Record<VerificationStatus, string> = {

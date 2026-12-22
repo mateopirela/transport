@@ -96,10 +96,15 @@ select tests.new_user('af600000-0000-4000-8000-000000000004', 'alma@f6.test', 'm
 insert into public.companies (id, type, legal_name, rfc, status) values
   ('cf600000-0000-4000-8000-000000000001', 'shipper', 'Envíos Sigma SA de CV', 'ESI030303EF3', 'approved'),
   ('cf600000-0000-4000-8000-000000000002', 'carrier', 'Fletes Alfa SA de CV', 'FAL010101AB1', 'approved');
-update public.profiles set company_id = 'cf600000-0000-4000-8000-000000000001'
-where id in ('af600000-0000-4000-8000-000000000001', 'af600000-0000-4000-8000-000000000002');
+-- One at a time: the first of a client company is its main administrator (N8).
+update public.profiles set company_id = 'cf600000-0000-4000-8000-000000000001' where id = 'af600000-0000-4000-8000-000000000001';
+update public.profiles set company_id = 'cf600000-0000-4000-8000-000000000001' where id = 'af600000-0000-4000-8000-000000000002';
 update public.profiles set company_id = 'cf600000-0000-4000-8000-000000000002'
 where id in ('af600000-0000-4000-8000-000000000003', 'af600000-0000-4000-8000-000000000004');
+-- N8: the colleagues of the main administrator of a client, with every permission.
+insert into public.client_permissions (user_id, perm)
+select m.user_id, k.perm from public.client_members m cross join public.client_permission_keys k
+where not m.is_principal and m.user_id::text like 'af600000-%';
 
 -- ---------------------------------------------------------------------------
 -- A negotiation and its chat: S1 writes twice, A1 twice, A2 once.

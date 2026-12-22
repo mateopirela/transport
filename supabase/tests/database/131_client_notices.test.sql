@@ -114,9 +114,15 @@ insert into public.companies (id, type, legal_name, rfc, status) values
   ('c1310000-0000-4000-8000-000000000001', 'shipper', 'Envíos N6 SA de CV', 'ENS050505GH5', 'approved'),
   ('c1310000-0000-4000-8000-000000000003', 'carrier', 'Fletes N6 SA de CV', 'FNS040404CD4', 'approved'),
   ('c1310000-0000-4000-8000-000000000006', 'shipper', 'Otros Envíos N6 SA de CV', 'OEN050505GH9', 'approved');
-update public.profiles set company_id = 'c1310000-0000-4000-8000-000000000001' where id in (tests.id(1), tests.id(2));
+-- One at a time: the first of a client company is its main administrator (N8).
+update public.profiles set company_id = 'c1310000-0000-4000-8000-000000000001' where id = tests.id(1);
+update public.profiles set company_id = 'c1310000-0000-4000-8000-000000000001' where id = tests.id(2);
 update public.profiles set company_id = 'c1310000-0000-4000-8000-000000000003' where id in (tests.id(3), tests.id(7));
 update public.profiles set company_id = 'c1310000-0000-4000-8000-000000000006' where id = tests.id(6);
+-- N8: the colleague, with every permission.
+insert into public.client_permissions (user_id, perm)
+select m.user_id, k.perm from public.client_members m cross join public.client_permission_keys k
+where not m.is_principal and m.user_id in (tests.id(1), tests.id(2));
 insert into public.vehicles (id, company_id, kind, plate, unit_type, capacity_kg) values
   ('e1310000-0000-4000-8000-000000000001', 'c1310000-0000-4000-8000-000000000003', 'rigid', 'HN61301', 'dry_van', 30000);
 insert into public.documents (company_id, requirement_id, owner_type, owner_id, storage_path, status, expires_at)

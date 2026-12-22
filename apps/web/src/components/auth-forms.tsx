@@ -2,6 +2,7 @@
 
 import {
   authCopy,
+  clientTeamCopy,
   COMPANY_REGISTRATION_KINDS,
   firstSignUpStepWithError,
   fiscalFieldsFor,
@@ -19,14 +20,7 @@ import {
 } from '@transport/shared';
 import { Eye, EyeOff } from 'lucide-react';
 import Link from 'next/link';
-import {
-  useActionState,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  useTransition,
-} from 'react';
+import { useActionState, useEffect, useRef, useState, useTransition } from 'react';
 
 import { BusinessUnitsField } from '@/components/business-units-field';
 import { CompanyAddressField } from '@/components/company-address';
@@ -41,12 +35,14 @@ import {
   completeCompany,
   joinCompany,
   acceptCompanyInvitation,
+  joinClientTeam,
   joinLogisticsTeam,
   openInvitation,
   requestPasswordReset,
   signIn,
   signUp,
   signUpCoordinator,
+  signUpClientEmployee,
   signUpLogisticsEmployee,
   updatePassword,
 } from '@/lib/auth/actions';
@@ -57,6 +53,7 @@ import {
 } from '@/lib/auth/cognito-actions';
 import { formEntries, invalidForm, type FormState } from '@/lib/forms';
 import { paths } from '@/lib/routing';
+import { useHydrated } from '@/lib/use-hydrated';
 import { cn } from '@/lib/utils';
 
 const f = authCopy.fields;
@@ -502,18 +499,6 @@ function AccountFields({ state }: { state: FormState }) {
   );
 }
 
-/** Nothing to listen to: whether the page is hydrated never changes afterwards. */
-const noSubscription = () => () => undefined;
-
-/** False while the page is only server HTML, true once React runs it. */
-function useHydrated(): boolean {
-  return useSyncExternalStore(
-    noSubscription,
-    () => true,
-    () => false,
-  );
-}
-
 /**
  * "¿Tu empresa ya utiliza Transport? Únete con tu invitación" (D43): under
  * the kinds of the sign-up and under "¿Olvidaste tu contraseña?".
@@ -926,6 +911,47 @@ export function JoinTeamForm({ token }: { token: string }) {
   const c = logisticsCopy.employeeInvitation;
   return (
     <ActionForm action={joinLogisticsTeam} submit={c.join} pending={c.joinPending}>
+      {() => <input type="hidden" name="token" value={token} />}
+    </ActionForm>
+  );
+}
+
+/** /invitacion/[token] (N8): an employee of a client types an email and a password. */
+export function ClientEmployeeSignUpForm({ token }: { token: string }) {
+  const c = clientTeamCopy.landing;
+  return (
+    <ActionForm action={signUpClientEmployee} submit={c.submit} pending={c.pending}>
+      {(state) => (
+        <>
+          <input type="hidden" name="token" value={token} />
+          <Field name="email" type="email" autoComplete="email" label={f.email} state={state} />
+          <Field
+            name="password"
+            type="password"
+            autoComplete="new-password"
+            label={f.password}
+            hint={f.passwordHint}
+            state={state}
+          />
+          <Field
+            name="passwordConfirmation"
+            type="password"
+            autoComplete="new-password"
+            label={f.passwordConfirmation}
+            state={state}
+          />
+          <TermsCheckbox state={state} />
+        </>
+      )}
+    </ActionForm>
+  );
+}
+
+/** /invitacion/[token] (N8): the signed-in account joins the company that invited it. */
+export function JoinClientTeamForm({ token }: { token: string }) {
+  const c = clientTeamCopy.landing;
+  return (
+    <ActionForm action={joinClientTeam} submit={c.join} pending={c.joinPending}>
       {() => <input type="hidden" name="token" value={token} />}
     </ActionForm>
   );

@@ -737,3 +737,16 @@ Migración `20261231001300_logistics_verification_file_pagination.sql`, suite 11
 - **Bitácora (L-D4).** Registra la misma vista que la función anterior (`verification_company`), una fila de `directory_views` por persona, empresa y 10 minutos, con `logistics_directory_record_view` (M2). La función anterior sigue escribiendo su fila en cada llamada, y como la web aún la usa para la empresa, el SAT y el historial, una carga de la ficha deja una fila.
 - **Lo que no cambia.** `logistics_verification_company` sigue igual y todavía devuelve sus primeros 300 documentos, que la web ya no muestra.
 - **Revertir:** `drop function public.logistics_verification_company_documents(uuid, integer, integer, uuid)`. La web de esta versión necesita la función; revierte primero la web.
+
+## Equipo del cliente (N8, N-D8)
+
+Migraciones `20270104000000_client_employee_invitation_kind.sql` y `20270104000100_client_team.sql`, suite 132 (`supabase/tests/database/132_client_team.test.sql`), la 18 y la matriz (con un empleado de Aceros del Norte). La lista de permisos es una propuesta pendiente de confirmar con JP ([decisiones.md](decisiones.md)).
+
+- **Quién es quién.** El empleado tiene el mismo rol que el principal (`shipper`); lo que cambia es su fila en `client_members` (`is_principal`, `active`) y sus claves en `client_permissions`. Hay un principal por empresa (índice único) y una restricción impide dejarlo inactivo. Las tres tablas tienen RLS y ninguna escritura directa: solo las RPC.
+- **Dónde se decide.** `client_allows(perm)` y `auth_client_company_id(perms...)` leen la fila en vivo. Las políticas de lectura del cliente tienen una política restrictiva encima, y las RPC del cliente piden su clave. La web esconde lo que no abre, pero no decide nada.
+- **Desactivar.** `auth_company_id()` deja de devolver empresa para esa cuenta, así que su token vigente ya no lee ni escribe; además se borran sus sesiones y sus permisos. Solo conserva la lectura de su propia fila, con la que la web muestra `/acceso-desactivado`. Tampoco recibe avisos ni correos.
+- **Delegar.** Quien tiene `team.manage` da solo claves que tiene, nunca `team.manage`, y no cambia su cuenta, la del principal ni la de otro que administre (`42501`). Una invitación vale lo que quien la hizo puede dar al momento de aceptarse; si ya no administra el equipo, el enlace no sirve.
+- **El enlace.** Token de un solo uso, 7 días, guardado como hash. La cuenta del empleado se crea sin teléfono únicamente si sus metadatos traen el hash de un enlace vigente; eso no la une a la empresa. La une `accept_client_employee_invitation`, con el correo confirmado.
+- **Precios.** `client_loads()` devuelve los precios en nulo a quien solo tiene permisos de viajes.
+- **Historial.** `client_team_history` lee `audit_log` de la propia empresa y devuelve campos escogidos. Los renglones de cargas salen solo para quien tiene `loads.view`.
+- **Límite conocido.** Si se borra a mano la cuenta del principal, la empresa queda sin principal hasta que exista la recuperación de N9.

@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: c.editTitle };
 
 export default async function EditLoadPage({ params }: PageProps<'/cliente/cargas/[id]/editar'>) {
   const { id } = await params;
-  const { supabase, companyId } = await shipperContext(editLoadPath(id));
+  const { supabase, companyId } = await shipperContext(editLoadPath(id), 'loads.send');
   const load = await getCompanyLoad(supabase, companyId, id);
   if (!load) notFound();
   // Contracted or closed loads are read-only (update_load refuses them too).

@@ -152,6 +152,11 @@ describe('notificationHref', () => {
     expect(notificationHref('trip_location_stale', { tripId: LOAD }, 'transportista')).toBeNull();
   });
 
+  it('opens the trip of an incident for its client (N6)', () => {
+    const data = { tripId: '5eed0008-0000-4000-8000-000000000001', kind: 'delay' };
+    expect(notificationHref('incident_reported', data)).toBe(`/cliente/viajes/${data.tripId}`);
+  });
+
   it('sends the shipper to its company documents (I1)', () => {
     for (const type of ['document_approved', 'document_rejected', 'document_expiring'] as const) {
       expect(notificationHref(type, { ownerType: 'company', ownerId: LOAD })).toBe(

@@ -1,7 +1,9 @@
 import {
   CARGO_INSURANCE_POLICY_CODE,
+  clientProgress,
   companyAddressCopy,
   shipperCompanyCopy,
+  isRenewalDue,
   isSentBack,
 } from '@transport/shared';
 import type { Metadata } from 'next';
@@ -27,15 +29,16 @@ export const metadata: Metadata = { title: c.title };
 /**
  * "Documentos de la empresa" of an approved shipper (I1, D35-E1): every
  * company document with its state, and an upload for what is missing,
- * rejected or expired. The annual cargo insurance policy may be renewed while
- * the current one is still approved (the admin approves the new one and it
- * replaces the old, D10).
+ * sent back or expired. A document past its date always reads "Vencido" (N6).
+ * One about to expire may be renewed while it is still approved, and the
+ * annual cargo insurance policy at any time (the reviewer approves the new one
+ * and it replaces the old, D10).
  */
 export default async function ShipperCompanyPage() {
   const { supabase, companyId } = await shipperContext(paths.shipperCompany);
   const verification = await loadCompanyVerification(supabase, companyId);
   if (!verification) notFound();
-  const progress = verification.owners[0]?.progress ?? [];
+  const progress = clientProgress(verification.owners[0]?.progress ?? []);
 
   return (
     <>
@@ -43,7 +46,8 @@ export default async function ShipperCompanyPage() {
       <RequirementList
         progress={progress}
         action={({ requirement, document, state }) => {
-          const qr = readableDocumentQr(requirement.code, document);
+          // One that expired while it waited for the review needs a new file, not its QR.
+          const qr = state === 'expired' ? null : readableDocumentQr(requirement.code, document);
           if (document && qr) {
             return (
               <PendingIneQr
@@ -54,7 +58,8 @@ export default async function ShipperCompanyPage() {
             );
           }
           const renewable =
-            requirement.code === CARGO_INSURANCE_POLICY_CODE && state === 'approved';
+            state === 'approved' &&
+            (requirement.code === CARGO_INSURANCE_POLICY_CODE || isRenewalDue({ document, state }));
           if (state !== 'missing' && !isSentBack(state) && state !== 'expired' && !renewable) {
             return null;
           }
@@ -67,6 +72,7 @@ export default async function ShipperCompanyPage() {
               requirementCode={requirement.code}
               requiresExpiry={requirement.requires_expiry}
               replacing={state !== 'missing'}
+              renewing={state === 'expired' || isRenewalDue({ document, state })}
               registerAction={registerShipperDocument}
             />
           );

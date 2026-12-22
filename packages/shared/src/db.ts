@@ -5596,6 +5596,10 @@ export interface Database {
           weight_kg: number;
         }[];
       };
+      client_notice_allowed: {
+        Args: { p_data: Json; p_type: Database['public']['Enums']['notification_type'] };
+        Returns: boolean;
+      };
       company_billing_state: {
         Args: { p_company_id?: string };
         Returns: {

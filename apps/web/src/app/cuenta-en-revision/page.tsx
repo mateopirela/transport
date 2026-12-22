@@ -2,6 +2,7 @@ import {
   adminPanelCopy,
   BUSINESS_UNIT_SELECT,
   carrierWebCopy,
+  clientProgress,
   companyAddressCopy,
   companyFiscalFieldLabels,
   currentOnboardingStep,
@@ -73,7 +74,7 @@ function uploads(
   owner: { type: 'company' | 'vehicle' | 'operator'; id: string },
 ) {
   return ({ requirement, document, state }: Progress[number]) => {
-    const qr = readableDocumentQr(requirement.code, document);
+    const qr = state === 'expired' ? null : readableDocumentQr(requirement.code, document);
     return document && qr ? (
       <PendingIneQr kind={qr} documentId={document.id} scanned={documentQrScanned(qr, document)} />
     ) : state === 'missing' || isSentBack(state) || state === 'expired' ? (
@@ -85,6 +86,7 @@ function uploads(
         requirementCode={requirement.code}
         requiresExpiry={requirement.requires_expiry}
         replacing={state !== 'missing'}
+        renewing={state === 'expired'}
       />
     ) : null;
   };
@@ -161,7 +163,11 @@ export default async function AccountInReviewPage({
   const text = c[status];
   const editable = !readOnly && (status === 'pending_review' || status === 'rejected');
   const owners = verification?.owners ?? [];
-  const { common, own } = splitCompanyProgress(owners[0]?.progress ?? []);
+  const companyProgress = owners[0]?.progress ?? [];
+  // N6: for a client, a document past its date reads "Vencido", never "Rechazado".
+  const { common, own } = splitCompanyProgress(
+    profile === 'shipper' ? clientProgress(companyProgress) : companyProgress,
+  );
   const vehicles = owners.filter((owner) => owner.ownerType === 'vehicle');
   const operatorOwner = owners.find(
     (owner) => owner.ownerType === 'operator' && owner.ownerId === ownOperator,

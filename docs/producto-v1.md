@@ -66,6 +66,7 @@
   - **fin estimado de descarga** y en qué se basa (estimado del operador, viajes medidos en el sitio o 4 h por defecto) (D32)
 - **Tiempo típico en tu sitio** (D32): en cada carga y viaje, cuánto tardan los camiones en cargar y descargar en sus propios sitios (espera + maniobra), medido con sus viajes anteriores.
 - **Compartir** una carga o el seguimiento de un viaje con un enlace público de solo lectura (D23). El seguimiento público muestra el mismo fin estimado de descarga que ve el cliente, solo la hora: sin decir en cuántos viajes se basa.
+- **Documentos de la empresa:** uno que pasó su vigencia se ve como **Vencido**, nunca como rechazado, con el botón "Subir documento nuevo". Uno aprobado se puede renovar desde 30 días antes. Los vencidos, regresados o por vencer salen también en "Requiere tu atención" del inicio.
 - Reportar incidencias.
 - **Cómo avanza una carga** (D39, D39-E1, N-D4): toda carga del cliente se envía a Logística (la atiende Logística o el administrador), con un precio objetivo opcional ("Por cotizar" si se deja vacío). Logística le envía **su precio**; cuando el cliente lo acepta, la carga se publica a los transportistas y Logística negocia con ellos. El cliente no edita esa carga ni ve las ofertas: ve su precio, cuando hay transportista asignado y el viaje como cualquier otro. Nunca ve la tarifa del transportista.
 - **Estados que ve el cliente** en sus cargas y viajes (N-D5), en este orden. Los estados internos, y lo que leen los transportistas y Logística, no cambian:
@@ -178,7 +179,8 @@ Logística es el centro de operaciones de la plataforma: siete pestañas en `/lo
   - una unidad pendiente de liberar
   - un documento aprobado, rechazado o por vencer
   - un mensaje del chat interno del viaje (solo push y bandeja, nunca correo; los mensajes seguidos se agrupan en un aviso, D28)
-  - un mensaje del chat del viaje o de la negociación entre cliente y transportista (al cliente, al Gerente y a los coordinadores de la unidad de negocio, nunca al operador; solo push y bandeja, nunca correo; agrupados como los del chat interno)
+  - un mensaje del chat del viaje o de la negociación entre cliente y transportista (al Gerente y a los coordinadores de la unidad de negocio, nunca al operador; solo push y bandeja, nunca correo; agrupados como los del chat interno)
+- **El cliente recibe menos avisos** (N-D6), en la bandeja y por correo: su cotización nueva o modificada, el transportista asignado, la asignación, la salida, la entrega y la cancelación de su viaje, los retrasos e incidencias (lo que escribe Logística sobre una llega solo a la bandeja, como todo mensaje de chat), y los documentos por corregir o renovar, incluido el seguro que le falta a un viaje. También la decisión sobre su cuenta. No se le avisa de pagos, de documentos aprobados o compartidos, de los demás pasos del viaje ni de los mensajes del transportista.
 - Alertas de **documentos por vencer** (licencias, seguros y demás documentos con vigencia).
 - Aviso de privacidad (LFPDPPP) y términos, con consentimiento de ubicación registrado.
 

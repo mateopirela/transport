@@ -195,7 +195,9 @@ export function notificationHref(
       return loadId && loadPath(loadId);
     }
     // Trip tracking (B15); older notifications without a trip id, to the load.
+    // N6: the client is told of the incidents of its trips too.
     case 'trip_assigned':
+    case 'incident_reported':
     case 'trip_status_changed': {
       const tripId = id(data, 'tripId');
       if (tripId) return tripPath(tripId);
@@ -241,7 +243,6 @@ export function notificationHref(
     case 'brokered_load_requested':
     case 'brokered_quote_approved':
     case 'trip_confirmed_logistics':
-    case 'incident_reported':
     case 'brokered_quote_rejected':
     case 'margin_approval_requested':
     case 'margin_approval_decided':

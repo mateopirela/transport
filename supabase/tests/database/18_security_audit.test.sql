@@ -407,6 +407,8 @@ select set_eq(
     'notify_logistics_trip_confirmed', 'notify_logistics_incident',
     -- A message of the chat with the shipper (trip or negotiation).
     'notify_chat_message',
+    -- N6: the only notices a client gets, and the one of an incident of its trip.
+    'notifications_keep_client_minimum', 'notify_client_incident',
     -- I1: the cargo insurance notice of a new trip and the terms accepted at sign-up.
     'notify_cargo_insurance_on_trip_created', 'record_sign_up_terms_acceptance',
     -- I7 (D40): the return-load check on arrival and near the destination.

@@ -6,6 +6,7 @@
     "../../../packages/shared/src/copy/backhaul": "../../../packages/shared/src/copy/backhaul.ts",
     "../../../packages/shared/src/copy/brokered": "../../../packages/shared/src/copy/brokered.ts",
     "../../../packages/shared/src/copy/catalogs": "../../../packages/shared/src/copy/catalogs.ts",
+    "../../../packages/shared/src/copy/client-notices": "../../../packages/shared/src/copy/client-notices.ts",
     "../../../packages/shared/src/copy/identity": "../../../packages/shared/src/copy/identity.ts",
     "../../../packages/shared/src/copy/internal-chat": "../../../packages/shared/src/copy/internal-chat.ts",
     "../../../packages/shared/src/copy/logistics-margin": "../../../packages/shared/src/copy/logistics-margin.ts",

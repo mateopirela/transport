@@ -253,7 +253,7 @@ select is(
     where user_id = 'a5200000-0000-4000-8000-000000000001' and type = 'freight_payment_received'
       and data ->> 'tripId' = %L
   $sql$, tests.val('trip1'))),
-  '2', 'the shipper is told of each payment'
+  '0', 'the shipper is not told of its payments (N6)'
 );
 
 -- ---------------------------------------------------------------------------

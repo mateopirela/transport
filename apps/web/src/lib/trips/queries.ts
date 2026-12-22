@@ -5,6 +5,7 @@ import {
   cargoInsuranceState,
   uploadableTripDocumentKinds,
   uuidField,
+  type AssignedTruck,
   type UnitType,
   type VerificationStatus,
 } from '@transport/shared';
@@ -85,6 +86,21 @@ async function tripParties(supabase: Supabase, tripIds: string[]) {
     });
   }
   return parties;
+}
+
+/**
+ * The truck assigned to a trip of the company (N5), or null: not assigned
+ * yet, or the account may not see trips (client_assigned_truck).
+ */
+export async function getAssignedTruck(
+  supabase: Supabase,
+  tripId: string,
+): Promise<AssignedTruck | null> {
+  const { data, error } = await supabase
+    .rpc('client_assigned_truck', { p_trip_id: tripId })
+    .maybeSingle();
+  if (error) throw new Error(`Assigned truck query failed: ${error.message}`);
+  return data;
 }
 
 /**
@@ -254,7 +270,7 @@ export async function getCompanyTrip(supabase: Supabase, companyId: string, trip
 export async function findLoadTrip(supabase: Supabase, companyId: string, loadId: string) {
   const { data, error } = await supabase
     .from('trips')
-    .select('id, cancellation_reason, cancellation_reason_code')
+    .select('id, status, cancellation_reason, cancellation_reason_code')
     .eq('load_id', loadId)
     .eq('shipper_company_id', companyId)
     .maybeSingle();
@@ -263,6 +279,7 @@ export async function findLoadTrip(supabase: Supabase, companyId: string, loadId
   // G5: the trip keeps the structured reason; the load only its notes.
   return {
     id: data.id,
+    status: data.status,
     cancellation: cancellationText(data.cancellation_reason_code, data.cancellation_reason),
   };
 }

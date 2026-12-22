@@ -865,6 +865,7 @@ insert into tests.rpc_calls values
   ('add_trip_document', $$ public.add_trip_document(tests.val('trip'), 'carta_porte',
        tests.val('trip') || '/a2400000-0000-4000-8000-000000000003.pdf', 'carta.pdf') $$),
   ('shipper_trip_parties', $$ (select count(*) from public.shipper_trip_parties(array[tests.val('trip')])) $$),
+  ('client_assigned_truck', $$ (select count(*) from public.client_assigned_truck(tests.val('trip'))) $$),
   ('trip_shared_documents', $$ (select count(*) from public.trip_shared_documents(tests.val('trip'))) $$),
   ('revoke_document_share', $$ public.revoke_document_share(tests.val('share')) $$),
   ('set_provider_status', $$ public.set_provider_status(tests.val('carrier_company'), 'revoked', null) $$),

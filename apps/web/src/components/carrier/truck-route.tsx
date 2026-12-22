@@ -43,8 +43,18 @@ export function TruckRouteDetails({ route }: { route: Traced }) {
   );
 }
 
+/** "Ruta sugerida por Logística" (N5): under every map of the carrier that draws the platform's route. */
+export function RouteLegend() {
+  const { title, hint } = roadsCopy.legend;
+  return (
+    <p className="text-footnote text-text-dim" data-testid="route-legend">
+      <span className="font-semibold text-text">{title}</span>. {hint}
+    </p>
+  );
+}
+
 /**
- * "Abrir en Google Maps" (through the points of the corridor) and "Abrir en
+ * The legend of the route, and "Abrir en Google Maps" (through the points of the corridor) and "Abrir en
  * Waze" (straight to the delivery: it takes no points), with the warning that
  * neither considers the restrictions of a truck.
  */
@@ -57,6 +67,7 @@ export function NavigationLinks({
 }) {
   return (
     <div className="space-y-1">
+      <RouteLegend />
       <p className="flex flex-wrap gap-x-4 gap-y-1 text-subhead">
         {[
           { href: directionsHref, label: roadsCopy.map.openGoogleMaps },

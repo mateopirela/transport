@@ -3,6 +3,7 @@
 export * from './account-checklist';
 export * from './auth';
 export * from './auth-security';
+export * from './assigned-truck';
 export * from './axle-configurations';
 export * from './backhaul';
 export * from './app-version';

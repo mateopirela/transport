@@ -5922,6 +5922,20 @@ export interface Database {
       };
       clear_vehicle_availability: { Args: { p_vehicle_id: string }; Returns: undefined };
       client_allows: { Args: { p_perm: string }; Returns: boolean };
+      client_assigned_truck: {
+        Args: { p_trip_id: string };
+        Returns: {
+          body_length_ft: number;
+          body_type: Database['public']['Enums']['unit_type'];
+          carrier_name: string;
+          double_trailer: boolean;
+          has_camera: boolean;
+          has_gps: boolean;
+          operator_name: string;
+          plate: string;
+          truck_type: Database['public']['Enums']['truck_type'];
+        }[];
+      };
       client_invitation_alive: {
         Args: {
           p_invitation: Omit<

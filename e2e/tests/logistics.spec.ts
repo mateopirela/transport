@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import {
   adminPanelCopy,
+  assignedTruckCopy,
   brokeredCopy,
   clientLoadStateLabels,
   DIRECT_PUBLISHING_CLOSED,
@@ -8,6 +9,7 @@ import {
   logisticsHomeCopy,
   logisticsLoadsCopy,
   notificationsInboxCopy,
+  offersCopy,
   secondFactorCopy,
   tripStatusLabels,
 } from '@transport/shared';
@@ -201,6 +203,11 @@ test('a draft goes to Logística and Logística takes it to a contract', async (
     await page.goto(`/cliente/viajes/${trip?.[0]?.id ?? ''}`);
     await expect(page.getByText('$20,000').first()).toBeVisible();
     await expect(page.getByText('$18,000')).toHaveCount(0);
+    // No truck yet (N5): she reads so, and still who took the trip.
+    const truck = page.getByTestId('assigned-truck');
+    await expect(truck).toContainText(assignedTruckCopy.none);
+    await expect(truck).toContainText('José Sánchez Medina');
+    await expect(truck).toContainText(offersCopy.verification.approved);
 
     // N2: the manager of the contracted company reads the requirements and the
     // notes, and neither the declared value nor the tolls of the client.

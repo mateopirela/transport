@@ -3,7 +3,6 @@ import {
   canCancelTrip,
   cancellationText,
   canShareTripTracking,
-  clientListsCopy,
   clientTripsCopy,
   evidenceStageLabels,
   formatDateTime,
@@ -13,7 +12,6 @@ import {
   tripDocumentKindLabels,
   tripEventTypeLabels,
   tripProgressCopy,
-  unitTypeLabels,
 } from '@transport/shared';
 import { ChevronLeft, CircleAlert, FileText } from 'lucide-react';
 import type { Metadata } from 'next';
@@ -23,11 +21,11 @@ import { notFound } from 'next/navigation';
 
 import { Notice } from '@/components/auth-forms';
 import { ChatPanel } from '@/components/chat/chat-panel';
-import { VerificationBadge } from '@/components/offers/offer-board';
 import { PageSection } from '@/components/page-section';
 import { ShareDialog } from '@/components/share/share-dialog';
 import { ProviderStatusForm } from '@/components/shared-documents/provider-status';
 import { SharedDocumentsList } from '@/components/shared-documents/shared-documents-list';
+import { AssignedTruckCard } from '@/components/trips/assigned-truck-card';
 import { AutoRefresh } from '@/components/trips/auto-refresh';
 import { CargoInsuranceCard } from '@/components/trips/cargo-insurance-card';
 import { SiteDwellGroup, TripEndRow } from '@/components/trips/site-dwell';
@@ -38,7 +36,6 @@ import { TripDocumentUpload } from '@/components/trips/trip-document-upload';
 import { TripMap } from '@/components/trips/trip-map';
 import { ClientTripBadge } from '@/components/client/client-state-badge';
 import { buttonVariants } from '@/components/ui/button';
-import { ValueRow } from '@/components/ui/cell';
 import { DetailLayout, DetailRail, RailSection } from '@/components/ui/detail-layout';
 import { Group } from '@/components/ui/group';
 import { Money } from '@/components/ui/money';
@@ -56,7 +53,7 @@ import { listActiveShareLinks } from '@/lib/share-links/queries';
 import { getProviderDecisions, getSharedDocuments } from '@/lib/shared-documents/queries';
 import { incidentStatusTone } from '@/lib/status-tones';
 import { cancelShipperTrip } from '@/lib/trips/actions';
-import { getCompanyTrip } from '@/lib/trips/queries';
+import { getAssignedTruck, getCompanyTrip } from '@/lib/trips/queries';
 import { mapState, signalTime, tripRefreshMs, type MapState } from '@/lib/trips/tracking';
 import { cn } from '@/lib/utils';
 
@@ -100,7 +97,7 @@ export default async function TripPage({ params }: PageProps<'/cliente/viajes/[i
   const load = data?.trip.load;
   if (!data || !load || !viewer) notFound();
   const { trip, parties, events, incidents, evidence, documents, locations } = data;
-  const [chat, sharedDocuments, decisions, endEstimate, siteDwells] = await Promise.all([
+  const [chat, sharedDocuments, decisions, endEstimate, siteDwells, truck] = await Promise.all([
     data.conversationId ? getChat(supabase, data.conversationId, companyId) : null,
     getSharedDocuments(supabase, trip.id),
     getProviderDecisions(supabase, {
@@ -110,6 +107,7 @@ export default async function TripPage({ params }: PageProps<'/cliente/viajes/[i
     // H5: the estimated end of unloading and the times at the shipper's sites.
     tripEndEstimate(supabase, trip.id),
     ownSiteDwells(supabase, load),
+    getAssignedTruck(supabase, trip.id),
   ]);
   const decision = decisions.get(trip.carrier_company_id) ?? null;
 
@@ -200,21 +198,16 @@ export default async function TripPage({ params }: PageProps<'/cliente/viajes/[i
           </div>
         }
       >
-        <Group label={clientListsCopy.trip.assignment}>
-          <ValueRow label={d.carrier}>
-            <span className="inline-flex flex-wrap items-center justify-end gap-2">
-              {parties?.carrierName}
-              {parties && <VerificationBadge status={parties.carrierStatus} />}
-            </span>
-          </ValueRow>
-          <ValueRow label={d.unit}>
-            {parties?.plate
-              ? d.unitValue(parties.unitType ? unitTypeLabels[parties.unitType] : '', parties.plate)
-              : d.notAssigned}
-          </ValueRow>
-          <ValueRow label={d.operator}>{parties?.operatorName ?? d.notAssigned}</ValueRow>
-          <TripEndRow estimate={endEstimate} />
-        </Group>
+        <AssignedTruckCard
+          truck={truck}
+          carrierStatus={parties?.carrierStatus}
+          cancelled={trip.status === 'cancelled'}
+        />
+        {endEstimate && endEstimate.source !== 'finished' && (
+          <Group>
+            <TripEndRow estimate={endEstimate} />
+          </Group>
+        )}
 
         <PageSection title={c.map.title}>
           <TripMap

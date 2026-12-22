@@ -169,6 +169,8 @@ describe('AssignedRouteSection', () => {
     expect(shown.filter((t) => t === 'Cuota')).toHaveLength(2);
     expect(shown.filter((t) => t === 'Libre')).toHaveLength(1);
     expect(shown).toContain('Monterrey → Saltillo · 85 km');
+    // N5: whose suggestion it is, and what it does not promise.
+    expect(shown).toContain(`${roadsCopy.legend.title}. ${roadsCopy.legend.hint}`);
     expect(shown).toContain(roadsCopy.map.openGoogleMaps);
   });
 
@@ -286,6 +288,7 @@ describe('RouteAckSheet', () => {
     const { root, onConfirmed } = await open(confirm);
     expect(sheetCalls.present).toBe(1);
     expect(texts(root)).toContain(roadsCopy.acknowledge.checkbox);
+    expect(texts(root)).toContain(`${roadsCopy.legend.title}. ${roadsCopy.legend.hint}`);
     expect(submit(root).props.disabled).toBe(true);
     // Disabled is not enough: pressing it anyway confirms nothing.
     await act(async () => submit(root).props.onPress());
@@ -384,6 +387,7 @@ describe('a route without a corridor (X8, D31-E4)', () => {
     expect(shown).toContain(roadsCopy.pending.title);
     expect(shown).toContain(roadsCopy.pending.operator);
     expect(shown).not.toContain(roadsCopy.mandatory);
+    expect(shown.join(' ')).not.toContain(roadsCopy.legend.title);
     expect(root.findAll((n) => is(n, 'Polyline'))).toHaveLength(0);
   });
 

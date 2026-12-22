@@ -228,7 +228,7 @@ select set_eq(
     -- Trips (B06, B15, B21-B23).
     'assign_trip', 'record_trip_event', 'set_estimated_unload_end', 'record_trip_locations',
     'add_trip_evidence', 'confirm_delivery', 'cancel_trip', 'report_incident', 'resolve_incident',
-    'trip_point_locations', 'add_trip_document', 'shipper_trip_parties',
+    'trip_point_locations', 'add_trip_document', 'shipper_trip_parties', 'client_assigned_truck',
     'record_location_consent', 'revoke_location_consent',
     -- Unit release after a cancelled trip that set off (G5).
     'vehicle_release_context', 'release_vehicle',

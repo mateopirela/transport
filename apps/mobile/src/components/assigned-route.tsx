@@ -101,6 +101,11 @@ export function WazeCell({ delivery }: { delivery: LatLng }) {
   );
 }
 
+/** "Ruta sugerida por Logística" (N5), under every map that draws the platform's route. */
+export function RouteLegend() {
+  return <Footnote>{`${copy.legend.title}. ${copy.legend.hint}`}</Footnote>;
+}
+
 /**
  * "Ruta asignada" of a trip (T3, D31-E1): the real map with the trace of the
  * route (drawn without streets when there is no map, X9), the corridor
@@ -188,6 +193,7 @@ export function AssignedRouteSection({
         />
         <WazeCell delivery={delivery} />
       </Group>
+      <RouteLegend />
       <Footnote>{copy.map.navigationNotForTrucks}</Footnote>
       <MapNote withoutStreets={withoutStreets} byRoad={byRoad} />
       {status ? <Footnote>{status}</Footnote> : null}
@@ -285,6 +291,7 @@ export function RouteAckSheet({
       <Text style={type.body}>{copy.acknowledge.body}</Text>
       <Text style={type.headline}>{route.corridor.name}</Text>
       <Text style={type.footnote}>{routeSummary(route)}</Text>
+      <RouteLegend />
       <Notice
         tone={isTruckRoute(route) ? 'info' : 'warning'}
         title={isTruckRoute(route) ? copy.truck.label : undefined}

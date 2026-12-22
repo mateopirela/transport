@@ -6,6 +6,7 @@ export * from './adjustments-web';
 export * from './admin-ops';
 export * from './admin-panel';
 export * from './appearance';
+export * from './assigned-truck';
 export * from './auth';
 export * from './auth-security';
 export * from './backhaul';

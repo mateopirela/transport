@@ -20,7 +20,7 @@ import { Linking, StyleSheet, Text, View } from 'react-native';
 import { routeIsByRoad, routeLine } from '../lib/maps';
 import type { Supabase } from '../lib/supabase';
 import { lookOf, shape, spacing, useTheme, type Look } from '../theme';
-import { routeDirectionsUrl, WazeCell } from './assigned-route';
+import { routeDirectionsUrl, RouteLegend, WazeCell } from './assigned-route';
 import { MapNote, RouteMap, useWithoutStreets } from './route-map';
 import { StatusRow } from './status-row';
 import { Cell, Footnote, Group } from './ui';
@@ -164,6 +164,7 @@ export function RoutePreview({
         />
         {navigates ? <WazeCell delivery={delivery} /> : null}
       </Group>
+      {navigates ? <RouteLegend /> : null}
       {navigates ? (
         <Footnote>
           {forTruck

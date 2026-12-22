@@ -78,6 +78,7 @@ describe('the route of a load without a trip (D31-E5)', () => {
     expect(shown).toContain(preview.estimatedFor(unitTypeLabels.dry_van));
     expect(shown).toContain(map.openGoogleMaps);
     expect(shown).not.toContain(preview.loading);
+    expect(shown).toContain(`${roadsCopy.legend.title}. ${roadsCopy.legend.hint}`);
   });
 
   it('marks only the ends while it is asked for, and when there is none', async () => {
@@ -90,6 +91,7 @@ describe('the route of a load without a trip (D31-E5)', () => {
     expect(none.findAll((n) => is(n, 'Polyline'))).toHaveLength(0);
     expect(none.findAll((n) => is(n, 'Marker'))).toHaveLength(2);
     expect(texts(none)).toContain(preview.unavailable);
+    expect(texts(none).join(' ')).not.toContain(roadsCopy.legend.title);
   });
 
   it('asks again when the load changes, and not on any other render', async () => {

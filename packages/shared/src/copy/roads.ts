@@ -94,6 +94,14 @@ export function cardRoad(road: RoadSuggestion | undefined): {
 export const roadsCopy = {
   /** D31-E1: the route is assigned by the platform, not a suggestion. */
   section: 'Ruta asignada',
+  /**
+   * The legend of every map with the route of the platform, for the Gerente,
+   * the Coordinador and the Operador (N5, asked by JP).
+   */
+  legend: {
+    title: 'Ruta sugerida por Logística',
+    hint: 'No garantiza que todas las carreteras sean aptas para el camión.',
+  },
   /** The label next to the title: the operator must follow it. */
   mandatory: 'Ruta obligatoria',
   mandatoryHint: 'El operador debe seguir esta ruta. La confirma antes de iniciar el viaje.',

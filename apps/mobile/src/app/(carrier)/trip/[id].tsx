@@ -25,7 +25,7 @@ import * as Linking from 'expo-linking';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 
-import { AssignedRouteSection } from '../../../components/assigned-route';
+import { AssignedRouteSection, RouteLegend } from '../../../components/assigned-route';
 import { KeyboardBottomBar } from '../../../components/keyboard-bar';
 import { ChatPanel } from '../../../components/chat-panel';
 import { DetailRow } from '../../../components/detail-row';
@@ -257,6 +257,7 @@ function TripBody({
             ) : null}
           </Group>
         ) : null}
+        {onRoad && detail.route && isRouteAvailable(detail.route) ? <RouteLegend /> : null}
         {onRoad && streets && !routeIsByRoad(detail.route) ? (
           <Footnote>{roadsCopy.map.noRoad}</Footnote>
         ) : null}

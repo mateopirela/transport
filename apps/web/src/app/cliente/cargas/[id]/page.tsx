@@ -31,6 +31,7 @@ import { OfferBoard } from '@/components/offers/offer-board';
 import { PageSection } from '@/components/page-section';
 import { RealtimeRefresh } from '@/components/realtime/realtime-refresh';
 import { ShareDialog } from '@/components/share/share-dialog';
+import { AssignedTruckCard } from '@/components/trips/assigned-truck-card';
 import { SiteDwellGroup } from '@/components/trips/site-dwell';
 import { buttonVariants } from '@/components/ui/button';
 import { ValueRow } from '@/components/ui/cell';
@@ -46,7 +47,7 @@ import { getOfferBoard } from '@/lib/offers/queries';
 import { editLoadPath, loadPath, paths, tripPath } from '@/lib/routing';
 import { listActiveShareLinks } from '@/lib/share-links/queries';
 import { getProviderDecisions } from '@/lib/shared-documents/queries';
-import { findLoadTrip } from '@/lib/trips/queries';
+import { findLoadTrip, getAssignedTruck } from '@/lib/trips/queries';
 import { cn } from '@/lib/utils';
 
 const c = loadsCopy.detail;
@@ -94,10 +95,12 @@ export default async function LoadDetailPage({ params }: PageProps<'/cliente/car
   // A published load can be shared with anyone, read-only (G7, D23). Its
   // active links stay listed (and revocable) after it leaves the market.
   const shareable = load.status === 'published' || load.status === 'negotiating';
-  const [shareLinks, siteDwells] = await Promise.all([
+  const [shareLinks, siteDwells, truck] = await Promise.all([
     listActiveShareLinks(supabase, { loadId: load.id }),
     // H5: how long trucks usually take at the shipper's own pickup and delivery.
     ownSiteDwells(supabase, load),
+    // N5: only an account that may see trips has one here.
+    trip ? getAssignedTruck(supabase, trip.id) : null,
   ]);
   const origin = { lat: load.origin_lat, lng: load.origin_lng, label: load.origin_city };
   const destination = {
@@ -261,6 +264,8 @@ export default async function LoadDetailPage({ params }: PageProps<'/cliente/car
             )}
           </PageSection>
         )}
+
+        {trip && <AssignedTruckCard truck={truck} cancelled={trip.status === 'cancelled'} />}
 
         <PageSection title={clientListsCopy.load.details}>
           <Group>

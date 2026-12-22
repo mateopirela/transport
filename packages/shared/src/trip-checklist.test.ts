@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   groupTripChecklist,
   isTripDocumentCode,
+  coverageUnconfirmedFromError,
   missingTripDocumentsFromError,
   tripChecklistPending,
   uploadableTripDocumentKinds,
@@ -92,5 +93,17 @@ describe('uploadableTripDocumentKinds', () => {
     ]);
     expect(missingTripDocumentsFromError('cannot record departed on a trip in status')).toBeNull();
     expect(missingTripDocumentsFromError('')).toBeNull();
+  });
+
+  it('tells a policy nobody confirmed from a missing one (N2)', () => {
+    const unconfirmed = 'trip documents are missing: cargo_insurance, cargo_insurance_confirmation';
+    expect(coverageUnconfirmedFromError(unconfirmed)).toBe(true);
+    expect(missingTripDocumentsFromError(unconfirmed)).toEqual([]);
+    const missing = 'trip documents are missing: cargo_insurance';
+    expect(coverageUnconfirmedFromError(missing)).toBe(false);
+    expect(missingTripDocumentsFromError(missing)).toEqual(['cargo_insurance']);
+    for (const other of [undefined, null, '', 'cargo_insurance_confirmation']) {
+      expect(coverageUnconfirmedFromError(other)).toBe(false);
+    }
   });
 });

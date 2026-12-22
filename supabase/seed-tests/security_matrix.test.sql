@@ -310,6 +310,14 @@ from public.freight_invoices i
 cross join lateral (values (i.xml_path), (i.pdf_path)) as f(path)
 where i.trip_id = tests.val('trip');
 
+-- N2: the private text of the trip's load and the confirmation of its coverage.
+insert into public.load_private_details (load_id, requirements_text, manager_notes, declared_value_cents)
+select load_id, 'Requisitos', 'Notas para el gerente', 100000 from public.trips where id = tests.val('trip')
+on conflict (load_id) do update set manager_notes = excluded.manager_notes;
+insert into public.trip_coverage_confirmations (trip_id, trip_document_id, confirmed_by)
+select trip_id, id, '5eed0001-0000-4000-8000-000000000015' from public.trip_documents
+where trip_id = tests.val('trip') limit 1;
+
 -- ---------------------------------------------------------------------------
 -- Ownership: when a row belongs to company $1 / user $2 (evaluated as the
 -- database owner, so the joins do not depend on the caller's RLS).
@@ -364,6 +372,10 @@ insert into tests.ownership values
   -- its client.
   ('public.trip_routes', 'exists (select 1 from public.trips x where x.id = t.trip_id and x.carrier_company_id = $1)'),
   ('public.trip_route_deviations', 'exists (select 1 from public.trips x where x.id = t.trip_id and x.carrier_company_id = $1)'),
+  -- The client's load (N2): closed to every role, read through client_loads,
+  -- logistics_load_facts, trip_load_details and logistics_trip_coverage (133_client_load).
+  ('public.load_private_details', 'false'),
+  ('public.trip_coverage_confirmations', 'false'),
   -- Brokered loads (I6): the client's price, its shipper only (and admins).
   ('public.load_client_prices', 't.shipper_company_id = $1'),
   -- Catalogs every signed-in user reads.
@@ -894,6 +906,10 @@ insert into tests.rpc_calls values
   -- of its documents and files: whoever sees the trip, false otherwise.
   ('trip_cargo_insurance', $$ (select count(*) from public.trip_cargo_insurance(tests.val('trip'))) $$),
   ('trip_checklist', $$ (select count(*) from public.trip_checklist(tests.val('trip'))) $$),
+  -- The client's load (N2, 133_client_load): what the contracted company reads, and the coverage of Logística.
+  ('trip_load_details', $$ (select count(*) from public.trip_load_details(tests.val('trip'))) $$),
+  ('logistics_trip_coverage', $$ (select count(*) from public.logistics_trip_coverage(tests.val('trip'))) $$),
+  ('confirm_trip_coverage', $$ public.confirm_trip_coverage(tests.val('trip'), gen_random_uuid()) $$),
   ('trip_document_readable', $$ public.trip_document_readable(tests.val('trip'), 'carta_porte', null) $$),
   ('trip_document_object_readable', $$ public.trip_document_object_readable(
        tests.val('trip') || '/a2400000-0000-4000-8000-000000000003.pdf', null) $$),
@@ -1416,6 +1432,8 @@ insert into tests.employee_probes (name, kind, call, needs, principal) values
   ('logistics_trip_map', 'rpc', 'select count(*) from public.logistics_trip_map()', '{trips.view}', true),
   ('logistics_trip_detail', 'rpc',
    format('select count(*) from public.logistics_trip_detail(%L)', tests.val('trip')), '{trips.view}', true),
+  ('logistics_trip_coverage', 'rpc',
+   format('select count(*) from public.logistics_trip_coverage(%L)', tests.val('trip')), '{trips.view}', true),
   ('trips (rows)', 'rows', 'select count(*) from public.trips', '{trips.view}', true),
   ('trip_events (rows)', 'rows', 'select count(*) from public.trip_events', '{trips.view}', true),
   ('trip_locations (rows)', 'rows', 'select count(*) from public.trip_locations', '{trips.view}', true),

@@ -78,6 +78,11 @@ export interface OperatorTrip {
   status: TripStatus;
   estimatedUnloadEndAt: string | null;
   load: TripLoad;
+  /**
+   * N2: the written requirements of the client. The notes for the manager
+   * never come to this screen. Absent in copies saved before N2.
+   */
+  requirementsText?: string | null;
   vehiclePlate: string | null;
   events: TripEventRow[];
   incidents: IncidentRow[];
@@ -166,7 +171,7 @@ export async function loadOperatorTrip(client: Supabase): Promise<OperatorTrip |
   const trip = pickOperatorTrip(candidates);
   if (!trip) return null;
 
-  const [events, incidents, vehicle, evidence, minimums, documents, unloadDwell, route] =
+  const [events, incidents, vehicle, evidence, minimums, documents, unloadDwell, route, details] =
     await Promise.all([
       client
         .from('trip_events')
@@ -203,16 +208,20 @@ export async function loadOperatorTrip(client: Supabase): Promise<OperatorTrip |
         { shipperCompanyId: trip.shipper_company_id },
       ),
       client.from('trip_routes').select(TRIP_ROUTE_SELECT).eq('trip_id', trip.id).maybeSingle(),
+      client.rpc('trip_load_details', { p_trip_id: trip.id }).maybeSingle(),
     ]);
   if (vehicle.error) throw vehicle.error;
   // The departure waits for its confirmation: never shown as "no route" by a failed read.
   if (route.error) throw route.error;
+  if (details.error) throw details.error;
 
   return {
     id: trip.id,
     status: trip.status,
     estimatedUnloadEndAt: trip.estimated_unload_end_at,
     load: trip.load,
+    // Only this one: a hombre-camión is also the manager, and this copy is saved on the phone.
+    requirementsText: details.data?.requirements_text ?? null,
     vehiclePlate: vehicle.data?.plate ?? null,
     events: check(events),
     incidents: check(incidents),

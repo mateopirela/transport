@@ -58,6 +58,11 @@ export const logisticsCopy = {
       label: 'Supervisar chats',
       description: 'Lee el chat del viaje contratado e interviene en las incidencias.',
     },
+    'trips.coverage': {
+      label: 'Confirmar el seguro',
+      description:
+        'Revisa la póliza del cliente y confirma que cubre el viaje. Sin esa confirmación la unidad no sale.',
+    },
     'directory.view': {
       label: 'Ver el directorio',
       description: 'Ve las empresas y sus fichas.',

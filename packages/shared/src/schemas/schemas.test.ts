@@ -81,6 +81,7 @@ describe('Spanish messages (D02)', () => {
             'specialRequirements',
             'features',
             'notes',
+            'managerNotes',
             'conditions',
             'fleetNumber',
             'tradeName',
@@ -134,14 +135,65 @@ describe('loadFormSchema', () => {
     cargoType: 'palletized',
     description: '20 tarimas de refrescos',
     weightKg: 22_000,
-    unitType: 'dry_van',
+    truckType: 'fifth_wheel',
+    bodyType: 'dry_van',
+    bodyLengthFt: 53,
+    axleConfiguration: 'T3-S2',
+    declaredValueCents: 90_000_000,
     proposedPriceCents: 3_500_000,
   };
 
   it('accepts a MTY → GDL load and defaults optional lists', () => {
-    const load = loadFormSchema.parse({ ...valid, notes: '   ' });
+    const load = loadFormSchema.parse({ ...valid, managerNotes: '   ' });
     expect(load.specialRequirements).toEqual([]);
-    expect(load.notes).toBeUndefined();
+    expect(load.managerNotes).toBeUndefined();
+    expect(load.doubleTrailer).toBe(false);
+  });
+
+  it('derives what units are matched with from the truck and the body (N2)', () => {
+    expect(loadFormSchema.parse(valid).unitType).toBe('dry_van');
+    const torton = { ...valid, truckType: 'torton', axleConfiguration: 'any', weightKg: 10_000 };
+    const load = loadFormSchema.parse(torton);
+    expect(load.unitType).toBe('torton');
+    // Logística chooses: no configuration travels.
+    expect(load.axleConfiguration).toBeUndefined();
+  });
+
+  it('leaves the price out to ask for a quote, and never the declared value', () => {
+    expect(
+      loadFormSchema.parse({ ...valid, proposedPriceCents: undefined }).proposedPriceCents,
+    ).toBeUndefined();
+    expect(issues(loadFormSchema, { ...valid, declaredValueCents: undefined })).toEqual({
+      declaredValueCents: m.amount,
+    });
+  });
+
+  it('keeps the tolls inside the price', () => {
+    expect(loadFormSchema.parse({ ...valid, tollsCents: 400_000 }).tollsCents).toBe(400_000);
+    expect(issues(loadFormSchema, { ...valid, tollsCents: 3_500_000 })).toEqual({
+      tollsCents: m.tollsOverPrice,
+    });
+    // An estimate without a price has nothing to compare with.
+    expect(
+      loadFormSchema.safeParse({ ...valid, tollsCents: 400_000, proposedPriceCents: undefined })
+        .success,
+    ).toBe(true);
+  });
+
+  it('refuses the axles of another truck, two trailers without a tractor and too much cargo', () => {
+    expect(issues(loadFormSchema, { ...valid, truckType: 'rabon', weightKg: 5_000 })).toEqual({
+      axleConfiguration: m.loadAxles,
+    });
+    expect(
+      issues(loadFormSchema, {
+        ...valid,
+        truckType: 'rabon',
+        doubleTrailer: true,
+        axleConfiguration: 'any',
+      }),
+    ).toEqual({ truckType: m.invalidOption });
+    const heavy = issues(loadFormSchema, { ...valid, weightKg: 45_000 });
+    expect(Object.keys(heavy)).toEqual(['axleConfiguration']);
   });
 
   it('rejects inconsistent windows, same places and bad amounts', () => {
@@ -166,12 +218,12 @@ describe('loadFormSchema', () => {
     expect(
       issues(loadFormSchema, {
         ...valid,
-        unitType: 'spaceship',
+        bodyType: 'spaceship',
         specialRequirements: ['tarp', 'tarp'],
         description: '  ',
       }),
     ).toEqual({
-      unitType: m.invalidOption,
+      bodyType: m.invalidOption,
       specialRequirements: m.duplicateItems,
       description: m.required,
     });

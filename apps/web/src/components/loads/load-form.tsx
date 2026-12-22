@@ -1,21 +1,31 @@
 'use client';
 
 import {
+  ANY_AXLES,
+  axleConfigurationLabel,
+  BODY_LENGTHS_FT,
+  BODY_TYPES,
   brokeredCopy,
   CARGO_TYPES,
   clientListsCopy,
   cargoTypeLabels,
+  fleetCopy,
+  formatDuration,
+  HANDLING_MINUTES,
+  LOAD_TRUCK_VALUES,
   loadsCopy,
+  loadTruckLabels,
+  OTHER_LENGTH,
   SPECIAL_REQUIREMENTS,
   specialRequirementLabels,
   toOptions,
-  UNIT_TYPES,
   unitTypeLabels,
   type SelectOption,
 } from '@transport/shared';
-import { useActionState, useState } from 'react';
+import { useActionState, useId, useState } from 'react';
 
 import { Field, Notice } from '@/components/auth-forms';
+import { Choice } from '@/components/choice';
 import { Button } from '@/components/ui/button';
 import { ErrorText, Field as FieldFrame, fieldHelpId } from '@/components/ui/field';
 import { Select as SelectControl } from '@/components/ui/select';
@@ -26,7 +36,7 @@ import {
   DRAFT_INTENT,
   newLoadIntent,
   parseBrokeredLoadForm,
-  parseDraftForPlatform,
+  axlesOfTruck,
   parseLoadForm,
   placeFromValues,
   SEND_INTENT,
@@ -40,7 +50,11 @@ const c = loadsCopy.form;
 const b = brokeredCopy.shipper;
 
 const cargoOptions = toOptions(CARGO_TYPES, cargoTypeLabels);
-const unitOptions = toOptions(UNIT_TYPES, unitTypeLabels);
+const bodyOptions = toOptions(BODY_TYPES, unitTypeLabels);
+const minuteOptions = HANDLING_MINUTES.map((minutes) => ({
+  value: String(minutes),
+  label: formatDuration(minutes),
+}));
 const requirementOptions = toOptions(SPECIAL_REQUIREMENTS, specialRequirementLabels);
 
 const toPoint = (place: PlaceValue | null): RoutePoint | null =>
@@ -86,9 +100,7 @@ export function LoadForm({
     const result =
       asked === 'send'
         ? parseBrokeredLoadForm(entries, requirements)
-        : asked === 'draft'
-          ? parseDraftForPlatform(entries, requirements)
-          : parseLoadForm(entries, requirements);
+        : parseLoadForm(entries, requirements);
     if (result.success) {
       setClientErrors(null);
       return;
@@ -153,6 +165,8 @@ export function LoadForm({
                   />
                 ),
               )}
+              <Handling name="loadingMinutes" values={initialValues} state={view} />
+              <Handling name="unloadingMinutes" values={initialValues} state={view} />
             </div>
           </Section>
 
@@ -162,14 +176,31 @@ export function LoadForm({
               <Field name="description" label={c.description} maxLength={500} state={view} />
               <Field name="weightKg" label={c.weightKg} inputMode="decimal" state={view} />
               <Field name="volumeM3" label={c.volumeM3} inputMode="decimal" state={view} />
+              <Field
+                name="declaredValue"
+                label={c.declaredValue}
+                hint={c.declaredValueHint}
+                inputMode="decimal"
+                state={view}
+              />
             </div>
+            <Paragraph
+              name="insuranceRequirements"
+              label={c.insuranceRequirements}
+              hint={c.insuranceRequirementsHint}
+              state={view}
+            />
           </Section>
 
           <Section step={4} id={SECTION_IDS.unit} title={c.sections.unit}>
-            <div className="sm:max-w-sm">
-              <Select name="unitType" label={c.unitType} options={unitOptions} state={view} />
-            </div>
+            <Unit values={initialValues} submission={state} state={view} />
             <Requirements state={view} />
+            <Paragraph
+              name="requirementsText"
+              label={c.requirementsText}
+              hint={c.requirementsTextHint}
+              state={view}
+            />
           </Section>
 
           <Section step={5} id={SECTION_IDS.price} title={c.sections.price}>
@@ -183,18 +214,20 @@ export function LoadForm({
                 inputMode="decimal"
                 state={view}
               />
-            </div>
-            <FieldFrame label={c.notes} htmlFor="field-notes" error={errors.notes}>
-              <Textarea
-                id="field-notes"
-                name="notes"
-                rows={3}
-                maxLength={1000}
-                defaultValue={view.values?.notes}
-                aria-invalid={errors.notes ? true : undefined}
-                aria-describedby={errors.notes ? fieldHelpId('field-notes') : undefined}
+              <Field
+                name="tolls"
+                label={c.tolls}
+                hint={c.tollsHint}
+                inputMode="decimal"
+                state={view}
               />
-            </FieldFrame>
+            </div>
+            <Paragraph
+              name="managerNotes"
+              label={c.managerNotes}
+              hint={c.managerNotesHint}
+              state={view}
+            />
           </Section>
         </div>
 
@@ -307,11 +340,13 @@ function Select({
   name,
   label,
   options,
+  empty = c.select,
   state,
 }: {
   name: string;
   label: string;
   options: SelectOption<string>[];
+  empty?: string;
   state: FormState;
 }) {
   const error = state.fieldErrors?.[name];
@@ -325,13 +360,166 @@ function Select({
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? fieldHelpId(id) : undefined}
       >
-        <option value="">{c.select}</option>
+        <option value="">{empty}</option>
         {options.map((option) => (
           <option key={option.value} value={option.value}>
             {option.label}
           </option>
         ))}
       </SelectControl>
+    </FieldFrame>
+  );
+}
+
+/**
+ * The unit the client asks for (N2). The axles on offer follow the truck, so
+ * no combination outside the catalog can be chosen; another truck clears them.
+ */
+function Unit({
+  values,
+  submission,
+  state,
+}: {
+  values: Record<string, string>;
+  submission: FormState;
+  state: FormState;
+}) {
+  const id = useId();
+  const [truck, setTruck] = useState(values.truck ?? '');
+  const [length, setLength] = useState(values.bodyLength ?? '');
+  const [axles, setAxles] = useState(values.axleConfiguration ?? '');
+  const errors = state.fieldErrors ?? {};
+  const other = length === OTHER_LENGTH;
+  return (
+    <div className="grid gap-4 sm:grid-cols-2">
+      <Choice
+        id={`${id}-truck`}
+        name="truck"
+        label={c.truck}
+        error={errors.truck}
+        value={truck}
+        onChange={(value) => {
+          setTruck(value);
+          setAxles('');
+        }}
+        submission={submission}
+      >
+        <option value="">{c.select}</option>
+        {LOAD_TRUCK_VALUES.map((value) => (
+          <option key={value} value={value}>
+            {loadTruckLabels[value]}
+          </option>
+        ))}
+      </Choice>
+      <Choice
+        id={`${id}-body`}
+        name="bodyType"
+        label={c.bodyType}
+        error={errors.bodyType}
+        defaultValue={values.bodyType}
+        submission={submission}
+      >
+        <option value="">{c.select}</option>
+        {bodyOptions.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </Choice>
+      <Choice
+        id={`${id}-length`}
+        name="bodyLength"
+        label={c.length}
+        hint={truck === 'full' ? fleetCopy.units.lengthHint : undefined}
+        error={other ? undefined : errors.bodyLength}
+        value={length}
+        onChange={setLength}
+        submission={submission}
+      >
+        <option value="">{c.select}</option>
+        {BODY_LENGTHS_FT.map((feet) => (
+          <option key={feet} value={String(feet)}>
+            {fleetCopy.units.lengthOption(feet)}
+          </option>
+        ))}
+        <option value={OTHER_LENGTH}>{fleetCopy.units.lengthOther}</option>
+      </Choice>
+      {other && (
+        <Field
+          name="bodyLengthOther"
+          label={fleetCopy.units.lengthOtherLabel}
+          inputMode="numeric"
+          state={{ ...state, fieldErrors: { bodyLengthOther: errors.bodyLength ?? '' } }}
+        />
+      )}
+      <Choice
+        id={`${id}-axles`}
+        name="axleConfiguration"
+        label={c.axles}
+        hint={truck ? c.axlesHint : c.axlesPickTruck}
+        error={errors.axleConfiguration}
+        value={axles}
+        onChange={setAxles}
+        submission={submission}
+      >
+        <option value="">{c.select}</option>
+        {axlesOfTruck(truck).map((configuration) => (
+          <option key={configuration.code} value={configuration.code}>
+            {axleConfigurationLabel(configuration)}
+          </option>
+        ))}
+        {truck && <option value={ANY_AXLES}>{c.axlesAny}</option>}
+      </Choice>
+    </div>
+  );
+}
+
+/** How long loading or unloading takes, more or less; "No lo sé" sends nothing. */
+function Handling({
+  name,
+  values,
+  state,
+}: {
+  name: 'loadingMinutes' | 'unloadingMinutes';
+  values: Record<string, string>;
+  state: FormState;
+}) {
+  const current = values[name];
+  // A time an API client saved that the form does not offer stays selectable.
+  const options =
+    !current || minuteOptions.some((option) => option.value === current)
+      ? minuteOptions
+      : [...minuteOptions, { value: current, label: formatDuration(Number(current)) }];
+  return (
+    <Select name={name} label={c[name]} options={options} empty={c.handlingUnknown} state={state} />
+  );
+}
+
+/** A free text of the load, up to 1,000 characters. */
+function Paragraph({
+  name,
+  label,
+  hint,
+  state,
+}: {
+  name: string;
+  label: string;
+  hint: string;
+  state: FormState;
+}) {
+  const id = `field-${name}`;
+  const error = state.fieldErrors?.[name];
+  return (
+    <FieldFrame label={label} htmlFor={id} hint={hint} error={error}>
+      <Textarea
+        id={id}
+        name={name}
+        rows={3}
+        maxLength={1000}
+        defaultValue={state.values?.[name]}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={fieldHelpId(id)}
+      />
     </FieldFrame>
   );
 }

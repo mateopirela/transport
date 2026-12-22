@@ -1,13 +1,13 @@
-import { brokeredCopy, loadFormSchema, type Tables } from '@transport/shared';
+import { validationMessages } from '@transport/shared';
 import { describe, expect, it } from 'vitest';
 
 import {
+  axlesOfTruck,
   centsToPesosText,
   fieldForPath,
   loadToFormValues,
   newLoadIntent,
   parseBrokeredLoadForm,
-  parseDraftForPlatform,
   parseLoadForm,
   placeFromValues,
   toLoadInput,
@@ -33,7 +33,11 @@ const valid: Record<string, string> = {
   cargoType: 'palletized',
   description: 'Tarimas de refrescos',
   weightKg: '18,000',
-  unitType: 'dry_van',
+  truck: 'fifth_wheel',
+  bodyType: 'dry_van',
+  bodyLength: '53',
+  axleConfiguration: 'T3-S2',
+  declaredValue: '900,000',
   price: '$32,500.50',
 };
 
@@ -86,20 +90,71 @@ describe('a new load (N-D4)', () => {
     expect(newLoadIntent('draft')).toBe('draft');
   });
 
-  it('keeps a draft with a price, and says how to go on without one', () => {
-    const saved = parseDraftForPlatform(valid, []);
+  it('is kept as a draft with or without a price (N2)', () => {
+    const saved = parseLoadForm(valid, []);
     expect(saved.success && saved.data.proposedPriceCents).toBe(3_250_050);
-    for (const price of ['', '  ']) {
-      const result = parseDraftForPlatform({ ...valid, price }, []);
-      expect(result.success).toBe(false);
-      if (!result.success) {
-        expect(result.state.fieldErrors).toEqual({ price: brokeredCopy.shipper.draftPrice });
-      }
-    }
-    const malformed = parseDraftForPlatform({ ...valid, price: '12.345' }, []);
-    expect(!malformed.success && malformed.state.fieldErrors?.price).not.toBe(
-      brokeredCopy.shipper.draftPrice,
+    const empty = parseLoadForm({ ...valid, price: '  ' }, []);
+    expect(empty.success && empty.data.proposedPriceCents).toBeUndefined();
+    expect(empty.success).toBe(true);
+  });
+});
+
+describe('the unit, the tolls and the insurance (N2)', () => {
+  it('reads two trailers, another length and the times', () => {
+    const result = parseLoadForm(
+      {
+        ...valid,
+        truck: 'full',
+        bodyLength: 'other',
+        bodyLengthOther: '38',
+        axleConfiguration: 'any',
+        loadingMinutes: '60',
+        unloadingMinutes: '',
+      },
+      [],
     );
+    expect(result.success && result.data).toMatchObject({
+      truckType: 'fifth_wheel',
+      doubleTrailer: true,
+      bodyLengthFt: 38,
+      loadingMinutes: 60,
+      declaredValueCents: 90_000_000,
+    });
+    expect(result.success && result.data.unloadingMinutes).toBeUndefined();
+    expect(result.success && result.data.axleConfiguration).toBeUndefined();
+  });
+
+  it('offers only the axles of the truck', () => {
+    expect(axlesOfTruck('')).toEqual([]);
+    const codes = (truck: string) => axlesOfTruck(truck).map((x) => x.code);
+    expect(codes('fifth_wheel')).toContain('T3-S2');
+    expect(codes('full')).not.toContain('T3-S2');
+    expect(codes('rabon')).not.toContain('T3-S2');
+  });
+
+  it('shows each error on its field', () => {
+    const empty = parseLoadForm(
+      {
+        ...valid,
+        truck: '',
+        bodyType: '',
+        bodyLength: '',
+        axleConfiguration: '',
+        declaredValue: '',
+      },
+      [],
+    );
+    expect(!empty.success && Object.keys(empty.state.fieldErrors ?? {}).sort()).toEqual([
+      'axleConfiguration',
+      'bodyLength',
+      'bodyType',
+      'declaredValue',
+      'truck',
+    ]);
+    const tolls = parseLoadForm({ ...valid, tolls: '40,000' }, []);
+    expect(!tolls.success && tolls.state.fieldErrors).toEqual({
+      tolls: validationMessages.tollsOverPrice,
+    });
   });
 });
 
@@ -192,7 +247,19 @@ describe('edit values', () => {
     special_requirements: ['tarp'],
     proposed_price_cents: 1500000,
     notes: null,
-  } as unknown as Tables<'loads'>;
+    truck_type: 'torton',
+    body_type: 'dry_van',
+    body_length_ft: 24,
+    double_trailer: false,
+    axle_configuration: null,
+    loading_minutes: 90,
+    unloading_minutes: null,
+    requirements_text: 'Botas y casco',
+    manager_notes: 'Entrar por la rampa 3',
+    tolls_cents: 120000,
+    declared_value_cents: 50000000,
+    insurance_requirements: null,
+  } as unknown as Parameters<typeof loadToFormValues>[0];
 
   it('round-trips a stored load through the form', () => {
     const values = loadToFormValues(row);
@@ -203,11 +270,46 @@ describe('edit values', () => {
     const result = parseLoadForm(values, (values.specialRequirements ?? '').split(','));
     expect(result.success).toBe(true);
     if (result.success) {
-      expect(loadFormSchema.parse(result.data).pickupWindow.start).toBe(
-        '2099-03-10T08:00:00-06:00',
-      );
+      expect(result.data.pickupWindow.start).toBe('2099-03-10T08:00:00-06:00');
       expect(result.data.proposedPriceCents).toBe(1500000);
+      expect(result.data).toMatchObject({
+        truckType: 'torton',
+        unitType: 'torton',
+        bodyLengthFt: 24,
+        loadingMinutes: 90,
+        tollsCents: 120000,
+        declaredValueCents: 50000000,
+        requirementsText: 'Botas y casco',
+        managerNotes: 'Entrar por la rampa 3',
+      });
+      expect(result.data.axleConfiguration).toBeUndefined();
     }
+  });
+
+  it('fills what a load from before N2 said, and asks the rest', () => {
+    const old = {
+      ...row,
+      truck_type: null,
+      body_type: null,
+      body_length_ft: null,
+      double_trailer: null,
+      declared_value_cents: null,
+      manager_notes: null,
+      notes: 'Notas de antes',
+    };
+    expect(loadToFormValues({ ...old, unit_type: 'dry_van' })).toMatchObject({
+      truck: '',
+      bodyType: 'dry_van',
+      bodyLength: '',
+      axleConfiguration: '',
+      managerNotes: 'Notas de antes',
+    });
+    expect(loadToFormValues({ ...old, unit_type: 'rabon' })).toMatchObject({
+      truck: 'rabon',
+      bodyType: '',
+    });
+    // A draft without a price (N2) leaves the field empty.
+    expect(loadToFormValues({ ...old, proposed_price_cents: null }).price).toBe('');
   });
 
   it('reads the places back for the map', () => {

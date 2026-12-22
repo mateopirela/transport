@@ -7,11 +7,11 @@ import { TRIP_DOCUMENT_KINDS, type OfferSide, type TripDocumentKind } from './en
 
 /** One row of the trip_checklist RPC. */
 export interface TripChecklistRow {
-  /** A trip_document_kind, or `pickup_evidence`, `delivery_evidence`, `delivery_receipt`. */
+  /** A trip_document_kind, `cargo_insurance_confirmation` (N2), or `pickup_evidence`, `delivery_evidence`, `delivery_receipt`. */
   code: string;
   /** `before_departure` or `billing` for documents; `pickup` or `delivery` for the operator's part. */
   stage: string;
-  /** Who does it: `shipper`, `carrier` or `operator`. */
+  /** Who does it: `shipper`, `carrier`, `operator` or `logistics`. */
   responsible: string;
   required: boolean;
   done_at: string | null;
@@ -21,7 +21,7 @@ export interface TripChecklistRow {
 export const TRIP_CHECKLIST_STAGES = ['before_departure', 'pickup', 'delivery', 'billing'] as const;
 export type TripChecklistStage = (typeof TRIP_CHECKLIST_STAGES)[number];
 
-export type TripChecklistResponsible = 'shipper' | 'carrier' | 'operator';
+export type TripChecklistResponsible = 'shipper' | 'carrier' | 'operator' | 'logistics';
 
 export interface TripChecklistGroup {
   stage: TripChecklistStage | string;
@@ -92,6 +92,8 @@ const MISSING_DOCUMENTS_PREFIX = 'trip documents are missing: ';
  */
 export function missingTripDocumentsFromError(message: string): TripDocumentKind[] | null {
   if (!message.startsWith(MISSING_DOCUMENTS_PREFIX)) return null;
+  // The policy is there and only its confirmation is missing (N2): no document to upload.
+  if (coverageUnconfirmedFromError(message)) return [];
   return message
     .slice(MISSING_DOCUMENTS_PREFIX.length)
     .split(',')
@@ -99,4 +101,16 @@ export function missingTripDocumentsFromError(message: string): TripDocumentKind
     .filter((kind): kind is TripDocumentKind =>
       (TRIP_DOCUMENT_KINDS as readonly string[]).includes(kind),
     );
+}
+
+/**
+ * Whether record_trip_event refused a departure because Logística has not
+ * confirmed that the cargo insurance covers the trip (N2). The message also
+ * names cargo_insurance, for the installed apps that do not know this one.
+ */
+export function coverageUnconfirmedFromError(message: string | null | undefined): boolean {
+  return (
+    message?.startsWith(MISSING_DOCUMENTS_PREFIX) === true &&
+    message.includes('cargo_insurance_confirmation')
+  );
 }

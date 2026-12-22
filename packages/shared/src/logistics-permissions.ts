@@ -33,6 +33,7 @@ export const LOGISTICS_PERMISSION_TABS = {
   'trips.view': 'trips',
   'trips.cancel': 'trips',
   'trips.chats': 'trips',
+  'trips.coverage': 'trips',
   'directory.view': 'directory',
   'directory.verify': 'directory',
   'directory.invite': 'directory',

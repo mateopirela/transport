@@ -303,6 +303,8 @@ select set_eq(
     'logistics_reads_trips', 'logistics_reads_trip', 'logistics_reads_trip_chat', 'logistics_trips',
     'logistics_trip_map', 'logistics_trip_detail', 'logistics_incidents', 'logistics_cancel_trip',
     'trip_chat_supervised', 'logistics_post_trip_message',
+    -- N2 (133_client_load): the coverage of a trip and what the client wrote for its carrier.
+    'logistics_trip_coverage', 'confirm_trip_coverage', 'trip_load_details',
     -- Cargas (L4, 103_logistics_loads): the client rejects its own quote; the principal or an
     -- employee with loads.cancel cancels with a reason; the principal or an employee with
     -- loads.view reads the list, the facts and the offers.

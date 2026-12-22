@@ -74,6 +74,12 @@ describe('who of Logística hears a notice', () => {
         perm === '' ? 'any' : perm,
       ]),
     );
-    expect(fromSql).toEqual(LOGISTICS_NOTICE_PERMISSION);
+    // Added to the function by a later migration (N2).
+    const later = readFileSync(
+      join(__dirname, '../../../supabase/migrations/20270105000100_client_load.sql'),
+      'utf8',
+    );
+    const added = /when '(coverage_confirmation_pending)' then '([a-z_.]+)'/.exec(later);
+    expect({ ...fromSql, [added?.[1] ?? '']: added?.[2] }).toEqual(LOGISTICS_NOTICE_PERMISSION);
   });
 });

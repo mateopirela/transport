@@ -244,7 +244,7 @@ select set_eq(
   $$ select perm from public.logistics_permission_keys $$,
   array['home.view', 'loads.view', 'loads.quote', 'loads.edit_rate', 'loads.publish', 'offers.respond',
         'loads.cancel', 'loads.assign', 'margin.view', 'trips.view', 'trips.cancel', 'trips.chats',
-        'directory.view', 'directory.verify', 'directory.invite', 'notifications.view'],
+        'trips.coverage', 'directory.view', 'directory.verify', 'directory.invite', 'notifications.view'],
   'the keys of the plan (and the proposed margin.view)'
 );
 select is_empty(
@@ -565,9 +565,9 @@ select is(
   (select count(*)::integer from public.logistics_permissions where user_id = tests.id(2)), 0, 'none left'
 );
 select tests.run(1, format('select public.set_logistics_employee_permissions(%L, %L)', tests.id(2),
-  '{loads.view,loads.quote,loads.edit_rate,loads.publish,offers.respond,loads.cancel,loads.assign,margin.view,trips.view,trips.cancel,trips.chats,directory.view,directory.verify,directory.invite,notifications.view,home.view}'::text[]));
+  '{loads.view,loads.quote,loads.edit_rate,loads.publish,offers.respond,loads.cancel,loads.assign,margin.view,trips.view,trips.cancel,trips.chats,trips.coverage,directory.view,directory.verify,directory.invite,notifications.view,home.view}'::text[]));
 select is(
-  (select count(*)::integer from public.logistics_permissions where user_id = tests.id(2)), 16, 'an employee can hold every key'
+  (select count(*)::integer from public.logistics_permissions where user_id = tests.id(2)), 17, 'an employee can hold every key'
 );
 
 -- Nobody else administers the team, not even an employee with every key.
@@ -654,11 +654,11 @@ select throws_ok(
 -- Who reads the tables
 -- ---------------------------------------------------------------------------
 select is(tests.sees(1, 'select 1 from public.logistics_staff'), 3, 'the principal reads the whole team');
-select is(tests.sees(1, 'select 1 from public.logistics_permissions'), 18, 'and every permission');
-select is(tests.sees(1, 'select 1 from public.logistics_permission_keys'), 16, 'and the keys');
+select is(tests.sees(1, 'select 1 from public.logistics_permissions'), 19, 'and every permission');
+select is(tests.sees(1, 'select 1 from public.logistics_permission_keys'), 17, 'and the keys');
 select is(tests.sees(8, 'select 1 from public.logistics_staff'), 3, 'the admin reads the team (no write)');
 select is(tests.sees(2, 'select 1 from public.logistics_staff'), 1, 'an employee reads only their own row');
-select is(tests.sees(2, 'select 1 from public.logistics_permissions'), 16, 'and only their own permissions');
+select is(tests.sees(2, 'select 1 from public.logistics_permissions'), 17, 'and only their own permissions');
 select is(tests.sees(2, 'select 1 from public.logistics_staff', 'aal1'), 0, 'not without the second factor');
 select is(tests.sees(2, 'select 1 from public.logistics_permission_keys'), 0, 'an employee reads no key list');
 select is(tests.sees(3, 'select 1 from public.logistics_permissions where user_id = ' || quote_literal(tests.id(2))), 0,

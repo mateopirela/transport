@@ -15,18 +15,17 @@ export const brokeredCopy = {
   carrierChatClosed: `${PLATFORM_NAME} responde tus ofertas aquí; esta negociación no tiene chat.`,
   /** Shipper (web): the new load form, the list and the detail. */
   shipper: {
-    targetPrice: 'Precio objetivo (MXN, opcional)',
-    targetPriceHint: 'Sin IVA. Déjalo vacío para pedir cotización.',
+    targetPrice: 'Precio objetivo sin IVA (MXN, opcional)',
+    targetPriceHint: 'Déjalo vacío para pedir cotización.',
     submit: 'Enviar carga a Logística',
     submitting: 'Enviando…',
     /** Every load goes through Logística (N-D4): there is no choice to make. */
     formDescription:
       'Describe tu carga y envíala a Logística. Te responde con un precio y, cuando lo aceptas, busca al transportista. También puedes guardarla como borrador.',
     /** The price of a draft: its target once it is sent. */
-    draftTargetPrice: 'Precio objetivo (MXN)',
-    draftTargetPriceHint: 'Sin IVA. Logística lo toma en cuenta al cotizar.',
-    draftPrice:
-      'Escribe un precio para guardar el borrador. Para pedir cotización sin precio, envíala a Logística.',
+    draftTargetPrice: 'Precio objetivo sin IVA (MXN, opcional)',
+    draftTargetPriceHint:
+      'Logística lo toma en cuenta al cotizar. Déjalo vacío para pedir cotización.',
     draftNotice: 'Esta carga es un borrador. Envíala a Logística para recibir tu precio.',
     toQuote: 'Por cotizar',
     /** What each state means, under the title of a load Logística handles. */
@@ -37,8 +36,8 @@ export const brokeredCopy = {
       searching: 'Logística negocia con los transportistas. Te avisamos cuando haya uno asignado.',
     },
     title: 'Gestionada por Logística',
-    targetLabel: 'Tu precio objetivo',
-    priceLabel: 'Tu precio',
+    targetLabel: 'Tu precio objetivo (sin IVA)',
+    priceLabel: 'Tu precio (sin IVA)',
     approve: (price: string) => `Aceptar ${price}`,
     approving: 'Aceptando…',
     cancelHint: 'Si no te conviene el precio, puedes rechazarlo o cancelar la carga.',
@@ -69,9 +68,9 @@ export const brokeredCopy = {
     },
     shipper: 'Cliente',
     pickup: 'Recolección',
-    target: 'Precio objetivo del cliente',
-    clientPrice: 'Precio al cliente (MXN)',
-    carrierPrice: 'Tarifa al transportista (MXN)',
+    target: 'Precio objetivo del cliente (sin IVA)',
+    clientPrice: 'Precio al cliente sin IVA (MXN)',
+    carrierPrice: 'Tarifa al transportista sin IVA (MXN)',
     agreedPrice: 'Precio acordado con el transportista',
     margin: 'Margen',
     pendingOffers: (count: number) =>
@@ -79,6 +78,9 @@ export const brokeredCopy = {
     quoteTitle: 'Precios',
     quoteHelp:
       'El cliente ve solo su precio; los transportistas, solo la tarifa. Una vez que el cliente acepta, solo cambia la tarifa.',
+    /** N2: what the client wrote in the form, so that nobody charges the tolls twice. */
+    quoteTolls: (tolls: string) =>
+      `El cliente estimó ${tolls} de casetas (sin IVA). Cotiza con las casetas ya incluidas en el precio.`,
     quote: 'Guardar y enviar al cliente',
     updateRate: 'Cambiar la tarifa',
     saving: 'Guardando…',

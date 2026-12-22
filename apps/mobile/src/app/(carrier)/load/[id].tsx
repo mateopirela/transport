@@ -5,6 +5,7 @@ import {
   carrierLoadsCopy,
   formatDateTime,
   loadAxleCount,
+  loadUnitFacts,
   roadsCopy,
   specialRequirementLabels,
   suggestLoadRoad,
@@ -33,7 +34,6 @@ import {
   SectionHeader,
   Skeleton,
   TextCell,
-  ValueRow,
 } from '../../../components/ui';
 import {
   emptyLegs,
@@ -247,7 +247,9 @@ function LoadBody({
             label={copy.cargo}
             value={`${cargoTypeLabels[l.cargo_type]} · ${l.description}`}
           />
-          <ValueRow label={copy.unitType} value={unitTypeLabels[l.unit_type]} />
+          {loadUnitFacts(l).map(([label, value]) => (
+            <DetailRow key={label} label={label} value={value} />
+          ))}
           {l.special_requirements.length > 0 ? (
             <DetailRow
               label={copy.requirements}

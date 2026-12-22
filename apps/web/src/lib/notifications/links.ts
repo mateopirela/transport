@@ -67,7 +67,11 @@ export function notificationHref(
   // each one on its own screen.
   if (area === 'logistica') {
     // L7: a trip confirmed or an incident reported opens the trip.
-    if (type === 'trip_confirmed_logistics' || type === 'incident_reported') {
+    if (
+      type === 'trip_confirmed_logistics' ||
+      type === 'incident_reported' ||
+      type === 'coverage_confirmation_pending'
+    ) {
       const tripId = id(data, 'tripId');
       if (tripId) return logisticsTripPath(tripId);
     }
@@ -177,6 +181,7 @@ export function notificationHref(
       case 'brokered_quote_approved':
       case 'trip_confirmed_logistics':
       case 'incident_reported':
+      case 'coverage_confirmation_pending':
       case 'brokered_quote_rejected':
       case 'margin_approval_requested':
       case 'margin_approval_decided':
@@ -198,6 +203,7 @@ export function notificationHref(
     // N6: the client is told of the incidents of its trips too.
     case 'trip_assigned':
     case 'incident_reported':
+    case 'coverage_confirmation_pending':
     case 'trip_status_changed': {
       const tripId = id(data, 'tripId');
       if (tripId) return tripPath(tripId);

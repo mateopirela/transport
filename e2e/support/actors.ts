@@ -57,6 +57,7 @@ export async function signInAsStaff(user: 'admin' | 'logistica'): Promise<Client
 }
 
 let desk: Promise<Client> | undefined;
+let insuranceDesk: Promise<Client> | undefined;
 
 /**
  * The staff that quotes and negotiates the clients' loads, one per run (each
@@ -194,6 +195,24 @@ export async function assignTrip(
     p_trip_id: input.tripId,
     p_vehicle_id: input.vehicleId,
     p_operator_id: input.operatorId,
+  });
+  if (error) throw new Error(error.message);
+}
+
+/**
+ * Logística checks the policy of a trip and confirms that it covers it (N2),
+ * which the departure of the trip of a brokered load waits for.
+ */
+export async function confirmTripCoverage(tripId: string): Promise<void> {
+  // The admin does not confirm it: it is the principal's (or trips.coverage).
+  insuranceDesk ??= signInAsStaff('logistica');
+  const desk = await insuranceDesk;
+  const coverage = check(
+    await desk.rpc('logistics_trip_coverage', { p_trip_id: tripId }).maybeSingle(),
+  );
+  const { error } = await desk.rpc('confirm_trip_coverage', {
+    p_trip_id: tripId,
+    p_document_id: coverage?.document_id ?? '',
   });
   if (error) throw new Error(error.message);
 }

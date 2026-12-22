@@ -36,6 +36,7 @@ describe('keys of Logística', () => {
         'trips.view',
         'trips.cancel',
         'trips.chats',
+        'trips.coverage',
         'directory.view',
         'directory.verify',
         'directory.invite',
@@ -83,7 +84,12 @@ describe('keys of Logística', () => {
   });
 
   it('group by tab in the order of the list', () => {
-    expect(permissionsOfTab('trips')).toEqual(['trips.view', 'trips.cancel', 'trips.chats']);
+    expect(permissionsOfTab('trips')).toEqual([
+      'trips.view',
+      'trips.cancel',
+      'trips.chats',
+      'trips.coverage',
+    ]);
     expect(permissionsOfTab('finance')).toEqual([]);
     expect(permissionsOfTab('team')).toEqual([]);
   });

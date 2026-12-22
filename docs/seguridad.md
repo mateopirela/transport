@@ -750,3 +750,24 @@ Migraciones `20270104000000_client_employee_invitation_kind.sql` y `202701040001
 - **Precios.** `client_loads()` devuelve los precios en nulo a quien solo tiene permisos de viajes.
 - **Historial.** `client_team_history` lee `audit_log` de la propia empresa y devuelve campos escogidos. Los renglones de cargas salen solo para quien tiene `loads.view`.
 - **Límite conocido.** Si se borra a mano la cuenta del principal, la empresa queda sin principal hasta que exista la recuperación de N9.
+
+## Nueva carga del cliente y cobertura (N2, N-D9 a N-D15)
+
+Migraciones `20270105000000_coverage_confirmation_kind.sql` y `20270105000100_client_load.sql`, suite 133 (`supabase/tests/database/133_client_load.test.sql`), la 18, la 99 y la matriz.
+
+- **Dónde está lo privado.** `loads` la leen los transportistas, así que los requisitos escritos, las notas para el gerente, las casetas, el valor declarado y los requisitos del seguro van en `load_private_details`. Esa tabla y `trip_coverage_confirmations` tienen RLS sin políticas y ningún permiso para `anon` ni `authenticated`: solo se llega por funciones.
+
+| Función | Quién | Qué devuelve |
+| --- | --- | --- |
+| `client_loads()` | el cliente: el principal, o un empleado con `loads.view` | todo lo que escribió. Con solo `trips.view`, los requisitos escritos de las cargas con viaje |
+| `logistics_load_facts(load)` | principal de Logística o `loads.view`, `aal2` | todo |
+| `trip_load_details(trip)` | gerente de la empresa contratada, coordinador de la unidad del viaje, operador asignado | los requisitos; las notas, solo al gerente. Nada si el viaje se canceló |
+| `logistics_trip_coverage(trip)` | principal o `trips.view`, `aal2` | valor declarado, requisitos del seguro y póliza vigente, sin las notas |
+| `confirm_trip_coverage(trip, document)` | principal o `trips.coverage`, `aal2` | registra la confirmación |
+
+- **El administrador de la plataforma** no recibe las notas por ninguna de estas funciones.
+- **La salida.** `record_trip_event` pide la confirmación en el mismo punto en que ya pedía la póliza (I1). Vale para el documento que se revisó: si se reemplaza, deja de valer. `confirm_trip_coverage` recibe el documento que la persona tenía en pantalla y rechaza (`55000`) si ya no es el vigente.
+- **La póliza anual del cliente** es un documento de la empresa. Quien tiene `trips.coverage` la abre con `logistics_document_file`, que queda en la bitácora, y solo mientras un viaje que cubre esté pendiente de salir.
+- **Dinero.** Los importes son enteros en centavos con tope y se validan en el servidor. Las casetas van dentro del precio y no se suman en ningún cálculo.
+- **Avisos.** `coverage_confirmation_pending` va al principal y a quien tiene `trips.coverage`, con la ruta y el viaje. No cita montos, requisitos ni notas.
+- **Apagar la confirmación:** `trip_document_requirements.blocks_departure = false` para `cargo_insurance` (también deja de exigir la póliza).

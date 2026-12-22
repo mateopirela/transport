@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { backhaulCopy, notificationsInboxCopy } from '@transport/shared';
 
 import {
+  confirmTripCoverage,
   acceptOffer,
   addEvidencePhoto,
   assignTrip,
@@ -50,6 +51,7 @@ test('the arrival at the delivery suggests the return loads to the staff of the 
   await assignTrip(hectorApi, { tripId, vehicleId: ids.reefer, operatorId: ids.raulOperator });
 
   await test.step('Raúl loads in Monterrey: nothing is suggested before the destination', async () => {
+    await confirmTripCoverage(tripId);
     await recordTripEvent(raul, { tripId, event: 'departed', at: places.monterrey });
     await recordTripEvent(raul, { tripId, event: 'arrived_at_pickup', at: places.monterrey });
     await recordTripEvent(raul, { tripId, event: 'loading_started', at: places.monterrey });

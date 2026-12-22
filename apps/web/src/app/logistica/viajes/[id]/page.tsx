@@ -23,6 +23,7 @@ import { notFound } from 'next/navigation';
 
 import { Notice } from '@/components/auth-forms';
 import { TripChatForm } from '@/components/logistics/trip-chat-form';
+import { TripCoverageCard } from '@/components/logistics/trip-coverage-card';
 import { TripTimeline } from '@/components/logistics/trip-timeline';
 import { PageSection } from '@/components/page-section';
 import { AutoRefresh } from '@/components/trips/auto-refresh';
@@ -91,6 +92,7 @@ export default async function LogisticsTripPage({ params }: PageProps<'/logistic
   if (!data) notFound();
   const { trip, events, incidents, evidence, documents, locations, checklist, conversationId } =
     data;
+  const { coverage } = data;
 
   const canCancel = access.principal || access.permissions.includes('trips.cancel');
   const canChat = access.principal || access.permissions.includes('trips.chats');
@@ -210,6 +212,16 @@ export default async function LogisticsTripPage({ params }: PageProps<'/logistic
             {d.window(formatDateTime(trip.deliveryStart), formatDateTime(trip.deliveryEnd))}
           </ValueRow>
         </Group>
+
+        {coverage && (
+          <TripCoverageCard
+            tripId={trip.id}
+            coverage={coverage}
+            policyPath={
+              documents.find((doc) => doc.id === coverage.document_id)?.storage_path ?? null
+            }
+          />
+        )}
 
         <PageSection title={d.mapTitle}>
           <TripMap

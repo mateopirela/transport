@@ -12,6 +12,13 @@ const minutesAgo = (minutes: number) =>
   minutes < 1 ? 'hace un momento' : minutes === 1 ? 'hace 1 min' : `hace ${minutes} min`;
 
 export const carrierTripsCopy = {
+  /** N2: what the client wrote for whoever was contracted. */
+  clientDetails: {
+    title: 'Indicaciones del cliente',
+    requirements: 'Otros requisitos',
+    managerNotes: 'Notas para el gerente',
+    managerNotesHint: 'Solo las ven tú, como gerente, y Logística.',
+  },
   list: {
     title: 'Viajes',
     subtitle: 'Tus viajes ganados: asigna unidad y operador y sigue los que están en camino.',

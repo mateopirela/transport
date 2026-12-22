@@ -17,6 +17,7 @@ import {
   isRouteAcknowledgementRequiredError,
   isRouteAvailable,
   missingTripDocumentsFromError,
+  coverageUnconfirmedFromError,
   roadsCopy,
   routeAcknowledgementPending,
   supportCopy,
@@ -354,6 +355,10 @@ export default function AssignedTripTab() {
   const routeRefused = queue.rejected.some((a) =>
     isRouteAcknowledgementRequiredError(queue.rejectedReasons[a.id]),
   );
+  // N2: the policy is there, and Logística has not confirmed that it covers the trip.
+  const coverageRefused = queue.rejected.some((a) =>
+    coverageUnconfirmedFromError(queue.rejectedReasons[a.id]),
+  );
   const otherRefused = queue.rejected.filter(
     (a) =>
       missingTripDocumentsFromError(queue.rejectedReasons[a.id] ?? '') === null &&
@@ -369,6 +374,7 @@ export default function AssignedTripTab() {
             )}
           </NoticeText>
         ) : null}
+        {coverageRefused ? <NoticeText>{copy.rejectedCoverage}</NoticeText> : null}
         {routeRefused ? <NoticeText>{roadsCopy.acknowledge.required}</NoticeText> : null}
         {otherRefused.length > 0 ? (
           <NoticeText>

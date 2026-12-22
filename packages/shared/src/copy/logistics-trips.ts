@@ -117,6 +117,35 @@ export const logisticsTripsCopy = {
     viewTrip: 'Ver el viaje',
     count: (n: number) => (n === 1 ? '1 incidencia' : `${n} incidencias`),
   },
+  /** N2: Logística checks the policy of the client before the unit leaves. */
+  coverage: {
+    title: 'Seguro de la mercancía',
+    description:
+      'Revisa que la póliza cubra el valor declarado y los requisitos del cliente. La unidad no puede salir hasta que confirmes.',
+    declaredValue: 'Valor declarado',
+    noDeclaredValue: 'El cliente no lo declaró',
+    requirements: 'Requisitos del seguro',
+    policy: 'Póliza',
+    tripPolicy: (when: string) => `Del viaje, subida el ${when}`,
+    annualPolicy: (when: string) => `Anual, vence el ${when}`,
+    noPolicy: 'El cliente todavía no comprueba su seguro',
+    openPolicy: 'Abrir la póliza',
+    pending: 'Por confirmar',
+    confirmed: 'Confirmado',
+    confirmedBy: (name: string | null, when: string) =>
+      name ? `${name} confirmó la cobertura el ${when}` : `Cobertura confirmada el ${when}`,
+    notRequired: 'Este viaje se contrató antes de pedir esta confirmación.',
+    confirm: 'Confirmar cobertura',
+    confirming: 'Confirmando…',
+    confirmTitle: '¿La póliza cubre este viaje?',
+    confirmHelp:
+      'Queda registrado que lo confirmaste tú y no se puede deshacer. El seguro deja de detener la salida.',
+    noPermission: 'No tienes permiso para confirmar la cobertura.',
+    errors: {
+      changed: 'El cliente cambió la póliza. Revisa la nueva antes de confirmar.',
+      status: 'Este viaje ya no espera la confirmación del seguro.',
+    },
+  },
   closure: {
     title: 'Cierre del viaje',
     description:
@@ -182,6 +211,9 @@ export const logisticsTripsCopy = {
     confirmedTitle: 'Viaje confirmado',
     confirmedBody: (route: string) =>
       `Un transportista tomó la carga${route}. El viaje ya está creado.`,
+    coverageTitle: 'Confirma el seguro de un viaje',
+    coverageBody: (route: string) =>
+      `Revisa la póliza del cliente para el viaje${route}. La unidad no puede salir hasta que confirmes la cobertura.`,
     incidentTitle: 'Incidencia en un viaje',
     incidentBody: (kind: string | null, route: string) =>
       `${kind ?? 'Reportaron una incidencia'} en el viaje${route}.`,

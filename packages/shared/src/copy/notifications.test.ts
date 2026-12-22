@@ -29,6 +29,23 @@ describe('notification content', () => {
     );
   });
 
+  it('tells the client of its trip in its own words (N6)', () => {
+    const told = (eventType: string) =>
+      notificationContent('trip_status_changed', { ...ROUTE, audience: 'shipper', eventType });
+    expect(told('unloading_finished')).toEqual({
+      title: 'Entrega completada',
+      body: 'Terminó la descarga del viaje Monterrey → Guadalajara. Confirma la entrega.',
+    });
+    expect(told('assigned').title).toBe('Unidad y operador asignados');
+    expect(told('departed').title).toBe('La unidad va a recoger tu carga');
+    expect(told('cancelled').title).toBe('Viaje cancelado');
+    // A step it is not told of any more keeps the common text.
+    expect(told('arrived_at_pickup')).toEqual({
+      title: 'Viaje Monterrey → Guadalajara',
+      body: 'Llegada a recolección.',
+    });
+  });
+
   it('describes trip changes with the event label, or else the status', () => {
     expect(
       notificationContent('trip_status_changed', {

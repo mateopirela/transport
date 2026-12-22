@@ -4,6 +4,7 @@
 import type { NotificationType, TripDocumentKind, TripEventType, TripStatus } from '../enums';
 import { formatDistance, formatMxn } from '../formatters';
 import { backhaulCopy } from './backhaul';
+import { clientNoticesCopy } from './client-notices';
 import { PLATFORM_NAME } from './brokered';
 import {
   incidentKindLabels,
@@ -156,6 +157,12 @@ export function notificationContent(type: NotificationType, data: unknown): Noti
         body: `El viaje${route(data)} se asignó a otro operador. Ya no lo tienes a tu cargo.`,
       };
     case 'trip_status_changed': {
+      // N6: the client is told of four steps, in its own words.
+      const clientStep = text(data, 'audience') === 'shipper' ? text(data, 'eventType') : undefined;
+      if (clientStep && Object.hasOwn(clientNoticesCopy.trip, clientStep)) {
+        const step = clientNoticesCopy.trip[clientStep as keyof typeof clientNoticesCopy.trip];
+        return { title: step.title, body: step.body(route(data)) };
+      }
       const step = tripStep(data);
       return {
         title: `Viaje${route(data)}`,
@@ -374,7 +381,7 @@ export function notificationContent(type: NotificationType, data: unknown): Noti
     case 'brokered_load_quoted':
       return {
         title: 'Tu carga tiene precio',
-        body: `${PLATFORM_NAME} cotizó tu carga${route(data)}${amount(data)}. Acéptalo para publicarla.`,
+        body: `${PLATFORM_NAME} cotizó tu carga${route(data)}${amount(data)}. Acéptalo para que busquemos transportista.`,
       };
     case 'brokered_load_contracted':
       return {

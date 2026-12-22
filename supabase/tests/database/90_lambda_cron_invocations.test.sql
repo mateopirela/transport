@@ -96,7 +96,7 @@ select is((select count(*) from aws_lambda.calls), 0::bigint, 'and no call was m
 
 select pg_temp.new_user('a9900000-0000-4000-8000-000000000001');
 insert into public.notifications (user_id, type, data)
-values ('a9900000-0000-4000-8000-000000000001', 'load_match', '{}');
+values ('a9900000-0000-4000-8000-000000000001', 'offer_received', '{}');
 
 select is(public.invoke_notification_dispatcher(), 0::bigint, 'a pending notification invokes the dispatcher');
 select results_eq(

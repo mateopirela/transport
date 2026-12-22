@@ -41,6 +41,7 @@ export function DocumentUpload({
   requirementCode,
   requiresExpiry,
   replacing,
+  renewing = false,
   registerAction = registerDocument,
 }: {
   companyId: string;
@@ -51,6 +52,8 @@ export function DocumentUpload({
   requirementCode: string;
   requiresExpiry: boolean;
   replacing: boolean;
+  /** The document expired or is about to (N6): the button asks for a new one, not another version. */
+  renewing?: boolean;
   /** Server action that registers the uploaded file (the shipper's by default). */
   registerAction?: (input: unknown) => Promise<{ error?: string }>;
 }) {
@@ -158,7 +161,7 @@ export function DocumentUpload({
         disabled={pending || readingQr}
         loading={pending}
       >
-        {pending ? c.uploading : replacing ? c.replace : c.upload}
+        {pending ? c.uploading : renewing ? c.renew : replacing ? c.replace : c.upload}
       </Button>
     </form>
   );

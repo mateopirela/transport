@@ -1,8 +1,11 @@
 import {
-  type ClientPermission,
+  isRenewalDue,
+  isSentBack,
   type BrokeredQuoteStatus,
+  type ClientPermission,
   type FreightClientStatus,
   type LoadStatus,
+  type RequirementState,
   type TripStatus,
 } from '@transport/shared';
 
@@ -50,6 +53,12 @@ export interface AttentionFreight {
   destination_city: string;
 }
 
+export interface AttentionDocument {
+  requirement: { id: string; name: string };
+  document: { expires_at: string | null } | null;
+  state: RequirementState;
+}
+
 export type AttentionItem =
   | {
       kind: 'offer';
@@ -70,6 +79,13 @@ export type AttentionItem =
       pendingCents: number;
       dueOn: string | null;
     }
+  | {
+      kind: 'document';
+      key: string;
+      name: string;
+      reason: 'expired' | 'sentBack' | 'expiring';
+      expiresAt: string | null;
+    }
   | { kind: 'draft'; key: string; loadId: string; route: string };
 
 /** The order of the kinds: what blocks a deal first, what only waits last. */
@@ -77,8 +93,9 @@ const ORDER: Record<AttentionItem['kind'], number> = {
   offer: 0,
   quote: 1,
   delivery: 2,
-  overdue: 3,
-  draft: 4,
+  document: 3,
+  overdue: 4,
+  draft: 5,
 };
 
 /** The permission that acts on each kind (N8): without it, the row is not theirs to attend. */
@@ -86,6 +103,7 @@ const ACTS: Record<AttentionItem['kind'], ClientPermission> = {
   offer: 'quotes.respond',
   quote: 'quotes.respond',
   delivery: 'trips.manage',
+  document: 'company.manage',
   overdue: 'payments.view',
   draft: 'loads.send',
 };
@@ -108,21 +126,25 @@ const OPEN: readonly LoadStatus[] = ['published', 'negotiating'];
 
 /**
  * Everything that asks the client to act, in order: the carriers' offers
- * (newest first), the prices to approve, the deliveries to confirm, what is
- * overdue in the portfolio, and the drafts not yet sent. An offer counts
- * only on an open load the client negotiates itself (a load sent to the
- * platform is negotiated by it); a trip only once delivered.
+ * (newest first), the prices to approve, the deliveries to confirm, the
+ * company's documents to correct or renew (N6), what is overdue in the
+ * portfolio, and the drafts not yet sent. An offer counts only on an open load
+ * the client negotiates itself (a load sent to the platform is negotiated by
+ * it); a trip only once delivered.
  */
 export function clientAttention({
   offers,
   loads,
   trips,
   freight,
+  documents,
 }: {
   offers: readonly PendingOffer[];
   loads: readonly AttentionLoad[];
   trips: readonly AttentionTrip[];
   freight: readonly AttentionFreight[];
+  /** The company's documents, as the client reads them (clientProgress). */
+  documents: readonly AttentionDocument[];
 }): AttentionItem[] {
   const loadById = new Map(loads.map((load) => [load.id, load]));
   // Each item with the instant it is sorted by.
@@ -174,6 +196,28 @@ export function clientAttention({
     if (trip.status !== 'delivered') continue;
     items.push({
       item: { kind: 'delivery', key: `delivery-${trip.id}`, tripId: trip.id, route: trip.route },
+      at: '',
+    });
+  }
+
+  for (const item of documents) {
+    const reason =
+      item.state === 'expired'
+        ? 'expired'
+        : isSentBack(item.state)
+          ? 'sentBack'
+          : isRenewalDue(item)
+            ? 'expiring'
+            : null;
+    if (reason === null) continue;
+    items.push({
+      item: {
+        kind: 'document',
+        key: `document-${item.requirement.id}`,
+        name: item.requirement.name,
+        reason,
+        expiresAt: item.document?.expires_at ?? null,
+      },
       at: '',
     });
   }

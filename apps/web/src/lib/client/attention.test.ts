@@ -1,3 +1,4 @@
+import type { RequirementState } from '@transport/shared';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -35,7 +36,7 @@ function offer(id: string, loadId: string, createdAt: string): PendingOffer {
   };
 }
 
-const none = { offers: [], loads: [], trips: [], freight: [] };
+const none = { offers: [], loads: [], trips: [], freight: [], documents: [] };
 
 describe('clientAttention', () => {
   it('is empty when nothing waits for the client', () => {
@@ -138,7 +139,35 @@ describe('clientAttention', () => {
     expect(items[0]).toMatchObject({ route: 'Monterrey → Saltillo', dueOn: '2026-10-01' });
   });
 
-  it('orders the kinds: offers, prices, deliveries, overdue, drafts', () => {
+  it('asks to correct or renew the documents of the company, never one in review or still valid', () => {
+    const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
+    const doc = (id: string, state: RequirementState, expires_at: string | null = null) => ({
+      requirement: { id, name: `Documento ${id}` },
+      document: { expires_at },
+      state,
+    });
+    const items = clientAttention({
+      ...none,
+      documents: [
+        doc('a', 'expired', inDays(-1)),
+        doc('b', 'rejected'),
+        doc('c', 'correction_requested'),
+        doc('d', 'approved', inDays(10)),
+        doc('e', 'approved', inDays(200)),
+        doc('f', 'approved'),
+        doc('g', 'pending_review', inDays(10)),
+        { requirement: { id: 'h', name: 'Falta' }, document: null, state: 'missing' },
+      ],
+    });
+    expect(items.map((item) => item.kind === 'document' && [item.name, item.reason])).toEqual([
+      ['Documento a', 'expired'],
+      ['Documento b', 'sentBack'],
+      ['Documento c', 'sentBack'],
+      ['Documento d', 'expiring'],
+    ]);
+  });
+
+  it('orders the kinds: offers, prices, deliveries, documents, overdue, drafts', () => {
     const items = clientAttention({
       loads: [
         load('draft', { status: 'draft' }),
@@ -162,11 +191,15 @@ describe('clientAttention', () => {
           destination_city: 'B',
         },
       ],
+      documents: [
+        { requirement: { id: 'd1', name: 'Constancia' }, document: null, state: 'expired' },
+      ],
     });
     expect(items.map((item) => item.kind)).toEqual([
       'offer',
       'quote',
       'delivery',
+      'document',
       'overdue',
       'draft',
     ]);
@@ -188,6 +221,9 @@ describe('attentionOf (N8)', () => {
     offers: [],
     trips: [{ id: 't1', status: 'delivered', route: null }],
     freight: [],
+    documents: [
+      { requirement: { id: 'd1', name: 'Constancia' }, document: null, state: 'expired' },
+    ],
   });
 
   it('keeps only what the employee can act on', () => {
@@ -195,6 +231,7 @@ describe('attentionOf (N8)', () => {
       attentionOf(items, (perm) => held.includes(perm)).map((item) => item.kind);
     expect(kinds(['quotes.respond'])).toEqual(['quote']);
     expect(kinds(['loads.send', 'trips.manage'])).toEqual(['delivery', 'draft']);
+    expect(kinds(['company.manage'])).toEqual(['document']);
     expect(kinds(['loads.view', 'trips.view'])).toEqual([]);
   });
 });

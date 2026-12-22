@@ -70,7 +70,11 @@ export function RequirementList({
                 {document.expires_at && (
                   <>
                     <dt className="text-text-dim">{c.expiresOn}</dt>
-                    <dd>{c.validUntil(formatDate(document.expires_at))}</dd>
+                    <dd>
+                      {(state === 'expired' ? c.expiredOn : c.validUntil)(
+                        formatDate(document.expires_at),
+                      )}
+                    </dd>
                   </>
                 )}
                 {(document.status === 'rejected' || document.status === 'correction_requested') &&

@@ -5757,15 +5757,23 @@ export interface Database {
         }[];
       };
       client_notice_allowed: {
-        Args: { p_type: Database['public']['Enums']['notification_type']; p_user_id: string };
+        Args: { p_data: Json; p_type: Database['public']['Enums']['notification_type'] };
         Returns: boolean;
       };
       client_notice_perm: {
-        Args: { p_type: Database['public']['Enums']['notification_type'] };
+        Args: { p_data: Json; p_type: Database['public']['Enums']['notification_type'] };
         Returns: string;
       };
+      client_notice_reaches: {
+        Args: {
+          p_data: Json;
+          p_type: Database['public']['Enums']['notification_type'];
+          p_user_id: string;
+        };
+        Returns: boolean;
+      };
       client_notice_visible: {
-        Args: { p_type: Database['public']['Enums']['notification_type'] };
+        Args: { p_data: Json; p_type: Database['public']['Enums']['notification_type'] };
         Returns: boolean;
       };
       client_pays_trip: { Args: { p_trip_id: string }; Returns: boolean };

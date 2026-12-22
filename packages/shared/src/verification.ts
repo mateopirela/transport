@@ -171,6 +171,37 @@ export function requirementProgress<R extends Requirement, D extends SubmittedDo
   });
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Days ahead a client may renew an approved document: its first notice (30 and 7 days). */
+export const CLIENT_RENEWAL_WINDOW_DAYS = 30;
+
+/**
+ * The same progress as the client reads it (N6): a document past its date is
+ * `expired`, whatever its review said, so it never shows as "Rechazado". The
+ * reviewer's reason stays on the document.
+ */
+export function clientProgress<R extends Requirement, D extends SubmittedDocument>(
+  progress: readonly RequirementProgress<R, D>[],
+  now: Date = new Date(),
+): RequirementProgress<R, D>[] {
+  return progress.map((item) =>
+    item.document?.expires_at && Date.parse(item.document.expires_at) <= now.getTime()
+      ? { ...item, state: 'expired' }
+      : item,
+  );
+}
+
+/** Whether an approved document expires soon enough for the client to renew it now. */
+export function isRenewalDue(
+  item: { document: Pick<SubmittedDocument, 'expires_at'> | null; state: RequirementState },
+  now: Date = new Date(),
+): boolean {
+  if (item.state !== 'approved' || !item.document?.expires_at) return false;
+  const left = Date.parse(item.document.expires_at) - now.getTime();
+  return left > 0 && left <= CLIENT_RENEWAL_WINDOW_DAYS * DAY_MS;
+}
+
 /** Summary used by the onboarding stepper and the admin queue. */
 export function progressSummary(
   progress: readonly { requirement: Requirement; state: RequirementState }[],

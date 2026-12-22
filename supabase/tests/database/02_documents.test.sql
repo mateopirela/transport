@@ -102,8 +102,9 @@ set fiscal_street = 'Av. Constitución', fiscal_exterior_number = '400', fiscal_
 where id in ('c0000000-0000-4000-8000-00000000000a', 'c0000000-0000-4000-8000-00000000000b',
              'c0000000-0000-4000-8000-00000000000c');
 
-update public.profiles set company_id = 'c0000000-0000-4000-8000-00000000000a'
-where id in ('a0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000002');
+-- One at a time: the first of a client company is its main administrator (N8).
+update public.profiles set company_id = 'c0000000-0000-4000-8000-00000000000a' where id = 'a0000000-0000-4000-8000-000000000001';
+update public.profiles set company_id = 'c0000000-0000-4000-8000-00000000000a' where id = 'a0000000-0000-4000-8000-000000000002';
 update public.profiles set company_id = 'c0000000-0000-4000-8000-00000000000b'
 where id in ('a0000000-0000-4000-8000-000000000003', 'a0000000-0000-4000-8000-000000000004');
 update public.profiles set company_id = 'c0000000-0000-4000-8000-00000000000c'

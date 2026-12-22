@@ -1,4 +1,4 @@
-import { clientHomeCopy, formatCalendarDate, formatMoney } from '@transport/shared';
+import { clientHomeCopy, formatCalendarDate, formatDate, formatMoney } from '@transport/shared';
 
 import { AttentionList, type AttentionRow } from '@/components/ui/attention-list';
 import { Empty } from '@/components/ui/empty';
@@ -49,6 +49,25 @@ function describe(item: AttentionItem): Omit<AttentionRow, 'key'> {
           : formatMoney(item.pendingCents),
         action: c.overdue.action,
         href: paths.shipperPortfolio,
+      };
+    case 'document':
+      return {
+        ...(item.reason === 'expiring'
+          ? {
+              tag: c.document.expiring.tag,
+              tone: 'attention',
+              detail: item.expiresAt
+                ? c.document.expiring.detail(formatDate(item.expiresAt))
+                : undefined,
+            }
+          : {
+              tag: c.document[item.reason].tag,
+              tone: 'problem',
+              detail: c.document[item.reason].detail,
+            }),
+        title: item.name,
+        action: c.document.action,
+        href: paths.shipperCompany,
       };
     case 'draft':
       return {

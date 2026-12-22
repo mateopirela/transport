@@ -25,7 +25,7 @@ create extension if not exists pgtap with schema extensions;
 create function pg_temp.publish_direct(p_load_id uuid) returns void language sql security definer set search_path = ''
 as $$ update public.loads set status = 'published', published_at = now() where id = p_load_id $$;
 
-select plan(99);
+select plan(98);
 
 -- ---------------------------------------------------------------------------
 -- Test helpers (rolled back with the transaction)
@@ -543,15 +543,8 @@ select is(
 );
 
 -- Notifications: each side, its own amount.
-select is(tests.notified('a5100000-0000-4000-8000-000000000001', 'freight_payment_received', tests.val('trip1')), 2,
-  'the shipper is told of each of its payments');
-select is(
-  (select array_agg(key order by key) from public.notifications n, jsonb_object_keys(n.data) key
-   where n.user_id = 'a5100000-0000-4000-8000-000000000001' and n.type = 'freight_payment_received'
-     and n.data ->> 'amountCents' = '400000'),
-  array['amountCents', 'destinationCity', 'direction', 'ledgerId', 'loadId', 'originCity', 'paidOn', 'tripId'],
-  'the shipper''s notice carries only its own payment, never the carrier''s amounts'
-);
+select is(tests.notified('a5100000-0000-4000-8000-000000000001', 'freight_payment_received', tests.val('trip1')), 0,
+  'the shipper is not told of its payments: it reads them in Cartera (N6)');
 select is(
   (select string_agg(concat_ws(':', u.letter, n.data ->> 'direction', n.data ->> 'amountCents'), ',' order by u.letter)
    from public.notifications n
@@ -607,8 +600,8 @@ select results_eq(
 );
 select is(tests.notified('a5100000-0000-4000-8000-000000000008', 'freight_overdue', tests.val('trip2')), 1,
   'the admin is told of the overdue client');
-select is(tests.notified('a5100000-0000-4000-8000-000000000001', 'freight_overdue', tests.val('trip2')), 1,
-  'and so is the shipper');
+select is(tests.notified('a5100000-0000-4000-8000-000000000001', 'freight_overdue', tests.val('trip2')), 0,
+  'and the shipper is not (N-D6)');
 select is(tests.notified('a5100000-0000-4000-8000-000000000009', 'freight_overdue', tests.val('trip2')), 1,
   'L13: and the principal of Logística');
 select is(tests.notified('a5100000-0000-4000-8000-000000000010', 'freight_overdue', tests.val('trip2')), 0,

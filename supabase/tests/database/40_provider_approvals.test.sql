@@ -87,8 +87,9 @@ insert into public.companies (id, type, legal_name, rfc, status) values
   ('c3500000-0000-4000-8000-000000000002', 'carrier', 'Fletes Treinta y Cinco SA de CV', 'FTC040404CD8', 'approved'),
   ('c3500000-0000-4000-8000-000000000003', 'shipper', 'Otro Cliente SA de CV', 'OCL050505GH9', 'approved'),
   ('c3500000-0000-4000-8000-000000000004', 'carrier', 'Otros Fletes SA de CV', 'OFL040404CD1', 'approved');
-update public.profiles set company_id = 'c3500000-0000-4000-8000-000000000001'
-where id in ('a3500000-0000-4000-8000-000000000001', 'a3500000-0000-4000-8000-000000000002');
+-- One at a time: the first of a client company is its main administrator (N8).
+update public.profiles set company_id = 'c3500000-0000-4000-8000-000000000001' where id = 'a3500000-0000-4000-8000-000000000001';
+update public.profiles set company_id = 'c3500000-0000-4000-8000-000000000001' where id = 'a3500000-0000-4000-8000-000000000002';
 update public.profiles set company_id = 'c3500000-0000-4000-8000-000000000002'
 where id in ('a3500000-0000-4000-8000-000000000003', 'a3500000-0000-4000-8000-000000000004',
              'a3500000-0000-4000-8000-000000000005', 'a3500000-0000-4000-8000-000000000008');

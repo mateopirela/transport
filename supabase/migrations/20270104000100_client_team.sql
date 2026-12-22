@@ -19,7 +19,7 @@
 --     the `shipper` role); the RPCs that authorize with
 --     auth_shipper_company_id() ask for the permission instead (section 5).
 --   * Notices: an employee gets, reads and is sent only those of what they may
---     see (client_notice_allowed).
+--     see (client_notice_reaches).
 --
 -- Existing accounts keep what they had: the first account of each client
 -- company becomes its main administrator and any other one gets every
@@ -627,7 +627,7 @@ select pg_temp.patch_function(
 -- ---------------------------------------------------------------------------
 -- The permission of each notice of a client; '' is any active member, null
 -- only the main administrator (a type nobody has classified yet).
-create function public.client_notice_perm(p_type public.notification_type)
+create function public.client_notice_perm(p_type public.notification_type, p_data jsonb)
 returns text
 language sql
 immutable
@@ -649,7 +649,8 @@ as $$
     when 'provider_status_changed' then 'trips.view'
     when 'trip_document_added' then 'trips.view'
     when 'cargo_insurance_missing' then 'trips.view'
-    when 'chat_message' then 'trips.view'
+    -- Two kinds of chat, each with the permission of its conversation.
+    when 'chat_message' then case when p_data ->> 'kind' = 'negotiation' then 'loads.view' else 'trips.view' end
     when 'freight_payment_received' then 'payments.view'
     when 'freight_overdue' then 'payments.view'
     when 'document_approved' then 'company.manage'
@@ -662,10 +663,12 @@ as $$
   end;
 $$;
 
-revoke all on function public.client_notice_perm(public.notification_type) from public, anon, authenticated, service_role;
+revoke all on function public.client_notice_perm(public.notification_type, jsonb) from public, anon, authenticated, service_role;
 
--- True for an account that is not of a client company.
-create function public.client_notice_allowed(p_user_id uuid, p_type public.notification_type)
+-- Whether the person may see what the notice is about; which notices a client
+-- is told of at all is client_notice_allowed (N6). True for an account that is
+-- not of a client company.
+create function public.client_notice_reaches(p_user_id uuid, p_type public.notification_type, p_data jsonb)
 returns boolean
 language sql
 stable
@@ -679,34 +682,34 @@ as $$
       and not m.is_principal
       and (
         not m.active
-        or public.client_notice_perm(p_type) is null
-        or (public.client_notice_perm(p_type) <> ''
-            and not public.client_user_holds(p_user_id, public.client_notice_perm(p_type)))
+        or public.client_notice_perm(p_type, p_data) is null
+        or (public.client_notice_perm(p_type, p_data) <> ''
+            and not public.client_user_holds(p_user_id, public.client_notice_perm(p_type, p_data)))
       )
   );
 $$;
 
-revoke all on function public.client_notice_allowed(uuid, public.notification_type) from public, anon, authenticated, service_role;
+revoke all on function public.client_notice_reaches(uuid, public.notification_type, jsonb) from public, anon, authenticated, service_role;
 
-create function public.client_notice_visible(p_type public.notification_type)
+create function public.client_notice_visible(p_type public.notification_type, p_data jsonb)
 returns boolean
 language sql
 stable
 security definer
 set search_path = ''
 as $$
-  select public.client_notice_allowed((select auth.uid()), p_type);
+  select public.client_notice_reaches((select auth.uid()), p_type, p_data);
 $$;
 
-revoke all on function public.client_notice_visible(public.notification_type) from public, anon;
-grant execute on function public.client_notice_visible(public.notification_type) to authenticated;
+revoke all on function public.client_notice_visible(public.notification_type, jsonb) from public, anon;
+grant execute on function public.client_notice_visible(public.notification_type, jsonb) to authenticated;
 
 create policy notifications_select_client_by_permission
 on public.notifications
 as restrictive
 for select
 to authenticated
-using ((select public.auth_role()) is distinct from 'shipper' or public.client_notice_visible(type));
+using ((select public.auth_role()) is distinct from 'shipper' or public.client_notice_visible(type, data));
 
 create function public.notifications_skip_client_without_permission()
 returns trigger
@@ -715,7 +718,7 @@ security definer
 set search_path = ''
 as $$
 begin
-  if not public.client_notice_allowed(new.user_id, new.type) then
+  if not public.client_notice_reaches(new.user_id, new.type, new.data) then
     return null;
   end if;
   return new;
@@ -741,7 +744,7 @@ select pg_temp.patch_function(
     select s.id from public.notifications s
     join public.client_members m on m.user_id = s.user_id and not m.is_principal
     where s.dispatched_at is null
-      and not public.client_notice_allowed(s.user_id, s.type)
+      and not public.client_notice_reaches(s.user_id, s.type, s.data)
     for update of s skip locked
   );
 

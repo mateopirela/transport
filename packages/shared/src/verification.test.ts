@@ -9,11 +9,13 @@ import {
 import {
   applicableRequirements,
   auditChangedFields,
+  clientProgress,
   companyDecisions,
   documentFileIssue,
   documentStoragePath,
   endOfDayInMexicoCity,
   fiscalAddressLine,
+  isRenewalDue,
   isRequiredFor,
   progressSummary,
   requirementProgress,
@@ -271,6 +273,48 @@ describe('requirementProgress', () => {
   it('defaults to the current time', () => {
     const [first] = requirementProgress([req('a')], [doc('a', { status: 'approved' })], owner);
     expect(first?.state).toBe('approved');
+  });
+});
+
+describe('the client’s documents (N6)', () => {
+  const now = new Date('2026-12-22T18:00:00Z');
+  const owner = { type: 'company', id: COMPANY } as const;
+  const stateOf = (status: SubmittedDocument['status'], expires_at: string | null) =>
+    clientProgress(
+      requirementProgress([req('a')], [doc('a', { status, expires_at })], owner, now),
+      now,
+    )[0]?.state;
+
+  it('reads a document past its date as expired, whatever its review said', () => {
+    for (const status of [
+      'approved',
+      'rejected',
+      'correction_requested',
+      'pending_review',
+      'expired',
+    ] as const) {
+      expect(stateOf(status, '2026-12-22T17:59:59Z')).toBe('expired');
+    }
+  });
+
+  it('leaves the others as they are', () => {
+    expect(stateOf('rejected', '2027-12-22T00:00:00Z')).toBe('rejected');
+    expect(stateOf('rejected', null)).toBe('rejected');
+    expect(stateOf('pending_review', null)).toBe('pending_review');
+    expect(clientProgress(requirementProgress([req('a')], [], owner, now), now)[0]?.state).toBe(
+      'missing',
+    );
+  });
+
+  it('renews an approved document in its last 30 days only', () => {
+    const due = (state: 'approved' | 'pending_review' | 'expired', expires_at: string | null) =>
+      isRenewalDue({ state, document: { expires_at } }, now);
+    expect(due('approved', '2027-01-21T18:00:00Z')).toBe(true);
+    expect(due('approved', '2027-01-21T18:00:01Z')).toBe(false);
+    expect(due('approved', '2026-12-22T18:00:00Z')).toBe(false);
+    expect(due('approved', null)).toBe(false);
+    expect(due('pending_review', '2026-12-25T00:00:00Z')).toBe(false);
+    expect(isRenewalDue({ state: 'missing', document: null }, now)).toBe(false);
   });
 });
 

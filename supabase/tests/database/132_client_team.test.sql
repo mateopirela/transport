@@ -15,7 +15,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(826);
+select plan(831);
 
 create schema tests;
 grant usage on schema tests to authenticated, anon;
@@ -646,6 +646,8 @@ select is(
   exists (select 1 from public.notifications where user_id = tests.id(n) and type = 'brokered_load_quoted'), got,
   'the quote is told to who sees the loads: ' || n
 ) from (values (1, true), (11, true), (12, true), (13, true), (14, false), (16, false), (18, false)) x (n, got);
+-- Rows from before N6 cut the types a client is told of: they stay in the inbox.
+alter table public.notifications disable trigger notifications_client_minimum;
 insert into public.notifications (user_id, type, data)
 select tests.id(n), t::public.notification_type, '{}'
 from unnest(array[1, 11, 14, 16, 17]) n, unnest(array['trip_status_changed', 'freight_overdue', 'document_approved', 'company_approved']) t;
@@ -656,16 +658,28 @@ select is(
   (1, '{company_approved,document_approved,freight_overdue,trip_status_changed}'::text[]),
   (11, '{company_approved}'), (14, '{company_approved,trip_status_changed}'),
   (16, '{company_approved,freight_overdue}'), (17, '{company_approved,document_approved}')) x (n, got);
+-- A chat message goes by its conversation: a negotiation shows prices.
+insert into public.notifications (user_id, type, data)
+select tests.id(n), 'chat_message', jsonb_build_object('kind', k, 'preview', 'Te lo dejo en $42,000')
+from unnest(array[1, 11, 14, 16]) n, unnest(array['trip', 'negotiation']) k;
+alter table public.notifications enable trigger notifications_client_minimum;
+select is(
+  (select array_agg(data ->> 'kind' order by data ->> 'kind') from public.notifications
+   where user_id = tests.id(n) and type = 'chat_message' and data ? 'preview' and not data ? 'conversationId'),
+  got, 'the chat notices of user ' || n
+) from (values (1, '{negotiation,trip}'::text[]), (11, '{negotiation}'), (14, '{trip}'), (16, null)) x (n, got);
 select is(
   (select array_agg(t::text) from unnest(enum_range(null::public.notification_type)) t
-   where public.client_notice_perm(t) is not null and public.client_notice_perm(t) <> ''
-     and not exists (select 1 from public.client_permission_keys k where k.perm = public.client_notice_perm(t))),
+   where public.client_notice_perm(t, '{}') is not null and public.client_notice_perm(t, '{}') <> ''
+     and not exists (select 1 from public.client_permission_keys k where k.perm = public.client_notice_perm(t, '{}'))),
   null, 'every notice maps to a permission that exists'
 );
 select cmp_ok(tests.sees(14, $$ select 1 from public.notifications where type = 'trip_status_changed' $$), '>=', 1, 'they read it');
 select tests.run(1, format('select public.set_client_employee_permissions(%L, ''{loads.view}'')', tests.id(14)));
 select is(tests.sees(14, $$ select 1 from public.notifications where type = 'trip_status_changed' $$), 0,
   'and stop reading it with the permission');
+select is(tests.sees(14, $$ select 1 from public.notifications where type = 'chat_message' $$), 0,
+  'nor the chat of the trip');
 select tests.run_service('select count(*) from public.claim_notifications(500, 60)');
 select is(
   (select string_agg(distinct dispatch_error, ',') from public.notifications where user_id = tests.id(14) and type = 'trip_status_changed'),
@@ -680,7 +694,7 @@ select is(tests.outcome(3, d.sql), 'yes', 'with every permission: ' || d.door)
 from tests.doors d where d.door not in ('set permissions', 'deactivate', 'read positions', 'add_trip_document', 'submit_document') order by d.door;
 select tests.invite(3, 'De X', '{loads.view}');
 insert into auth.sessions (id, user_id, created_at, updated_at) values (gen_random_uuid(), tests.id(3), now(), now());
-insert into public.notifications (user_id, type, data) values (tests.id(3), 'freight_overdue', '{"x": 1}');
+insert into public.notifications (user_id, type, data) values (tests.id(3), 'document_expiring', '{"x": 1}');
 select lives_ok($$ select tests.run(1, format('select public.deactivate_client_employee(%L)', tests.id(3))) $$,
   'the main administrator deactivates an employee');
 select results_eq(

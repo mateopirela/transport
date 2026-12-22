@@ -192,7 +192,7 @@ describe('loadFormSchema', () => {
         axleConfiguration: 'any',
       }),
     ).toEqual({ truckType: m.invalidOption });
-    const heavy = issues(loadFormSchema, { ...valid, weightKg: 45_000 });
+    const heavy = issues(loadFormSchema, { ...valid, weightKg: 46_500 });
     expect(Object.keys(heavy)).toEqual(['axleConfiguration']);
   });
 

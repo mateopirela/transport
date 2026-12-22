@@ -4,6 +4,8 @@ import {
   ANY_AXLES,
   axleConfigurationLabel,
   BODY_LENGTHS_FT,
+  kgToTons,
+  typicalCargoKg,
   BODY_TYPES,
   brokeredCopy,
   CARGO_TYPES,
@@ -386,8 +388,10 @@ function Unit({
 }) {
   const id = useId();
   const [truck, setTruck] = useState(values.truck ?? '');
+  const [body, setBody] = useState(values.bodyType ?? '');
   const [length, setLength] = useState(values.bodyLength ?? '');
   const [axles, setAxles] = useState(values.axleConfiguration ?? '');
+  const typicalCargo = typicalCargoKg(truck, body, axles);
   const errors = state.fieldErrors ?? {};
   const other = length === OTHER_LENGTH;
   return (
@@ -416,7 +420,8 @@ function Unit({
         name="bodyType"
         label={c.bodyType}
         error={errors.bodyType}
-        defaultValue={values.bodyType}
+        value={body}
+        onChange={setBody}
         submission={submission}
       >
         <option value="">{c.select}</option>
@@ -456,7 +461,13 @@ function Unit({
         id={`${id}-axles`}
         name="axleConfiguration"
         label={c.axles}
-        hint={truck ? c.axlesHint : c.axlesPickTruck}
+        hint={
+          !truck
+            ? c.axlesPickTruck
+            : typicalCargo === null
+              ? c.axlesHint
+              : c.axlesTypical(kgToTons(typicalCargo))
+        }
         error={errors.axleConfiguration}
         value={axles}
         onChange={setAxles}

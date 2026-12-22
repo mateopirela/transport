@@ -215,7 +215,7 @@ select is((select strpos(to_jsonb(l)::text, 'SECRETO-N2') + strpos(to_jsonb(l)::
            from public.loads l where id = tests.val('bl')), 0, 'the row the carriers read has nothing of it');
 
 select is(tests.refused('{}'), null, 'the payload of the form is accepted');
-select is(tests.refused('{"weightKg": 30500}'), null, 'up to the 46,500 kg of a T3-S2, 16,000 of them the empty unit');
+select is(tests.refused('{"weightKg": 31000}'), null, 'also the cargo only a unit lighter than the usual one takes');
 select is(tests.refused(c), '22023', label)
 from (values
   ('{"axleConfiguration": "C2"}'::jsonb, 'the axles of another truck are refused'),
@@ -227,7 +227,7 @@ from (values
   ('{"bodyLengthFt": 90}', 'a length out of range'),
   ('{"bodyType": "torton"}', 'a truck as the body'),
   ('{"truckType": null}', 'a body without the truck'),
-  ('{"weightKg": 30501}', 'more cargo than those axles take over the empty unit'),
+  ('{"weightKg": 46500}', 'cargo as heavy as the gross weight of those axles'),
   ('{"loadingMinutes": 0}', 'no time at all'),
   ('{"unloadingMinutes": 99999}', 'or a week of it'),
   ('{"tollsCents": 1150000}', 'tolls as high as the price'),

@@ -35,7 +35,7 @@ export const validationMessages = {
   /** The load form (N2). */
   loadAxles: 'Selecciona los ejes, o deja que Logística los defina.',
   cargoOverAxles: (tons: string) =>
-    `Con esos ejes la unidad carga hasta unas ${tons} t. Elige más ejes o revisa el peso.`,
+    `Con esos ejes el camión, el remolque y la carga pesan juntos hasta ${tons} t. Elige más ejes o revisa el peso.`,
   tollsOverPrice: 'Las casetas ya van dentro del precio: escribe un monto menor que el precio.',
   bodyLength: 'Escribe el tamaño en pies, entre 6 y 60.',
   yesOrNo: 'Responde sí o no.',

@@ -4,7 +4,6 @@ import {
   AXLE_CONFIGURATIONS,
   axleConfiguration,
   BODY_TYPES,
-  configurationAxles,
   configurationsFor,
   grossCeilingKg,
   kgToTons,
@@ -15,7 +14,6 @@ import {
 import { validationMessages as m } from '../copy/validation';
 import { CARGO_TYPES, SPECIAL_REQUIREMENTS } from '../enums';
 import { ANY_AXLES, MAX_DECLARED_VALUE_CENTS, MAX_HANDLING_MINUTES } from '../load-unit';
-import { typicalTareKg } from '../roads/truck';
 import {
   amountCentsField,
   enumField,
@@ -110,20 +108,13 @@ export const loadFormSchema = z
       ctx.addIssue({ code: 'custom', message: m.loadAxles, path: ['axleConfiguration'] });
       return;
     }
-    // The limit is of the gross weight: the usual empty unit counts too.
-    const rigid = load.truckType !== 'fifth_wheel';
-    const tare = typicalTareKg({
-      rigid,
-      body: matchingUnitType(load.truckType, load.bodyType) ?? null,
-      axles: configurationAxles(configuration),
-      truckAxles: configuration.truckAxles,
-      trailers: rigid ? Number(configuration.trailerAxles > 0) : load.doubleTrailer ? 2 : 1,
-    });
-    const most = Math.max(0, grossCeilingKg(configuration) - tare);
-    if (load.weightKg > most) {
+    // The gross weight counts the empty unit too: cargo as heavy as it never
+    // fits. The form shows what a usual unit takes (typicalCargoKg).
+    const ceiling = grossCeilingKg(configuration);
+    if (load.weightKg >= ceiling) {
       ctx.addIssue({
         code: 'custom',
-        message: m.cargoOverAxles(kgToTons(most)),
+        message: m.cargoOverAxles(kgToTons(ceiling)),
         path: ['axleConfiguration'],
       });
     }

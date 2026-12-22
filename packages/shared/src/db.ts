@@ -8072,15 +8072,6 @@ export interface Database {
           share_id: string;
         }[];
       };
-      typical_load_tare_kg: {
-        Args: {
-          p_body: Database['public']['Enums']['unit_type'];
-          p_trailers: number;
-          p_truck: Database['public']['Enums']['truck_type'];
-          p_truck_axles: number;
-        };
-        Returns: number;
-      };
       unregister_push_token: { Args: { p_token: string }; Returns: undefined };
       update_load: { Args: { p_load: Json; p_load_id: string }; Returns: undefined };
       vehicle_committed_elsewhere: {

@@ -1,8 +1,18 @@
 // The unit a client asks for in a load (N2, N-D2 and N-D3): the options of its
 // form, on N1's catalog (axle-configurations.ts), and the times and limits of
 // the rest of the form. Pure logic shared by the web and the app.
-import { TRUCK_TYPES, type BodyType, type TruckType } from './axle-configurations';
+import {
+  axleConfiguration,
+  configurationAxles,
+  configurationsFor,
+  grossCeilingKg,
+  matchingUnitType,
+  TRUCK_TYPES,
+  type BodyType,
+  type TruckType,
+} from './axle-configurations';
 import type { UnitType } from './enums';
+import { typicalTareKg } from './roads/truck';
 
 /** What the form sends when the client leaves the axles to Logística. */
 export const ANY_AXLES = 'any';
@@ -60,4 +70,25 @@ export function loadUnitAnswers(row: LoadUnitRow): { truck: LoadTruck | ''; body
     truck: truck?.value ?? '',
     body: row.body_type && isBody(row.body_type) ? row.body_type : '',
   };
+}
+
+/**
+ * The cargo a usual unit takes with those axles: their gross weight less the
+ * usual empty unit. A guide and never a limit: a lighter unit carries more.
+ * Null while the unit is not answered.
+ */
+export function typicalCargoKg(truck: string, body: string, axles: string): number | null {
+  const unit = loadTruck(truck);
+  const configuration = axleConfiguration(axles);
+  if (!unit || !body || !configuration) return null;
+  if (!configurationsFor(unit.truckType, unit.doubleTrailer).includes(configuration)) return null;
+  const rigid = unit.truckType !== 'fifth_wheel';
+  const tare = typicalTareKg({
+    rigid,
+    body: matchingUnitType(unit.truckType, body as BodyType) ?? null,
+    axles: configurationAxles(configuration),
+    truckAxles: configuration.truckAxles,
+    trailers: rigid ? Number(configuration.trailerAxles > 0) : unit.doubleTrailer ? 2 : 1,
+  });
+  return Math.max(0, grossCeilingKg(configuration) - tare);
 }

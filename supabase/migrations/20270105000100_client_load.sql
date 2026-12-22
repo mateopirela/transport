@@ -144,43 +144,6 @@ begin
 end;
 $$;
 
--- The usual empty weight of a unit, the one the form uses: mirror of
--- typicalTareKg in packages/shared/src/roads/truck.ts (load-unit.test.ts compares them).
-create function public.typical_load_tare_kg(
-  p_truck public.truck_type, p_body public.unit_type, p_truck_axles integer, p_trailers integer)
-returns integer
-language sql
-immutable
-set search_path = ''
-as $$
-  select case
-    when p_truck = 'fifth_wheel' then
-      case p_body::text
-        when 'dry_van' then 16000
-        when 'refrigerated' then 18000
-        when 'flatbed' then 15500
-        when 'lowboy' then 19000
-        when 'hopper' then 16500
-        when 'tanker' then 16500
-        when 'container_chassis' then 17500
-        when 'cage' then 16500
-        when 'stake_bed' then 16000
-        else 19000
-      end + case when p_trailers > 1 then 9000 else 0 end
-    else
-      case
-        when p_truck = 'pickup_3_5t' then 3500
-        when p_truck = 'rabon' then 8000
-        when p_truck = 'torton' then 11000
-        when p_truck_axles = 2 then 8000
-        else 11000
-      end + p_trailers * 9000
-  end;
-$$;
-
-revoke all on function public.typical_load_tare_kg(public.truck_type, public.unit_type, integer, integer)
-  from public, anon, authenticated, service_role;
-
 -- The unit and the times, on the load. A payload without truckType is of a
 -- form from before N2: it keeps saying only unitType.
 create function public.apply_load_unit(p_load public.loads, p_payload jsonb)
@@ -219,12 +182,10 @@ begin
        or v_configuration.double_trailer <> p_load.double_trailer then
       raise exception 'invalid load: the axles are not of that truck' using errcode = '22023';
     end if;
-    -- Gross weight counts the empty unit too.
-    if p_load.weight_kg
-         + public.typical_load_tare_kg(p_load.truck_type, p_load.body_type, v_configuration.truck_axles,
-             case when p_load.truck_type <> 'fifth_wheel' then (v_configuration.trailer_axles > 0)::integer
-                  when p_load.double_trailer then 2 else 1 end)
-       > v_configuration.max_gross_kg
+    -- The gross weight counts the empty unit too, so cargo as heavy as it never
+    -- fits. Under that it depends on the unit that goes (a lighter one carries
+    -- more): the form shows what a usual one takes, and nothing is refused.
+    if p_load.weight_kg >= v_configuration.max_gross_kg
          + (case when v_configuration.double_trailer
               then (v_configuration.truck_axles - 1) * 1500 + v_configuration.trailer_axles * 1000 else 0 end) then
       raise exception 'invalid load: the cargo is over the gross weight of those axles' using errcode = '22023';

@@ -69,6 +69,8 @@ export const loadsCopy = {
     axles: 'Ejes totales',
     axlesHint:
       'El paréntesis separa los ejes del camión y los del remolque. El peso es el máximo de la NOM-012 para camión, remolque y carga juntos.',
+    axlesTypical: (tons: string) =>
+      `Una unidad típica con esos ejes carga unas ${tons} t. Si tu carga pesa más, Logística revisa la unidad.`,
     axlesPickTruck: 'Elige primero el tipo de camión.',
     axlesAny: 'No estoy seguro, que lo defina Logística',
     specialRequirements: 'Características y requisitos especiales',

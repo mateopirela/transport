@@ -30,7 +30,8 @@ export const clientHomeCopy = {
   attention: {
     title: 'Requiere tu atención',
     empty: 'Nada espera tu respuesta.',
-    emptyHelp: 'Aquí aparecen los precios por aceptar y las entregas por confirmar.',
+    emptyHelp:
+      'Aquí aparecen los precios por aceptar, las entregas por confirmar y los documentos por renovar.',
     more: (count: number) => `Y ${plural(count, 'pendiente más', 'pendientes más')}.`,
     offer: {
       tag: 'Oferta nueva',
@@ -51,6 +52,15 @@ export const clientHomeCopy = {
       tag: 'Vencido',
       detail: (amount: string, date: string) => `${amount} por pagar desde el ${date}`,
       action: 'Ver cartera',
+    },
+    document: {
+      expired: { tag: 'Vencido', detail: 'Este documento venció. Sube uno nuevo.' },
+      sentBack: { tag: 'Por corregir', detail: 'Lo revisamos y hay que corregirlo.' },
+      expiring: {
+        tag: 'Por vencer',
+        detail: (date: string) => `Vence el ${date}. Ya puedes subir el nuevo.`,
+      },
+      action: 'Actualizar documento',
     },
     draft: {
       tag: 'Borrador',

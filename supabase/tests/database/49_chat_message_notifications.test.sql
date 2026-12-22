@@ -1,13 +1,14 @@
 -- Notifications of the chat with the shipper (plan §H.2 item 2): a message in
 -- a negotiation or a trip conversation notifies its other participants with a
 -- `chat_message`, grouped per conversation and recipient like H1.
---   * recipients: the users of the shipper company, the managers of the
---     carrier and the coordinators of the negotiation's or the trip's
---     business unit; never the sender, the operator (D28), the coordinator
+--   * recipients: the managers of the carrier and the coordinators of the
+--     negotiation's or the trip's business unit; never the sender, the operator (D28), the coordinator
 --     of another unit, another carrier or the admin;
 --   * data: conversationId, kind, tripId or negotiationId, the load's route,
 --     senderName (the person for their colleagues, the company for the other
 --     party) and the preview (80 characters; null for a photo);
+--   * the clients get none of these since N6 (131_client_notices has the one
+--     they do get, of Logística);
 --   * grouping: no new one while an unread one of the conversation from the
 --     last 10 minutes exists; once read (or older), the next message notifies;
 --   * the internal chat keeps its own type: neither notifies as the other.
@@ -18,7 +19,7 @@ create extension if not exists pgtap with schema extensions;
 create function pg_temp.publish_direct(p_load_id uuid) returns void language sql security definer set search_path = ''
 as $$ update public.loads set status = 'published', published_at = now() where id = p_load_id $$;
 
-select plan(22);
+select plan(21);
 
 -- R4 (D45): the units and operators this test creates come with every
 -- required document approved and current, so the trip document gate lets
@@ -188,8 +189,8 @@ select tests.login('a4900000-0000-4000-8000-000000000001');
 select public.send_message(tests.val('nego_chat'), '  ¿Incluye   maniobras de carga?  ');
 reset role;
 
-select is(tests.recipients('nego_chat'), 'A,M,T',
-  'a message of the shipper notifies its colleagues, the manager and the coordinator of the unit');
+select is(tests.recipients('nego_chat'), 'A,M',
+  'a message of the shipper notifies the manager and the coordinator of the unit, not its colleagues (N6)');
 select results_eq(
   $$ select data from public.notifications
      where user_id = 'a4900000-0000-4000-8000-000000000003' and type = 'chat_message' $$,
@@ -199,18 +200,13 @@ select results_eq(
                                 'originCity', 'Monterrey', 'destinationCity', 'Guadalajara')) $$,
   'the data: the conversation, its kind and negotiation, the route, the sender''s company and the preview'
 );
-select is(
-  (select data ->> 'senderName' from public.notifications
-   where user_id = 'a4900000-0000-4000-8000-000000000009' and type = 'chat_message'),
-  'Sara Cliente', 'a colleague of the sender sees their name; the other party, only the company'
-);
 
 set local role authenticated;
 select tests.login('a4900000-0000-4000-8000-000000000003');
 select public.send_message(tests.val('nego_chat'), 'Sí, incluidas.');
 reset role;
-select is(tests.recipients('nego_chat'), 'A,M,S,T',
-  'the answer notifies the shipper; the others, with one still unread, get no other');
+select is(tests.recipients('nego_chat'), 'A,M',
+  'the answer is no notice for the shipper (N6), and those with one still unread get no other');
 select is(tests.notified('a4900000-0000-4000-8000-000000000002', 'nego_chat'), 1,
   'the manager keeps a single notification of the conversation');
 
@@ -230,8 +226,8 @@ set local role authenticated;
 select tests.login('a4900000-0000-4000-8000-000000000003');
 select public.send_message(tests.val('trip_chat'), 'El operador sale a las 6.');
 reset role;
-select is(tests.recipients('trip_chat'), 'M,S,T',
-  'a message of the coordinator in the trip chat notifies the shipper users and the manager');
+select is(tests.recipients('trip_chat'), 'M',
+  'a message of the coordinator in the trip chat notifies the manager, not the shipper users (N6)');
 select is(tests.notified('a4900000-0000-4000-8000-000000000005', 'trip_chat'), 0,
   'never the assigned operator: they no longer take part in the chat with the shipper (D28)');
 select is(
@@ -243,44 +239,46 @@ select is(
 );
 select results_eq(
   $$ select data - 'conversationId' from public.notifications
-     where user_id = 'a4900000-0000-4000-8000-000000000001' and type = 'chat_message'
+     where user_id = 'a4900000-0000-4000-8000-000000000002' and type = 'chat_message'
        and data ->> 'kind' = 'trip' $$,
-  $$ values (jsonb_build_object('kind', 'trip', 'tripId', tests.val('trip'), 'senderName', 'Fletes Charla SA de CV',
+  $$ values (jsonb_build_object('kind', 'trip', 'tripId', tests.val('trip'), 'senderName', 'Andrea Coordinadora',
                                 'preview', 'El operador sale a las 6.', 'loadId', tests.val('load'),
                                 'originCity', 'Monterrey', 'destinationCity', 'Guadalajara')) $$,
-  'the data of the trip chat carries the trip'
+  'the data of the trip chat carries the trip; a colleague of the sender sees their name, not the company'
 );
 
 -- Grouping: while unread, no other; once read, the next one notifies again.
 set local role authenticated;
-select tests.login('a4900000-0000-4000-8000-000000000002');
+select tests.login('a4900000-0000-4000-8000-000000000003');
 select public.send_message(tests.val('trip_chat'), 'Confirmado.');
+select tests.login('a4900000-0000-4000-8000-000000000002');
+select public.send_message(tests.val('trip_chat'), 'Enterado.');
 reset role;
-select is(tests.notified('a4900000-0000-4000-8000-000000000001', 'trip_chat'), 1,
+select is(tests.notified('a4900000-0000-4000-8000-000000000002', 'trip_chat'), 1,
   'a second message, while the first is unread, is grouped');
 select is(tests.notified('a4900000-0000-4000-8000-000000000003', 'trip_chat'), 1,
   'the coordinator gets the manager''s message');
 
 set local role authenticated;
-select tests.login('a4900000-0000-4000-8000-000000000001');
+select tests.login('a4900000-0000-4000-8000-000000000002');
 select public.mark_notifications_read();
-select tests.login('a4900000-0000-4000-8000-000000000003');
+select tests.login('a4900000-0000-4000-8000-000000000001');
 select public.send_message(tests.val('trip_chat'), repeat('Hay mucho tráfico en la caseta de Lagos. ', 4));
 reset role;
-select is(tests.notified('a4900000-0000-4000-8000-000000000001', 'trip_chat'), 2,
+select is(tests.notified('a4900000-0000-4000-8000-000000000002', 'trip_chat'), 2,
   'once read, the next message notifies again');
-select is(tests.notified('a4900000-0000-4000-8000-000000000009', 'trip_chat'), 1,
+select is(tests.notified('a4900000-0000-4000-8000-000000000003', 'trip_chat'), 1,
   'while the colleague who did not read it gets no other');
 select is(
   (select data ->> 'preview' from public.notifications
-   where user_id = 'a4900000-0000-4000-8000-000000000001' and type = 'chat_message' and read_at is null),
+   where user_id = 'a4900000-0000-4000-8000-000000000002' and type = 'chat_message' and read_at is null),
   left(repeat('Hay mucho tráfico en la caseta de Lagos. ', 4), 79) || '…',
   'the preview is the text cut at 80 characters'
 );
 
 -- An unread one older than 10 minutes does not group.
 update public.notifications set created_at = now() - interval '11 minutes'
-where user_id = 'a4900000-0000-4000-8000-000000000009' and type = 'chat_message';
+where user_id = 'a4900000-0000-4000-8000-000000000003' and type = 'chat_message';
 set local role authenticated;
 select tests.login('a4900000-0000-4000-8000-000000000001');
 insert into storage.objects (bucket_id, name, owner_id, metadata)
@@ -289,11 +287,11 @@ values ('chat', tests.val('trip_chat') || '/f4900000-0000-4000-8000-000000000001
 select public.send_message(tests.val('trip_chat'), null,
   jsonb_build_array(jsonb_build_object('path', tests.val('trip_chat') || '/f4900000-0000-4000-8000-000000000001.jpg')));
 reset role;
-select is(tests.notified('a4900000-0000-4000-8000-000000000009', 'trip_chat'), 2,
+select is(tests.notified('a4900000-0000-4000-8000-000000000003', 'trip_chat'), 2,
   'an unread notification older than 10 minutes does not group the next message');
 select ok(
   (select data ? 'preview' and data -> 'preview' = 'null'::jsonb from public.notifications
-   where user_id = 'a4900000-0000-4000-8000-000000000009' and type = 'chat_message'
+   where user_id = 'a4900000-0000-4000-8000-000000000003' and type = 'chat_message'
    order by created_at desc limit 1),
   'a photo without text has no preview (the copy says "📷 Foto")'
 );
@@ -311,16 +309,16 @@ select is(
   0, 'and the chat with the shipper never notifies as internal'
 );
 
--- Each user reads only their own notifications: the shipper reads its own
+-- Each user reads only their own notifications: the manager reads its own
 -- previews, never the ones of another recipient.
 set local role authenticated;
-select tests.login('a4900000-0000-4000-8000-000000000001');
+select tests.login('a4900000-0000-4000-8000-000000000002');
 select results_eq(
   $$ select user_id, data ->> 'kind' from public.notifications where type = 'chat_message' order by 2 $$,
-  $$ values ('a4900000-0000-4000-8000-000000000001'::uuid, 'negotiation'),
-            ('a4900000-0000-4000-8000-000000000001'::uuid, 'trip'),
-            ('a4900000-0000-4000-8000-000000000001'::uuid, 'trip') $$,
-  'the shipper reads only its own chat notifications'
+  $$ values ('a4900000-0000-4000-8000-000000000002'::uuid, 'negotiation'),
+            ('a4900000-0000-4000-8000-000000000002'::uuid, 'trip'),
+            ('a4900000-0000-4000-8000-000000000002'::uuid, 'trip') $$,
+  'the manager reads only its own chat notifications'
 );
 reset role;
 

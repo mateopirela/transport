@@ -12,7 +12,7 @@ create extension if not exists pgtap with schema extensions;
 create function pg_temp.publish_direct(p_load_id uuid) returns void language sql security definer set search_path = ''
 as $$ update public.loads set status = 'published', published_at = now() where id = p_load_id $$;
 
-select plan(59);
+select plan(57);
 
 -- ---------------------------------------------------------------------------
 -- Test helpers (rolled back with the transaction)
@@ -218,12 +218,8 @@ select is(tests.active(tests.val('trip')), array['tax_status_certificate'],
 select is(
   (select granted_reason::text from public.document_shares where trip_id = tests.val('trip')),
   'offer_accepted', 'with the reason offer_accepted');
-select is(tests.notified('a3400000-0000-4000-8000-000000000008', 'documents_shared'), 1,
-  'the shipper''s other members are told (documents_shared)');
-select is(
-  (select (data ->> 'count')::int from public.notifications
-   where user_id = 'a3400000-0000-4000-8000-000000000008' and type = 'documents_shared'),
-  1, 'with how many documents were shared');
+select is(tests.notified('a3400000-0000-4000-8000-000000000008', 'documents_shared'), 0,
+  'the shipper''s other members are not told of it (N6)');
 
 -- ---------------------------------------------------------------------------
 -- Who reads the shares
@@ -277,8 +273,8 @@ select is(tests.active(tests.val('trip')),
   array['federal_driver_license', 'tax_status_certificate', 'vehicle_insurance_policy', 'vehicle_permit',
         'vehicle_registration_card'],
   'assigning adds the unit''s card, permit and insurance and the operator''s license');
-select is(tests.notified('a3400000-0000-4000-8000-000000000001', 'documents_shared'), 1,
-  'the shipper is told about the new ones');
+select is(tests.notified('a3400000-0000-4000-8000-000000000001', 'documents_shared'), 0,
+  'nor the shipper about the new ones (N6)');
 select is(tests.notified('a3400000-0000-4000-8000-000000000004', 'trip_assigned'), 1,
   'trip_assigned reaches the operator''s profile (also an operator who signs in with a phone, G2)');
 
@@ -436,11 +432,7 @@ select is(
 select is(
   array[tests.notified('a3400000-0000-4000-8000-000000000001', 'trip_document_added'),
         tests.notified('a3400000-0000-4000-8000-000000000008', 'trip_document_added')],
-  array[1, 1], 'the Carta Porte goes to the shipper''s members');
-select is(
-  (select data ->> 'documentKind' from public.notifications
-   where user_id = 'a3400000-0000-4000-8000-000000000001' and type = 'trip_document_added'),
-  'carta_porte', 'with the kind of document');
+  array[0, 0], 'the Carta Porte is no notice for the shipper''s members (N6)');
 
 -- ---------------------------------------------------------------------------
 -- Upgrade: trips that predate the migration get their shares from the backfill

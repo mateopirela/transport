@@ -337,8 +337,8 @@ select is(
   (select array_agg(user_id order by user_id) from public.notifications
    where type = 'incident_reported' and data ->> 'tripId' = tests.val('trip')::text
      and user_id::text like 'a9100000%'),
-  array[tests.id(1), tests.id(2), tests.id(3)],
-  'the incident is told to the principal and to the employees with trips.view'
+  array[tests.id(1), tests.id(2), tests.id(3), tests.id(6)],
+  'the incident is told to the principal, to the employees with trips.view and to the client (N6)'
 );
 select is((select data ->> 'kind' from public.notifications where type = 'incident_reported' and user_id = tests.id(1)),
   'delay', 'with its kind');

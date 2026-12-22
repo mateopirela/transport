@@ -140,7 +140,7 @@ select is(
 -- ---------------------------------------------------------------------------
 select extensions.dblink_exec('setup', $sql$
   insert into public.notifications (user_id, type, data)
-  select 'a9100000-0000-4000-8000-000000000001', 'load_match', '{}' from generate_series(1, 6);
+  select 'a9100000-0000-4000-8000-000000000001', 'offer_received', '{}' from generate_series(1, 6);
 $sql$);
 
 select tests.begin_service('s1');
@@ -148,11 +148,11 @@ select tests.begin_service('s2');
 create table tests.claimed (conn text, id uuid);
 insert into tests.claimed
 select 's1', id from extensions.dblink('s1', $sql$
-  select id from public.claim_notifications(4, 60) where type = 'load_match'
+  select id from public.claim_notifications(4, 60) where type = 'offer_received'
 $sql$) as t(id uuid);
 insert into tests.claimed
 select 's2', id from extensions.dblink('s2', $sql$
-  select id from public.claim_notifications(10, 60) where type = 'load_match'
+  select id from public.claim_notifications(10, 60) where type = 'offer_received'
 $sql$) as t(id uuid);
 select extensions.dblink_exec('s1', 'commit');
 select extensions.dblink_exec('s2', 'commit');

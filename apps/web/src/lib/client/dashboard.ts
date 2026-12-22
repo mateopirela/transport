@@ -2,6 +2,7 @@ import 'server-only';
 
 import {
   clientLoadState,
+  clientProgress,
   isTripActive,
   portfolioTotals,
   toCents,
@@ -13,6 +14,7 @@ import {
 import { loadShipperFreight } from '../freight/queries';
 import type { ClientLoadListRow } from '../loads/queries';
 import { FINISHED_TRIP_STATUSES } from '../trips/tracking';
+import { loadCompanyVerification } from '../verification/queries';
 import type { Supabase } from '../viewer';
 import { clientAttention, routeOf, type PendingOffer } from './attention';
 
@@ -180,11 +182,12 @@ async function tripCarrier(supabase: Supabase, tripId: string): Promise<string |
 
 /** Everything the client's start page shows. */
 export async function loadClientDashboard(supabase: Supabase, companyId: string) {
-  const [loads, offers, trips, freight] = await Promise.all([
+  const [loads, offers, trips, freight, verification] = await Promise.all([
     aliveLoads(supabase, companyId),
     pendingOffers(supabase, companyId),
     openTrips(supabase, companyId),
     loadShipperFreight(supabase),
+    loadCompanyVerification(supabase, companyId),
   ]);
 
   // The trip to follow: the newest one on the road, else the newest still open.
@@ -213,6 +216,7 @@ export async function loadClientDashboard(supabase: Supabase, companyId: string)
       route: routeOfTrip(trip),
     })),
     freight,
+    documents: clientProgress(verification?.owners[0]?.progress ?? []),
   });
   const offerItems = attention.filter((item) => item.kind === 'offer');
   // A load sent to Logística counts while it waits for its price (W3, D39-E1).

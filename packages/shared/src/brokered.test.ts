@@ -131,7 +131,7 @@ describe('brokered notifications', () => {
   it('tell the client its price, and take it to its load', () => {
     const data = { ...ROUTE, amountCents: 1_200_000 };
     expect(notificationContent('brokered_load_quoted', data).body).toBe(
-      `${PLATFORM_NAME} cotizó tu carga Apodaca → Zapopan de $12,000.00. Acéptalo para publicarla.`,
+      `${PLATFORM_NAME} cotizó tu carga Apodaca → Zapopan de $12,000.00. Acéptalo para que busquemos transportista.`,
     );
     expect(notificationWebPath('shipper', data, 'brokered_load_quoted')).toBe(
       `/cliente/cargas/${LOAD}`,

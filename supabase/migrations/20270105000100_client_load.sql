@@ -144,6 +144,43 @@ begin
 end;
 $$;
 
+-- The usual empty weight of a unit, the one the form uses: mirror of
+-- typicalTareKg in packages/shared/src/roads/truck.ts (load-unit.test.ts compares them).
+create function public.typical_load_tare_kg(
+  p_truck public.truck_type, p_body public.unit_type, p_truck_axles integer, p_trailers integer)
+returns integer
+language sql
+immutable
+set search_path = ''
+as $$
+  select case
+    when p_truck = 'fifth_wheel' then
+      case p_body::text
+        when 'dry_van' then 16000
+        when 'refrigerated' then 18000
+        when 'flatbed' then 15500
+        when 'lowboy' then 19000
+        when 'hopper' then 16500
+        when 'tanker' then 16500
+        when 'container_chassis' then 17500
+        when 'cage' then 16500
+        when 'stake_bed' then 16000
+        else 19000
+      end + case when p_trailers > 1 then 9000 else 0 end
+    else
+      case
+        when p_truck = 'pickup_3_5t' then 3500
+        when p_truck = 'rabon' then 8000
+        when p_truck = 'torton' then 11000
+        when p_truck_axles = 2 then 8000
+        else 11000
+      end + p_trailers * 9000
+  end;
+$$;
+
+revoke all on function public.typical_load_tare_kg(public.truck_type, public.unit_type, integer, integer)
+  from public, anon, authenticated, service_role;
+
 -- The unit and the times, on the load. A payload without truckType is of a
 -- form from before N2: it keeps saying only unitType.
 create function public.apply_load_unit(p_load public.loads, p_payload jsonb)
@@ -182,8 +219,12 @@ begin
        or v_configuration.double_trailer <> p_load.double_trailer then
       raise exception 'invalid load: the axles are not of that truck' using errcode = '22023';
     end if;
-    -- Gross weight counts the empty unit too: the cargo alone is always under it.
-    if p_load.weight_kg >= v_configuration.max_gross_kg
+    -- Gross weight counts the empty unit too.
+    if p_load.weight_kg
+         + public.typical_load_tare_kg(p_load.truck_type, p_load.body_type, v_configuration.truck_axles,
+             case when p_load.truck_type <> 'fifth_wheel' then (v_configuration.trailer_axles > 0)::integer
+                  when p_load.double_trailer then 2 else 1 end)
+       > v_configuration.max_gross_kg
          + (case when v_configuration.double_trailer
               then (v_configuration.truck_axles - 1) * 1500 + v_configuration.trailer_axles * 1000 else 0 end) then
       raise exception 'invalid load: the cargo is over the gross weight of those axles' using errcode = '22023';
@@ -204,7 +245,12 @@ select pg_temp.patch_function(
   'public.apply_load_payload(public.loads, jsonb)',
   $f$p_load.notes := nullif(btrim(p_payload ->> 'notes'), '');$f$,
   $t$-- N2: the notes are for the manager of the carrier (save_load_private_details).
-    p_load.notes := null;
+    -- A load published before keeps the ones its carriers already read.
+    if p_load.published_at is null then
+      p_load.notes := null;
+    elsif p_payload ? 'notes' then
+      p_load.notes := nullif(btrim(p_payload ->> 'notes'), '');
+    end if;
     p_load := public.apply_load_unit(p_load, p_payload);$t$, 1);
 -- A draft may go without a price: 0 until there is one (loads_proposed_price_range).
 select pg_temp.patch_function(
@@ -232,7 +278,8 @@ $$;
 revoke all on function public.assert_tolls_in_price(bigint, bigint) from public, anon, authenticated, service_role;
 
 -- Writes the private part of a load the caller was already authorized to
--- write. `notes` is how a form from before N2 names the notes for the manager.
+-- write. `notes` is how a form from before N2 names the notes for the manager,
+-- except on a load already published: there it is still the public field.
 create function public.save_load_private_details(p_load_id uuid, p_payload jsonb, p_price_cents bigint)
 returns void
 language plpgsql
@@ -249,7 +296,9 @@ begin
     values (
       p_load_id,
       nullif(btrim(p_payload ->> 'requirementsText'), ''),
-      nullif(btrim(coalesce(p_payload ->> 'managerNotes', p_payload ->> 'notes')), ''),
+      nullif(btrim(coalesce(p_payload ->> 'managerNotes',
+        case when (select l.published_at from public.loads l where l.id = p_load_id) is null
+          then p_payload ->> 'notes' end)), ''),
       v_tolls,
       public.payload_cents(p_payload, 'declaredValueCents'),
       nullif(btrim(p_payload ->> 'insuranceRequirements'), '')
@@ -505,6 +554,26 @@ create trigger trip_coverage_confirmations_audit_admin
 after insert or update or delete on public.trip_coverage_confirmations
 for each row execute function public.audit_admin_action();
 
+-- Whether a trip leaves only with the confirmation: one contracted from here
+-- on, while the catalog makes the policy block the departure (I1). Everything
+-- about the confirmation asks this, so no screen or notice asks for what the
+-- departure does not.
+create function public.trip_coverage_required(p_trip_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.trips t
+    join public.trip_document_requirements r on r.kind = 'cargo_insurance' and r.blocks_departure
+    where t.id = p_trip_id and t.coverage_confirmation_required
+  );
+$$;
+
+revoke all on function public.trip_coverage_required(uuid) from public, anon, authenticated, service_role;
+
 -- When the coverage was confirmed, or null: also null when the client uploaded
 -- another policy for the trip after the confirmed one, and when the confirmed
 -- annual policy no longer covers the trip (replaced, rejected or expired by
@@ -556,9 +625,7 @@ select pg_temp.patch_function(
   'public.record_trip_event(uuid,public.trip_event_type,timestamptz,double precision,double precision,real,timestamptz,text,uuid,text)',
   '    -- D31-E1: the assigned route is confirmed before leaving.',
   '    -- N2: and Logística has confirmed that the policy covers the cargo.
-    if v_trip.coverage_confirmation_required
-       and exists (select 1 from public.trip_document_requirements r
-                   where r.kind = ''cargo_insurance'' and r.blocks_departure)
+    if public.trip_coverage_required(v_trip.id)
        and public.trip_coverage_confirmed_at(v_trip.id, p_occurred_at) is null then
       raise exception ''trip documents are missing: cargo_insurance, cargo_insurance_confirmation'' using errcode = ''55000'';
     end if;
@@ -587,7 +654,7 @@ as $$
           where d.trip_id = t.id and d.kind = 'cargo_insurance'),
          a.expires_at,
          a.approved_at,
-         t.coverage_confirmation_required and coalesce(r.is_required, false),
+         public.trip_coverage_required(t.id),
          public.trip_coverage_confirmed_at(t.id)
   from public.trips t
   left join public.trip_document_requirements r on r.kind = 'cargo_insurance'
@@ -604,11 +671,11 @@ select pg_temp.patch_function('public.trip_checklist(uuid)',
     -- Evidence (B23)',
   '    union all
     -- N2: Logística confirms the coverage, right after the policy it checks.
-    select ''cargo_insurance_confirmation'', r.stage::text, ''logistics'', r.is_required,
+    select ''cargo_insurance_confirmation'', r.stage::text, ''logistics'', true,
            public.trip_coverage_confirmed_at(t.id), 0, r.sort_order
     from public.trip_document_requirements r, trip
-    join public.trips t on t.id = trip.id and t.coverage_confirmation_required
-    where r.kind = ''cargo_insurance'' and r.is_required
+    join public.trips t on t.id = trip.id
+    where r.kind = ''cargo_insurance'' and public.trip_coverage_required(t.id)
     union all
     -- Evidence (B23)', 1);
 
@@ -640,7 +707,7 @@ begin
     raise exception 'only Logística reads the coverage of a trip' using errcode = '42501';
   end if;
   return query
-  select t.coverage_confirmation_required,
+  select public.trip_coverage_required(t.id),
          public.trip_coverage_confirmed_at(t.id),
          (select p.full_name from public.trip_coverage_confirmations c
           join public.profiles p on p.id = c.confirmed_by where c.trip_id = t.id),
@@ -649,7 +716,7 @@ begin
          coalesce(td.created_at, a.expires_at),
          t.shipper_company_id,
          d.declared_value_cents, d.insurance_requirements, d.requirements_text,
-         t.coverage_confirmation_required
+         public.trip_coverage_required(t.id)
            and t.status in ('pending_assignment', 'assigned')
            and coalesce(td.id, a.document_id) is not null
            and (public.is_logistics() or public.has_logistics_permission('trips.coverage'))
@@ -691,7 +758,7 @@ begin
     raise exception 'trip not found' using errcode = '42501';
   end if;
   select * into v_trip from public.trips where id = p_trip_id for update;
-  if not v_trip.coverage_confirmation_required then
+  if not public.trip_coverage_required(v_trip.id) then
     raise exception 'this trip needs no coverage confirmation' using errcode = '55000';
   end if;
   if v_trip.status not in ('pending_assignment', 'assigned') then
@@ -747,11 +814,10 @@ as $$
   from public.trips t
   cross join public.logistics_recipients('trips.coverage') as r(user_id)
   where t.id = p_trip_id
-    and t.coverage_confirmation_required
+    and public.trip_coverage_required(t.id)
     and t.status in ('pending_assignment', 'assigned')
     and public.trip_cargo_insured(t.id)
     and public.trip_coverage_confirmed_at(t.id) is null
-    and exists (select 1 from public.trip_document_requirements q where q.kind = 'cargo_insurance' and q.is_required)
     and (p_since is null or not exists (
       select 1 from public.notifications n
       where n.user_id = r.user_id
@@ -830,7 +896,7 @@ as $$
       cross join lateral public.annual_cargo_policy(t.id) a
       where d.id = p_document_id
         and d.owner_type = 'company'
-        and t.coverage_confirmation_required
+        and public.trip_coverage_required(t.id)
         and t.status in ('pending_assignment', 'assigned')
         and a.document_id = d.id
     );

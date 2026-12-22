@@ -268,8 +268,7 @@ export function loadToFormValues(load: LoadRow): Record<string, string> {
     tolls: amountText(load.tolls_cents),
     declaredValue: amountText(load.declared_value_cents),
     insuranceRequirements: load.insurance_requirements ?? '',
-    // The notes of a load published before N2 are where they were.
-    managerNotes: load.manager_notes ?? load.notes ?? '',
+    managerNotes: load.manager_notes ?? '',
   };
 }
 

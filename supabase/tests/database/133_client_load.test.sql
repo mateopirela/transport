@@ -15,7 +15,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(135);
+select plan(141);
 
 create schema tests;
 grant usage on schema tests to authenticated, anon;
@@ -215,6 +215,7 @@ select is((select strpos(to_jsonb(l)::text, 'SECRETO-N2') + strpos(to_jsonb(l)::
            from public.loads l where id = tests.val('bl')), 0, 'the row the carriers read has nothing of it');
 
 select is(tests.refused('{}'), null, 'the payload of the form is accepted');
+select is(tests.refused('{"weightKg": 30500}'), null, 'up to the 46,500 kg of a T3-S2, 16,000 of them the empty unit');
 select is(tests.refused(c), '22023', label)
 from (values
   ('{"axleConfiguration": "C2"}'::jsonb, 'the axles of another truck are refused'),
@@ -226,7 +227,7 @@ from (values
   ('{"bodyLengthFt": 90}', 'a length out of range'),
   ('{"bodyType": "torton"}', 'a truck as the body'),
   ('{"truckType": null}', 'a body without the truck'),
-  ('{"weightKg": 60000}', 'more cargo than the gross weight of those axles'),
+  ('{"weightKg": 30501}', 'more cargo than those axles take over the empty unit'),
   ('{"loadingMinutes": 0}', 'no time at all'),
   ('{"unloadingMinutes": 99999}', 'or a week of it'),
   ('{"tollsCents": 1150000}', 'tolls as high as the price'),
@@ -270,6 +271,23 @@ select results_eq(
      join public.load_private_details d on d.load_id = l.id where l.id = tests.val('old') $$,
   $$ values ('dry_van', null::text, null::text, 'Notas de antes') $$,
   'a form from before N2 still saves, and its notes are the ones for the manager');
+
+-- A load published before N2 keeps the note its carriers already read.
+insert into public.loads (id, shipper_company_id, status, published_at, origin_address, origin_city, origin_state, origin_lat, origin_lng,
+  destination_address, destination_city, destination_state, destination_lat, destination_lng, pickup_window_start, pickup_window_end,
+  delivery_window_start, delivery_window_end, cargo_type, description, weight_kg, unit_type, proposed_price_cents, notes, created_by)
+select tests.cid(401), shipper_company_id, 'published', now(), origin_address, origin_city, origin_state, origin_lat, origin_lng,
+  destination_address, destination_city, destination_state, destination_lat, destination_lng, pickup_window_start, pickup_window_end,
+  delivery_window_start, delivery_window_end, cargo_type, description, weight_kg, unit_type, 1150000, 'Nota pública', created_by
+from public.loads where id = tests.val('old');
+select tests.run(6, format('select public.update_load(tests.cid(401), %L)', tests.payload()));
+select results_eq(
+  $$ select l.notes, d.manager_notes from public.loads l join public.load_private_details d on d.load_id = l.id where l.id = tests.cid(401) $$,
+  $$ values ('Nota pública', 'SECRETO-N2 rampa 3') $$, 'an edit of a published load leaves its public note, and the new one is private');
+select tests.run(6, format('select public.update_load(tests.cid(401), %L)', tests.old_payload()));
+select results_eq(
+  $$ select l.notes, d.manager_notes from public.loads l join public.load_private_details d on d.load_id = l.id where l.id = tests.cid(401) $$,
+  $$ values ('Notas de antes', null::text) $$, 'and a form from before N2 still edits the public one');
 
 -- ---------------------------------------------------------------------------
 -- The private table is closed
@@ -469,6 +487,9 @@ update public.documents set archived_at = null where id = tests.cid(301);
 update public.trip_document_requirements set blocks_departure = false where kind = 'cargo_insurance';
 delete from public.trip_coverage_confirmations where trip_id = tests.val('trip');
 select is(tests.leave(), 'left', 'with the catalog not blocking, neither does the confirmation');
+select is(tests.run(7, 'select confirmation_required::text from public.trip_cargo_insurance(tests.val(''trip''))'), 'false', 'the cards do not ask for it');
+select is((select count(*)::int from public.trip_checklist(tests.val('trip')) where code = 'cargo_insurance_confirmation'), 0, 'nor the checklist');
+select throws_ok($$ select tests.confirm(1, tests.cid(301)) $$, '55000', null, 'nor is there anything to confirm');
 update public.trip_document_requirements set blocks_departure = true where kind = 'cargo_insurance';
 
 -- A trip under way, or from before N2, is not asked.

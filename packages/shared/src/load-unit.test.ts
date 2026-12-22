@@ -1,7 +1,10 @@
+import { readFileSync } from 'node:fs';
+
 import { describe, expect, it } from 'vitest';
 
 import { loadUnitFacts } from './copy';
 import { LOAD_TRUCK_VALUES, loadTruck, loadUnitAnswers } from './load-unit';
+import { RIGID_TRUCKS, TRAILER_BODIES } from './roads/truck';
 
 const old = {
   unit_type: 'dry_van',
@@ -61,5 +64,21 @@ describe('loadUnitFacts', () => {
   it('says that the axles are still to be defined', () => {
     const facts = Object.fromEntries(loadUnitFacts({ ...full, axle_configuration: null }));
     expect(facts.Ejes).toBe('Por definir con Logística');
+  });
+});
+
+describe('typical_load_tare_kg (N2)', () => {
+  it('has the same empty weights as typicalTareKg', () => {
+    const sql = readFileSync(
+      new URL('../../../supabase/migrations/20270105000100_client_load.sql', import.meta.url),
+      'utf8',
+    );
+    const body = sql.slice(sql.indexOf('create function public.typical_load_tare_kg'));
+    for (const [unit, { tareKg }] of TRAILER_BODIES) {
+      expect(body).toContain(`when '${unit}' then ${String(tareKg)}`);
+    }
+    for (const [truck, { tareKg }] of RIGID_TRUCKS) {
+      expect(body).toContain(`when p_truck = '${truck}' then ${String(tareKg)}`);
+    }
   });
 });

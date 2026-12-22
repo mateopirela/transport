@@ -134,7 +134,7 @@ export const logisticsTripsCopy = {
     confirmed: 'Confirmado',
     confirmedBy: (name: string | null, when: string) =>
       name ? `${name} confirmó la cobertura el ${when}` : `Cobertura confirmada el ${when}`,
-    notRequired: 'Este viaje se contrató antes de pedir esta confirmación.',
+    notRequired: 'Este viaje puede salir sin esta confirmación.',
     confirm: 'Confirmar cobertura',
     confirming: 'Confirmando…',
     confirmTitle: '¿La póliza cubre este viaje?',

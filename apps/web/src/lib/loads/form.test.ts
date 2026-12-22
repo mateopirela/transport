@@ -302,7 +302,8 @@ describe('edit values', () => {
       bodyType: 'dry_van',
       bodyLength: '',
       axleConfiguration: '',
-      managerNotes: 'Notas de antes',
+      // Public since it was published: not copied to the private field.
+      managerNotes: '',
     });
     expect(loadToFormValues({ ...old, unit_type: 'rabon' })).toMatchObject({
       truck: 'rabon',

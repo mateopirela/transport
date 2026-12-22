@@ -7923,6 +7923,7 @@ export interface Database {
         }[];
       };
       trip_coverage_confirmed_at: { Args: { p_at?: string; p_trip_id: string }; Returns: string };
+      trip_coverage_required: { Args: { p_trip_id: string }; Returns: boolean };
       trip_document_object_readable: {
         Args: { p_name: string; p_owner_id: string };
         Returns: boolean;
@@ -8070,6 +8071,15 @@ export interface Database {
           revoked_reason: Database['public']['Enums']['document_share_revoke_reason'];
           share_id: string;
         }[];
+      };
+      typical_load_tare_kg: {
+        Args: {
+          p_body: Database['public']['Enums']['unit_type'];
+          p_trailers: number;
+          p_truck: Database['public']['Enums']['truck_type'];
+          p_truck_axles: number;
+        };
+        Returns: number;
       };
       unregister_push_token: { Args: { p_token: string }; Returns: undefined };
       update_load: { Args: { p_load: Json; p_load_id: string }; Returns: undefined };

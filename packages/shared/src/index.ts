@@ -58,6 +58,7 @@ export * from './logistics-finance-reports';
 export * from './paging';
 export * from './logistics-directory';
 export * from './logistics-verification';
+export * from './client-permissions';
 export * from './logistics-permissions';
 export * from './logistics-notices';
 export * from './logistics-home';

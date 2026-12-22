@@ -144,6 +144,7 @@ export const managerCompanyCopy = {
       logistics_employee: 'Empleado de Logística',
       client_company: 'Cliente',
       carrier_company: 'Transportista',
+      client_employee: 'Empleado',
     },
     invitee: (name: string | null) => name ?? 'Sin nombre',
     revoke: 'Cancelar',

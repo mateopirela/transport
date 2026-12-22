@@ -180,7 +180,7 @@ Logística es el centro de operaciones de la plataforma: siete pestañas en `/lo
   - un documento aprobado, rechazado o por vencer
   - un mensaje del chat interno del viaje (solo push y bandeja, nunca correo; los mensajes seguidos se agrupan en un aviso, D28)
   - un mensaje del chat del viaje o de la negociación entre cliente y transportista (al Gerente y a los coordinadores de la unidad de negocio, nunca al operador; solo push y bandeja, nunca correo; agrupados como los del chat interno)
-- **El cliente recibe menos avisos** (N-D6), en la bandeja y por correo: su cotización nueva o modificada, el transportista asignado, la asignación, la salida, la entrega y la cancelación de su viaje, los retrasos e incidencias (y lo que escribe Logística sobre una), y los documentos por corregir o renovar, incluido el seguro que le falta a un viaje. También la decisión sobre su cuenta. No se le avisa de pagos, de documentos aprobados o compartidos, de los demás pasos del viaje ni de los mensajes del transportista.
+- **El cliente recibe menos avisos** (N-D6), en la bandeja y por correo: su cotización nueva o modificada, el transportista asignado, la asignación, la salida, la entrega y la cancelación de su viaje, los retrasos e incidencias (lo que escribe Logística sobre una llega solo a la bandeja, como todo mensaje de chat), y los documentos por corregir o renovar, incluido el seguro que le falta a un viaje. También la decisión sobre su cuenta. No se le avisa de pagos, de documentos aprobados o compartidos, de los demás pasos del viaje ni de los mensajes del transportista.
 - Alertas de **documentos por vencer** (licencias, seguros y demás documentos con vigencia).
 - Aviso de privacidad (LFPDPPP) y términos, con consentimiento de ubicación registrado.
 

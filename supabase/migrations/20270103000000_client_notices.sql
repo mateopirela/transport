@@ -1,6 +1,7 @@
 -- N6 · The client's notices at the minimum (N-D6, JP 2026-12-21).
 --
--- What a client is told of, in the inbox and by email:
+-- What a client is told of, in the inbox and by email (a chat message, in the
+-- inbox only, as for everyone):
 --   1. a quote received or modified;
 --   2. the carrier assigned;
 --   3. the relevant changes of the trip: the unit assigned, the departure and

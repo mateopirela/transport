@@ -44,15 +44,16 @@ export default async function ShipperHomePage() {
   const seesLoads = can('loads.view');
   const seesTrips = can('trips.view');
   const seesPayments = can('payments.view');
-  if (!seesLoads && !seesTrips && !seesPayments) {
+  // The documents to correct or renew are in "Requiere tu atención".
+  const seesCompany = can('company.manage');
+  const seesFigures = seesLoads || seesTrips || seesPayments;
+  if (!seesFigures && !seesCompany) {
     // N8: an employee without a permission that has a panel here.
     const n = clientTeamCopy.noPermissions;
     return (
       <>
         <PageHeader title={c.title} description={viewer.company?.legalName} />
-        {!can('company.manage', 'team.manage') && (
-          <Empty title={n.title} description={n.description} />
-        )}
+        {!can('team.manage') && <Empty title={n.title} description={n.description} />}
       </>
     );
   }
@@ -75,57 +76,59 @@ export default async function ShipperHomePage() {
         }
       />
 
-      <KpiGrid aria-label={c.summary} className="mb-8">
-        {/* Each tile is a direct child: the grid takes its columns from how many there are.
+      {seesFigures && (
+        <KpiGrid aria-label={c.summary} className="mb-8">
+          {/* Each tile is a direct child: the grid takes its columns from how many there are.
             The carriers' offers are the client's only on a load published directly
             before N4; otherwise, its quotes. */}
-        {seesLoads &&
-          (kpis.offers > 0 ? (
+          {seesLoads &&
+            (kpis.offers > 0 ? (
+              <KpiTile
+                label={c.kpis.offers}
+                value={kpis.offers}
+                hint={c.kpis.offersHint(kpis.offerLoads)}
+                href={`${paths.shipperLoads}?estado=searching`}
+                attention
+              />
+            ) : (
+              <KpiTile
+                label={waveWWebCopy.clientLoads.quotesKpi}
+                value={kpis.quotes}
+                hint={waveWWebCopy.clientLoads.quotesHint(kpis.toQuote)}
+                href={`${paths.shipperLoads}?estado=quoted`}
+                attention={kpis.quotes > 0}
+              />
+            ))}
+          {seesLoads && (
             <KpiTile
-              label={c.kpis.offers}
-              value={kpis.offers}
-              hint={c.kpis.offersHint(kpis.offerLoads)}
+              label={c.kpis.searching}
+              value={kpis.searching}
+              hint={c.kpis.searchingHint(kpis.searching)}
               href={`${paths.shipperLoads}?estado=searching`}
-              attention
             />
-          ) : (
+          )}
+          {seesTrips && (
             <KpiTile
-              label={waveWWebCopy.clientLoads.quotesKpi}
-              value={kpis.quotes}
-              hint={waveWWebCopy.clientLoads.quotesHint(kpis.toQuote)}
-              href={`${paths.shipperLoads}?estado=quoted`}
-              attention={kpis.quotes > 0}
+              label={c.kpis.trips}
+              value={kpis.trips}
+              hint={c.kpis.tripsHint(kpis.toConfirm)}
+              href={paths.shipperTrips}
             />
-          ))}
-        {seesLoads && (
-          <KpiTile
-            label={c.kpis.searching}
-            value={kpis.searching}
-            hint={c.kpis.searchingHint(kpis.searching)}
-            href={`${paths.shipperLoads}?estado=searching`}
-          />
-        )}
-        {seesTrips && (
-          <KpiTile
-            label={c.kpis.trips}
-            value={kpis.trips}
-            hint={c.kpis.tripsHint(kpis.toConfirm)}
-            href={paths.shipperTrips}
-          />
-        )}
-        {seesPayments && (
-          <KpiTile
-            label={c.kpis.balance}
-            value={formatMoney(totals.balanceCents)}
-            hint={
-              totals.overdueCents > 0
-                ? c.kpis.balanceOverdue(formatMoney(totals.overdueCents))
-                : c.kpis.balanceClear
-            }
-            href={paths.shipperPortfolio}
-          />
-        )}
-      </KpiGrid>
+          )}
+          {seesPayments && (
+            <KpiTile
+              label={c.kpis.balance}
+              value={formatMoney(totals.balanceCents)}
+              hint={
+                totals.overdueCents > 0
+                  ? c.kpis.balanceOverdue(formatMoney(totals.overdueCents))
+                  : c.kpis.balanceClear
+              }
+              href={paths.shipperPortfolio}
+            />
+          )}
+        </KpiGrid>
+      )}
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start">
         <div className="min-w-0 space-y-6">

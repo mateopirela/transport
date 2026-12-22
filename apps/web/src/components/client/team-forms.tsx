@@ -7,7 +7,6 @@ import {
   clientPermissionsOfGroup,
   clientTeamCopy,
   formatDateTime,
-  requiredClientPermission,
   toggleClientPermission,
   type ClientAccess,
   type ClientPermission,
@@ -46,48 +45,36 @@ function submitWithoutReset(action: (data: FormData) => void) {
 /**
  * The permissions, grouped as the bar is. Ticking one ticks the one it needs
  * and clearing one clears what depended on it, as the database does. What the
- * viewer may not give is shown disabled; if the person already holds it, it
- * stays (a hidden field sends it, since a disabled box does not).
+ * viewer may not give is shown disabled, except what the person already holds
+ * (`held`): anybody who may change them may take it away.
  */
 function PermissionFields({
   viewer,
+  held = [],
   checked,
   onChange,
   disabled = false,
 }: {
   viewer: ClientAccess;
+  held?: readonly string[];
   checked: readonly string[];
   onChange: (next: ClientPermission[]) => void;
   disabled?: boolean;
 }) {
   const id = useId();
-  const mine = CLIENT_PERMISSIONS.filter((perm) => canGrantClientPermission(viewer, perm));
-  const locked = (perm: ClientPermission) => {
-    if (!mine.includes(perm)) return true;
-    // Clearing it would clear one the viewer may not take away.
-    return CLIENT_PERMISSIONS.some(
-      (other) =>
-        checked.includes(other) &&
-        requiredClientPermission(other) === perm &&
-        !mine.includes(other),
-    );
-  };
-  const kept = CLIENT_PERMISSIONS.filter((perm) => checked.includes(perm) && locked(perm));
+  // `held` is closed under what each permission needs, and so is what an account
+  // may give, so ticking an open box never asks for a closed one.
+  const open = CLIENT_PERMISSIONS.filter(
+    (perm) => canGrantClientPermission(viewer, perm) || held.includes(perm),
+  );
   return (
     <div className="space-y-5">
       {!disabled && (
         <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={() =>
-              onChange(CLIENT_PERMISSIONS.filter((p) => mine.includes(p) || kept.includes(p)))
-            }
-          >
+          <Button type="button" variant="secondary" size="sm" onClick={() => onChange(open)}>
             {c.form.all}
           </Button>
-          <Button type="button" variant="secondary" size="sm" onClick={() => onChange(kept)}>
+          <Button type="button" variant="secondary" size="sm" onClick={() => onChange([])}>
             {c.form.none}
           </Button>
         </div>
@@ -100,7 +87,6 @@ function PermissionFields({
           </p>
           <div className="divide-y divide-separator">
             {clientPermissionsOfGroup(group).map((perm) => {
-              const off = locked(perm);
               return (
                 <label
                   key={perm}
@@ -114,15 +100,12 @@ function PermissionFields({
                     value={perm}
                     className="mt-0.5 size-4 shrink-0 accent-accent"
                     checked={checked.includes(perm)}
-                    disabled={off}
+                    disabled={!open.includes(perm)}
                     aria-describedby={`${id}-${perm}-help`}
                     onChange={(event) =>
                       onChange(toggleClientPermission(checked, perm, event.target.checked))
                     }
                   />
-                  {off && checked.includes(perm) && (
-                    <input type="hidden" name="permissions" value={perm} />
-                  )}
                   <span className="space-y-0.5">
                     <span className="block text-subhead font-semibold text-text">
                       {c.permissions[perm].label}
@@ -296,6 +279,7 @@ export function PermissionsForm({
       <input type="hidden" name="userId" value={userId} />
       <PermissionFields
         viewer={viewer}
+        held={held}
         checked={checked}
         onChange={setChecked}
         disabled={!editable}

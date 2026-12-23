@@ -3,6 +3,7 @@ import {
   carrierWebCopy,
   CITY_PRESETS,
   formatDate,
+  loadMatchingCopy,
   UNIT_TYPES,
   unitTypeLabels,
 } from '@transport/shared';
@@ -29,11 +30,12 @@ import {
   loadFilterParams,
   parseLoadFilters,
 } from '@/lib/carrier/filters';
-import { CARRIER_PAGE_SIZE, searchLoads } from '@/lib/carrier/loads';
+import { CARRIER_PAGE_SIZE, missingLoadData, searchLoads } from '@/lib/carrier/loads';
 import { parsePage, withParams } from '@/lib/pagination';
 import { carrierLoadPath, paths } from '@/lib/routing';
 
 const c = carrierWebCopy.loads;
+const m = loadMatchingCopy.carrier;
 const kg = new Intl.NumberFormat(APP_LOCALE, { maximumFractionDigits: 0 });
 
 export const metadata: Metadata = { title: c.title };
@@ -87,6 +89,10 @@ export default async function CarrierLoadsPage({
   const page = parsePage(params.p);
   const current = { ...loadFilterParams(filters), p: String(page) };
   const { rows, total } = await searchLoads(supabase, filters, page);
+  const incomplete = await missingLoadData(
+    supabase,
+    rows.map((load) => load.id),
+  );
   const filtered = hasLoadFilters(filters);
   const clear = (
     <Link href={paths.carrierLoads} className={buttonVariants({ variant: 'plain' })}>
@@ -134,7 +140,22 @@ export default async function CarrierLoadsPage({
 
       {rows.length === 0 ? (
         total === 0 && (
-          <Empty icon={PackageSearch} title={c.empty} action={filtered ? clear : undefined} />
+          <Empty
+            icon={PackageSearch}
+            title={filtered ? c.empty : c.emptyAll}
+            description={m.onlyMatching}
+            action={
+              <>
+                {filtered && clear}
+                <Link
+                  href={paths.carrierUnits}
+                  className={buttonVariants({ variant: 'secondary' })}
+                >
+                  {m.fleet}
+                </Link>
+              </>
+            }
+          />
         )
       ) : (
         <>
@@ -157,6 +178,7 @@ export default async function CarrierLoadsPage({
                     <span>{loadRoute(load)}</span>
                     {load.status === 'negotiating' && <Tag tone="progress">{c.negotiating}</Tag>}
                     {load.brokered && <BrokeredTag />}
+                    {incomplete.has(load.id) && <Tag tone="pending">{m.tag}</Tag>}
                   </span>
                 </TableCell>
                 <TableCell label={c.columns.pickup} className="text-meta whitespace-nowrap">

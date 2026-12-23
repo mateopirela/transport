@@ -232,6 +232,27 @@ Por confirmar con JP:
 3. ¿Logística debe desglosar las casetas en su cotización, o basta con su precio total?
 4. ¿Está bien que la unidad no salga mientras Logística no confirme la cobertura, también de noche y en fin de semana?
 
+### A qué transportistas les llega una carga (N3): propuestas, pendientes de confirmar con JP
+
+JP pidió en la petición e0661df0 que la carga se ofrezca "únicamente a empresas que tengan ese tipo de unidad y configuración". Mateo aprobó cómo tratar los datos que faltan: el 2026-12-21 ninguna de las 8 unidades de producción tenía ejes registrados.
+
+| # | Propuesta |
+|---|---|
+| N-D16 | **Un dato que falta no excluye (aprobada por Mateo).** Una unidad queda fuera solo si un dato registrado contradice lo que pide la carga. Si el dato falta, la empresa ve la carga con un aviso de qué completar y un enlace a la unidad. Una carga sin requisitos de unidad (anterior a N2) les llega a todas, como antes |
+| N-D17 | **Qué se compara.** Tipo de camión, tipo de unidad y sencillo o full tienen que ser iguales. El tamaño y los ejes son mínimos: una caja más larga o un eje más también cumplen. El peso de la mercancía no puede pasar de la capacidad de la unidad, ni de su peso bruto máximo menos su peso vacío. El peso bruto nunca se lee como capacidad (N-D3). El volumen cuenta si los dos lo tienen. Los requisitos especiales de la carga (lona, control de temperatura, permiso de materiales peligrosos) no esconden la carga: la flota solo guarda los que se marcaron, así que uno sin marcar es un dato que falta. Siguen contando para las sugerencias y los avisos |
+| N-D18 | **Tractocamión y remolque registrados aparte.** Se prueba cada remolque con cada tractocamión de la empresa. El remolque dice tipo, tamaño, capacidad y sus ejes; el tractocamión, los suyos. Un tractocamión sin ningún remolque registrado ve la carga con el aviso de registrar el remolque |
+| N-D19 | **Quien ya está en la carga la conserva.** La empresa que ya ofertó, la que tiene el viaje y la que se contrató directo siguen viendo la carga aunque su unidad no cumpla |
+| N-D20 | **Logística ve el alcance.** En el detalle de la carga aparece a cuántas empresas aprobadas les llega, cuántas la ven con datos incompletos y un aviso si no le llega a ninguna, también antes de publicarla. No dice cuáles son |
+
+Una empresa aprobada que no ha registrado ninguna unidad no ve las cargas que piden una.
+
+Por confirmar con JP:
+
+1. ¿El tamaño y los ejes son mínimos, o la unidad tiene que ser exactamente la que pidió el cliente?
+2. ¿Una empresa sin unidades registradas debe ver las cargas? Hoy no ve las que piden una unidad.
+3. ¿Una unidad full puede recibir cargas de sencillo? Hoy no.
+4. ¿Una carga con un requisito especial, como el permiso de materiales peligrosos, debe esconderse a las empresas que no lo marcaron en ninguna unidad? Hoy la ven.
+
 ### Evaluaciones (N7): propuestas, pendientes de confirmar con JP
 
 | # | Propuesta |

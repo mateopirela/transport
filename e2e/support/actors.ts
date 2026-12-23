@@ -307,11 +307,21 @@ const CLIENT_PRICE_CENTS = 4_500_000;
  * there is (N-D4): the client sends it to Logística (request_brokered_load),
  * the staff quotes it and the client approves. From Monterrey to Guadalajara
  * with the given unit type, its pickup window opening in a day. Returns the
- * load id. Its offers are answered by the staff (`deskClient`).
+ * load id. Its offers are answered by the staff (`deskClient`). `truck` is what
+ * the form asks of the unit since N2; without it the load asks nothing (N3).
  */
 export async function loadWithCarriers(
   shipper: Client,
-  input: { unitType: Database['public']['Enums']['unit_type']; weightKg: number },
+  input: {
+    unitType: Database['public']['Enums']['unit_type'];
+    weightKg: number;
+    truck?: {
+      truckType: Database['public']['Enums']['truck_type'];
+      bodyType: Database['public']['Enums']['unit_type'];
+      bodyLengthFt: number;
+      doubleTrailer: boolean;
+    };
+  },
 ): Promise<string> {
   const at = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
   const loadId = check(
@@ -339,6 +349,7 @@ export async function loadWithCarriers(
         unitType: input.unitType,
         specialRequirements: [],
         proposedPriceCents: CARRIER_PRICE_CENTS,
+        ...input.truck,
       },
     }),
   );

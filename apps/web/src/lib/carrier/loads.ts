@@ -213,7 +213,7 @@ export interface EmptyLeg {
 }
 
 /**
- * Where each unit of the load's unit type is free and how far it is from the
+ * Where each unit that may take the load is free and how far it is from the
  * pickup: from match_candidates (B08) when it lists the load, and otherwise
  * (the company already negotiates it, or it is beyond the matching's radius
  * or limit) from the unit's availability and the pickup, as the matching
@@ -226,6 +226,7 @@ export async function emptyLegs(
     CarrierLoad,
     | 'id'
     | 'unit_type'
+    | 'truck_type'
     | 'weight_kg'
     | 'special_requirements'
     | 'pickup_window_end'
@@ -234,10 +235,12 @@ export async function emptyLegs(
   >,
   units: readonly CarrierUnit[],
 ): Promise<EmptyLeg[]> {
-  // The same compatibility as match_pairs (B08): unit type, capacity and features.
+  // What match_pairs (B08) checks: capacity and features and, for a load from
+  // before N2, the unit type. For the others match_candidates says which units
+  // fit (load_unit_matches, N3).
   const compatible = units.filter(
     (unit) =>
-      unit.unit_type === load.unit_type &&
+      (load.truck_type !== null || unit.unit_type === load.unit_type) &&
       unit.capacity_kg !== null &&
       load.weight_kg <= unit.capacity_kg &&
       load.special_requirements.every((r) => unit.features.includes(r)),
@@ -296,6 +299,8 @@ export async function emptyLegs(
       }
       // A booked unit starts where its trips end, not at its availability.
       if (booked.has(unit.id)) return [];
+      // An estimate, without the rule: only for the type of unit the load asks for.
+      if (unit.unit_type !== load.unit_type) return [];
       // Availability is stored as a city preset (B18), so its coordinates are known.
       const free = freeAt.get(unit.id);
       const place = free && findCityPreset(free.city, free.state);
@@ -384,6 +389,29 @@ export async function searchLoads(
     .range(from, from + CARRIER_PAGE_SIZE - 1);
   if (error) throw new Error(`Loads query failed: ${error.message}`);
   return { rows: data, total: count ?? data.length };
+}
+
+/** What a carrier's unit lacks for a load it sees anyway (N3). */
+export interface MissingLoadData {
+  missing: string[];
+  /** The unit to complete; null when it is of a business unit the viewer does not run. */
+  vehicleId: string | null;
+}
+
+/**
+ * Of these loads, the open ones the company sees although its units lack data
+ * the load asks for (carrier_load_missing_data, N3), by load.
+ */
+export async function missingLoadData(
+  supabase: Supabase,
+  loadIds: readonly string[],
+): Promise<Map<string, MissingLoadData>> {
+  if (loadIds.length === 0) return new Map();
+  const { data, error } = await supabase.rpc('carrier_load_missing_data', {
+    p_load_ids: [...loadIds],
+  });
+  if (error) throw new Error(`Missing unit data query failed: ${error.message}`);
+  return new Map(data.map((r) => [r.load_id, { missing: r.missing, vehicleId: r.vehicle_id }]));
 }
 
 /** A load as the carrier staff may see it (loads_select), or null. */

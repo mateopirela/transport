@@ -74,7 +74,8 @@ test('a draft goes to Logística and Logística takes it to a contract', async (
     await expect(axles.locator('option[value="T3-S2"]')).toHaveCount(0);
     await fillLoadUnit(page, {
       truck: 'torton',
-      body: 'dry_van',
+      // The body of José's torton: another one would not reach him (N3).
+      body: 'stake_bed',
       feet: 24,
       axles: 'any',
       declaredValue: '380000',

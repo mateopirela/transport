@@ -946,6 +946,11 @@ insert into tests.rpc_calls values
   ('logistics_hold_carrier', $$ public.logistics_hold_carrier(tests.val('carrier_company'), 'Prueba') $$),
   ('logistics_release_carrier', $$ public.logistics_release_carrier(tests.val('carrier_company')) $$),
   ('confirm_trip_coverage', $$ public.confirm_trip_coverage(tests.val('trip'), gen_random_uuid()) $$),
+  -- Which carriers a load reaches (N3, 135_load_matching): load 01 is contracted and load 26 brokered.
+  ('auth_reached_load_ids', $$ '5eed0005-0000-4000-8000-000000000001' = any (public.auth_reached_load_ids()) $$),
+  ('carrier_load_missing_data', $$ (select count(*) from public.carrier_load_missing_data(
+       array['5eed0005-0000-4000-8000-000000000001', '5eed0005-0000-4000-8000-000000000026']::uuid[])) $$),
+  ('logistics_load_reach', $$ (select count(*) from public.logistics_load_reach('5eed0005-0000-4000-8000-000000000026')) $$),
   ('trip_document_readable', $$ public.trip_document_readable(tests.val('trip'), 'carta_porte', null) $$),
   ('trip_document_object_readable', $$ public.trip_document_object_readable(
        tests.val('trip') || '/a2400000-0000-4000-8000-000000000003.pdf', null) $$),
@@ -1118,7 +1123,7 @@ insert into tests.self_scoped values
   ('create_client_employee_invitation'), ('client_team'), ('client_team_history'),
   -- N7: whether the caller's company gets new loads, whether they run an operator, and the people whose
   -- ratings they read. The stars of a carrier (average and count alone) are for every client by design.
-  ('auth_receives_loads'), ('coordinates_operator'), ('staff_rating_summaries'), ('carrier_rating_summaries'),
+  ('coordinates_operator'), ('staff_rating_summaries'), ('carrier_rating_summaries'),
   -- L9: whether the caller consulted a file a moment ago (audit_log); the policy of the reviewers reads it.
   ('logistics_document_object_audited'),
   -- L13: whether a notice of Logística may reach the caller now (their permissions only; it takes no user).
@@ -1267,7 +1272,7 @@ select results_eq(
             ('logistics_record_freight_payment'), ('logistics_finance_recordable'), ('logistics_finance_payments'),
             ('create_logistics_employee_invitation'), ('deactivate_logistics_employee'), ('load_is_brokered'),
             ('logistics_assignees'), ('logistics_available_trucks'), ('logistics_cancel_load'),
-            ('logistics_decide_margin_approval'), ('logistics_load_facts'), ('logistics_margin_approvals_inbox'),
+            ('logistics_decide_margin_approval'), ('logistics_load_facts'), ('logistics_load_reach'), ('logistics_margin_approvals_inbox'),
             ('logistics_home'), ('logistics_loads'), ('logistics_team'), ('logistics_directory_company'),
             ('logistics_directory_list'), ('logistics_directory_company_summary'),
             ('logistics_directory_company_vehicles'), ('logistics_directory_company_documents'),
@@ -1473,6 +1478,8 @@ insert into tests.employee_probes (name, kind, call, needs, principal) values
   ('logistics_loads', 'rpc', 'select count(*) from public.logistics_loads()', '{loads.view}', true),
   ('logistics_load_facts', 'rpc',
    $$ select count(*) from public.logistics_load_facts('5eed0005-0000-4000-8000-000000000026') $$, '{loads.view}', true),
+  ('logistics_load_reach', 'rpc',
+   $$ select count(*) from public.logistics_load_reach('5eed0005-0000-4000-8000-000000000026') $$, '{loads.view}', true),
   ('logistics_load_offers', 'rpc',
    $$ select count(*) from public.logistics_load_offers('5eed0005-0000-4000-8000-000000000026') $$, '{loads.view}', true),
   ('logistics_available_trucks', 'rpc', 'select count(*) from public.logistics_available_trucks()', '{loads.view}', true),

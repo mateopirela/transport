@@ -349,6 +349,9 @@ select set_eq(
     -- Notices of Logística (L13, 109_logistics_notifications): the policy over notifications asks it
     -- as the caller, about their own permissions only (it takes no user).
     'logistics_notice_visible',
+    -- Browser notifications (M4, 140_web_push): Logística registers its own browser; any account
+    -- removes its own, or the one left in the browser it holds the secret of.
+    'register_web_push_subscription', 'unregister_web_push_subscription',
     -- Equipo del cliente (N8, 132_client_team): what the caller may do in their own client company
     -- (no user argument), and the RPCs of whoever administers the team.
     'auth_client_company_id', 'client_allows', 'auth_managed_company_id', 'client_pays_trip',
@@ -442,7 +445,8 @@ select set_eq(
     -- I7 (D40): the return-load check on arrival and near the destination.
     'trip_events_suggest_backhaul', 'trip_locations_suggest_backhaul',
     -- Edge Functions.
-    'claim_notifications', 'record_notification_dispatch', 'delete_push_tokens', 'consume_service_rate_limit',
+    'claim_notifications', 'record_notification_dispatch', 'delete_push_tokens',
+    'delete_web_push_subscriptions', 'consume_service_rate_limit',
     -- The redeem-invitation Edge Function (G1b, G2): they all check the JWT role claim.
     'redeem_operator_invitation_service', 'revoke_user_sessions_service',
     'issue_operator_provisioning_ticket_service', 'discard_unredeemed_operator_service',

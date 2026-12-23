@@ -2609,6 +2609,7 @@ export interface Database {
           read_at: string | null;
           type: Database['public']['Enums']['notification_type'];
           user_id: string;
+          web_push_state: string | null;
         };
         ComputedFields: never;
         Insert: {
@@ -2624,6 +2625,7 @@ export interface Database {
           read_at?: string | null;
           type: Database['public']['Enums']['notification_type'];
           user_id: string;
+          web_push_state?: string | null;
         };
         Update: {
           created_at?: string;
@@ -2638,6 +2640,7 @@ export interface Database {
           read_at?: string | null;
           type?: Database['public']['Enums']['notification_type'];
           user_id?: string;
+          web_push_state?: string | null;
         };
         Relationships: [];
       };
@@ -5378,6 +5381,40 @@ export interface Database {
         };
         Relationships: [];
       };
+      web_push_subscriptions: {
+        Row: {
+          auth_secret: string;
+          created_at: string;
+          endpoint: string;
+          id: string;
+          last_seen_at: string;
+          p256dh: string;
+          session_id: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          auth_secret: string;
+          created_at?: string;
+          endpoint: string;
+          id?: string;
+          last_seen_at?: string;
+          p256dh: string;
+          session_id: string;
+          user_id: string;
+        };
+        Update: {
+          auth_secret?: string;
+          created_at?: string;
+          endpoint?: string;
+          id?: string;
+          last_seen_at?: string;
+          p256dh?: string;
+          session_id?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       kpi_carrier_onboarding: {
@@ -6200,6 +6237,8 @@ export interface Database {
           role: Database['public']['Enums']['user_role'];
           type: Database['public']['Enums']['notification_type'];
           user_id: string;
+          web_push_pending: boolean;
+          web_push_subscriptions: Json;
         }[];
       };
       clear_vehicle_availability: { Args: { p_vehicle_id: string }; Returns: undefined };
@@ -6534,6 +6573,7 @@ export interface Database {
       deactivate_client_employee: { Args: { p_user_id: string }; Returns: undefined };
       deactivate_logistics_employee: { Args: { p_user_id: string }; Returns: undefined };
       delete_push_tokens: { Args: { p_tokens: string[] }; Returns: number };
+      delete_web_push_subscriptions: { Args: { p_ids: string[] }; Returns: number };
       device_time_ahead: { Args: { p_at: string }; Returns: boolean };
       discard_orphan_operator_service: {
         Args: { p_email: string; p_nonce?: string };
@@ -6736,6 +6776,7 @@ export interface Database {
       is_ine_url: { Args: { p_url: string }; Returns: boolean };
       is_logistics: { Args: Record<PropertyKey, never>; Returns: boolean };
       is_sat_url: { Args: { p_url: string }; Returns: boolean };
+      is_web_push_endpoint: { Args: { p_endpoint: string }; Returns: boolean };
       issue_operator_provisioning_ticket_service: {
         Args: { p_email: string; p_nonce: string };
         Returns: undefined;
@@ -8126,6 +8167,10 @@ export interface Database {
         Args: { p_platform: Database['public']['Enums']['push_platform']; p_token: string };
         Returns: undefined;
       };
+      register_web_push_subscription: {
+        Args: { p_auth: string; p_endpoint: string; p_p256dh: string };
+        Returns: undefined;
+      };
       registration_business_unit_names: { Args: { p_units: Json }; Returns: string[] };
       reject_brokered_quote: {
         Args: { p_client_price_cents: number; p_load_id: string; p_reason?: string };
@@ -8720,6 +8765,10 @@ export interface Database {
         }[];
       };
       unregister_push_token: { Args: { p_token: string }; Returns: undefined };
+      unregister_web_push_subscription: {
+        Args: { p_auth: string; p_endpoint: string };
+        Returns: undefined;
+      };
       update_load: { Args: { p_load: Json; p_load_id: string }; Returns: undefined };
       vehicle_committed_elsewhere: {
         Args: { p_trip_id: string; p_vehicle_id: string };

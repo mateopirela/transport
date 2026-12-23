@@ -1,7 +1,7 @@
 // Edge Function `dispatch-notifications` (B09): sends the pending rows of
-// public.notifications as Expo Push (to every device of the user) and email
-// (to the web users: Cliente and Admin, D06), with the Spanish copy of
-// packages/shared.
+// public.notifications as Expo Push (to every device of the user), email
+// (to the web users: Cliente and Admin, D06) and Web Push (to the browsers of
+// Logística, M4), with the Spanish copy of packages/shared.
 //
 //   POST (no body), header `x-dispatch-secret: $NOTIFICATIONS_DISPATCH_SECRET`.
 //   pg_cron calls it every minute (invoke_notification_dispatcher). At most
@@ -11,28 +11,40 @@
 // Delivery guarantees:
 //   * claim_notifications leases each row (skip locked), so two runs never
 //     work on the same notification at the same time.
-//   * Each channel has its own state (push_state, email_state): a retry only
-//     repeats the channel that failed temporarily.
-//   * Push is at most once: the claim marks it in flight before it is sent, and
+//   * Each channel has its own state (push_state, email_state,
+//     web_push_state): a retry only repeats the channel that failed temporarily.
+//   * Push and Web Push are at most once: the claim marks it in flight before it is sent, and
 //     if this run dies before recording the result, the next claim marks it
 //     `unknown` instead of sending it again. Email carries an Idempotency-Key,
 //     so after such a crash it is safely sent again.
 //   * Temporary failures are retried with backoff by
 //     record_notification_dispatch (5 attempts); tokens that Expo reports as
-//     DeviceNotRegistered are deleted.
+//     DeviceNotRegistered are deleted, and so are the browsers a push service
+//     reports as gone.
 //
 // Without EMAIL_PROVIDER_API_KEY or EMAIL_FROM, email is simulated: logged
-// (without the address) and not sent.
+// (without the address) and not sent. Without VAPID_PUBLIC_KEY and
+// VAPID_PRIVATE_KEY the Web Push channel is skipped.
 import {
   pushNotificationContent,
   type NotificationContent,
 } from '../../../packages/shared/src/copy/notifications.ts';
 import {
+  LOGISTICS_PATH,
   notificationEmail,
+  notificationWebPath,
   PUSH_ONLY_NOTIFICATION_TYPES,
 } from '../../../packages/shared/src/copy/notification-email.ts';
+import { webPushNotificationContent } from '../../../packages/shared/src/copy/web-push.ts';
 import type { NotificationType, UserRole } from '../../../packages/shared/src/enums.ts';
 import { createLogger, type Logger } from '../../../packages/shared/src/observability/logger.ts';
+import {
+  importVapidKeys,
+  vapidAuthorization,
+  webPushRequest,
+  type BrowserSubscription,
+  type VapidKeys,
+} from './web-push.ts';
 
 type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 
@@ -57,6 +69,9 @@ export interface ClaimedNotification {
   email: string | null;
   role: UserRole | null;
   push_tokens: string[];
+  /** M4. Missing while the database does not have the channel yet. */
+  web_push_pending?: boolean;
+  web_push_subscriptions?: BrowserSubscription[];
 }
 
 /**
@@ -71,6 +86,7 @@ export interface DispatchResult {
   attempt: number;
   push: ChannelOutcome;
   email: ChannelOutcome;
+  web_push: ChannelOutcome;
   error?: string;
 }
 
@@ -86,6 +102,9 @@ const LEASE_SECONDS = 300;
 const TIME_BUDGET_MS = 30_000;
 const REQUEST_TIMEOUT_MS = 10_000;
 const EMAIL_CONCURRENCY = 5;
+/** With 10 browsers per account and 5 s each, a batch stays well under the lease. */
+const WEB_PUSH_CONCURRENCY = 25;
+const WEB_PUSH_TIMEOUT_MS = 5_000;
 /** Expo errors that a retry cannot fix. */
 const FINAL_PUSH_ERRORS = new Set(['DeviceNotRegistered', 'MessageTooBig']);
 
@@ -317,6 +336,110 @@ async function sendEmail(row: ClaimedNotification, deps: Dependencies): Promise<
   }
 }
 
+// ---------------------------------------------------------------------------
+// Web Push (M4): the browsers of Logística
+// ---------------------------------------------------------------------------
+
+/** Only Logística (N-D6: a client never gets one); the claim already says so. */
+const WEB_PUSH_ROLES: readonly (UserRole | null)[] = ['logistics', 'logistics_employee'];
+
+/** The keys, or null when they are not set (the channel is off) or are wrong. */
+async function vapidKeys(deps: Dependencies): Promise<VapidKeys | null> {
+  const publicKey = deps.env('VAPID_PUBLIC_KEY')?.trim();
+  const privateKey = deps.env('VAPID_PRIVATE_KEY')?.trim();
+  if (!publicKey || !privateKey) return null;
+  try {
+    return await importVapidKeys(publicKey, privateKey);
+  } catch {
+    // Never the error: it could quote the key.
+    logOf(deps).error('the VAPID keys are not valid: web push skipped');
+    return null;
+  }
+}
+
+/** What the service worker shows (apps/web/public/web-push-sw.js). */
+export function webPushPayload(row: ClaimedNotification): string {
+  const { title, body } = webPushNotificationContent(row.type, row.data);
+  const path = notificationWebPath(row.role, row.data, row.type);
+  return JSON.stringify({
+    id: row.id,
+    title,
+    body,
+    // A notice without a screen of its own opens the inbox.
+    path: path && path !== LOGISTICS_PATH ? path : `${LOGISTICS_PATH}/notificaciones`,
+  });
+}
+
+/** Sends the pending ones; also returns the browsers that are gone. */
+async function sendWebPushes(
+  rows: ClaimedNotification[],
+  deps: Dependencies,
+): Promise<{ outcomes: Map<string, PushOutcome>; goneBrowsers: string[] }> {
+  const outcomes = new Map<string, PushOutcome>(
+    rows.map((row) => [row.id, { outcome: 'skipped' }]),
+  );
+  const goneBrowsers: string[] = [];
+  const sends = rows.flatMap((row) =>
+    row.web_push_pending && WEB_PUSH_ROLES.includes(row.role)
+      ? (row.web_push_subscriptions ?? []).map((browser) => ({ row, browser }))
+      : [],
+  );
+  const keys = sends.length > 0 ? await vapidKeys(deps) : null;
+  if (!keys) return { outcomes, goneBrowsers };
+
+  // Push services ask who sends (Apple refuses a token without it): the site.
+  const site = deps.env('SITE_URL');
+  const contact = site?.startsWith('https://') ? site : undefined;
+  const tokens = new Map<string, Promise<string>>();
+  const authorization = (origin: string) => {
+    const token =
+      tokens.get(origin) ?? vapidAuthorization(origin, keys, contact, (deps.now ?? Date.now)());
+    tokens.set(origin, token);
+    return token;
+  };
+
+  const results = await mapLimit(
+    sends,
+    WEB_PUSH_CONCURRENCY,
+    async ({ row, browser }): Promise<PushOutcome> => {
+      let request;
+      try {
+        request = await webPushRequest(browser, webPushPayload(row), authorization);
+      } catch (error) {
+        // A key that is not a point of the curve: no retry fixes it.
+        return { outcome: 'failed', error: errorName(error) };
+      }
+      if (!request) return { outcome: 'failed', error: 'EndpointNotAllowed' };
+      try {
+        const response = await deps.fetch(request.url, {
+          ...request.init,
+          signal: AbortSignal.timeout(WEB_PUSH_TIMEOUT_MS),
+        });
+        await response.body?.cancel();
+        if (response.ok) return { outcome: 'sent' };
+        if (response.status === 404 || response.status === 410) goneBrowsers.push(browser.id);
+        const temporary = response.status === 429 || response.status >= 500;
+        return { outcome: temporary ? 'retry' : 'failed', error: `HTTP ${response.status}` };
+      } catch (error) {
+        return { outcome: 'retry', error: errorName(error) };
+      }
+    },
+  );
+
+  // As the app's push: retried only when it reached no browser of the user
+  // and some failure may be temporary.
+  for (const row of new Set(sends.map((send) => send.row))) {
+    const own = results.filter((_, i) => sends[i]!.row === row);
+    const errors = [...new Set(own.flatMap((result) => result.error ?? []))];
+    const has = (outcome: ChannelOutcome) => own.some((result) => result.outcome === outcome);
+    outcomes.set(row.id, {
+      outcome: has('sent') ? 'sent' : has('retry') ? 'retry' : 'failed',
+      ...(errors.length > 0 ? { error: `web push: ${errors.join(', ')}` } : {}),
+    });
+  }
+  return { outcomes, goneBrowsers };
+}
+
 /** Runs `task` over `items` with at most `limit` in flight. */
 async function mapLimit<T, R>(items: T[], limit: number, task: (item: T) => Promise<R>) {
   const results: R[] = new Array<R>(items.length);
@@ -340,33 +463,43 @@ export interface BatchSummary {
   pushed: number;
   emailed: number;
   simulatedEmails: number;
+  webPushed: number;
   retried: number;
   invalidTokens: number;
+  goneBrowsers: number;
 }
 
 export async function dispatchBatch(
   rows: ClaimedNotification[],
   deps: Dependencies,
-): Promise<{ results: DispatchResult[]; invalidTokens: string[]; summary: BatchSummary }> {
+): Promise<{
+  results: DispatchResult[];
+  invalidTokens: string[];
+  goneBrowsers: string[];
+  summary: BatchSummary;
+}> {
   // The push text, not the inbox text: a push never carries an admin's free
   // text (pushNotificationContent). The email builds its own from the row.
   const contents = new Map(
     rows.map((row) => [row.id, pushNotificationContent(row.type, row.data)]),
   );
-  const [{ outcomes, invalidTokens }, emails] = await Promise.all([
+  const [{ outcomes, invalidTokens }, emails, web] = await Promise.all([
     sendPushes(rows, contents, deps),
     mapLimit(rows, EMAIL_CONCURRENCY, (row) => sendEmail(row, deps)),
+    sendWebPushes(rows, deps),
   ]);
 
   const results = rows.map((row, i): DispatchResult => {
     const push = outcomes.get(row.id)!;
     const email = emails[i]!;
-    const error = [push.error, email.error].filter(Boolean).join('; ');
+    const webPush = web.outcomes.get(row.id)!;
+    const error = [push.error, email.error, webPush.error].filter(Boolean).join('; ');
     return {
       id: row.id,
       attempt: row.attempt,
       push: push.outcome,
       email: email.outcome,
+      web_push: webPush.outcome,
       ...(error ? { error } : {}),
     };
   });
@@ -374,13 +507,16 @@ export async function dispatchBatch(
   return {
     results,
     invalidTokens,
+    goneBrowsers: web.goneBrowsers,
     summary: {
       claimed: rows.length,
       pushed: results.filter((r) => r.push === 'sent').length,
       emailed: results.filter((r) => r.email === 'sent').length,
       simulatedEmails: emails.filter((e) => e.simulated).length,
-      retried: results.filter((r) => r.push === 'retry' || r.email === 'retry').length,
+      webPushed: results.filter((r) => r.web_push === 'sent').length,
+      retried: results.filter((r) => [r.push, r.email, r.web_push].includes('retry')).length,
       invalidTokens: invalidTokens.length,
+      goneBrowsers: web.goneBrowsers.length,
     },
   };
 }
@@ -441,8 +577,10 @@ export async function handleDispatch(request: Request, deps: Dependencies): Prom
     pushed: 0,
     emailed: 0,
     simulatedEmails: 0,
+    webPushed: 0,
     retried: 0,
     invalidTokens: 0,
+    goneBrowsers: 0,
   };
   try {
     while (now() - started < TIME_BUDGET_MS) {
@@ -452,13 +590,21 @@ export async function handleDispatch(request: Request, deps: Dependencies): Prom
       })) as ClaimedNotification[];
       if (rows.length === 0) break;
 
-      const { results, invalidTokens, summary } = await dispatchBatch(rows, deps);
+      const { results, invalidTokens, goneBrowsers, summary } = await dispatchBatch(rows, deps);
       if (invalidTokens.length > 0) {
         try {
           await rpc('delete_push_tokens', { p_tokens: [...new Set(invalidTokens)] });
         } catch (error) {
           // Not fatal: the next push to them fails the same way.
           log.error('delete_push_tokens failed', { error });
+        }
+      }
+      if (goneBrowsers.length > 0) {
+        try {
+          await rpc('delete_web_push_subscriptions', { p_ids: [...new Set(goneBrowsers)] });
+        } catch (error) {
+          // Not fatal either.
+          log.error('delete_web_push_subscriptions failed', { error });
         }
       }
       await rpc('record_notification_dispatch', { p_results: results });

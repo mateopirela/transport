@@ -25,11 +25,14 @@ export async function NotificationsInbox({
   viewer,
   area,
   error,
+  settings,
 }: {
   viewer: ViewerDetails;
   area: InboxArea;
   /** `error` query parameter of the inbox (`leidas`: marking as read failed). */
   error: string | string[] | undefined;
+  /** How this account gets its notices, over the list (Logística, M4). */
+  settings?: React.ReactNode;
 }) {
   const supabase = await createClient();
   if (!supabase) return <Empty title={c.empty} />;
@@ -59,6 +62,7 @@ export async function NotificationsInbox({
           {c.markFailed}
         </Notice>
       )}
+      {settings}
       {notifications.length === 0 ? (
         <Empty title={c.empty} />
       ) : (

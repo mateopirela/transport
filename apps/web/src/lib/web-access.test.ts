@@ -62,10 +62,20 @@ describe('proxy with an access password', () => {
       '/admin/documentos/x.jpg/archivo',
       '/solicitudes/api',
       '/.well-known/assetlinks.json',
+      '/viaje/web-push-sw.js',
+      '/web-push-sw.js/x',
+      '/web-push-sw.jsx',
+      '/web-push-sw-js',
     ]) {
       expect(matches(url), url).toBe(true);
     }
-    for (const url of ['/_next/static/chunks/a.js', '/_next/image', '/favicon.ico']) {
+    for (const url of [
+      '/_next/static/chunks/a.js',
+      '/_next/image',
+      '/favicon.ico',
+      '/web-push-sw.js',
+      '/logistica.webmanifest',
+    ]) {
       expect(matches(url), url).toBe(false);
     }
   });

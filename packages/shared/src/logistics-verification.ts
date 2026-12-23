@@ -1,10 +1,12 @@
 // The manual verification of Logística (L9, docs/plan-logistica.md): what the
 // queue and the file of a company return, and the order of the queue. Nothing
 // here authorizes or decides anything: Postgres does (logistics_verification_*,
-// logistics_review_*), and nothing is approved on its own (D10-E1, L-D5). The
+// logistics_review_*). Only the constancia may be approved on its own, by
+// finish_csf_check_service and while its switch says so (M-D3, csf-check.ts). The
 // automatic signals (the check digit of the RFC, the public lists of the SAT,
 // the QR of the INE and of the constancia) only put what fails or could not be
 // checked first. These are the pure parts the screens use, so Vitest covers them.
+import { parseCsfCheck, type CsfCheck } from './csf-check';
 import { csfQrState } from './csf-qr';
 import {
   COMPANY_TYPES,
@@ -20,8 +22,8 @@ import type { SatListingRow } from './sat-lists';
 /** What an automatic check found: it holds, it fails, or it could not be checked. */
 export type CheckResult = 'pass' | 'fail' | 'unknown';
 
-/** The three automatic checks of the queue. */
-export type VerificationCheckCode = 'rfc' | 'sat' | 'qr';
+/** The automatic checks of the queue; `csf` is the constancia against the SAT (M3). */
+export type VerificationCheckCode = 'rfc' | 'sat' | 'qr' | 'csf';
 
 export interface VerificationCheck {
   code: VerificationCheckCode;
@@ -105,6 +107,15 @@ function qrCheck(
     return { code: 'qr', result: csf.state === 'scanned' ? 'pass' : 'unknown' };
   }
   return null;
+}
+
+/** The constancia against the SAT: only what does not agree fails; the rest was not checked. */
+function csfCheck(check: CsfCheck | null): VerificationCheck | null {
+  if (!check) return null;
+  return {
+    code: 'csf',
+    result: check.state === 'passed' ? 'pass' : check.state === 'mismatch' ? 'fail' : 'unknown',
+  };
 }
 
 /** The worst result of a list of checks: a failure, else something unchecked, else all holds. */
@@ -226,6 +237,8 @@ function queueDocuments(raw: unknown): QueueDocument[] {
     ];
     const qr = qrCheck(text(d.requirement_code) ?? '', text(d.ine_qr_url), text(d.csf_qr_url));
     if (qr) checks.push(qr);
+    const csf = csfCheck(parseCsfCheck(d.source_check));
+    if (csf) checks.push(csf);
     return [
       {
         id,
@@ -334,6 +347,8 @@ export interface VerificationDocument {
   fileName: string | null;
   ineQrUrl: string | null;
   csfQrUrl: string | null;
+  /** The check of a constancia against the SAT (M3); null without one. */
+  sourceCheck: CsfCheck | null;
 }
 
 export interface VerificationHistoryEntry {
@@ -404,6 +419,7 @@ function verificationDocuments(raw: unknown): VerificationDocument[] {
         fileName: text(d.file_name),
         ineQrUrl: text(d.ine_qr_url),
         csfQrUrl: text(d.csf_qr_url),
+        sourceCheck: parseCsfCheck(d.source_check),
       },
     ];
   });

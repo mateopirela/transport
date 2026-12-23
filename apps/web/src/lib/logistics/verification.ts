@@ -5,10 +5,12 @@ import {
   VERIFICATION_FILE_PAGE_SIZE,
   VERIFICATION_PAGE_SIZE,
   pageOffset,
+  parseAutomaticApprovals,
   parseVerificationCompaniesPage,
   parseVerificationCompany,
   parseVerificationDocumentsFilePage,
   parseVerificationDocumentsPage,
+  type AutomaticApprovals,
   type CompanyInvitationKind,
   type CompanyInvitationRow,
   type PageOf,
@@ -60,6 +62,27 @@ export async function getVerificationQueuePage(
     throw new Error('the verification queue returned an unexpected shape');
   }
   return { documents: parsedDocuments, companies: parsedCompanies };
+}
+
+/** Approvals shown per page of "Aprobadas solas". */
+export const AUTOMATIC_APPROVALS_PAGE_SIZE = 10;
+
+/**
+ * What was approved on its own (M3) and what the switch says. Same caller as
+ * the queue (the RPC checks it) and audited with it.
+ */
+export async function getAutomaticApprovals(
+  supabase: Supabase,
+  page: number,
+): Promise<AutomaticApprovals> {
+  const { data, error } = await supabase.rpc('logistics_automatic_approvals', {
+    p_limit: AUTOMATIC_APPROVALS_PAGE_SIZE,
+    p_offset: pageOffset(page, AUTOMATIC_APPROVALS_PAGE_SIZE),
+  });
+  if (error) throw new Error(`logistics_automatic_approvals failed: ${error.message}`);
+  const approvals = parseAutomaticApprovals(data);
+  if (!approvals) throw new Error('logistics_automatic_approvals returned an unexpected shape');
+  return approvals;
 }
 
 /** The file of a company for the reviewer; null when it does not exist (the RPC says P0002). */

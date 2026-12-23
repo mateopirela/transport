@@ -3,6 +3,8 @@ import {
   adminSettingsCopy,
   appVersionSettingsCopy,
   centsToPesosInput,
+  csfCheckCopy,
+  csfCheckMode,
   freightCopy,
   freightInvoicesCopy,
   phoneVerificationCopy,
@@ -13,6 +15,7 @@ import {
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 
+import { CsfCheckSetting } from '@/components/admin/csf-check-setting';
 import { PhoneVerificationSetting } from '@/components/admin/phone-verification-setting';
 import {
   AppVersionSettingsForms,
@@ -24,7 +27,11 @@ import { QuickPaySettingsForm } from '@/components/admin/quick-pay-forms';
 import { CommissionSettingForm } from '@/components/freight/admin-freight-forms';
 import { PageSection } from '@/components/page-section';
 import { PageHeader } from '@/components/ui/page-header';
-import { loadAppRequirements, loadPhoneVerificationSetting } from '@/lib/admin/queries';
+import {
+  loadAppRequirements,
+  loadCsfCheckSetting,
+  loadPhoneVerificationSetting,
+} from '@/lib/admin/queries';
 import { loadFulmisFiscalData } from '@/lib/freight/invoices';
 import { loadCommissionSetting, loadQuickPayAdmin } from '@/lib/freight/queries';
 import { paths } from '@/lib/routing';
@@ -42,6 +49,7 @@ export const metadata: Metadata = { title: c.title };
 const SECTIONS = [
   { id: 'soporte', title: c.sections.support },
   { id: 'telefono', title: waveWWebCopy.phoneSetting.section },
+  { id: 'constancias', title: csfCheckCopy.setting.section },
   { id: 'datos-fiscales', title: s.fiscal },
   { id: 'comision', title: s.commission },
   { id: 'pago-rapido', title: s.quickPay },
@@ -74,7 +82,7 @@ function SettingsSection({
  * data (I5), with which the CFDI of the freight are validated; the general
  * commission (I3); and the quick pay fee and limit (I4). The subscription's
  * section is gone (T2, D24-E2); T5 adds the thresholds of the route deviation;
- * AWS17, the minimum version of the app. Every change that moves money asks first,
+ * M3, the check of the constancias; AWS17, the minimum version of the app. Every change that moves money asks first,
  * and every change is an RPC that checks the admin and is audited.
  */
 export default async function AdminSettingsPage() {
@@ -83,6 +91,7 @@ export default async function AdminSettingsPage() {
   const [
     support,
     phoneVerification,
+    csfCheck,
     fulmis,
     commissionBps,
     quickPay,
@@ -91,6 +100,7 @@ export default async function AdminSettingsPage() {
   ] = await Promise.all([
     loadSupportSettings(),
     supabase ? loadPhoneVerificationSetting(supabase) : false,
+    supabase ? loadCsfCheckSetting(supabase) : csfCheckMode('off'),
     supabase
       ? loadFulmisFiscalData(supabase)
       : { rfc: null, legalName: null, taxRegime: null, zip: null },
@@ -129,6 +139,14 @@ export default async function AdminSettingsPage() {
             description={phoneVerificationCopy.setting.description}
           >
             <PhoneVerificationSetting on={phoneVerification} />
+          </SettingsSection>
+
+          <SettingsSection
+            id="constancias"
+            title={csfCheckCopy.setting.title}
+            description={csfCheckCopy.setting.description}
+          >
+            <CsfCheckSetting mode={csfCheck} />
           </SettingsSection>
 
           <SettingsSection

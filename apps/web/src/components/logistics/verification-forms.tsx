@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  csfCheckCopy,
   formatDateTime,
   logisticsVerificationCopy,
   type CompanyInvitationKind,
@@ -19,6 +20,7 @@ import type { FormState } from '@/lib/forms';
 import {
   issueCompanyInvitationAction,
   reviewCompanyAction,
+  revertAutomaticApprovalAction,
   reviewDocumentAction,
   revokeCompanyInvitationAction,
   type CompanyInvitationState,
@@ -37,10 +39,20 @@ function Feedback({ state }: { state: FormState }) {
   );
 }
 
-function Notes({ state, id, label }: { state: FormState; id: string; label: string }) {
+function Notes({
+  state,
+  id,
+  label,
+  hint = c.decisions.notesHint,
+}: {
+  state: FormState;
+  id: string;
+  label: string;
+  hint?: string;
+}) {
   const error = state.fieldErrors?.notes;
   return (
-    <Field label={label} htmlFor={id} error={error} hint={c.decisions.notesHint}>
+    <Field label={label} htmlFor={id} error={error} hint={hint}>
       <Textarea
         id={id}
         name="notes"
@@ -135,6 +147,43 @@ export function LogisticsDocumentDecisionForm({
           {c.decisions.reject}
         </ConfirmSubmit>
       </div>
+    </form>
+  );
+}
+
+/** Sends a constancia approved on its own back to the queue, with a reason (M3). */
+export function RevertAutomaticApprovalForm({
+  documentId,
+  companyId,
+}: {
+  documentId: string;
+  companyId: string;
+}) {
+  const id = useId();
+  const [state, action, pending] = useActionState<FormState, FormData>(
+    revertAutomaticApprovalAction,
+    {},
+  );
+  const r = csfCheckCopy.revert;
+  return (
+    <form action={action} className="space-y-4 border-t pt-4" noValidate>
+      <Feedback state={state} />
+      <input type="hidden" name="documentId" value={documentId} />
+      <input type="hidden" name="companyId" value={companyId} />
+      <Notes state={state} id={`${id}-notes`} label={r.reason} hint={r.reasonHint} />
+      <ConfirmSubmit
+        name="decision"
+        value="revert"
+        size="sm"
+        variant="destructive"
+        destructive
+        disabled={pending}
+        title={r.title}
+        description={r.body}
+        confirmLabel={r.submit}
+      >
+        {r.submit}
+      </ConfirmSubmit>
     </form>
   );
 }

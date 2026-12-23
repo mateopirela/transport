@@ -250,6 +250,14 @@ jobs:
             deno test --config "supabase/functions/$fn/deno.json" "supabase/functions/$fn/"
           done
 
+      # M3: the constancia against the SAT. The files are made by the tests and
+      # read by the real PDF and QR readers; the SAT, PostgREST and Storage are
+      # simulated (no network, no real taxpayer).
+      - name: Type-check and test check-csf
+        run: |
+          deno check --config supabase/functions/check-csf/deno.json supabase/functions/check-csf/index.ts
+          deno test --config supabase/functions/check-csf/deno.json supabase/functions/check-csf/
+
       # H3: subscription with Stripe. Simulated Auth, PostgREST and Stripe API;
       # the webhook signature is checked by the real SDK (HMAC, no network).
       - name: Type-check and test the billing functions

@@ -47,5 +47,7 @@ export function logisticsNoticeReaches(
   if (!Object.hasOwn(LOGISTICS_NOTICE_PERMISSION, type)) return false;
   const needed = LOGISTICS_NOTICE_PERMISSION[type as keyof typeof LOGISTICS_NOTICE_PERMISSION];
   if (needed === 'any') return true;
+  // A key of Finanzas opens nothing without finance.view (M1b).
+  if (needed.startsWith('finance.') && !who.permissions.includes('finance.view')) return false;
   return isLogisticsPermission(needed) && who.permissions.includes(needed);
 }

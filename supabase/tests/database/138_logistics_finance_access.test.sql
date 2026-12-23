@@ -18,7 +18,7 @@ create extension if not exists pgtap with schema extensions;
 create function pg_temp.publish_direct(p_load_id uuid) returns void language sql security definer set search_path = ''
 as $$ update public.loads set status = 'published', published_at = now() where id = p_load_id $$;
 
-select plan(104);
+select plan(107);
 
 -- ---------------------------------------------------------------------------
 -- Helpers (rolled back with the transaction)
@@ -521,6 +521,12 @@ select is(tests.give('{finance.authorize}'), 'ok', 'now the employee may authori
 select is(tests.try(5, format('select public.request_quick_pay(%L, 250)', tests.val('t2'))), 'ok', 'the carrier asks again');
 select is(tests.notices(2, 'quick_pay_requested'), 1, 'and the employee is told');
 select is(tests.sees(2, $$ select 1 from public.notifications where type = 'quick_pay_requested' $$), 1, 'and reads it');
+delete from public.logistics_permissions where user_id = tests.id(2) and perm = 'finance.view';
+select is(tests.sees(2, $$ select 1 from public.notifications where type = 'quick_pay_requested' $$), 0,
+  'a finance.authorize left without finance.view by hand does not read it');
+select is((select count(*)::integer from public.logistics_recipients('finance.authorize') r (u) where r.u = tests.id(2)), 0,
+  'nor is told of the next one');
+select is(tests.give('{finance.authorize}'), 'ok', 'giving it again brings finance.view back');
 select is(tests.try(2, format('select public.logistics_approve_quick_pay(%L)', tests.val('t2'))), 'ok', 'the employee approves it');
 select is((select quick_pay_approved_by from public.freight_ledgers where trip_id = tests.val('t2')), tests.id(2), 'with their name on it');
 select is(tests.recordable(1), 't1 client_to_fulmis 1000000, t2 client_to_fulmis 1000000, t2 fulmis_to_carrier 945750',

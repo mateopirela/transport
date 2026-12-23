@@ -572,6 +572,24 @@ comment on function public.logistics_notice_perm(public.notification_type) is
   'The permission that opens a notice for an employee of Logística (L13): a key, '''' for any active employee, '
   'null when it is never an employee''s (the margin approvals to decide are the principal''s alone).';
 
+-- A key of Finanzas opens nothing without finance.view, a notice neither: the
+-- same in who reads or is sent one, and in who gets it.
+select pg_temp.patch_function('public.logistics_notice_allowed(uuid,public.notification_type)',
+  $f$where lp.user_id = s.user_id and lp.perm = public.logistics_notice_perm(p_type)
+        )$f$,
+  $t$where lp.user_id = s.user_id and lp.perm = public.logistics_notice_perm(p_type)
+            and (lp.perm not like 'finance.%' or exists (
+              select 1 from public.logistics_permissions v
+              where v.user_id = s.user_id and v.perm = 'finance.view'
+            ))
+        )$t$, 1);
+select pg_temp.patch_function('public.logistics_recipients(text)',
+  $f$where s.active;$f$,
+  $t$where s.active
+    and (p_perm not like 'finance.%' or exists (
+      select 1 from public.logistics_permissions v where v.user_id = s.user_id and v.perm = 'finance.view'
+    ));$t$, 1);
+
 select pg_temp.patch_function('public.process_freight_due()',
   $f$select p.id, 'freight_overdue', v_data from public.profiles p where p.role = 'logistics';$f$,
   $t$select r.u, 'freight_overdue', v_data from public.logistics_recipients('finance.view') r(u);$t$, 1);

@@ -54,6 +54,9 @@ describe('who of Logística hears a notice', () => {
     expect(logisticsNoticeReaches('quick_pay_requested', all)).toBe(false);
     expect(logisticsNoticeReaches('freight_overdue', employee(['finance.view']))).toBe(true);
     expect(logisticsNoticeReaches('quick_pay_requested', employee(['finance.view']))).toBe(false);
+    expect(logisticsNoticeReaches('quick_pay_requested', employee(['finance.authorize']))).toBe(
+      false,
+    );
     expect(
       logisticsNoticeReaches(
         'quick_pay_requested',

@@ -751,7 +751,7 @@ Migraciones `20270104000000_client_employee_invitation_kind.sql` y `202701040001
 - **Historial.** `client_team_history` lee `audit_log` de la propia empresa y devuelve campos escogidos. Los renglones de cargas salen solo para quien tiene `loads.view`.
 - **Límite conocido.** Si se borra a mano la cuenta del principal, la empresa queda sin principal hasta que exista la recuperación de N9.
 
-## Evaluaciones y pausa de publicación (N7, N-D7 y N-D16 a N-D20)
+## Evaluaciones y pausa de publicación (N7, N-D7 y N-D21 a N-D25)
 
 Migración `20270109000000_ratings.sql`, suite 137 (`supabase/tests/database/137_ratings.test.sql`), la 18 y la matriz.
 

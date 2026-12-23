@@ -758,7 +758,7 @@ Migraciones `20270104000000_client_employee_invitation_kind.sql` y `202701040001
 
 ## Transferir la administración de una empresa cliente (N9, N-D8)
 
-Migraciones `20270109000100_client_admin_transferred_kind.sql` y `20270109000200_transfer_admin.sql`, suite 136 (`supabase/tests/database/136_transfer_admin.test.sql`), la 18, la 131 y la matriz. Quién y cómo está en [decisiones.md](decisiones.md), pendiente de confirmar con JP.
+Migraciones `20270110000100_client_admin_transferred_kind.sql` y `20270110000200_transfer_admin.sql`, suite 136 (`supabase/tests/database/136_transfer_admin.test.sql`), la 18, la 131 y la matriz. Quién y cómo está en [decisiones.md](decisiones.md), pendiente de confirmar con JP.
 
 | Función | Quién | Qué hace |
 | --- | --- | --- |

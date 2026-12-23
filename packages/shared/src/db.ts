@@ -5973,7 +5973,7 @@ export interface Database {
       auth_is_manager: { Args: Record<PropertyKey, never>; Returns: boolean };
       auth_managed_company_id: { Args: Record<PropertyKey, never>; Returns: string };
       auth_operator_id: { Args: Record<PropertyKey, never>; Returns: string };
-      auth_receives_loads: { Args: Record<PropertyKey, never>; Returns: boolean };
+      auth_reached_load_ids: { Args: Record<PropertyKey, never>; Returns: string[] };
       auth_role: {
         Args: Record<PropertyKey, never>;
         Returns: Database['public']['Enums']['user_role'];
@@ -6091,6 +6091,14 @@ export interface Database {
           trip_created_at: string;
           trip_id: string;
           trip_status: Database['public']['Enums']['trip_status'];
+        }[];
+      };
+      carrier_load_missing_data: {
+        Args: { p_load_ids: string[] };
+        Returns: {
+          load_id: string;
+          missing: string[];
+          vehicle_id: string;
         }[];
       };
       carrier_owner_operator_gate: { Args: Record<PropertyKey, never>; Returns: Json };
@@ -6571,6 +6579,17 @@ export interface Database {
       freight_quick_pay_exposure_cents: { Args: Record<PropertyKey, never>; Returns: number };
       freight_quick_pay_exposure_limit_cents: { Args: Record<PropertyKey, never>; Returns: number };
       freight_quick_pay_fee_bps: { Args: Record<PropertyKey, never>; Returns: number };
+      freight_record_payment: {
+        Args: {
+          p_amount_cents: number;
+          p_direction: Database['public']['Enums']['freight_payment_direction'];
+          p_note?: string;
+          p_paid_on: string;
+          p_spei_reference: string;
+          p_trip_id: string;
+        };
+        Returns: string;
+      };
       freight_reject_quick_pay: {
         Args: { p_reason: string; p_trip_id: string };
         Returns: undefined;
@@ -6667,6 +6686,7 @@ export interface Database {
           vehicle_id: string;
         }[];
       };
+      load_reaches_company: { Args: { p_company_id: string; p_load_id: string }; Returns: boolean };
       load_route_data: { Args: { p_load_id: string }; Returns: Json };
       load_route_plan: {
         Args: {
@@ -6694,6 +6714,16 @@ export interface Database {
         }[];
       };
       load_route_truck: { Args: { p_load_id: string }; Returns: Json };
+      load_unit_matches: {
+        Args: { p_company_id?: string; p_load_id?: string };
+        Returns: {
+          company_id: string;
+          data_vehicle_id: string;
+          load_id: string;
+          missing: string[];
+          vehicle_id: string;
+        }[];
+      };
       lock_client_employee: {
         Args: {
           p_manager: Omit<
@@ -7004,7 +7034,6 @@ export interface Database {
           uafir_cumulative_cents: number;
         }[];
       };
-      logistics_finance_allowed: { Args: Record<PropertyKey, never>; Returns: boolean };
       logistics_finance_budget_vs_actual: {
         Args: { p_month: string };
         Returns: {
@@ -7014,6 +7043,7 @@ export interface Database {
           variance_cents: number;
         }[];
       };
+      logistics_finance_can: { Args: { p_perm: string }; Returns: boolean };
       logistics_finance_cashflow: {
         Args: { p_from: string; p_to: string };
         Returns: {
@@ -7041,6 +7071,49 @@ export interface Database {
           trip_id: string;
         }[];
       };
+      logistics_finance_outcomes: {
+        Args: { p_from: string; p_to: string };
+        Returns: {
+          cancelled_at: string;
+          delivered_at: string;
+          kind: string;
+          reason_code: string;
+        }[];
+      };
+      logistics_finance_payments: {
+        Args: { p_limit?: number; p_offset?: number };
+        Returns: {
+          amount_cents: number;
+          counterparty_name: string;
+          destination_city: string;
+          direction: Database['public']['Enums']['freight_payment_direction'];
+          note: string;
+          origin_city: string;
+          paid_on: string;
+          payment_id: string;
+          recorded_at: string;
+          recorded_by_name: string;
+          spei_reference: string;
+          total: number;
+          trip_id: string;
+        }[];
+      };
+      logistics_finance_permitted: { Args: { p_perm: string }; Returns: boolean };
+      logistics_finance_recordable: {
+        Args: { p_limit?: number; p_offset?: number; p_search?: string };
+        Returns: {
+          counterparty_name: string;
+          delivered_at: string;
+          destination_city: string;
+          direction: Database['public']['Enums']['freight_payment_direction'];
+          due_on: string;
+          origin_city: string;
+          owed_cents: number;
+          total: number;
+          trip_created_on: string;
+          trip_id: string;
+        }[];
+      };
       logistics_finance_trip_margins: {
         Args: { p_from: string; p_to: string };
         Returns: {
@@ -7055,6 +7128,15 @@ export interface Database {
           revenue_cents: number;
           shipper_name: string;
           trip_expenses_cents: number;
+          trip_id: string;
+        }[];
+      };
+      logistics_finance_trip_options: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          created_at: string;
+          destination_city: string;
+          origin_city: string;
           trip_id: string;
         }[];
       };
@@ -7182,6 +7264,14 @@ export interface Database {
           vehicle_id: string;
         }[];
       };
+      logistics_load_reach: {
+        Args: { p_load_id: string };
+        Returns: {
+          carriers: number;
+          companies: number;
+          incomplete: number;
+        }[];
+      };
       logistics_loads: {
         Args: {
           p_destination?: string;
@@ -7286,6 +7376,17 @@ export interface Database {
       logistics_reads_trip_chat: { Args: { p_trip_id: string }; Returns: boolean };
       logistics_reads_trips: { Args: Record<PropertyKey, never>; Returns: boolean };
       logistics_recipients: { Args: { p_perm: string }; Returns: string[] };
+      logistics_record_freight_payment: {
+        Args: {
+          p_amount_cents: number;
+          p_direction: Database['public']['Enums']['freight_payment_direction'];
+          p_note?: string;
+          p_paid_on: string;
+          p_spei_reference: string;
+          p_trip_id: string;
+        };
+        Returns: string;
+      };
       logistics_reject_quick_pay: {
         Args: { p_reason: string; p_trip_id: string };
         Returns: undefined;

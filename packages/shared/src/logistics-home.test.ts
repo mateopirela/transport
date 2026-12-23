@@ -33,9 +33,10 @@ const finance: LogisticsHomeFinance = {
 const keys = (tiles: { key: string }[]) => tiles.map((tile) => tile.key);
 
 describe('logisticsHomeTiles', () => {
-  it('draws the payments to authorize for the principal alone, asking for attention when some wait (M1)', () => {
+  it('draws the payments to authorize for who decides them, asking for attention when some wait (M1)', () => {
     const tiles = logisticsHomeTiles({
-      principal: true,
+      seesFinance: true,
+      authorizesPayments: true,
       counts: all,
       finance,
       pendingPayments: 2,
@@ -57,24 +58,52 @@ describe('logisticsHomeTiles', () => {
       cents: null,
       attention: true,
     });
-    const none0 = logisticsHomeTiles({ principal: true, counts: all, finance, pendingPayments: 0 });
+    const none0 = logisticsHomeTiles({
+      seesFinance: true,
+      authorizesPayments: true,
+      counts: all,
+      finance,
+      pendingPayments: 0,
+    });
     expect(none0.find((tile) => tile.key === 'pendingPayments')?.attention).toBe(false);
   });
 
-  it('never draws the payments tile for an employee, nor when they were not read', () => {
+  it('never draws the payments tile for who does not decide them, nor when they were not read', () => {
     expect(
-      keys(logisticsHomeTiles({ principal: false, counts: all, finance, pendingPayments: 5 })),
+      keys(
+        logisticsHomeTiles({
+          seesFinance: false,
+          authorizesPayments: false,
+          counts: all,
+          finance,
+          pendingPayments: 5,
+        }),
+      ),
     ).not.toContain('pendingPayments');
     expect(
-      keys(logisticsHomeTiles({ principal: true, counts: all, finance, pendingPayments: null })),
+      keys(
+        logisticsHomeTiles({
+          seesFinance: true,
+          authorizesPayments: true,
+          counts: all,
+          finance,
+          pendingPayments: null,
+        }),
+      ),
     ).not.toContain('pendingPayments');
-    expect(keys(logisticsHomeTiles({ principal: true, counts: all, finance }))).not.toContain(
-      'pendingPayments',
-    );
+    expect(
+      keys(
+        logisticsHomeTiles({ seesFinance: true, authorizesPayments: true, counts: all, finance }),
+      ),
+    ).not.toContain('pendingPayments');
   });
 
-  it('draws everything for the principal when finance exists', () => {
-    expect(keys(logisticsHomeTiles({ principal: true, counts: all, finance }))).toEqual([
+  it('draws everything for who sees Finanzas and decides, when finance exists', () => {
+    expect(
+      keys(
+        logisticsHomeTiles({ seesFinance: true, authorizesPayments: true, counts: all, finance }),
+      ),
+    ).toEqual([
       'toQuote',
       'quotesWaiting',
       'pendingOffers',
@@ -86,7 +115,12 @@ describe('logisticsHomeTiles', () => {
   });
 
   it('leaves finance out when L10 does not exist (no figures), without failing', () => {
-    const tiles = logisticsHomeTiles({ principal: true, counts: all, finance: null });
+    const tiles = logisticsHomeTiles({
+      seesFinance: true,
+      authorizesPayments: true,
+      counts: all,
+      finance: null,
+    });
     expect(keys(tiles)).toEqual([
       'toQuote',
       'quotesWaiting',
@@ -96,27 +130,50 @@ describe('logisticsHomeTiles', () => {
     ]);
   });
 
-  it('never draws finance for an employee, even if figures came', () => {
-    const tiles = logisticsHomeTiles({ principal: false, counts: all, finance });
+  it('never draws finance for who does not see Finanzas, even if figures came', () => {
+    const tiles = logisticsHomeTiles({
+      seesFinance: false,
+      authorizesPayments: false,
+      counts: all,
+      finance,
+    });
     expect(tiles.some((tile) => tile.group === 'finance')).toBe(false);
+  });
+
+  it('seeing Finanzas and authorizing payments are two different tiles (M1b)', () => {
+    const base = { counts: none, finance, pendingPayments: 1 };
+    expect(
+      keys(logisticsHomeTiles({ ...base, seesFinance: true, authorizesPayments: false })),
+    ).toEqual(['revenue', 'margin']);
   });
 
   it('draws only the counts the account may read', () => {
     const loadsOnly = { ...none, toQuote: 0, quotesWaiting: 0, pendingOffers: 0, urgentLoads: 0 };
     expect(
-      logisticsHomeTiles({ principal: false, counts: loadsOnly, finance: null }).every(
-        (t) => t.group === 'loads',
-      ),
+      logisticsHomeTiles({
+        seesFinance: false,
+        authorizesPayments: false,
+        counts: loadsOnly,
+        finance: null,
+      }).every((t) => t.group === 'loads'),
     ).toBe(true);
     const tripsOnly = { ...none, activeTrips: 1, delayedTrips: 0, openIncidents: 0 };
     expect(
-      keys(logisticsHomeTiles({ principal: false, counts: tripsOnly, finance: null })),
+      keys(
+        logisticsHomeTiles({
+          seesFinance: false,
+          authorizesPayments: false,
+          counts: tripsOnly,
+          finance: null,
+        }),
+      ),
     ).toEqual(['activeTrips', 'openIncidents']);
   });
 
   it('keeps a zero count as a tile (null is what hides it)', () => {
     const tiles = logisticsHomeTiles({
-      principal: false,
+      seesFinance: false,
+      authorizesPayments: false,
       counts: { ...none, toQuote: 0 },
       finance: null,
     });
@@ -125,7 +182,12 @@ describe('logisticsHomeTiles', () => {
   });
 
   it('asks for attention only when there is something to do', () => {
-    const tiles = logisticsHomeTiles({ principal: false, counts: all, finance: null });
+    const tiles = logisticsHomeTiles({
+      seesFinance: false,
+      authorizesPayments: false,
+      counts: all,
+      finance: null,
+    });
     const attention = Object.fromEntries(tiles.map((tile) => [tile.key, tile.attention]));
     expect(attention).toEqual({
       toQuote: true,
@@ -135,7 +197,8 @@ describe('logisticsHomeTiles', () => {
       openIncidents: false, // none open
     });
     const calm = logisticsHomeTiles({
-      principal: false,
+      seesFinance: false,
+      authorizesPayments: false,
       counts: { ...all, delayedTrips: 0 },
       finance: null,
     });
@@ -143,7 +206,12 @@ describe('logisticsHomeTiles', () => {
   });
 
   it('carries the amount of a finance tile in cents, not a count', () => {
-    const tiles = logisticsHomeTiles({ principal: true, counts: none, finance });
+    const tiles = logisticsHomeTiles({
+      seesFinance: true,
+      authorizesPayments: true,
+      counts: none,
+      finance,
+    });
     expect(tiles).toEqual([
       { key: 'revenue', group: 'finance', count: null, cents: 1_000_000, attention: false },
       { key: 'margin', group: 'finance', count: null, cents: 120_000, attention: false },
@@ -155,7 +223,12 @@ describe('logisticsHomeIsEmpty', () => {
   it('is empty when no count and no urgent list can be read', () => {
     expect(
       logisticsHomeIsEmpty(
-        logisticsHomeTiles({ principal: false, counts: none, finance: null }),
+        logisticsHomeTiles({
+          seesFinance: false,
+          authorizesPayments: false,
+          counts: none,
+          finance: null,
+        }),
         null,
       ),
     ).toBe(true);

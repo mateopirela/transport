@@ -1,6 +1,6 @@
 // Spanish copy of Finanzas of Logística (L11, ola L): the panel, the costs, the
-// budget, the profitability of each trip and the reports. Only the principal
-// reads it (L-D2).
+// budget, the profitability of each trip and the reports. The principal reads
+// it, and the employees he gives finance.view (M1b).
 import type {
   FinanceAgingBucket,
   FinanceBudgetKind,
@@ -34,7 +34,7 @@ export const financeAgingLabels: Record<FinanceAgingBucket, string> = {
 
 export const logisticsFinanceCopy = {
   title: 'Finanzas',
-  description: 'Ingresos, costos, presupuesto y rentabilidad. Solo tú ves esta pestaña.',
+  description: 'Ingresos, costos, presupuesto y rentabilidad.',
   views: {
     label: 'Vistas de Finanzas',
     panel: 'Panel',
@@ -42,7 +42,8 @@ export const logisticsFinanceCopy = {
     budget: 'Presupuesto',
     profitability: 'Rentabilidad',
     reports: 'Reportes',
-    payments: 'Pagos',
+    payments: 'Por autorizar',
+    movements: 'Cobros y pagos',
   },
   filters: {
     label: 'Filtros',
@@ -240,6 +241,47 @@ export const logisticsFinanceCopy = {
     },
     totals: 'Total',
   },
+  /** Cobros y pagos (M1b): what clients paid and what carriers were paid. */
+  movements: {
+    recordTitle: 'Por registrar',
+    recordDescription:
+      'Lo que falta por cobrar a los clientes y por pagar a los transportistas. El pago al transportista aparece cuando el cliente ya pagó completo o cuando su pago rápido está autorizado.',
+    recordCount: (n: number) => (n === 1 ? '1 pendiente' : `${n} pendientes`),
+    recordEmpty: 'No hay nada por cobrar ni por pagar.',
+    search: 'Buscar por empresa, ciudad o viaje',
+    searchSubmit: 'Buscar',
+    searchClear: 'Quitar búsqueda',
+    searchEmpty: 'Nada pendiente coincide con tu búsqueda.',
+    kinds: { client_to_fulmis: 'Cobro', fulmis_to_carrier: 'Pago' },
+    openForm: { client_to_fulmis: 'Registrar cobro', fulmis_to_carrier: 'Registrar pago' },
+    owed: { client_to_fulmis: 'Debe el cliente', fulmis_to_carrier: 'Se le debe' },
+    fields: {
+      route: 'Ruta',
+      dueOn: 'Vence',
+      delivered: 'Entregado',
+      noDate: 'Sin fecha',
+      notDelivered: 'Sin entregar',
+    },
+    amountHint: (owed: string) => `Faltan ${owed}. Puedes registrar una parte.`,
+    saved: 'Listo: quedó registrado. Lo ves abajo, en "Registrados".',
+    listTitle: 'Registrados',
+    listEmpty: 'Todavía no hay cobros ni pagos registrados.',
+    columns: {
+      date: 'Fecha',
+      kind: 'Tipo',
+      counterparty: 'Empresa',
+      route: 'Ruta',
+      reference: 'Clave SPEI',
+      recordedBy: 'Lo registró',
+      amount: 'Monto',
+    },
+    unknownPerson: 'Cuenta eliminada',
+    previous: 'Anteriores',
+    next: 'Siguientes',
+    page: (page: number, pages: number) => `Página ${page} de ${pages}`,
+    readOnly: 'Puedes ver lo registrado. Para registrar cobros y pagos te falta el permiso.',
+    notAllowed: 'No tienes permiso para registrar cobros y pagos.',
+  },
   reports: {
     title: 'Reportes',
     description:
@@ -298,7 +340,7 @@ export const logisticsFinanceCopy = {
     amountsNote: 'Montos en pesos mexicanos.',
   },
   errors: {
-    notAllowed: 'Solo el responsable de Logística puede usar Finanzas.',
+    notAllowed: 'No tienes permiso para hacer este cambio en Finanzas.',
     notFound: 'No encontramos ese registro. Puede que ya no exista.',
     future: 'Un gasto no puede tener una fecha futura.',
     invalid: 'Revisa los datos: falta algo o no es válido.',

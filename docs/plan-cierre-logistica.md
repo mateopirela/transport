@@ -1,6 +1,6 @@
 # Plan de cierre de Logística (ola M)
 
-La ola L ([plan-logistica.md](plan-logistica.md)) dejó en producción las siete pestañas que JP pidió el 2026-12-18. Al comparar su lista con lo que quedó en `main` (commit `4dd89e96`, L14), cuatro cosas no salieron como las pidió. Esta ola las cierra. Las decisiones están en [decisiones.md](decisiones.md), "Enmiendas del 2026-12-21" (M-D1 a M-D3), y eran propuestas. JP confirmó M-D2 y M-D3 el 2026-12-21; falta M-D1.
+La ola L ([plan-logistica.md](plan-logistica.md)) dejó en producción las siete pestañas que JP pidió el 2026-12-18. Al comparar su lista con lo que quedó en `main` (commit `4dd89e96`, L14), cuatro cosas no salieron como las pidió. Esta ola las cierra. Las decisiones están en [decisiones.md](decisiones.md), "Enmiendas del 2026-12-21" (M-D1 a M-D3), y eran propuestas. JP confirmó M-D2 y M-D3 el 2026-12-21, y M-D1 el 2026-12-22.
 
 Qué no entra: publicar la app móvil con los cambios de L4 y L9, redesplegar los jobs de Blaxel con el arreglo de P8, las pruebas e2e inestables de `main` (`return-trip` y `road-intelligence`), términos y condiciones, los comentarios de JP sobre los perfiles Cliente, Coordinador y Operador, y una app móvil de Logística.
 
@@ -15,7 +15,7 @@ La de [plan-v1.md](plan-v1.md) §0.3 y la de [plan-logistica.md](plan-logistica.
 ### 0.2 Reglas propias de la ola
 
 1. Los permisos siguen el modelo aditivo de L1: el principal pasa por `is_logistics()` y el empleado por `has_logistics_permission(perm)`. Ningún bloque relaja una RLS o una RPC existente.
-2. Finanzas y la autorización de pagos no se delegan (L-D2). Ningún bloque le da a un empleado una función de pagos.
+2. Finanzas se delega solo con las claves `finance.*`, que da el principal y nadie trae por defecto (L-D2 y M-D1, cambiadas por JP el 2026-12-22). Cada función de Finanzas pregunta por la suya en Postgres. Autorizar un pago rápido tiene su propia clave. Administrar el equipo y aprobar un margen por debajo del mínimo siguen sin delegarse.
 3. Las migraciones van después de `20261231001000` y se mergean en orden de fecha. pgTAP desde la 110.
 4. M3 y M4 esperaban a que JP confirmara M-D3 y M-D2. Lo hizo el 2026-12-21, así que ya pueden empezar.
 
@@ -23,11 +23,12 @@ La de [plan-v1.md](plan-v1.md) §0.3 y la de [plan-logistica.md](plan-logistica.
 
 M0, luego M1 y M2 en paralelo, luego M3 y M4 (confirmados por JP el 2026-12-21), y M5 al final.
 
-M1 y M2 empiezan sin esperar a JP, y eso es una excepción a [plan-logistica.md](plan-logistica.md) §0.4. Dependen de L-D2, L-D1 y L-D4, que siguen como propuestas pero ya están construidas y en producción desde la ola L. Ninguno de los dos agrega una política: M1 pone una pantalla sobre funciones de L10 que ya solo le contestan al principal, y M2 pagina datos que el Directorio y la cola ya muestran a las mismas personas. Si JP cambia una de esas tres decisiones, M1 o M2 se revierte junto con el bloque de la ola L al que pertenece. Lo único de M1 que sí es nuevo, registrar cobros y pagos, queda fuera hasta que confirme M-D1.
+M1 y M2 empiezan sin esperar a JP, y eso es una excepción a [plan-logistica.md](plan-logistica.md) §0.4. Dependen de L-D2, L-D1 y L-D4, que siguen como propuestas pero ya están construidas y en producción desde la ola L. Ninguno de los dos agrega una política: M1 pone una pantalla sobre funciones de L10 que ya solo le contestan al principal, y M2 pagina datos que el Directorio y la cola ya muestran a las mismas personas. Si JP cambia una de esas tres decisiones, M1 o M2 se revierte junto con el bloque de la ola L al que pertenece. Lo único de M1 que sí es nuevo, registrar cobros y pagos, quedó fuera hasta que JP confirmó M-D1 el 2026-12-22, y va en M1b.
 
 | Bloque | Decisiones de las que depende |
 |---|---|
-| M1 | L-D2; M-D1 solo para registrar pagos |
+| M1 | L-D2 |
+| M1b | M-D1 (confirmada) |
 | M2 | L-D1, L-D4 |
 | M3 | M-D3 (confirmada) |
 | M4 | M-D2 (confirmada) |
@@ -60,9 +61,16 @@ Este documento, M-D1 a M-D3 en `decisiones.md` y el enlace en `plan-v1.md`. Solo
 
 - Alcance: vista `pagos` en `/logistica/finanzas` (se agrega a `FINANCE_VIEWS` en `apps/web/src/lib/logistics/finance-url.ts`). Lista de solicitudes de pronto pago y de pagos autorizados por enviar, con transportista, monto, comisión, fechas y el bloqueo del CFDI (`carrier_invoice_blocker`). Exposición contra el límite. Aprobar, con confirmación si pasa el límite, y rechazar con motivo obligatorio. Mosaico "Pagos por autorizar" en Inicio, solo para el principal. Aviso `quick_pay_requested` también al principal, sin permiso delegable.
 - Reutiliza `packages/shared/src/freight/quick-pay.ts` y el patrón de `apps/web/src/lib/freight/quick-pay-actions.ts`.
-- Fuera de alcance: registrar cobros y pagos hechos desde Logística. Si JP confirma M-D1, va en un bloque aparte con `logistics_record_freight_payment`, que llama a la misma regla que `admin_record_freight_payment`.
+- Fuera de alcance: registrar cobros y pagos hechos desde Logística (M1b).
 - Pruebas: pgTAP (un empleado con todas las claves no recibe el aviso ni llama las RPC de pagos), Vitest de la lógica pura y e2e de aprobar y rechazar.
 - Revertir: quitar `pagos` de `FINANCE_VIEWS` y la ruta del aviso.
+
+#### M1b 🔒 · Registrar cobros y pagos, y Finanzas para empleados
+
+- Alcance: vista "Cobros y pagos" (`vista=cobros`) en Finanzas, con lo que falta por cobrar y por pagar, el formulario de cada SPEI y la lista de lo registrado con quién lo registró. RPC `logistics_record_freight_payment`, con la misma regla que la del admin (`freight_record_payment`). Cuatro claves nuevas: `finance.view`, `finance.record`, `finance.expenses` y `finance.authorize`. En Equipo, un interruptor por pestaña con sus permisos debajo. El aviso de pago vencido llega a quien ve Finanzas y el de pago rápido solicitado a quien los autoriza.
+- Fuera de alcance: corregir o borrar un pago ya registrado (hoy tampoco lo hace el admin), y cancelar un viaje en tránsito (L-D3).
+- Pruebas: pgTAP 138 (cada clave por separado y un empleado con todas las demás), Vitest de los interruptores y del formulario, y `e2e/tests/logistics-finance-access.spec.ts`.
+- Revertir: una migración que devuelva a las funciones de L10 la comprobación de solo principal y admin, borre las funciones nuevas y las claves `finance.*` de los empleados.
 
 #### M2 · Directorio y cola sin topes
 

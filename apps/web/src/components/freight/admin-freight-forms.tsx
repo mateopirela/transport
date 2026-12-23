@@ -25,6 +25,7 @@ import {
   setCompanyTermsAction,
 } from '@/lib/freight/actions';
 import type { FormState } from '@/lib/forms';
+import { submitWithoutReset } from '@/lib/submit-without-reset';
 
 const c = freightCopy.admin;
 const k = adminPanelCopy.confirm;
@@ -43,41 +44,79 @@ function StateNotice({ state }: { state: FormState }) {
 export function RecordPaymentForm({
   tripId,
   directions,
+  record = recordFreightPaymentAction,
+  label = c.recordPayment,
+  amountHint,
+  minDate,
 }: {
   tripId: string;
   directions: readonly FreightPaymentDirection[];
+  /** Who records: the admin, or Logística from Finanzas (M1b). Each one is its own function in Postgres. */
+  record?: (prev: FormState, formData: FormData) => Promise<FormState>;
+  label?: string;
+  amountHint?: string;
+  /** The day the trip was created: no payment is older. */
+  minDate?: string;
 }) {
   const id = useId();
-  const [state, action, pending] = useActionState(recordFreightPaymentAction, {});
+  const [state, action, pending] = useActionState<FormState, FormData>(record, {});
+  const only = directions.length === 1 ? directions[0] : undefined;
   const today = toMexicoCityDate(new Date().toISOString());
   return (
-    <Disclosure summary={c.recordPayment} look="inline" tone="accent" open={Boolean(state.error)}>
-      <form action={action} className="mt-2 space-y-3" noValidate>
+    <Disclosure summary={label} look="inline" tone="accent" open={Boolean(state.error)}>
+      <form
+        action={action}
+        onSubmit={submitWithoutReset(action)}
+        className="mt-2 space-y-3"
+        noValidate
+      >
         <input type="hidden" name="tripId" value={tripId} />
         <div className="grid gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5 sm:col-span-2">
-            <Label htmlFor={`${id}-direction`} className="block">
-              {c.direction}
-            </Label>
-            <Select id={`${id}-direction`} name="direction" defaultValue={directions[0]}>
-              {directions.map((direction) => (
-                <option key={direction} value={direction}>
-                  {freightPaymentDirectionLabels[direction]}
-                </option>
-              ))}
-            </Select>
-          </div>
+          {only !== undefined && record !== recordFreightPaymentAction ? (
+            <input type="hidden" name="direction" value={only} />
+          ) : (
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor={`${id}-direction`} className="block">
+                {c.direction}
+              </Label>
+              <Select id={`${id}-direction`} name="direction" defaultValue={directions[0]}>
+                {directions.map((direction) => (
+                  <option key={direction} value={direction}>
+                    {freightPaymentDirectionLabels[direction]}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          )}
           <div className="space-y-1.5">
             <Label htmlFor={`${id}-amount`} className="block">
               {c.paymentAmount}
             </Label>
-            <Input id={`${id}-amount`} name="amount" inputMode="decimal" autoComplete="off" />
+            <Input
+              id={`${id}-amount`}
+              name="amount"
+              inputMode="decimal"
+              autoComplete="off"
+              aria-describedby={amountHint ? `${id}-amount-help` : undefined}
+            />
+            {amountHint && (
+              <p id={`${id}-amount-help`} className="text-footnote text-text-dim">
+                {amountHint}
+              </p>
+            )}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor={`${id}-date`} className="block">
               {c.paidOn}
             </Label>
-            <Input id={`${id}-date`} name="paidOn" type="date" defaultValue={today} max={today} />
+            <Input
+              id={`${id}-date`}
+              name="paidOn"
+              type="date"
+              defaultValue={today}
+              min={minDate}
+              max={today}
+            />
           </div>
           <div className="space-y-1.5 sm:col-span-2">
             <Label htmlFor={`${id}-reference`} className="block">

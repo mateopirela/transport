@@ -6,7 +6,6 @@ import {
 } from '@transport/shared';
 import { Download } from 'lucide-react';
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
 
 import { FinanceFilters, FinanceViewBar } from '@/components/logistics/finance-filters';
 import {
@@ -16,9 +15,11 @@ import {
   ProfitabilityView,
   ReportsView,
 } from '@/components/logistics/finance-views';
+import { MovementsView } from '@/components/logistics/movements-view';
 import { PaymentsView } from '@/components/logistics/payments-view';
 import { buttonVariants } from '@/components/ui/button';
 import { PageHeader } from '@/components/ui/page-header';
+import { financeAccess } from '@/lib/logistics/access';
 import { logisticsContext } from '@/lib/logistics/context';
 import { fetchTripMargins } from '@/lib/logistics/finance';
 import {
@@ -27,6 +28,7 @@ import {
   firstParam,
   validYearParam,
 } from '@/lib/logistics/finance-url';
+import { parsePage } from '@/lib/pagination';
 import { paths } from '@/lib/routing';
 
 const c = logisticsFinanceCopy;
@@ -34,18 +36,19 @@ const c = logisticsFinanceCopy;
 export const metadata: Metadata = { title: c.title };
 
 /**
- * Finanzas (L11, L-D2): the principal's alone. A panel, the payments to authorize (M1), the costs, the budget,
- * the profit of each trip and the reports, with a filter by year, month,
- * client and type of expense, and the Excel file of what it shows. Every
- * figure is a function or a table of L10 that answers only the principal; the
- * access check here only decides what to draw.
+ * Finanzas (L11, M1b): the principal's, and of the employees he gives
+ * `finance.view`. A panel, the collections and payments (M1b), the payments to
+ * authorize (M1), the costs, the budget, the profit of each trip and the
+ * reports, with a filter by year, month, client and type of expense, and the
+ * Excel file of what it shows. Recording, writing costs and authorizing have
+ * their own keys. Postgres asks for each one; the checks here only decide what
+ * to draw.
  */
 export default async function LogisticsFinancePage({
   searchParams,
 }: PageProps<'/logistica/finanzas'>) {
   const { supabase, access } = await logisticsContext(paths.logisticsFinance, ['finance']);
-  // Not delegable (§1.1): an employee never opens it, whatever key they hold.
-  if (!access.principal) notFound();
+  const can = financeAccess(access);
 
   const query = await searchParams;
   const today = financeToday();
@@ -71,7 +74,9 @@ export default async function LogisticsFinancePage({
   if (client && needsTrips) exportQuery.set('cliente', client);
   if (kind && view === 'expenses') exportQuery.set('tipo', kind);
   // One primary per screen: the cost and budget views have their own (Guardar).
-  const hasForm = view === 'expenses' || view === 'budget';
+  const hasForm = can.expenses && (view === 'expenses' || view === 'budget');
+  // Collections, payments and authorizations have no period: no filters and no file.
+  const hasPeriod = view !== 'payments' && view !== 'movements';
   const context = {
     anio: String(period.year),
     mes: period.month === null ? 'todo' : String(period.month),
@@ -84,8 +89,7 @@ export default async function LogisticsFinancePage({
         title={c.title}
         description={c.description}
         action={
-          // The payments to authorize have no period to export; their buttons are the screen's primaries.
-          view === 'payments' ? undefined : (
+          !hasPeriod ? undefined : (
             <a
               href={`${paths.logisticsFinance}/exportar?${exportQuery.toString()}`}
               download
@@ -106,7 +110,7 @@ export default async function LogisticsFinancePage({
           client: needsTrips ? client : undefined,
         }}
       />
-      {view !== 'payments' && (
+      {hasPeriod && (
         <FinanceFilters
           view={view}
           period={period}
@@ -118,7 +122,17 @@ export default async function LogisticsFinancePage({
           kind={kind}
         />
       )}
-      {view === 'payments' && <PaymentsView supabase={supabase} />}
+      {view === 'movements' && (
+        <MovementsView
+          supabase={supabase}
+          canRecord={can.record}
+          search={firstParam(query.buscar)?.trim().slice(0, 100)}
+          page={parsePage(query.pagina)}
+          recordedPage={parsePage(query.hoja)}
+          saved={firstParam(query.registrado) === '1'}
+        />
+      )}
+      {view === 'payments' && <PaymentsView supabase={supabase} canAuthorize={can.authorize} />}
       {view === 'panel' && <PanelView supabase={supabase} period={period} />}
       {view === 'expenses' && (
         <ExpensesView
@@ -129,9 +143,12 @@ export default async function LogisticsFinancePage({
           context={context}
           editExpense={firstParam(query.gasto)}
           editFixedCost={firstParam(query.costo)}
+          canEdit={can.expenses}
         />
       )}
-      {view === 'budget' && <BudgetView supabase={supabase} period={period} today={today} />}
+      {view === 'budget' && (
+        <BudgetView supabase={supabase} period={period} today={today} canEdit={can.expenses} />
+      )}
       {view === 'profitability' && <ProfitabilityView trips={trips} />}
       {view === 'reports' && <ReportsView supabase={supabase} period={period} trips={trips} />}
     </>

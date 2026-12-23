@@ -1,5 +1,4 @@
 import { financeToday, logisticsFinanceCopy, resolveFinancePeriod } from '@transport/shared';
-import { notFound } from 'next/navigation';
 import type { NextRequest } from 'next/server';
 
 import { financeSheets } from '@/lib/logistics/finance-export';
@@ -10,15 +9,14 @@ import { buildXlsx, XLSX_MIME } from '@/lib/logistics/xlsx';
 import { paths } from '@/lib/routing';
 
 /**
- * The Excel file of Finanzas for a period (L11): the principal's alone. The
- * access check is the screen's; the figures come from the functions of L10,
- * which answer only the principal (and the admin), so a request that gets
+ * The Excel file of Finanzas for a period (L11): for who sees Finanzas
+ * (M1b: the principal, or `finance.view`). The access check is the screen's; the
+ * figures come from functions that ask for the same, so a request that gets
  * past this route by mistake still reads nothing. Private financial data:
  * never cached.
  */
 export async function GET(request: NextRequest) {
-  const { supabase, access } = await logisticsContext(paths.logisticsFinance, ['finance']);
-  if (!access.principal) notFound();
+  const { supabase } = await logisticsContext(paths.logisticsFinance, ['finance']);
   const params = request.nextUrl.searchParams;
   const today = financeToday();
   const period = resolveFinancePeriod(

@@ -17,6 +17,7 @@ import { Pill } from '@/components/ui/pill';
 import { PageSection } from '@/components/page-section';
 import { canReadLoads } from '@/lib/logistics/access';
 import { logisticsContext } from '@/lib/logistics/context';
+import { getLoadReach } from '@/lib/brokered/queries';
 import { getLoadMarginApprovals } from '@/lib/logistics/margin';
 import {
   getLogisticsLoad,
@@ -51,12 +52,13 @@ export default async function LogisticsLoadPage({ params }: PageProps<'/logistic
   if (!canReadLoads(access)) notFound();
   const row = await getLogisticsLoad(supabase, id);
   if (!row) notFound();
-  const [details, assignees, assigned, canAssign, approvals] = await Promise.all([
+  const [details, assignees, assigned, canAssign, approvals, reach] = await Promise.all([
     getLogisticsLoadDetails(supabase, id),
     listAssignees(supabase),
     responsibleByLoad(supabase, [id]),
     canAssignResponsible(supabase),
     getLoadMarginApprovals(supabase, id),
+    getLoadReach(supabase, id),
   ]);
   if (!details) notFound();
   // N7: the stars of the carriers that made an offer, and which of them get no new loads.
@@ -88,6 +90,7 @@ export default async function LogisticsLoadPage({ params }: PageProps<'/logistic
       <BrokeredLoadDetail
         row={row}
         details={details}
+        reach={reach}
         back={{ href: paths.logisticsLoads, label: waveWWebCopy.logistics.back }}
         eyebrow={c.area}
         readOnly={!access.principal}

@@ -125,8 +125,8 @@ select is(public.logistics_notice_perm('offer_received'), 'loads.view', 'an offe
 select is(public.logistics_notice_perm('incident_reported'), 'trips.view', 'an incident opens with trips.view');
 select is(public.logistics_notice_perm('verification_pending'), 'directory.verify', 'a review opens with directory.verify');
 select is(public.logistics_notice_perm('margin_approval_decided'), '', 'the decision on their own request reaches any active employee');
-select is(public.logistics_notice_perm('freight_overdue'), null, 'an overdue payment is never an employee''s');
-select is(public.logistics_notice_perm('margin_approval_requested'), null, 'nor is a margin approval to decide');
+select is(public.logistics_notice_perm('freight_overdue'), 'finance.view', 'an overdue payment opens with finance.view (M1b)');
+select is(public.logistics_notice_perm('margin_approval_requested'), null, 'a margin approval to decide is never an employee''s');
 select is(public.logistics_notice_perm('load_match'), null, 'nor a notice of another area');
 
 -- ---------------------------------------------------------------------------

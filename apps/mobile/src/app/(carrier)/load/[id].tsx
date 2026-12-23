@@ -5,6 +5,7 @@ import {
   carrierLoadsCopy,
   formatDateTime,
   loadAxleCount,
+  loadMatchingCopy,
   loadUnitFacts,
   roadsCopy,
   specialRequirementLabels,
@@ -13,7 +14,7 @@ import {
   type DwellEstimate,
   type RoadContext,
 } from '@transport/shared';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -25,6 +26,7 @@ import { RoutePreview } from '../../../components/route-preview';
 import { ShareWithTeamButton } from '../../../components/share-button';
 import { SuggestedRoute } from '../../../components/suggested-route';
 import {
+  Button,
   Group,
   LoadError,
   Money,
@@ -40,10 +42,12 @@ import {
   hiddenLoadConversationId,
   listCarrierUnits,
   loadWithNegotiation,
+  missingLoadData,
   watchLoadOffers,
   type CarrierUnit,
   type EmptyLeg,
   type LoadNegotiation,
+  type MissingLoadData,
 } from '../../../lib/loads-api';
 import { loadPickupDwell } from '../../../lib/dwell-api';
 import { loadRoadContext, loadRoadOfTrip, type LoadTripRoad } from '../../../lib/roads-api';
@@ -71,16 +75,26 @@ export default function LoadDetail() {
       ]);
       // Compatible units nearest first; the unit it was recommended for leads.
       const l = negotiation?.load;
-      const [legs, pickupDwell, hiddenChatId] = await Promise.all([
+      const [legs, pickupDwell, hiddenChatId, incomplete] = await Promise.all([
         negotiation ? emptyLegs(client, id, units) : Promise.resolve([]),
         // H5: the typical waiting and loading time at its pickup, at that hour.
         l ? loadPickupDwell(client, l) : Promise.resolve(null),
         // A load won by another carrier: its negotiation's chat stays (the
         // notification of a message opens here).
         negotiation ? Promise.resolve(null) : hiddenLoadConversationId(client, companyId, id),
+        missingLoadData(client, l ? [l.id] : []),
       ]);
       legs.sort((a, b) => Number(b.vehicleId === vehicleId) - Number(a.vehicleId === vehicleId));
-      return { negotiation, units, legs, roads, tripRoad, pickupDwell, hiddenChatId };
+      return {
+        negotiation,
+        units,
+        legs,
+        roads,
+        tripRoad,
+        pickupDwell,
+        hiddenChatId,
+        missing: incomplete.get(id) ?? null,
+      };
     },
     [id, vehicleId],
   );
@@ -126,10 +140,41 @@ export default function LoadDetail() {
         roads={state.data.roads}
         tripRoad={state.data.tripRoad}
         pickupDwell={state.data.pickupDwell}
+        missing={state.data.missing}
         offerSource={vehicleId ? 'recommendation' : 'search'}
         reload={reload}
       />
     </>
+  );
+}
+
+/**
+ * N3: the carrier sees the load although its unit lacks data the load asks
+ * for: what is missing, and the way to complete it.
+ */
+function MissingUnitData({ data }: { data: MissingLoadData }) {
+  const { type } = useTheme();
+  const router = useRouter();
+  const c = loadMatchingCopy.carrier;
+  const trailer = data.missing.includes('trailer');
+  // `/vehicle/new` registers a unit.
+  const target = trailer ? 'new' : data.vehicleId;
+  return (
+    <Notice tone="attention" title={c.title}>
+      <Text style={type.subhead}>{c.body(data.missing)}</Text>
+      {target ? (
+        <View style={styles.noticeAction}>
+          <Button
+            label={trailer ? c.addTrailer : c.complete}
+            variant="plain"
+            size="small"
+            onPress={() => router.push({ pathname: '/vehicle/[id]', params: { id: target } })}
+          />
+        </View>
+      ) : (
+        <Text style={type.subhead}>{c.otherUnit}</Text>
+      )}
+    </Notice>
   );
 }
 
@@ -141,6 +186,7 @@ function LoadBody({
   roads,
   tripRoad,
   pickupDwell,
+  missing,
   offerSource,
   reload,
 }: {
@@ -151,6 +197,7 @@ function LoadBody({
   roads: RoadContext;
   tripRoad: LoadTripRoad;
   pickupDwell: DwellEstimate | null;
+  missing: MissingLoadData | null;
   offerSource: 'recommendation' | 'search';
   reload: () => Promise<void>;
 }) {
@@ -197,6 +244,8 @@ function LoadBody({
           <Money cents={l.proposed_price_cents} size="numeral" label={copy.proposedPrice} />
           {l.brokered ? <Pill label={brokeredCopy.badge} tone="inactive" /> : null}
         </View>
+
+        {missing ? <MissingUnitData data={missing} /> : null}
 
         {section}
 
@@ -284,5 +333,6 @@ function LoadBody({
 
 const styles = StyleSheet.create({
   head: { gap: spacing.xs },
+  noticeAction: { alignItems: 'flex-start' },
   price: { gap: spacing.sm, alignItems: 'flex-start' },
 });

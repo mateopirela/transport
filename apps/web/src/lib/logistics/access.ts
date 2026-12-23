@@ -1,6 +1,7 @@
 import 'server-only';
 
 import {
+  canInLogisticsFinance,
   canOpenLogisticsTab,
   logisticsNavTabs,
   normalizeLogisticsPermissions,
@@ -18,7 +19,7 @@ import { BUILT_LOGISTICS_TABS, LOGISTICS_TAB_PATHS } from './tabs';
 
 /** What the signed-in account of Logística may open (L1, L2). */
 export interface LogisticsAccess {
-  /** The principal (JP, role `logistics`): everything, and Finanzas and Equipo alone. */
+  /** The principal (JP, role `logistics`): everything, and Equipo alone. */
   principal: boolean;
   /** An employee whose row is active; false for a deactivated one. */
   active: boolean;
@@ -122,4 +123,19 @@ export function canInviteToDirectory(
   access: Pick<LogisticsAccess, 'principal' | 'permissions'>,
 ): boolean {
   return access.principal || access.permissions.includes('directory.invite');
+}
+
+/** What the account may do in Finanzas (M1b); Postgres asks the same in every function. */
+export function financeAccess(access: Pick<LogisticsAccess, 'principal' | 'permissions'>): {
+  view: boolean;
+  record: boolean;
+  expenses: boolean;
+  authorize: boolean;
+} {
+  return {
+    view: canInLogisticsFinance(access, 'finance.view'),
+    record: canInLogisticsFinance(access, 'finance.record'),
+    expenses: canInLogisticsFinance(access, 'finance.expenses'),
+    authorize: canInLogisticsFinance(access, 'finance.authorize'),
+  };
 }

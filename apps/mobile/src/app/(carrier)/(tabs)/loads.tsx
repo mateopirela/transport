@@ -2,9 +2,11 @@ import {
   carrierAppCopy,
   carrierLoadsCopy,
   carrierNegotiationState,
+  carrierWebCopy,
   cityPreset,
   CITY_PRESETS,
   formatMoney,
+  loadMatchingCopy,
   sortOffers,
   toOptions,
   UNIT_TYPES,
@@ -28,7 +30,7 @@ import {
   Skeleton,
   TextCell,
 } from '../../../components/ui';
-import { listNegotiations, searchLoads } from '../../../lib/loads-api';
+import { listNegotiations, missingLoadData, searchLoads } from '../../../lib/loads-api';
 import { useCarrierData, type CarrierContext } from '../../../lib/use-carrier';
 import { spacing } from '../../../theme';
 
@@ -71,12 +73,18 @@ export default function LoadsTab() {
   const destinationSheet = useRef<SheetHandle>(null);
   const unitTypeSheet = useRef<SheetHandle>(null);
   const search = useCallback(
-    ({ client }: CarrierContext) =>
-      searchLoads(client, {
+    async ({ client }: CarrierContext) => {
+      const loads = await searchLoads(client, {
         origin: filters.originId ? cityPreset(filters.originId) : undefined,
         destination: filters.destinationId ? cityPreset(filters.destinationId) : undefined,
         unitType: filters.unitType,
-      }),
+      });
+      const incomplete = await missingLoadData(
+        client,
+        loads.map((load) => load.id),
+      );
+      return { loads, incomplete };
+    },
     [filters],
   );
   const results = useCarrierData(search);
@@ -118,16 +126,24 @@ export default function LoadsTab() {
           <Skeleton />
         ) : results.state.status === 'error' ? (
           <LoadError onRetry={() => void results.reload()} />
-        ) : results.state.data.length === 0 ? (
+        ) : results.state.data.loads.length === 0 ? (
           <Group>
-            <TextCell tone="dim">{copy.empty}</TextCell>
+            <TextCell tone="dim">
+              {`${Object.values(filters).some(Boolean) ? copy.empty : carrierWebCopy.loads.emptyAll} ${loadMatchingCopy.carrier.onlyMatching}`}
+            </TextCell>
           </Group>
         ) : (
           <>
-            <GroupLabel>{copy.results(results.state.data.length)}</GroupLabel>
+            <GroupLabel>{copy.results(results.state.data.loads.length)}</GroupLabel>
             <Group>
-              {results.state.data.map((load) => (
-                <LoadCell key={load.id} load={load} />
+              {results.state.data.loads.map((load) => (
+                <LoadCell
+                  key={load.id}
+                  load={load}
+                  incomplete={
+                    results.state.status === 'ready' && results.state.data.incomplete.has(load.id)
+                  }
+                />
               ))}
             </Group>
           </>

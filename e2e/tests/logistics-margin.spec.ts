@@ -146,9 +146,14 @@ test('an offer under the minimum margin waits for the principal, who approves it
 
     await page.goto('/logistica/equipo');
     await page.getByRole('link', { name: employee.fullName }).first().click();
-    for (const perm of ['loads.view', 'offers.respond', 'notifications.view'] as const) {
-      await page.getByLabel(logisticsCopy.permissions[perm].label, { exact: true }).check();
+    for (const tab of ['loads', 'notifications'] as const) {
+      await page
+        .getByLabel(logisticsCopy.team.member.tabSwitch(logisticsCopy.tabs[tab]), { exact: true })
+        .check();
     }
+    await page
+      .getByLabel(logisticsCopy.permissions['offers.respond'].label, { exact: true })
+      .check();
     await page.getByRole('button', { name: logisticsCopy.team.member.permissionsSubmit }).click();
     await expect(page.getByText(logisticsCopy.team.member.permissionsSaved)).toBeVisible();
   });

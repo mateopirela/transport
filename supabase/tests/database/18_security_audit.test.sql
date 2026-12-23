@@ -225,6 +225,8 @@ select set_eq(
     'create_load', 'update_load', 'publish_load', 'cancel_load', 'make_offer', 'counter_offer',
     'reject_offer', 'withdraw_offer', 'accept_offer', 'admin_create_offer', 'admin_accept_offer',
     'load_negotiation_carriers', 'load_offer_vehicles', 'match_candidates',
+    -- N11 (142_offer_unit_rule): the caller's own units that it may offer on a load.
+    'carrier_offer_units',
     -- Trips (B06, B15, B21-B23).
     'assign_trip', 'record_trip_event', 'set_estimated_unload_end', 'record_trip_locations',
     'add_trip_evidence', 'confirm_delivery', 'cancel_trip', 'report_incident', 'resolve_incident',

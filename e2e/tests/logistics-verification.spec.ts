@@ -120,7 +120,11 @@ test('a document goes from the client to a correction, a new version and an appr
         .filter({ hasText: requirement })
         .filter({ hasText: verificationStatusLabels.approved }),
     ).toHaveCount(1);
-    const history = page.getByRole('region', { name: c.file.sectionHistory });
+    // Only this policy's: other specs decide on other documents of the company.
+    const history = page
+      .getByRole('region', { name: c.file.sectionHistory })
+      .getByRole('row')
+      .filter({ hasText: requirement });
     await expect(history.getByText(verificationStatusLabels.correction_requested)).toBeVisible();
     await expect(history.getByText(verificationStatusLabels.approved)).toBeVisible();
   });

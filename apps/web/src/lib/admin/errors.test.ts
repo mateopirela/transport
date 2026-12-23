@@ -15,6 +15,7 @@ describe('adminOpsErrorMessage', () => {
     ['55000', 'load is no longer open (status cancelled)', e.loadClosed],
     ['55000', 'the load changed since it was read', e.loadChanged],
     ['55000', 'pickup window already ended', e.pickupEnded],
+    ['55000', 'publishing to this carrier is stopped', e.publishingStopped],
     ['55000', 'offer is no longer pending (status accepted)', e.notPending],
     ['55000', 'incident is already resolved', e.incidentResolved],
     ['55000', 'vehicle is pending release', e.unitPendingRelease],

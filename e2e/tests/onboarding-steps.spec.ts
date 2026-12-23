@@ -134,8 +134,7 @@ test('a hombre-camión goes through documents, his truck and his own, and verifi
       .selectOption({ label: truckChoiceLabels.tractor });
     await page.getByLabel(fleetCopy.units.doubleTrailerLabel).selectOption('no');
     await page.getByLabel(fleetCopy.units.axlesLabel).selectOption('T3-S2');
-    await page.getByLabel(fleetCopy.units.cameraLabel).selectOption('no');
-    await page.getByLabel(fleetCopy.units.gpsLabel).selectOption('yes');
+    await page.getByLabel(fleetCopy.units.gpsLabel).check();
     await page.getByLabel(fleetCopy.units.plateLabel).fill(`RP${String(run).slice(-5)}`);
     await page.getByRole('button', { name: fleetCopy.units.save }).click();
     await expect(page).toHaveURL(/\/cuenta-en-revision\?paso=4$/u);

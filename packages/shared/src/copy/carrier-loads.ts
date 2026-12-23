@@ -89,6 +89,8 @@ export const carrierLoadsCopy = {
     amount: 'Tu precio (MXN)',
     conditions: 'Condiciones (opcional)',
     unit: 'Unidad que propones',
+    /** N11: some units of the fleet are left out of the list. */
+    unitsThatFit: 'No se muestran los que no cumplen con lo que pide la carga.',
     submit: 'Enviar oferta',
     sent: 'Oferta enviada.',
     accepted: 'Contrataste la carga. El viaje quedó creado.',
@@ -111,6 +113,8 @@ export const carrierLoadsCopy = {
     notPending: 'La oferta ya fue respondida. Actualizamos la negociación.',
     invalidAmount: 'Escribe un monto válido.',
     invalidUnit: 'La unidad ya no está disponible. Elige otra.',
+    /** N11: something recorded of the unit is not what the load asks for. */
+    unitMismatch: 'Esa unidad no cumple con lo que pide la carga. Elige otra.',
     bothApproved: 'El cliente ya no está aprobado; no se puede contratar.',
     otherBusinessUnit: 'Otra unidad de negocio de tu empresa ya negocia esta carga.',
     /** D19-E2: the offer takes its business unit from the truck; the screens never ask for one. */

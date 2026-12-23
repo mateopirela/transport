@@ -56,16 +56,39 @@ Orden: N0. Después N1, N4, N6, N7 y N8 en paralelo, coordinando las fechas de l
 
 ## 5. Falta que conteste JP
 
-1. Contestada el 2026-12-22 (L-D3): un viaje en tránsito no se cancela, se abre una incidencia.
-2. Contestada el 2026-12-22 (N-D7): las evaluaciones internas son por viaje, y el coordinador y el operador ven las suyas.
-3. Contestada el 2026-12-22 (N-D7): los clientes y Logística ven las estrellas del transportista. Quedan tres dudas en "Evaluaciones (N7)" de [decisiones.md](decisiones.md).
-4. M-D1: ¿registra él los cobros y pagos hechos desde Finanzas? Respondida el 2026-12-22: sí. Queda por preguntar si un empleado puede autorizar pagos rápidos.
-5. ¿"Cuenta con cámara" y "cuenta con GPS" es lo que declara el transportista, o Logística lo comprueba?
-6. Nueva carga (N2): las cuatro preguntas de "Nueva carga del cliente" en [decisiones.md](decisiones.md).
+La lista completa y sin repetir está en [preguntas-jp.md](preguntas-jp.md). JP contestó el 2026-12-22 que cámara y GPS los declara el transportista con dos casillas (N-D2-E1).
 
-## 6. Pasos para Mateo
+## 6. Estado final (2026-12-23)
 
-1. Apple Developer: confirmar si la cuenta ya está activa. Sin eso no hay build para el iPhone de JP.
-2. Generar las llaves VAPID para M4.
-3. Redesplegar los jobs de Blaxel.
-4. En enero: razón social y nombre de la app, y los términos revisados por el lado legal de JP.
+Todos los bloques están en `main`: N0 a N10, M1b, M3, M4 y este cierre (N11, que incluye M5).
+
+Dos cosas están publicadas y apagadas:
+
+- La comprobación de la Constancia con el SAT (M3), hasta que JP apruebe el aviso a las empresas.
+- Los avisos del navegador de Logística (M4), hasta que Mateo ponga las llaves VAPID.
+
+Qué cerró N11:
+
+- `e2e/tests/full-journey.spec.ts` recorre una carga desde que la crea un empleado del cliente hasta que Logística registra el pago al transportista.
+- Cámara y GPS con casillas, en la web y en la app.
+- Una empresa no oferta con una unidad que se sabe que no cumple (N-D34). El administrador de la plataforma respeta la pausa de Logística (N-D35).
+- La prueba 14 de `105_logistics_available_trucks.test.sql` ya no falla por la hora en que corre.
+
+Qué queda fuera, sin bloque asignado:
+
+- Cambiar una carga con transportista asignado (N-D33). Espera la pregunta 2 de JP.
+- Corregir un cobro o un pago mal registrado.
+- Que un empleado cambie su propio correo con verificación.
+- Limitar qué datos de sus compañeros puede leer una cuenta por la API (nombre y teléfono).
+- Revisar la unidad al asignarla: después de contratar se puede asignar otra que no cumple lo que pidió la carga.
+- El aviso de la Constancia en la app (la web sí lo muestra).
+- Compilar y publicar la app con los cambios de las olas L y N.
+
+## 7. Pasos para Mateo
+
+1. Llevarle a JP las preguntas de [preguntas-jp.md](preguntas-jp.md). Las dos primeras detienen trabajo.
+2. Generar las llaves VAPID para prender M4 ([release.md](release.md) §3.13).
+3. Cuando JP apruebe el aviso, prender M3 en modo "Solo comprobar" ([release.md](release.md) §3.10.1).
+4. Apple Developer: confirmar si la cuenta ya está activa. Sin eso no hay build para el iPhone de JP.
+5. Redesplegar los jobs de Blaxel.
+6. En enero: razón social y nombre de la app, y los términos revisados por el lado legal de JP.

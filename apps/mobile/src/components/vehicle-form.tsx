@@ -34,10 +34,11 @@ const LENGTH_OPTIONS = [
   ...BODY_LENGTHS_FT.map((feet) => ({ value: String(feet), label: copy.lengthOption(feet) })),
   { value: OTHER_LENGTH, label: copy.lengthOther },
 ];
-const YES_NO_OPTIONS = [
-  { value: 'yes', label: copy.yes },
-  { value: 'no', label: copy.no },
-];
+/** What the carrier declares of the unit: ticked or not. */
+const EQUIPMENT_OPTIONS = [
+  { value: 'hasCamera', label: copy.cameraLabel },
+  { value: 'hasGps', label: copy.gpsLabel },
+] as const;
 const TRAILER_OPTIONS = [
   { value: 'no', label: copy.single },
   { value: 'yes', label: copy.double },
@@ -257,23 +258,12 @@ export function useVehicleForm({
             />
           </>
         )}
-        <ChoiceCell
-          label={copy.cameraLabel}
-          options={YES_NO_OPTIONS}
-          value={form.hasCamera || undefined}
-          onChange={(value) => {
-            if (value) set('hasCamera', value);
-          }}
-          error={errors.hasCamera}
-        />
-        <ChoiceCell
-          label={copy.gpsLabel}
-          options={YES_NO_OPTIONS}
-          value={form.hasGps || undefined}
-          onChange={(value) => {
-            if (value) set('hasGps', value);
-          }}
-          error={errors.hasGps}
+        <MultiChoiceCell
+          label={copy.equipmentLabel}
+          options={EQUIPMENT_OPTIONS}
+          values={EQUIPMENT_OPTIONS.map((o) => o.value).filter((name) => form[name] === 'yes')}
+          onToggle={(name) => set(name, form[name] === 'yes' ? 'no' : 'yes')}
+          error={errors.hasCamera ?? errors.hasGps}
         />
         <MultiChoiceCell
           label={copy.featuresLabel}
@@ -285,6 +275,7 @@ export function useVehicleForm({
       </Group>
       {tractor ? <Footnote>{copy.tractorHint}</Footnote> : null}
       <Footnote>{copy.axlesHint}</Footnote>
+      <Footnote>{copy.equipmentHint}</Footnote>
       <GroupLabel>{copy.measures.title}</GroupLabel>
       <Group>
         {MEASURES.map(({ field, error, label, keyboard }) => (

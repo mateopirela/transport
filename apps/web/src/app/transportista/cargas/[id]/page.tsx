@@ -42,6 +42,7 @@ import {
   getLoadNegotiation,
   listCarrierUnits,
   missingLoadData,
+  offerUnitIds,
 } from '@/lib/carrier/loads';
 import { loadRoadContext } from '@/lib/carrier/roads';
 import { findCarrierTripRoute } from '@/lib/carrier/trips';
@@ -98,7 +99,7 @@ export default async function CarrierLoadPage({
   // proposed by default; an availability estimate just informs the distance.
   const defaultUnit = legs.find((leg) => leg.source === 'matching')?.vehicleId ?? null;
   const labels = new Map(carrierUnits.map((u) => [u.id, unitLabel(u)]));
-  const [chat, trip, roadContext, pickupDwell, incomplete] = await Promise.all([
+  const [chat, trip, roadContext, pickupDwell, incomplete, offerUnits] = await Promise.all([
     negotiation?.conversationId
       ? getChat(supabase, negotiation.conversationId, companyId)
       : Promise.resolve(null),
@@ -109,6 +110,7 @@ export default async function CarrierLoadPage({
     // H5: the typical waiting and loading time at its pickup, at that hour.
     loadPickupDwell(supabase, load),
     missingLoadData(supabase, [load.id]),
+    offerUnitIds(supabase, load.id),
   ]);
   // H4, X13: the suggested road, for the kind of unit the load asks for (its axles
   // pick the toll class), the same the map's road is drawn for.
@@ -161,6 +163,7 @@ export default async function CarrierLoadPage({
               id: u.id,
               label: unitLabel(u),
               businessUnitId: u.business_unit_id,
+              fits: offerUnits.has(u.id),
             }))}
             needsUnit={units.operable.length > 1}
             defaultVehicleId={defaultUnit}

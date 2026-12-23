@@ -113,11 +113,16 @@ Este documento, M-D1 a M-D3 en `decisiones.md` y el enlace en `plan-v1.md`. Solo
 - e2e de autorizar y rechazar un pago, de la segunda página del Directorio y, si M3 entró, de una constancia aprobada sola.
 - Filas nuevas en `supabase/seed-tests/security_matrix.test.sql`.
 - Actualizar [plan-logistica.md](plan-logistica.md) §3, [producto-v1.md](producto-v1.md), [seguridad.md](seguridad.md), [demo-local.md](demo-local.md) y una entrada en Novedades.
+- Hecho junto con N11. Autorizar y rechazar un pago ya se probaba en `e2e/tests/logistics-payments.spec.ts` (M1). Se agregaron la segunda página de documentos de una ficha (`logistics-directory.spec.ts`) y una constancia aprobada sola que Logística regresa (`csf-check.spec.ts`). Esa constancia viene en la seed: la aprobación en sí la prueba la suite 139, porque solo la hace el servidor.
 
 ---
 
-## 3. Pasos para Mateo
+## 3. Estado final (2026-12-23)
 
-1. Llevar M-D1 a JP (M-D2 y M-D3 ya están confirmadas), junto con L-D1 a L-D8 si siguen sin confirmar.
-2. Para M4: generar el par de llaves VAPID y ponerlo en los secretos de Supabase y en Vercel ([release.md](release.md) §3.13). No se crea ninguna cuenta.
-3. Para M3: revisar con JP el aviso a las empresas de que su constancia se comprueba contra el SAT.
+M0, M1, M1b, M2, M2b, M3, M4 y M5 están en `main`. M3 y M4 se publicaron apagados.
+
+## 4. Pasos para Mateo
+
+1. Generar el par de llaves VAPID y ponerlo en los secretos de Supabase y en Vercel ([release.md](release.md) §3.13). No se crea ninguna cuenta. Con eso se prende M4.
+2. Revisar con JP el aviso a las empresas de que su constancia se comprueba contra el SAT, y prender M3 ([release.md](release.md) §3.10.1).
+3. Las demás preguntas para JP están en [preguntas-jp.md](preguntas-jp.md).

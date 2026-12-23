@@ -206,6 +206,7 @@ const OFFER_ERRORS: readonly (readonly [RegExp, string])[] = [
     /^invalid offer: vehicle not found|^business unit not found/u,
     carrierLoadsCopy.errors.invalidUnit,
   ],
+  [/^vehicle does not match the load/u, carrierLoadsCopy.errors.unitMismatch],
   [
     /^another business unit of the company already negotiates this load/u,
     carrierLoadsCopy.errors.otherBusinessUnit,

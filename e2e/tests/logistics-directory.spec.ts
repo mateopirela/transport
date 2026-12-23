@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { logisticsDirectoryCopy } from '@transport/shared';
+import { adminCopy, DIRECTORY_FILE_PAGE_SIZE, logisticsDirectoryCopy } from '@transport/shared';
 
 import { signInAs, signInAsStaff } from '../support/actors';
 import { ids } from '../support/demo';
@@ -50,6 +50,20 @@ test('the principal filters the Directorio and opens a file', async ({ page }) =
     await expect(page.getByText(c.profile.kpis.billedCarrier)).toBeVisible();
     // No file of a document, no commission, no margin.
     await expect(page.getByText(/comisi[oó]n|margen/iu)).toHaveCount(0);
+  });
+
+  await test.step('a long file is read by pages, and an address past the end comes back (M2)', async () => {
+    const pager = adminCopy.pager;
+    const documents = page.locator('#documentos');
+    await page.goto(`/logistica/directorio/${ids.regiosCompany}`);
+    await expect(documents.getByRole('row')).toHaveCount(DIRECTORY_FILE_PAGE_SIZE + 1);
+    await documents.getByRole('link', { name: pager.next, exact: true }).click();
+    await expect(page).toHaveURL(/documentos=2/u);
+    await expect(documents.getByText(/^26–\d+ de \d+$/u)).toBeVisible();
+    await expect(documents.getByRole('link', { name: pager.next, exact: true })).toHaveCount(0);
+    await page.goto(`/logistica/directorio/${ids.regiosCompany}?documentos=99`);
+    await documents.getByRole('link', { name: pager.first }).click();
+    await expect(documents.getByText(/^1–25 de \d+$/u)).toBeVisible();
   });
 
   await test.step('a file that does not exist is not found', async () => {

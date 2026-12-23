@@ -9,7 +9,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(120);
+select plan(121);
 
 create schema tests;
 grant usage on schema tests to authenticated, anon;
@@ -393,7 +393,9 @@ select is(tests.open_link(10, 'a'), tests.cid(201)::text, 'its link still opens'
 select throws_ok($$ select tests.open_link(12, 'c') $$, '42501', null, 'the link of a load it no longer reaches does not');
 select lives_ok($$ select tests.run(10, format('select public.withdraw_offer(%L)', (select o.id from public.offers o
   where o.load_id = tests.cid(201) and o.carrier_company_id = tests.cid(10)))) $$, 'it withdraws its offer');
-select lives_ok($$ select tests.offer(10, 201, 110) $$, 'and offers again');
+-- N11: but not with the unit that no longer fits (142_offer_unit_rule).
+select throws_ok($$ select tests.offer(10, 201, 110) $$, '22023', 'vehicle does not match the load', 'it cannot offer the unit that stopped fitting');
+select lives_ok($$ select tests.run(10, format('select public.make_offer(%L, 1000000)', tests.cid(201))) $$, 'and offers again without naming it');
 -- Contracted directly, with a torton.
 select lives_ok($$ select tests.run(8, format('select public.admin_create_offer(%L, %L, 900000)', tests.cid(203), tests.cid(11))) $$,
   'the platform offers a load to a carrier it does not reach');

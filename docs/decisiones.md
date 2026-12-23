@@ -198,7 +198,7 @@ Salen de comparar las solicitudes de JP del 2026-12-18 con lo que la ola L dejó
 
 ## Respuestas de JP del 2026-12-21
 
-Salen de los mensajes de JP del 2026-12-21, de sus dos tablas de camiones y de sus tres peticiones del perfil Cliente en `/solicitudes`. Confirman M-D2 y M-D3, y L-D3 con una duda abierta (ver sus filas). Plan de construcción: [plan-ola-n.md](plan-ola-n.md) (bloques N1 a N11).
+Salen de los mensajes de JP del 2026-12-21, de sus dos tablas de camiones y de sus tres peticiones del perfil Cliente en `/solicitudes`. Confirman M-D2 y M-D3, y L-D3 con una duda abierta (ver sus filas). Plan de construcción: [plan-ola-n.md](plan-ola-n.md) (bloques N1 a N11). Lo que JP todavía no contesta está en [preguntas-jp.md](preguntas-jp.md).
 
 | # | Decisión o enmienda | Estado |
 |---|---|---|
@@ -208,7 +208,7 @@ Salen de los mensajes de JP del 2026-12-21, de sus dos tablas de camiones y de s
 | N-D4 | **El cliente solo trata con Logística.** Toda carga se envía a Logística con un solo botón. Se retira la publicación directa que D39-E1 dejaba como ajuste, y el cliente ya no negocia con transportistas | Confirmada (JP) |
 | N-D5 | **Estados que ve el cliente:** Borrador, Enviada a Logística, Esperando aprobación de cotización, Buscando transportista, Transportista asignado, En viaje, Entregada y Cancelada. Los estados internos no cambian | Confirmada (JP lo recomendó en la petición 0dc53609) |
 | N-D6 | **Avisos del cliente al mínimo.** Quedan cotización recibida o modificada, transportista asignado, cambios relevantes del viaje, retrasos e incidencias, entrega completada y documentos por corregir o renovar. Sin avisos de pagos vencidos ni del navegador. Del viaje se avisa solo la asignación, la salida, el fin de la descarga y la cancelación. Del chat, solo lo que escribe Logística sobre una incidencia. Se conservan la decisión sobre la cuenta y el seguro de la carga que falta, porque sin él la unidad no sale. La regla vive en `client_notice_allowed` (N6) y aplica a la bandeja y al correo; los mensajes de chat siguen sin ir por correo | Confirmada (JP). Falta que confirme el aviso del seguro y que el chat del transportista ya no le avise |
-| N-D7 | **Evaluaciones de 1 a 5 estrellas con comentario opcional, al terminar cada viaje.** El cliente evalúa al transportista como empresa: ven sus estrellas todos los clientes y Logística. El gerente evalúa al coordinador: las ven el gerente, que ve las de todos sus coordinadores, y ese coordinador. El coordinador evalúa al operador: las ven el gerente, el coordinador, que ve las de todos sus operadores, y cada operador solo las suyas. Logística ve la calificación general de cada transportista, y a los que salgan mal no se les publican más viajes | Confirmada (JP, 2026-12-22). N7. Lo que JP no precisó está en "Evaluaciones (N7)", abajo |
+| N-D7 | **Evaluaciones de 1 a 5 estrellas con comentario opcional, al terminar cada viaje.** El cliente evalúa al transportista como empresa: ven sus estrellas todos los clientes y Logística. El gerente evalúa al coordinador: las ven el gerente, que ve las de todos sus coordinadores, y ese coordinador. El coordinador evalúa al operador: las ven el gerente, el coordinador, que ve las de todos sus operadores, y cada operador solo las suyas. Logística ve la calificación general de cada transportista, y a los que salgan mal no se les publican más viajes | Confirmada (JP, 2026-12-22). N7. Lo que JP no precisó está en [preguntas-jp.md](preguntas-jp.md) |
 | N-D8 | **Equipo del cliente.** El administrador principal de la empresa invita empleados por enlace y decide sus permisos. La administración se puede transferir sin depender del correo anterior | Confirmada (JP) |
 
 ### Nueva carga del cliente (N2): propuestas, pendientes de confirmar con JP
@@ -225,12 +225,7 @@ JP pidió el formulario en la petición e0661df0. Donde su texto no decide, se t
 | N-D14 | **Logística confirma la cobertura antes de la salida.** Con la póliza cargada (D35-E1), la unidad no sale hasta que Logística la revisa y la confirma. Si la póliza cambia, hay que confirmarla de nuevo. Aplica a los viajes de cargas enviadas a Logística que se contraten desde N2; los que ya existían salen como antes. Se apaga con el mismo interruptor del catálogo que hace obligatoria la póliza |
 | N-D15 | **Permiso nuevo "Confirmar la cobertura del seguro" (`trips.coverage`).** Lo tiene el principal de Logística. A los empleados se les da en Equipo y ninguno lo recibe solo |
 
-Por confirmar con JP:
-
-1. ¿Las empresas que ofertan deben ver los requisitos escritos antes de contratar? Hoy no los ven.
-2. ¿El transportista debe ver el valor declarado o las casetas que estimó el cliente?
-3. ¿Logística debe desglosar las casetas en su cotización, o basta con su precio total?
-4. ¿Está bien que la unidad no salga mientras Logística no confirme la cobertura, también de noche y en fin de semana?
+Por confirmar con JP: preguntas 3 a 5 y 14 de [preguntas-jp.md](preguntas-jp.md).
 
 ### A qué transportistas les llega una carga (N3): propuestas, pendientes de confirmar con JP
 
@@ -246,12 +241,7 @@ JP pidió en la petición e0661df0 que la carga se ofrezca "únicamente a empres
 
 Una empresa aprobada que no ha registrado ninguna unidad no ve las cargas que piden una.
 
-Por confirmar con JP:
-
-1. ¿El tamaño y los ejes son mínimos, o la unidad tiene que ser exactamente la que pidió el cliente?
-2. ¿Una empresa sin unidades registradas debe ver las cargas? Hoy no ve las que piden una unidad.
-3. ¿Una unidad full puede recibir cargas de sencillo? Hoy no.
-4. ¿Una carga con un requisito especial, como el permiso de materiales peligrosos, debe esconderse a las empresas que no lo marcaron en ninguna unidad? Hoy la ven.
+Por confirmar con JP: preguntas 9 a 12 de [preguntas-jp.md](preguntas-jp.md).
 
 ### Evaluaciones (N7): propuestas, pendientes de confirmar con JP
 
@@ -263,11 +253,7 @@ Por confirmar con JP:
 | N-D24 | **Una evaluación por viaje, sin corrección.** La del cliente es una por empresa y viaje, y la envía quien tenga "Atender viajes". Se puede enviar desde que el viaje queda entregado. Un viaje cancelado no se evalúa |
 | N-D25 | **Viajes sin coordinador.** Cuenta como coordinador quien ofertó, asignó o registró un paso del viaje. Si todo lo hizo el gerente, cuentan los coordinadores de la unidad de negocio. Si no hay ninguno, o el que lo llevó ya salió de la empresa, el gerente evalúa al operador. Nadie se evalúa a sí mismo: el hombre-camión no tiene evaluaciones internas. Si coordinaron varios, el gerente elige a quién evalúa |
 
-Por confirmar con JP:
-
-1. ¿Quiere que la publicación se detenga sola? Si es así, ¿con qué promedio y desde cuántas evaluaciones?
-2. ¿Los demás clientes deben leer los comentarios, o basta con las estrellas?
-3. ¿El transportista debe ver su calificación, y saber cuando Logística detiene la publicación?
+Por confirmar con JP: preguntas 16 a 18 de [preguntas-jp.md](preguntas-jp.md).
 
 ### Permisos del equipo del cliente (N8): propuesta, pendiente de confirmar con JP
 
@@ -289,7 +275,7 @@ JP dio como ejemplo "publicar cargas, aceptar cotizaciones, revisar viajes, cons
 - **Cuentas que ya existían:** la primera de cada empresa queda como principal y las demás conservan todo lo que podían hacer, salvo administrar empleados, que no existía.
 - **Al desactivar** se cierran las sesiones y la base deja de responder a esa cuenta. Lo que hizo se queda en la empresa. Si se reactiva, vuelve sin permisos.
 
-Por confirmar con JP: si la lista le sirve, si está bien que quien ve las cargas vea también el precio cotizado, y si quiere que un empleado pueda administrar a otros con esos límites o que solo lo haga el principal.
+Por confirmar con JP: preguntas 19 a 21 de [preguntas-jp.md](preguntas-jp.md).
 
 ### Transferir la administración de una empresa cliente (N9): propuesta, pendiente de confirmar con JP
 
@@ -308,12 +294,7 @@ JP pidió (petición df1ca502, §7) que la empresa conserve su cuenta, documento
 - **Registro.** Quién lo hizo y cuándo queda en el historial del equipo y en `audit_log`. El motivo que escribe la plataforma lo ve la empresa en su historial.
 - **Después de una recuperación** los demás empleados conservan sus permisos. El nuevo administrador los revisa en Equipo.
 
-Por confirmar con JP:
-
-1. ¿Está bien que la recuperación la hagan solo él y el administrador de la plataforma, y no sus empleados?
-2. ¿Qué documento quiere exigir para comprobar la representación (acta, poder, carta del representante legal)? Hoy se marca una casilla y se escribe el motivo; no se guarda ningún archivo.
-3. ¿El administrador anterior debe quedar desactivado cuando recupera la plataforma, y como empleado cuando él mismo transfiere?
-4. ¿La empresa debe leer el motivo que escribe Logística?
+Por confirmar con JP: preguntas 22 a 25 de [preguntas-jp.md](preguntas-jp.md).
 
 ### Corregir una carga antes de contratar (N10): propuestas, pendientes de confirmar con JP
 
@@ -340,12 +321,15 @@ JP pidió (petición df1ca502, §8) "Permitir al cliente corregir una carga mien
 
 Las cargas que se publicaron directo antes de N4 se siguen editando como antes. Un cambio importante también cierra sus ofertas pendientes.
 
-Por confirmar con JP:
+Por confirmar con JP: preguntas 2, 6, 7 y 13 de [preguntas-jp.md](preguntas-jp.md).
 
-1. ¿Un cambio en los tiempos de carga y descarga, el valor declarado o los requisitos del seguro debe pedir otro precio? Hoy sí.
-2. ¿Un precio cotizado que el cliente todavía no acepta también debe dejar de valer? Hoy sí.
-3. ¿Quien ya había ofertado debe conservar la carga corregida aunque su unidad ya no cumpla? Hoy no.
-4. Después de asignar el transportista, ¿quién autoriza un cambio (Logística, el transportista o los dos) y qué pasa con el precio acordado?
+### Cierre de la ola N (N11)
+
+| # | Decisión | Estado |
+|---|---|---|
+| N-D2-E1 | **Cámara y GPS los declara el transportista.** Al registrar o editar una unidad marca dos casillas, "Cuenta con cámara" y "Cuenta con GPS". Logística no lo comprueba. Una unidad registrada antes sin ese dato sigue como "Sin registrar" hasta que el transportista guarde su formulario; al guardar, una casilla sin marcar cuenta como "no", y la pantalla lo avisa | Confirmada (JP, 2026-12-22) |
+| N-D34 | **No se oferta con una unidad que se sabe que no cumple.** Una empresa que ve la carga solo puede ofertar o contraofertar con una unidad cuyos datos registrados no contradigan lo que pide la carga. Lo que falta registrar sigue sin excluir (N-D16). El formulario lista solo las unidades que puede usar y el servidor aplica la misma regla. Aceptar una oferta que ya estaba hecha no la vuelve a revisar | Propuesta; completa N-D16 y N-D17 |
+| N-D35 | **La pausa también detiene al administrador de la plataforma.** No puede abrir una negociación nueva con un transportista al que Logística le detuvo la publicación. Las que ya estaban abiertas siguen (N-D22) | Propuesta; completa N-D22 |
 
 ## D16 · Documentos por perfil (lista de JP)
 

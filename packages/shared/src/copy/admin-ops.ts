@@ -126,6 +126,9 @@ export const adminOpsCopy = {
     /** N10: the client corrected it and it was published again since the screen was read. */
     loadChanged: 'La carga cambió desde que la abriste. Revísala antes de contratar.',
     pickupEnded: 'La ventana de recolección ya terminó.',
+    /** N11: Logística paused the carrier (N7) and it was not negotiating this load. */
+    publishingStopped:
+      'Logística detuvo la publicación de cargas a este transportista. Para negociar esta carga con él, primero hay que reanudarla en el Directorio de Logística.',
     /** G5: the offer's unit is pending release. */
     unitPendingRelease:
       'La unidad de esta oferta espera ser liberada (su viaje anterior se canceló en camino). Pide al transportista una oferta nueva.',

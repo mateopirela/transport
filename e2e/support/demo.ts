@@ -56,6 +56,8 @@ export const ids = {
   dryVan: '5eed0004-0000-4000-8000-000000000002',
   /** Refrigerated trailer RF53-01 of Transportes Regios (free, in Monterrey). */
   reefer: '5eed0004-0000-4000-8000-000000000003',
+  /** Torton TT-01 of Transportes Regios (free, in Monterrey). */
+  torton: '5eed0004-0000-4000-8000-000000000004',
   /** Operators of Transportes Regios with an account. */
   pedroOperator: '5eed0003-0000-4000-8000-000000000001',
   raulOperator: '5eed0003-0000-4000-8000-000000000002',

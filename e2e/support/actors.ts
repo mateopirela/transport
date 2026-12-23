@@ -101,10 +101,19 @@ export async function recommendationsFor(
   };
 }
 
-/** Carrier: first offer on a load (make_offer). Returns the offer id. */
+/**
+ * Carrier: first offer on a load (make_offer). Returns the offer id. A load the
+ * client corrected (N10) also asks for `publishedAt`, the version that was read.
+ */
 export async function makeOffer(
   carrier: Client,
-  input: { loadId: string; amountCents: number; vehicleId: string; conditions?: string },
+  input: {
+    loadId: string;
+    amountCents: number;
+    vehicleId: string;
+    conditions?: string;
+    publishedAt?: string;
+  },
 ): Promise<string> {
   return check(
     await carrier.rpc('make_offer', {
@@ -112,6 +121,7 @@ export async function makeOffer(
       p_amount_cents: input.amountCents,
       p_vehicle_id: input.vehicleId,
       ...(input.conditions ? { p_conditions: input.conditions } : {}),
+      ...(input.publishedAt ? { p_published_at: input.publishedAt } : {}),
     }),
   );
 }
@@ -245,6 +255,10 @@ export async function recordTripEvent(
     p_longitude: input.at.lng,
     p_client_event_id: randomUUID(),
     ...(input.receivedBy ? { p_received_by_name: input.receivedBy } : {}),
+    // The start of the unloading always comes with when it should end (B08).
+    ...(input.event === 'unloading_started'
+      ? { p_estimated_unload_end_at: new Date(Date.now() + 2 * 3_600_000).toISOString() }
+      : {}),
   });
   if (error) throw new Error(error.message);
 }

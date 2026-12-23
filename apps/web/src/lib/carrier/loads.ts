@@ -393,6 +393,16 @@ export async function searchLoads(
   return { rows: data, total: count ?? data.length };
 }
 
+/** The units the caller may name in an offer on this load (N11): none that is known not to match. */
+export async function offerUnitIds(
+  supabase: Supabase,
+  loadId: string,
+): Promise<ReadonlySet<string>> {
+  const { data, error } = await supabase.rpc('carrier_offer_units', { p_load_id: loadId });
+  if (error) throw new Error(`Offer units query failed: ${error.message}`);
+  return new Set(data);
+}
+
 /** What a carrier's unit lacks for a load it sees anyway (N3). */
 export interface MissingLoadData {
   missing: string[];

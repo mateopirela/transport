@@ -17,6 +17,11 @@ create extension if not exists pgtap with schema extensions;
 
 select plan(90);
 
+-- On a seeded database: the constancia of the demo that reads as approved on
+-- its own (supabase/seed.sql) goes back to manual, inside this transaction.
+delete from public.document_source_checks;
+update public.documents set review_source = 'manual' where review_source = 'automatic';
+
 create schema tests;
 grant usage on schema tests to authenticated, anon, service_role;
 

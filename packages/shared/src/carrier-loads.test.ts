@@ -200,6 +200,7 @@ describe('carrierOfferErrorText', () => {
       ['invalid offer: conditions too long', e.invalidAmount],
       ['invalid offer: vehicle not found', e.invalidUnit],
       ['business unit not found', e.invalidUnit],
+      ['vehicle does not match the load', e.unitMismatch],
       ['another business unit of the company already negotiates this load', e.otherBusinessUnit],
       ['business_unit_id is required', e.businessUnitRequired],
       ['both companies must be approved', e.bothApproved],

@@ -80,10 +80,12 @@ export const fleetCopy = {
       'En los ejes, el paréntesis separa los del camión y los del remolque. El peso es el bruto máximo de referencia de la NOM-012 para caminos ET y A: camión, remolque y carga juntos.',
     axlesOther: 'Otra configuración',
     axlesOtherLabel: 'Número de ejes totales',
-    cameraLabel: '¿Cuenta con cámara?',
-    gpsLabel: '¿Cuenta con GPS?',
-    yes: 'Sí',
-    no: 'No',
+    /** What the carrier declares (N-D2): ticked is yes; not ticked is no once the unit is saved. */
+    equipmentLabel: 'Equipo de la unidad',
+    cameraLabel: 'Cuenta con cámara',
+    gpsLabel: 'Cuenta con GPS',
+    equipmentHint:
+      'Marca lo que tenga la unidad. Al guardar, lo que no marques queda registrado como que no lo tiene, y así lo ve el cliente.',
     capacityM3Label: 'Volumen (m³, opcional)',
     featuresLabel: 'Características',
     /** The real dimensions of the unit, for its truck route (X6). */

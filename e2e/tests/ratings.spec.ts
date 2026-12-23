@@ -103,6 +103,7 @@ test('Logística stops and resumes publishing to a carrier, with a reason', asyn
   const standing = page.getByTestId('carrier-standing');
   try {
     await test.step('it needs a reason', async () => {
+      await standing.getByLabel(h.reason).fill('ab');
       await standing.getByRole('button', { name: h.stop }).click();
       await expect(standing.getByText(h.errors.reason)).toBeVisible();
     });

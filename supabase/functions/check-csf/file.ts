@@ -56,11 +56,13 @@ interface Pixels {
 }
 
 /**
- * The image over white with a margin, and bigger when it is tiny: in a PDF the
+ * The image over white with a margin, and bigger when it is tiny (never past
+ * MAX_PIXELS, however long and narrow it is): in a PDF the
  * QR may be one pixel per module, without the quiet zone a decoder needs.
  */
 function framed({ data, width, height }: Pixels): Pixels {
-  const scale = Math.max(1, Math.min(8, Math.ceil(240 / Math.min(width, height))));
+  const room = Math.floor(Math.sqrt(MAX_PIXELS / (width * height)));
+  const scale = Math.max(1, Math.min(8, Math.ceil(240 / Math.min(width, height)), room));
   const margin = 8 * scale;
   const outWidth = width * scale + margin * 2;
   const outHeight = height * scale + margin * 2;

@@ -15,7 +15,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(89);
+select plan(90);
 
 create schema tests;
 grant usage on schema tests to authenticated, anon, service_role;
@@ -365,6 +365,11 @@ select is(
   (select l ->> 'mode' || ' ' || (l ->> 'total') || ' ' || (l -> 'items' -> 0 ->> 'id') || ' ' || (l -> 'items' -> 0 ->> 'in_force')
    from (select tests.run(1, 'select public.logistics_automatic_approvals(1, 0)::text')::jsonb) x(l)),
   'approve 2 ' || tests.did(12) || ' false', 'the principal reads what was approved on its own, a page at a time');
+select is(
+  (select string_agg((i ->> 'id') || ' ' || (i ->> 'listed'), ',' order by i ->> 'id')
+   from jsonb_array_elements(tests.run(1, 'select public.logistics_automatic_approvals()::text')::jsonb -> 'items') i
+   where i ->> 'id' in (tests.did(1)::text, tests.did(12)::text)),
+  tests.did(1) || ' false,' || tests.did(12) || ' false', 'an archived one is not opened from the list');
 select throws_ok(format('select tests.run(%s, ''select public.logistics_automatic_approvals()::text'')', n), '42501', null,
   'and not ' || who)
 from (values (3, 'directory.view'), (4, 'the client')) v(n, who);

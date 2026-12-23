@@ -33,6 +33,7 @@ export const csfCheckCopy = {
         'El archivo trae algo que puede tapar o contradecir lo que se leyó: texto oculto, imágenes encima, notas, otro QR o páginas de más. Ábrelo y compáralo tú.',
       issue_date_unread: 'No se encontró la fecha de emisión.',
       issued_long_ago: 'Se emitió hace más de 3 meses, o con una fecha que todavía no llega.',
+      regime_unread: 'No se pudo leer el régimen de capital en el archivo o en el SAT.',
       needs_person:
         'Alguien del equipo rechazó, regresó a revisión o pidió corregir la anterior. Esta la aprueba una persona.',
       qr_rfc_mismatch: 'El QR es de otro RFC.',

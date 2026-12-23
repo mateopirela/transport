@@ -195,6 +195,7 @@ describe('readPrintedCsf', () => {
     const issued = (text: string) => readPrintedCsf(`${TEXT}\n${text}`)?.issuedOn;
     expect(issued('Fecha inicio de operaciones: 01 DE ENERO DE 2001')).toBe('2027-01-05');
     expect(issued('A 06 DE ENERO DE 2027')).toBeNull();
+    expect(readPrintedCsf(TEXT.replace('05 DE ENERO', '30 DE FEBRERO'))?.issuedOn).toBeNull();
     expect(readPrintedCsf(TEXT.replace('05 DE', '45 DE'))?.issuedOn).toBeNull();
     expect(readPrintedCsf(TEXT.replace('Emisión', ''))?.issuedOn).toBeNull();
   });
@@ -257,6 +258,14 @@ describe('compareCsf', () => {
 
   it.each([
     ['printed_doubtful', { doubtful: true }],
+    ['regime_unread', { printed: { ...printed, regime: null } }],
+    [
+      'regime_unread',
+      {
+        company: { ...company, legalName: 'Fletes Inventados' },
+        sat: { ...sat, name: { ...sat.name, regime: null } },
+      },
+    ],
     ['issue_date_unread', { printed: { ...printed, issuedOn: null } }],
     ['issued_long_ago', { today: '2027-04-06' }],
     ['issued_long_ago', { today: '2027-01-04' }],
@@ -266,6 +275,9 @@ describe('compareCsf', () => {
 
   it('takes one of exactly three months', () => {
     expect(compareCsf({ ...base, today: '2027-04-05' }).state).toBe('passed');
+    const lastOfFebruary = { ...base, printed: { ...printed, issuedOn: '2027-02-28' } };
+    expect(compareCsf({ ...lastOfFebruary, today: '2027-05-31' }).state).toBe('passed');
+    expect(compareCsf({ ...lastOfFebruary, today: '2027-06-01' }).state).toBe('partial');
   });
 
   it('refuses another printed regime, or letters that are not Latin', () => {
@@ -322,6 +334,7 @@ describe('what the reviewer reads', () => {
           approvedAt: 'c',
           revertedAt: null,
           inForce: true,
+          listed: false,
         },
       ],
     });

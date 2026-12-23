@@ -78,6 +78,14 @@ Deno.test('an image over the limit of pixels is not decoded', async () => {
   assert.deepEqual(qrs, []);
 });
 
+Deno.test('a long and narrow image is not made bigger than the limit', async () => {
+  const image = { width: 21, height: 420_000, data: new Uint8Array(21 * 420_000).fill(255) };
+  const before = Deno.memoryUsage().external;
+  assert.deepEqual((await readFile(await pngFile(image), 'png')).qrs, []);
+  // 8 times each side would be more than 2 GB.
+  assert.ok(Deno.memoryUsage().external - before < 400_000_000);
+});
+
 Deno.test('what is not what it says fails without hanging', async () => {
   const garbage = concat([new TextEncoder().encode('%PDF-1.7\n'), new Uint8Array(5000).fill(7)]);
   await assert.rejects(readFile(garbage, 'pdf'));
@@ -92,6 +100,8 @@ Deno.test('a PDF past its deadline stops', async () => {
 const white = '1 1 1 rg';
 const CASES: [string, NonNullable<Parameters<typeof pdfFile>[2]>][] = [
   ['invisible text', { before: 'BT 3 Tr ET' }],
+  ['only the outline of the text', { before: 'BT 1 Tr ET' }],
+  ['a white outline over the text', { before: '1 1 1 RG 5 w BT 2 Tr ET' }],
   ['white text on white', { before: white }],
   ['almost white text', { before: '0.9 0.9 0.9 rg' }],
   ['transparent text', { before: '/Faint gs' }],

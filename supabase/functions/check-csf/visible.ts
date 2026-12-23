@@ -82,6 +82,7 @@ interface State {
   ctm: Matrix;
   clip: Box;
   color: Color;
+  stroke: Color;
   alpha: number;
   masked: boolean;
   lineWidth: number;
@@ -122,6 +123,7 @@ export function mayHideText(
     ctm: IDENTITY,
     clip: EVERYWHERE,
     color: [0, 0, 0],
+    stroke: [0, 0, 0],
     alpha: 1,
     masked: false,
     lineWidth: 1,
@@ -156,7 +158,14 @@ export function mayHideText(
     work += painted.length;
     let background: Color = [255, 255, 255];
     for (const { box, color } of painted) if (inside(box, x, y)) background = color;
-    return work > MAX_WORK || !readable(state.color, background);
+    // 0 fills the letters; 2 also draws their outline, which may cover them.
+    // The other modes (only the outline, invisible, clip) are not of a constancia.
+    return (
+      work > MAX_WORK ||
+      (state.mode !== 0 && state.mode !== 2) ||
+      !readable(state.color, background) ||
+      (state.mode === 2 && !readable(state.stroke, background))
+    );
   };
 
   /** Shows a text, moves after it, and says whether part of it is not seen. */
@@ -178,8 +187,6 @@ export function mayHideText(
           const height = Math.hypot(matrix[2], matrix[3]) * Math.abs(size);
           const breadth = Math.hypot(matrix[0], matrix[1]) * Math.abs(size * scale);
           hidden =
-            state.mode === 3 ||
-            state.mode === 7 ||
             state.masked ||
             state.alpha < MIN_ALPHA ||
             Math.min(height, breadth) < MIN_TEXT_SIZE ||
@@ -219,6 +226,8 @@ export function mayHideText(
       state = { ...state, color: null };
     } else if (fn === ops.beginMarkedContentProps && args[0] === 'OC') return true;
     else if (fn === ops.setFillRGBColor) state = { ...state, color: colorOf(args[0]) };
+    else if (fn === ops.setStrokeRGBColor) state = { ...state, stroke: colorOf(args[0]) };
+    else if (fn === ops.setStrokeColorN) state = { ...state, stroke: null };
     else if (fn === ops.setFillTransparent) state = { ...state, alpha: 0 };
     else if (fn === ops.setLineWidth) state = { ...state, lineWidth: value };
     else if (fn === ops.setGState) {

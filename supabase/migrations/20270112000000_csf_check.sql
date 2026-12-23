@@ -52,7 +52,7 @@ create table public.document_source_checks (
     constraint document_source_checks_reasons_check check (reasons <@ array[
       'file_unsupported', 'file_too_large', 'file_unreadable', 'qr_not_found', 'qr_not_validator',
       'qr_ambiguous', 'printed_unreadable', 'printed_doubtful', 'issue_date_unread', 'issued_long_ago',
-      'needs_person', 'qr_rfc_mismatch', 'sat_not_found', 'sat_rfc_mismatch',
+      'regime_unread', 'needs_person', 'qr_rfc_mismatch', 'sat_not_found', 'sat_rfc_mismatch',
       'sat_name_mismatch', 'sat_not_active', 'printed_rfc_mismatch', 'printed_name_mismatch',
       'printed_idcif_mismatch', 'sat_unreachable', 'sat_unexpected', 'rfc_check_digit', 'sat_listed',
       'sat_lists_unknown', 'not_eligible', 'approval_off', 'expired']),
@@ -624,13 +624,16 @@ begin
     'requirement_name', q.name,
     'approved_at', q.approved_at,
     'reverted_at', q.reverted_at,
-    'in_force', q.in_force
+    'in_force', q.in_force,
+    -- The file of the company does not list archived documents.
+    'listed', q.listed
   ) order by q.approved_at desc, q.document_id), '[]'::jsonb)
   into v_items
   from (
     select k.document_id, d.company_id, c.legal_name, r.name, k.approved_at, k.reverted_at,
            (k.reverted_at is null and d.status = 'approved' and d.archived_at is null
-            and d.review_source = 'automatic' and c.archived_at is null) as in_force
+            and d.review_source = 'automatic' and c.archived_at is null) as in_force,
+           (d.archived_at is null and c.archived_at is null) as listed
     from public.document_source_checks k
     join public.documents d on d.id = k.document_id
     join public.companies c on c.id = d.company_id

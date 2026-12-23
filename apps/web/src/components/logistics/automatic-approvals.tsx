@@ -44,13 +44,15 @@ export function AutomaticApprovalsTable({ items }: { items: readonly AutomaticAp
             <Status item={item} />
           </TableCell>
           <TableCell action>
-            <Link
-              href={logisticsVerificationDocumentPath(item.companyId, item.id)}
-              className={buttonVariants({ variant: 'secondary', size: 'sm' })}
-            >
-              {a.open}
-              <span className="sr-only"> {item.companyName}</span>
-            </Link>
+            {item.listed ? (
+              <Link
+                href={logisticsVerificationDocumentPath(item.companyId, item.id)}
+                className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+              >
+                {a.open}
+                <span className="sr-only"> {item.companyName}</span>
+              </Link>
+            ) : null}
           </TableCell>
         </TableRow>
       ))}

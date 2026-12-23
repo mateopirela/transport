@@ -34,6 +34,7 @@ export const CSF_CHECK_REASONS = [
   'printed_doubtful',
   'issue_date_unread',
   'issued_long_ago',
+  'regime_unread',
   'needs_person',
   // What does not agree
   'qr_rfc_mismatch',
@@ -373,14 +374,19 @@ function issuedOn(flat: string): string | null {
     ),
   );
   const [day = ''] = days;
-  const real = !Number.isNaN(Date.parse(`${day}T00:00:00Z`));
+  // JavaScript may take a February 30 for a March 2.
+  const time = Date.parse(`${day}T00:00:00Z`);
+  const real = !Number.isNaN(time) && new Date(time).toISOString().startsWith(day);
   return days.size === 1 && real ? day : null;
 }
 
 /** The requirement asks for one of the last 3 months. A date to come is not one. */
 function isRecent(day: string, today: string): boolean {
   const oldest = new Date(`${today}T00:00:00Z`);
+  const date = oldest.getUTCDate();
   oldest.setUTCMonth(oldest.getUTCMonth() - 3);
+  // Three months before May 31 is the last day of February.
+  if (oldest.getUTCDate() !== date) oldest.setUTCDate(0);
   return day <= today && day >= oldest.toISOString().slice(0, 10);
 }
 
@@ -482,6 +488,9 @@ export function compareCsf(input: {
   if (reasons.length > 0) return { state: 'mismatch', reasons };
   if (!printed) return { state: 'partial', reasons: ['printed_unreadable'] };
   if (doubtful) reasons.push('printed_doubtful');
+  if (sat.name.kind === 'moral' && !(printed.regime && sat.name.regime)) {
+    reasons.push('regime_unread');
+  }
   if (!printed.issuedOn) reasons.push('issue_date_unread');
   else if (!isRecent(printed.issuedOn, today)) reasons.push('issued_long_ago');
   return { state: reasons.length > 0 ? 'partial' : 'passed', reasons };
@@ -530,6 +539,8 @@ export interface AutomaticApproval {
   revertedAt: string | null;
   /** Still the approved document of the company: it can be sent back. */
   inForce: boolean;
+  /** Whether the file of the company still lists the document. */
+  listed: boolean;
 }
 
 export interface AutomaticApprovals {
@@ -559,6 +570,7 @@ export function parseAutomaticApprovals(raw: unknown): AutomaticApprovals | null
         approvedAt,
         revertedAt: typeof row.reverted_at === 'string' ? row.reverted_at : null,
         inForce: row.in_force === true,
+        listed: row.listed === true,
       },
     ];
   });

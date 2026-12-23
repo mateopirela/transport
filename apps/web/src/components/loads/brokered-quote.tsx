@@ -49,7 +49,16 @@ export function ApproveQuoteButton({
  * It asks first and takes an optional reason; the price on screen goes with
  * it, so a price changed meanwhile is refused.
  */
-export function RejectQuoteButton({ loadId, priceCents }: { loadId: string; priceCents: number }) {
+export function RejectQuoteButton({
+  loadId,
+  priceCents,
+  revision,
+}: {
+  loadId: string;
+  priceCents: number;
+  /** The version of the load the price is for (N10). */
+  revision: number;
+}) {
   const [state, action, pending] = useActionState(rejectBrokeredQuote, {});
   const reasonError = state.fieldErrors?.reason;
   return (
@@ -68,6 +77,7 @@ export function RejectQuoteButton({ loadId, priceCents }: { loadId: string; pric
     >
       <input type="hidden" name="loadId" value={loadId} />
       <input type="hidden" name="priceCents" value={priceCents} />
+      <input type="hidden" name="revision" value={revision} />
       <Field
         label={c.rejectReason}
         htmlFor="reject-quote-reason"

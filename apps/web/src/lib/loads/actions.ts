@@ -189,7 +189,8 @@ export async function rejectBrokeredQuote(
 ): Promise<FormState> {
   const loadId = loadIdOf(formData);
   const price = Number(formData.get('priceCents'));
-  if (!loadId || !Number.isSafeInteger(price) || price <= 0) {
+  const revision = revisionOf(formData);
+  if (!loadId || revision === null || !Number.isSafeInteger(price) || price <= 0) {
     return { error: loadsCopy.errors.notFound };
   }
   const reason = formData.get('reason');
@@ -201,6 +202,7 @@ export async function rejectBrokeredQuote(
     p_load_id: loadId,
     p_client_price_cents: price,
     p_reason: text || undefined,
+    p_revision: revision,
   });
   revalidatePath(paths.shipper, 'layout');
   if (error) return { error: loadErrorMessage(error) };

@@ -335,7 +335,7 @@ JP pidió (petición df1ca502, §8) "Permitir al cliente corregir una carga mien
 | N-D29 | **Se decide otra vez a quién le llega.** Cuando la carga se publica de nuevo, la regla de N3 (N-D16 a N-D18) se aplica desde cero, también a quien ya había ofertado. Es la excepción a N-D19: si su unidad ya no cumple, deja de ver la carga |
 | N-D30 | **Quién corrige.** El administrador principal del cliente y los empleados con "Publicar cargas". Aceptar el precio nuevo sigue pidiendo "Aceptar cotizaciones". Quien no ve los precios no cambia el precio objetivo. Logística no edita la carga del cliente |
 | N-D31 | **Historial.** Queda cada cambio con su valor anterior y el nuevo, quién lo hizo, la fecha y el precio que dejó de valer. Lo lee Logística ("Ver cargas") y el administrador de la plataforma, no el cliente ni el transportista, porque trae la tarifa. El cliente ve en el historial de su equipo quién cambió la carga |
-| N-D32 | **Nadie actúa sobre una carga que cambió.** Cotizar, aceptar el precio, corregir y ofertar llevan la versión que la persona tenía en pantalla. Si la carga cambió mientras tanto, la acción se detiene y se pide revisarla |
+| N-D32 | **Nadie actúa sobre una carga que cambió.** Cotizar, aceptar o rechazar el precio, corregir y ofertar llevan la versión que la persona tenía en pantalla. Si la carga cambió mientras tanto, la acción se detiene y se pide revisarla |
 | N-D33 | **Después de asignar el transportista no se edita.** JP pide que un cambio importante se autorice y se comunique a las partes. Ese flujo no está construido: por ahora se coordina con Logística |
 
 Las cargas que se publicaron directo antes de N4 se siguen editando como antes. Un cambio importante también cierra sus ofertas pendientes.

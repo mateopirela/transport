@@ -8174,7 +8174,12 @@ export interface Database {
       };
       registration_business_unit_names: { Args: { p_units: Json }; Returns: string[] };
       reject_brokered_quote: {
-        Args: { p_client_price_cents: number; p_load_id: string; p_reason?: string };
+        Args: {
+          p_client_price_cents: number;
+          p_load_id: string;
+          p_reason?: string;
+          p_revision?: number;
+        };
         Returns: undefined;
       };
       reject_offer: { Args: { p_offer_id: string; p_reason?: string }; Returns: undefined };

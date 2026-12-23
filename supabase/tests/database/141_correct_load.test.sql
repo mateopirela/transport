@@ -14,7 +14,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(136);
+select plan(138);
 
 create schema tests;
 grant usage on schema tests to authenticated, anon;
@@ -368,6 +368,10 @@ select throws_ok(
   format($q$ select tests.run(1, format('select public.approve_brokered_quote(%%L, 1200000%s)', tests.val('q'))) $q$, r),
   '55000', 'the load changed since it was read', 'who read the load before does not accept the new quote: ' || w)
 from (values (', 1', 'old revision'), ('', 'a page from before N10'), (', null', 'null')) x (r, w);
+select throws_ok(
+  format($q$ select tests.run(1, format('select public.reject_brokered_quote(%%L, 1200000, null%s)', tests.val('q'))) $q$, r),
+  '55000', 'the load changed since it was read', 'nor rejects it: ' || w)
+from (values (', 1', 'old revision'), ('', 'a page from before N10')) x (r, w);
 select lives_ok($$ select tests.approve('q', 1200000) $$, 'who reads the new one does');
 select is(tests.state('q'), 'published/approved/1200000/1080000/3/open', 'and it is published');
 

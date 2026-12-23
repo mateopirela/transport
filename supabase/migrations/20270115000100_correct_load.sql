@@ -571,6 +571,20 @@ select pg_temp.recreate_function(
   end if;'
   ]);
 
+select pg_temp.recreate_function(
+  'public.reject_brokered_quote(uuid, bigint, text)',
+  array[
+    'p_reason text DEFAULT NULL::text)',
+    'where load_id = v_load.id for update;'
+  ],
+  array[
+    'p_reason text DEFAULT NULL::text, p_revision integer default 1)',
+    'where load_id = v_load.id for update;
+  if p_revision is distinct from v_quote.revision then
+    raise exception ''the load changed since it was read'' using errcode = ''55000'';
+  end if;'
+  ]);
+
 -- p_published_at: when the load the carrier read was published. A load that
 -- went back to Logística and was published again is another one: whoever does
 -- not say which it read (an app from before) cannot offer on it.

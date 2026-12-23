@@ -213,7 +213,11 @@ export default async function LoadDetailPage({ params }: PageProps<'/cliente/car
             )}
             {can('quotes.respond') && state === 'quoted' && load.proposed_price_cents !== null && (
               <>
-                <RejectQuoteButton loadId={load.id} priceCents={load.proposed_price_cents} />
+                <RejectQuoteButton
+                  loadId={load.id}
+                  priceCents={load.proposed_price_cents}
+                  revision={load.revision ?? 1}
+                />
                 <ApproveQuoteButton
                   loadId={load.id}
                   priceCents={load.proposed_price_cents}

@@ -762,11 +762,11 @@ Migración `20270109000000_ratings.sql`, suite 137 (`supabase/tests/database/137
 | `operator` | quien coordinó el viaje; un gerente si nadie lo coordinó | los gerentes, los coordinadores de la unidad de negocio del operador y ese operador |
 
 - **Escritura.** Ninguna directa. `rate_trip` comprueba en el servidor que el viaje se entregó, que quien llama participó y que la persona evaluada estuvo en el viaje. Un índice único deja una por quien evalúa y viaje. No hay edición ni borrado.
-- **Estrellas de un transportista.** `carrier_rating_summaries` devuelve solo el promedio y la cuenta, a los clientes y a Logística. No devuelve comentarios, viajes ni quién evaluó. Los transportistas y sus operadores no reciben nada, tampoco de su propia empresa.
+- **Estrellas de un transportista.** `carrier_rating_summaries` devuelve solo el promedio y la cuenta, a los clientes con la empresa aprobada y a Logística. Cualquiera puede registrar una empresa cliente, también un transportista para ver sus propias estrellas; por eso una empresa sin aprobar no las lee. No devuelve comentarios, viajes ni quién evaluó. Los transportistas y sus operadores no reciben nada, tampoco de su propia empresa.
 - **El administrador de la plataforma** no lee evaluaciones por estas funciones ni por la tabla.
 - **Riesgo conocido.** Con una sola evaluación, el promedio es la calificación de ese cliente. Otro cliente no sabe de quién es; Logística sí puede deducirlo por el viaje.
 - **Pausa.** `carrier_publishing_holds` no la lee nadie directo. `logistics_hold_carrier` y `logistics_release_carrier` piden ser el principal o tener `directory.verify`, con `aal2`, y quedan en `audit_log`. `carrier_receives_loads` aplica la pausa en la política de `loads`, las sugerencias, los avisos, las ofertas nuevas, los enlaces internos y los camiones disponibles de Logística. No toca viajes ni negociaciones abiertas.
-- **El transportista en pausa** no recibe aviso ni ve el motivo. Puede deducirla porque su lista de cargas queda vacía.
+- **El transportista en pausa** no recibe aviso ni ve el motivo. Puede deducirla porque su lista de cargas queda vacía, y `auth_receives_loads` se lo confirma a quien la llame por la API.
 
 ## Nueva carga del cliente y cobertura (N2, N-D9 a N-D15)
 

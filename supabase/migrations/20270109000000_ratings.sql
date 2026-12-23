@@ -105,7 +105,8 @@ using (
 
 -- The coordinators who ran a trip: those who assigned it or recorded one of
 -- its events, or who closed its offer. When none did (the Gerente did it all),
--- those who already had its business unit when it ended.
+-- those who already had its business unit when it ended. Nobody when the one
+-- who ran it is no longer a coordinator of the company.
 create function public.trip_coordinator_ids(p_trip_id uuid)
 returns setof uuid
 language sql
@@ -131,7 +132,9 @@ as $$
   select s.id from staff s
   join public.business_unit_coordinators bc on bc.profile_id = s.id
   join t on t.business_unit_id = bc.business_unit_id and bc.created_at <= t.ended_at
-  where not exists (select 1 from acted);
+  where not exists (select 1 from acted)
+    -- Whoever ran it left the company: nobody else takes their place.
+    and not exists (select 1 from public.trip_events e where e.trip_id = t.id and e.actor_role = 'coordinator');
 $$;
 
 revoke all on function public.trip_coordinator_ids(uuid) from public, anon, authenticated, service_role;
@@ -284,7 +287,7 @@ comment on function public.rate_trip(uuid, public.rating_subject, uuid, integer,
 revoke all on function public.rate_trip(uuid, public.rating_subject, uuid, integer, text) from public, anon;
 grant execute on function public.rate_trip(uuid, public.rating_subject, uuid, integer, text) to authenticated;
 
--- The stars of carriers: every active client account, and Logística. No
+-- The stars of carriers: every active account of an approved client, and Logística. No
 -- comments, trips or raters. A carrier without ratings has no row.
 create function public.carrier_rating_summaries(p_company_ids uuid[])
 returns table (company_id uuid, average numeric, ratings integer)
@@ -295,7 +298,8 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 begin
-  if public.auth_shipper_company_id() is null
+  -- A client nobody reviewed yet is anyone: a carrier could register one to read its own stars.
+  if (public.auth_shipper_company_id() is null or not public.is_company_approved())
      and not public.is_logistics()
      and not public.has_logistics_permission('loads.view')
      and not public.has_logistics_permission('directory.view')

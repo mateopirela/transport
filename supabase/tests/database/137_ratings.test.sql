@@ -8,7 +8,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(155);
+select plan(158);
 
 create schema tests;
 grant usage on schema tests to authenticated, anon;
@@ -213,6 +213,14 @@ select is(tests.options(7, 'alone'), 'operator:12', 'without a coordinator, the 
 select lives_ok(format('select tests.run(7, %L)', tests.rate('alone', 'operator', tests.op(12), 5)), 'and can');
 rollback to savepoint nobody;
 
+-- The coordinator who ran it left the company: nobody who did not run it takes their place.
+savepoint gone;
+insert into public.trip_events (trip_id, event_type, from_status, to_status, occurred_at, actor_id, actor_role)
+values (tests.val('alone'), 'assigned', 'pending_assignment', 'assigned', now(), null, 'coordinator');
+select is(tests.options(7, 'alone'), 'operator:12', 'when who ran it left, the Gerente rates the operator');
+select is(tests.options(9, 'alone'), null, 'and another coordinator of the unit rates nobody');
+rollback to savepoint gone;
+
 -- ---------------------------------------------------------------------------
 -- Rating
 -- ---------------------------------------------------------------------------
@@ -339,6 +347,12 @@ select is(tests.stars(n), '2.5/2', label) from (values
 select throws_ok(format('select tests.stars(%s)', n), '42501', null, label) from (values
   (5, 'a deactivated employee of a client does not'), (7, 'nor the carrier itself'), (8, 'nor its coordinator'),
   (11, 'nor its operator'), (13, 'nor another carrier'), (14, 'nor the admin'), (19, 'nor an employee without permissions')) x (n, label);
+
+-- Anyone can register a client company, a carrier included: it reads no stars until it is approved.
+savepoint pending;
+update public.companies set status = 'pending_review' where id = tests.co(2);
+select throws_ok('select tests.stars(6)', '42501', null, 'a client that is not approved yet does not read the stars');
+rollback to savepoint pending;
 
 -- ---------------------------------------------------------------------------
 -- The pause

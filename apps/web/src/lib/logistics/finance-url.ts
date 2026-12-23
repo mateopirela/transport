@@ -10,6 +10,7 @@ import { paths } from '../routing';
 /** The views of Finanzas, in the order of its bar. They live in the URL (`vista`). */
 export const FINANCE_VIEWS = [
   'panel',
+  'movements',
   'payments',
   'expenses',
   'budget',
@@ -21,6 +22,7 @@ export type FinanceView = (typeof FINANCE_VIEWS)[number];
 /** The `vista` values in the address, in Spanish. */
 const VIEW_PARAMS: Record<FinanceView, string> = {
   panel: 'panel',
+  movements: 'cobros',
   payments: 'pagos',
   expenses: 'gastos',
   budget: 'presupuesto',
@@ -48,6 +50,11 @@ export interface FinanceLink {
   expense?: string | undefined;
   /** The fixed cost being edited. */
   fixedCost?: string | undefined;
+  /** Cobros y pagos (M1b): the search, the page of each list, and "just recorded". */
+  search?: string | undefined;
+  page?: number | undefined;
+  recordedPage?: number | undefined;
+  saved?: boolean | undefined;
 }
 
 /** The address of a view of Finanzas with its filters. */
@@ -60,6 +67,10 @@ export function financeHref(link: FinanceLink = {}): string {
   if (link.kind) query.set('tipo', link.kind);
   if (link.expense) query.set('gasto', link.expense);
   if (link.fixedCost) query.set('costo', link.fixedCost);
+  if (link.search) query.set('buscar', link.search);
+  if (link.page && link.page > 1) query.set('pagina', String(link.page));
+  if (link.recordedPage && link.recordedPage > 1) query.set('hoja', String(link.recordedPage));
+  if (link.saved) query.set('registrado', '1');
   const text = query.toString();
   return text ? `${paths.logisticsFinance}?${text}` : paths.logisticsFinance;
 }

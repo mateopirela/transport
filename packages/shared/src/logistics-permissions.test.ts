@@ -5,11 +5,15 @@ import {
   LOGISTICS_PERMISSION_TABS,
   LOGISTICS_PERMISSIONS,
   LOGISTICS_TABS,
+  canInLogisticsFinance,
   canOpenLogisticsTab,
+  effectiveLogisticsPermissions,
   isLogisticsPermission,
   logisticsNavTabs,
   normalizeLogisticsPermissions,
   permissionsOfTab,
+  toggleLogisticsPermission,
+  toggleLogisticsTab,
   visibleLogisticsTabs,
 } from './logistics-permissions';
 import {
@@ -21,7 +25,7 @@ import {
 const uuid = '5eed0001-0000-4000-8000-000000000002';
 
 describe('keys of Logística', () => {
-  it('are the sixteen of the plan, once each, as logistics_permission_keys', () => {
+  it('are the ones of the plan, once each, as logistics_permission_keys', () => {
     expect([...LOGISTICS_PERMISSIONS].sort()).toEqual(
       [
         'home.view',
@@ -40,6 +44,10 @@ describe('keys of Logística', () => {
         'directory.view',
         'directory.verify',
         'directory.invite',
+        'finance.view',
+        'finance.record',
+        'finance.expenses',
+        'finance.authorize',
         'notifications.view',
       ].sort(),
     );
@@ -54,9 +62,8 @@ describe('keys of Logística', () => {
 
   it('never include what only the principal does', () => {
     for (const perm of LOGISTICS_PERMISSIONS) {
-      expect(perm).not.toMatch(/finance|team|payment|approve/u);
+      expect(perm).not.toMatch(/team|approve/u);
     }
-    expect(Object.values(LOGISTICS_PERMISSION_TABS)).not.toContain('finance');
     expect(Object.values(LOGISTICS_PERMISSION_TABS)).not.toContain('team');
   });
 
@@ -78,7 +85,7 @@ describe('keys of Logística', () => {
 
   it('are recognized, and nothing else is', () => {
     expect(isLogisticsPermission('loads.view')).toBe(true);
-    expect(isLogisticsPermission('finance.view')).toBe(false);
+    expect(isLogisticsPermission('team.manage')).toBe(false);
     expect(isLogisticsPermission('toString')).toBe(false);
     expect(isLogisticsPermission(null)).toBe(false);
   });
@@ -90,7 +97,12 @@ describe('keys of Logística', () => {
       'trips.chats',
       'trips.coverage',
     ]);
-    expect(permissionsOfTab('finance')).toEqual([]);
+    expect(permissionsOfTab('finance')).toEqual([
+      'finance.view',
+      'finance.record',
+      'finance.expenses',
+      'finance.authorize',
+    ]);
     expect(permissionsOfTab('team')).toEqual([]);
   });
 
@@ -125,26 +137,105 @@ describe('tabs by account', () => {
     ).toEqual([]);
   });
 
-  it('an employee never opens Finanzas or Equipo, whatever they hold', () => {
+  it('an employee never opens Equipo, whatever they hold', () => {
     const all = { principal: false, permissions: [...LOGISTICS_PERMISSIONS] };
-    expect(canOpenLogisticsTab('finance', all)).toBe(false);
     expect(canOpenLogisticsTab('team', all)).toBe(false);
     expect(visibleLogisticsTabs(all)).toEqual([
       'home',
       'loads',
       'trips',
       'directory',
+      'finance',
       'notifications',
     ]);
   });
 
+  it('Finanzas asks for finance.view: every other key together does not open it (M1b)', () => {
+    const others = LOGISTICS_PERMISSIONS.filter((perm) => perm !== 'finance.view');
+    expect(canOpenLogisticsTab('finance', { principal: false, permissions: others })).toBe(false);
+    expect(visibleLogisticsTabs({ principal: false, permissions: ['finance.view'] })).toEqual([
+      'finance',
+    ]);
+  });
+
   it('ignores a key it does not know', () => {
-    expect(
-      canOpenLogisticsTab('finance', { principal: false, permissions: ['finance.view'] }),
-    ).toBe(false);
+    expect(canOpenLogisticsTab('team', { principal: false, permissions: ['team.view'] })).toBe(
+      false,
+    );
     expect(canOpenLogisticsTab('loads', { principal: false, permissions: ['loads.nothing'] })).toBe(
       false,
     );
+  });
+});
+
+describe('what an employee may do in Finanzas (M1b)', () => {
+  const can = (permissions: string[]) =>
+    permissionsOfTab('finance').filter((perm) =>
+      canInLogisticsFinance({ principal: false, permissions }, perm as 'finance.view'),
+    );
+
+  it('is each key with finance.view, and nothing without it', () => {
+    expect(can([])).toEqual([]);
+    expect(can(['finance.view'])).toEqual(['finance.view']);
+    expect(can(['finance.view', 'finance.record'])).toEqual(['finance.view', 'finance.record']);
+    expect(can(['finance.record', 'finance.expenses', 'finance.authorize'])).toEqual([]);
+  });
+
+  it('is everything for the principal', () => {
+    for (const perm of permissionsOfTab('finance')) {
+      expect(
+        canInLogisticsFinance({ principal: true, permissions: [] }, perm as 'finance.view'),
+      ).toBe(true);
+    }
+  });
+});
+
+describe('the switches of Equipo (M1b)', () => {
+  it('turning a tab on gives the key that opens it and nothing else', () => {
+    for (const tab of LOGISTICS_TABS.filter((entry) => entry !== 'team')) {
+      const on = toggleLogisticsTab([], tab, true);
+      expect(on).toHaveLength(1);
+      expect(visibleLogisticsTabs({ principal: false, permissions: on })).toEqual([tab]);
+      expect(toggleLogisticsTab(on, tab, false)).toEqual([]);
+    }
+    expect(toggleLogisticsTab([], 'team', true)).toEqual([]);
+  });
+
+  it('turning a tab off takes every key of the tab and leaves the others', () => {
+    expect(
+      toggleLogisticsTab(['trips.view', 'trips.chats', 'finance.view'], 'trips', false),
+    ).toEqual(['finance.view']);
+  });
+
+  it('a key of Viajes or Finanzas brings the one that opens the tab, never quick pays', () => {
+    expect(toggleLogisticsPermission([], 'finance.record', true)).toEqual([
+      'finance.view',
+      'finance.record',
+    ]);
+    expect(toggleLogisticsPermission([], 'trips.cancel', true)).toEqual([
+      'trips.view',
+      'trips.cancel',
+    ]);
+    expect(toggleLogisticsPermission([], 'directory.invite', true)).toEqual(['directory.invite']);
+  });
+
+  it('clearing the key that opens the tab takes the rest; clearing another takes that one', () => {
+    const all = permissionsOfTab('finance');
+    expect(toggleLogisticsPermission(all, 'finance.view', false)).toEqual([]);
+    expect(toggleLogisticsPermission(all, 'finance.authorize', false)).toEqual([
+      'finance.view',
+      'finance.record',
+      'finance.expenses',
+    ]);
+    expect(toggleLogisticsPermission(['loads.view', 'loads.quote'], 'loads.view', false)).toEqual([
+      'loads.quote',
+    ]);
+  });
+
+  it('a key left over in a closed tab does not count', () => {
+    expect(
+      effectiveLogisticsPermissions(['trips.cancel', 'finance.record', 'directory.invite', 'x.y']),
+    ).toEqual(['directory.invite']);
   });
 });
 
@@ -172,7 +263,7 @@ describe('forms of the team', () => {
     ).toEqual({ userId: uuid, permissions: ['loads.view'] });
     expect(logisticsEmployeePermissionsSchema.parse({ userId: uuid }).permissions).toEqual([]);
     expect(
-      logisticsEmployeePermissionsSchema.safeParse({ userId: uuid, permissions: ['finance.view'] })
+      logisticsEmployeePermissionsSchema.safeParse({ userId: uuid, permissions: ['team.manage'] })
         .success,
     ).toBe(false);
     expect(

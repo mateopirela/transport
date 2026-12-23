@@ -1,7 +1,8 @@
 -- L10 · Finanzas de Logística (L-D2), base de datos:
---   * who reads and writes: only the principal of Logística (aal2) and the
---     admin. An employee, even with every permission, a deactivated employee,
---     a client, a carrier and anon: nothing, in the tables and in every RPC;
+--   * who reads and writes: the principal of Logística (aal2) and the admin. An
+--     employee with every permission but those of Finanzas, a deactivated
+--     employee, a client, a carrier and anon: nothing, in the tables and in
+--     every RPC (138_logistics_finance_access covers the keys of Finanzas);
 --   * the tables have no direct write, and every write is audited;
 --   * the figures: accrual (devengado) and cash (flujo) are separate and differ
 --     on the same data; months without data are rows of zeros; a cancelled
@@ -189,7 +190,7 @@ as $$
   from public.freight_ledgers f where f.trip_id = p_trip;
 $$;
 
--- p_sql as an employee with every permission, a deactivated one, a client, a
+-- p_sql as an employee with every other permission, a deactivated one, a client, a
 -- carrier, an operator, the principal without aal2 and anon.
 create function tests.denied(p_sql text)
 returns text[]
@@ -220,11 +221,13 @@ update public.profiles set role = 'admin' where id = tests.id(6);
 
 insert into public.logistics_staff (user_id, invited_by) values (tests.id(2), tests.id(1));
 insert into public.logistics_permissions (user_id, perm, granted_by)
-select tests.id(2), k.perm, tests.id(1) from public.logistics_permission_keys k;
+select tests.id(2), k.perm, tests.id(1) from public.logistics_permission_keys k
+where k.tab <> 'finance';
 insert into public.logistics_staff (user_id, invited_by, active, deactivated_at, deactivated_by)
 values (tests.id(3), tests.id(1), false, now(), tests.id(1));
 insert into public.logistics_permissions (user_id, perm, granted_by)
-select tests.id(3), k.perm, tests.id(1) from public.logistics_permission_keys k;
+select tests.id(3), k.perm, tests.id(1) from public.logistics_permission_keys k
+where k.tab <> 'finance';
 
 insert into public.companies (id, type, legal_name, rfc, status, payment_terms_days) values
   ('c1000000-0000-4000-8000-000000000004', 'shipper', 'Envíos L10 SA de CV', 'ERA050505GH5', 'approved', 30);
@@ -301,7 +304,7 @@ select is(tests.sees(6, 'select * from public.finance_budgets') + tests.sees(6, 
 select is(tests.sees(2, 'select * from public.finance_expenses')
           + tests.sees(2, 'select * from public.finance_fixed_costs')
           + tests.sees(2, 'select * from public.finance_budgets'), 0,
-  'an employee with every permission reads nothing of Finanzas');
+  'an employee with every other permission reads nothing of Finanzas');
 select is(tests.sees(3, 'select * from public.finance_expenses')
           + tests.sees(3, 'select * from public.finance_fixed_costs')
           + tests.sees(3, 'select * from public.finance_budgets'), 0, 'nor a deactivated employee');
@@ -330,7 +333,7 @@ select is(tests.try(1, $$ insert into public.finance_budgets (month, kind, amoun
 -- Writes: who and what
 -- ---------------------------------------------------------------------------
 select is(tests.denied($$ select public.logistics_add_expense(public.freight_today(), 100, 'fuel', 'x') $$), tests.refused(),
-  'adding an expense: not an employee with every permission, a deactivated one, a client, a carrier, an operator, not without aal2, not anon');
+  'adding an expense: not an employee with every other permission, a deactivated one, a client, a carrier, an operator, not without aal2, not anon');
 select is(array[
     tests.try(2, $$ select public.logistics_add_fixed_cost('x', 'rent', 100, public.freight_today()) $$),
     tests.try(2, $$ select public.logistics_set_budget(public.freight_today(), 'fuel', 100) $$),
@@ -574,7 +577,7 @@ select is(tests.denied($$ select * from public.logistics_quick_pay_exposure() $$
 select is(tests.try(6, $$ select * from public.logistics_quick_pay_exposure() $$), '42501:', 'the admin reads it with admin_quick_pay_exposure');
 
 select is(tests.denied(format($$ select public.logistics_approve_quick_pay(%L, true) $$, tests.val('t3'))), tests.refused(),
-  'approving: not an employee with every permission, not a deactivated one, not a client, a carrier, an operator, not without aal2, not anon');
+  'approving: not an employee with every other permission, not a deactivated one, not a client, a carrier, an operator, not without aal2, not anon');
 select is(tests.try(6, format($$ select public.logistics_approve_quick_pay(%L, true) $$, tests.val('t3'))), '42501:',
   'the admin does not approve through the principal''s RPC');
 select is(tests.denied(format($$ select public.logistics_reject_quick_pay(%L, 'No') $$, tests.val('t3'))), tests.refused(),

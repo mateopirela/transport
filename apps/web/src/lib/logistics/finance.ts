@@ -1,9 +1,7 @@
 import 'server-only';
 
 import {
-  financeMonthOf,
   financePeriodEnd,
-  financePeriodMonths,
   toCents,
   type FinanceAgingBucket,
   type FinanceExpenseKind,
@@ -15,7 +13,7 @@ import {
 import type { Supabase } from '../viewer';
 
 // Reads of Finanzas (L11). Every figure comes from the functions and tables of
-// L10, which answer only the principal (and the admin); nothing here computes
+// L10, which answer only who sees Finanzas (M1b); nothing here computes
 // money that Postgres already computes. The functions take months, so a period
 // goes in as its first and last month.
 
@@ -269,15 +267,11 @@ export interface TripOption {
 
 /** The latest trips of the brokered loads, to tie a direct cost to one (RLS: only Logística's). */
 export async function fetchTripOptions(supabase: Supabase): Promise<TripOption[]> {
-  const { data, error } = await supabase
-    .from('trips')
-    .select('id, created_at, load:loads!trips_load_id_fkey!inner(origin_city, destination_city)')
-    .order('created_at', { ascending: false })
-    .limit(100);
-  if (error) throw new Error(`trips failed: ${error.message}`);
+  const { data, error } = await supabase.rpc('logistics_finance_trip_options');
+  if (error) throw new Error(`logistics_finance_trip_options failed: ${error.message}`);
   return data.map((row) => ({
-    id: row.id,
-    label: `${row.load.origin_city} → ${row.load.destination_city} · ${row.created_at.slice(0, 10)}`,
+    id: row.trip_id,
+    label: `${row.origin_city} → ${row.destination_city} · ${row.created_at.slice(0, 10)}`,
   }));
 }
 
@@ -287,47 +281,30 @@ export interface PeriodOutcomes {
   loadsCancelled: number;
 }
 
-/** Deliveries and cancellations around the period; the summary keeps what falls inside its months. */
+/**
+ * Deliveries and cancellations of the months of the period. A function and not
+ * the tables: an employee with `finance.view` alone reads no trip or load, and
+ * the report would say nothing was delivered (M1b).
+ */
 export async function fetchOutcomes(
   supabase: Supabase,
   period: FinancePeriod,
 ): Promise<PeriodOutcomes> {
-  // A day of slack on each side: months are cut in Mexico City, the database in UTC.
-  const start = new Date(`${period.from}T00:00:00Z`);
-  start.setUTCDate(start.getUTCDate() - 1);
-  const end = new Date(`${financePeriodEnd(period)}T00:00:00Z`);
-  end.setUTCDate(end.getUTCDate() + 1);
-  const [a, b] = [start.toISOString(), end.toISOString()];
-  const months = new Set(financePeriodMonths(period));
-
-  const [trips, loads] = await Promise.all([
-    supabase
-      .from('trips')
-      .select('delivered_at, cancelled_at, cancellation_reason_code')
-      .or(
-        `and(delivered_at.gte.${a},delivered_at.lt.${b}),and(cancelled_at.gte.${a},cancelled_at.lt.${b})`,
-      )
-      .limit(5000),
-    supabase
-      .from('loads')
-      .select('cancelled_at, trips:trips!trips_load_id_fkey(id)')
-      .gte('cancelled_at', a)
-      .lt('cancelled_at', b)
-      .limit(5000),
-  ]);
-  if (trips.error) throw new Error(`trips outcomes failed: ${trips.error.message}`);
-  if (loads.error) throw new Error(`loads cancelled failed: ${loads.error.message}`);
+  const rows = await allRows(
+    (from, to) =>
+      supabase
+        .rpc('logistics_finance_outcomes', { p_from: period.from, p_to: period.to })
+        .range(from, to),
+    'logistics_finance_outcomes',
+  );
   return {
-    trips: trips.data.map((row) => ({
-      deliveredAt: row.delivered_at,
-      cancelledAt: row.cancelled_at,
-      reasonCode: row.cancellation_reason_code,
-    })),
-    // cancel_trip also stamps its load: only a load with no trip was cancelled before hiring.
-    loadsCancelled: loads.data.filter((row) => {
-      if (row.trips) return false;
-      const month = row.cancelled_at ? financeMonthOf(row.cancelled_at) : null;
-      return month !== null && months.has(month);
-    }).length,
+    trips: rows
+      .filter((row) => row.kind === 'trip')
+      .map((row) => ({
+        deliveredAt: row.delivered_at,
+        cancelledAt: row.cancelled_at,
+        reasonCode: row.reason_code,
+      })),
+    loadsCancelled: rows.filter((row) => row.kind === 'load').length,
   };
 }

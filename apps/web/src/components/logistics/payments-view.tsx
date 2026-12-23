@@ -27,11 +27,18 @@ const right = (label: string) => ({ label, align: 'right' as const });
 
 /**
  * Pagos por autorizar (M1, L-D2): the quick pay requests of the carriers that
- * wait for the principal, and the payments he already authorized that are still
- * to be sent, with the exposure against its limit. Only the principal reads and
- * decides here: the RPCs refuse anyone else.
+ * wait for a decision, and the payments already authorized that are still to be
+ * sent, with the exposure against its limit. Who sees Finanzas reads it; only
+ * the principal or an employee with `finance.authorize` gets the buttons, and
+ * the RPCs refuse anyone else (M1b).
  */
-export async function PaymentsView({ supabase }: { supabase: Supabase }) {
+export async function PaymentsView({
+  supabase,
+  canAuthorize,
+}: {
+  supabase: Supabase;
+  canAuthorize: boolean;
+}) {
   const [inbox, exposure] = await Promise.all([
     fetchPaymentInbox(supabase),
     fetchQuickPayExposure(supabase),
@@ -49,6 +56,7 @@ export async function PaymentsView({ supabase }: { supabase: Supabase }) {
 
   return (
     <div className="space-y-6">
+      {!canAuthorize && requests.length > 0 && <Notice tone="info">{c.readOnly}</Notice>}
       <KpiGrid aria-label={c.exposure.title}>
         <KpiTile
           label={c.exposure.title}
@@ -112,20 +120,22 @@ export async function PaymentsView({ supabase }: { supabase: Supabase }) {
                         <Notice tone="pending">
                           <span data-testid="payment-blocker">
                             <strong className="font-semibold">{c.blockedTitle}.</strong> {blocker}{' '}
-                            {c.blockedHint}
+                            {canAuthorize && c.blockedHint}
                           </span>
                         </Notice>
                       )}
-                      <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
-                        {canApproveRequest(row) && (
-                          <ApprovePaymentForm
-                            tripId={row.tripId}
-                            amount={formatMoney(row.amountCents)}
-                            carrier={row.carrierName}
-                          />
-                        )}
-                        <RejectPaymentForm tripId={row.tripId} />
-                      </div>
+                      {canAuthorize && (
+                        <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
+                          {canApproveRequest(row) && (
+                            <ApprovePaymentForm
+                              tripId={row.tripId}
+                              amount={formatMoney(row.amountCents)}
+                              carrier={row.carrierName}
+                            />
+                          )}
+                          <RejectPaymentForm tripId={row.tripId} />
+                        </div>
+                      )}
                     </li>
                   );
                 })}

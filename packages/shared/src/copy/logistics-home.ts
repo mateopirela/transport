@@ -21,7 +21,7 @@ export const logisticsHomeCopy = {
     openIncidents: { label: 'Incidencias abiertas', hint: 'Sin resolver' },
     pendingPayments: {
       label: 'Pagos por autorizar',
-      hint: 'Solicitudes de pago rápido esperando tu decisión',
+      hint: 'Solicitudes de pago rápido sin decidir',
     },
     revenue: { label: 'Ingresos del mes', hint: 'Lo facturado a clientes por viajes entregados' },
     margin: { label: 'Margen del mes', hint: 'Ingresos menos costos directos' },

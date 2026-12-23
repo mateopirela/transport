@@ -20,7 +20,7 @@ function StateNotice({ state }: { state: FormState }) {
 }
 
 /**
- * The principal approves a request, after a dialog that says what Fulmis pays
+ * Approves a request, after a dialog that says what Fulmis pays
  * before the client does. When Postgres says the approval goes over the
  * exposure limit, the form asks to tick that it goes over and sends it again.
  */
@@ -60,7 +60,7 @@ export function ApprovePaymentForm({
   );
 }
 
-/** The principal rejects a request with the reason the carrier sees. */
+/** Rejects a request with the reason the carrier sees. */
 export function RejectPaymentForm({ tripId }: { tripId: string }) {
   const id = useId();
   const [state, action, pending] = useActionState<FormState, FormData>(rejectPaymentAction, {});

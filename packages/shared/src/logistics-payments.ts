@@ -1,6 +1,6 @@
 // Pagos por autorizar (M1, docs/plan-cierre-logistica.md): what the principal
-// of Logística reads and decides in Finanzas. Nothing here authorizes anything:
-// Postgres answers only the principal (logistics_payment_inbox,
+// of Logística, and the employees he allows (M1b), read and decide in Finanzas.
+// Nothing here authorizes anything: Postgres decides who (logistics_payment_inbox,
 // logistics_approve_quick_pay, logistics_reject_quick_pay) and checks every rule
 // again (validated CFDI, exposure limit). This only groups, words and maps.
 import { logisticsPaymentsCopy } from './copy/logistics-payments';
@@ -102,7 +102,7 @@ export function exposureUsage(
 }
 
 /**
- * The Spanish text of an error of the principal's payment RPCs
+ * The Spanish text of an error of the payment RPCs of Logística
  * (logistics_approve_quick_pay and logistics_reject_quick_pay; 42501 is also
  * the answer of the inbox to anyone else). A refusal (55000) says its reason in
  * its detail: a decided request, the limit, or the CFDI.

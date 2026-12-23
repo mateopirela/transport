@@ -244,13 +244,14 @@ select set_eq(
   $$ select perm from public.logistics_permission_keys $$,
   array['home.view', 'loads.view', 'loads.quote', 'loads.edit_rate', 'loads.publish', 'offers.respond',
         'loads.cancel', 'loads.assign', 'margin.view', 'trips.view', 'trips.cancel', 'trips.chats',
-        'trips.coverage', 'directory.view', 'directory.verify', 'directory.invite', 'notifications.view'],
-  'the keys of the plan (and the proposed margin.view)'
+        'trips.coverage', 'directory.view', 'directory.verify', 'directory.invite', 'notifications.view',
+        'finance.view', 'finance.record', 'finance.expenses', 'finance.authorize'],
+  'the keys of the plan (the proposed margin.view, and those of Finanzas: M1b)'
 );
 select is_empty(
   $$ select perm from public.logistics_permission_keys
-     where perm like 'finance%' or perm like 'team.%' or perm like 'payments.%' or perm like '%margin_approve%' $$,
-  'the non-delegable functions have no key: team, inviting employees, Finanzas, payments, margin approval'
+     where perm like 'team.%' or perm like 'payments.%' or perm like '%margin_approve%' $$,
+  'the non-delegable functions have no key: team, inviting employees, margin approval'
 );
 select ok(
   (select bool_and(c.relrowsecurity) from pg_class c
@@ -272,7 +273,7 @@ select throws_ok(
   '23514', null, 'only a logistics_employee account can be on the team'
 );
 select throws_ok(
-  $$ insert into public.logistics_permissions (user_id, perm) values (tests.id(2), 'finance.view') $$,
+  $$ insert into public.logistics_permissions (user_id, perm) values (tests.id(2), 'team.manage') $$,
   '23503', null, 'a permission outside the list cannot be stored'
 );
 
@@ -587,7 +588,7 @@ select throws_ok(
   '42501', null, 'anon cannot'
 );
 select throws_ok(
-  $$ select tests.run(1, format('select public.set_logistics_employee_permissions(%L, %L)', tests.id(4), '{loads.view,finance.view}'::text[])) $$,
+  $$ select tests.run(1, format('select public.set_logistics_employee_permissions(%L, %L)', tests.id(4), '{loads.view,team.manage}'::text[])) $$,
   '22023', 'unknown logistics permission', 'a key outside the list is refused (nothing non-delegable can be given)'
 );
 select is(
@@ -655,7 +656,7 @@ select throws_ok(
 -- ---------------------------------------------------------------------------
 select is(tests.sees(1, 'select 1 from public.logistics_staff'), 3, 'the principal reads the whole team');
 select is(tests.sees(1, 'select 1 from public.logistics_permissions'), 19, 'and every permission');
-select is(tests.sees(1, 'select 1 from public.logistics_permission_keys'), 17, 'and the keys');
+select is(tests.sees(1, 'select 1 from public.logistics_permission_keys'), 21, 'and the keys');
 select is(tests.sees(8, 'select 1 from public.logistics_staff'), 3, 'the admin reads the team (no write)');
 select is(tests.sees(2, 'select 1 from public.logistics_staff'), 1, 'an employee reads only their own row');
 select is(tests.sees(2, 'select 1 from public.logistics_permissions'), 17, 'and only their own permissions');

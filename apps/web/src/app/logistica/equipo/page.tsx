@@ -1,4 +1,9 @@
-import { formatDateTime, logisticsCopy, logisticsMarginCopy } from '@transport/shared';
+import {
+  formatDateTime,
+  logisticsCopy,
+  logisticsMarginCopy,
+  visibleLogisticsTabs,
+} from '@transport/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
@@ -110,7 +115,12 @@ export default async function LogisticsTeamPage() {
                   <TableCell label={c.members.columns.permissions}>
                     {member.permissions.length === 0
                       ? c.members.noPermissions
-                      : c.members.permissionCount(member.permissions.length)}
+                      : c.members.tabs(
+                          visibleLogisticsTabs({
+                            principal: false,
+                            permissions: member.permissions,
+                          }).map((tab) => logisticsCopy.tabs[tab]),
+                        )}
                   </TableCell>
                   <TableCell>
                     <Link href={logisticsTeamMemberPath(member.userId)} className={rowLink}>

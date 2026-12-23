@@ -13,10 +13,10 @@ JP avisó que durante el día manda lo que deben ver el operador y el coordinado
 | Margen mínimo | Desactivado, configurable desde su perfil | Ya está así: en producción vale 0 y la pantalla para cambiarlo existe. Sin trabajo |
 | M-D2, avisos | Navegador, app y correo, según los permisos de cada empleado | Desbloquea M4. Para el perfil Cliente pidió que no haya avisos del navegador |
 | M-D3, documentos | La Constancia en automático. El QR del INE y del RFC puede seguir manual | Desbloquea M3, solo para la Constancia |
-| L-D3, cancelar viajes | Logística cancela con motivo, como permiso por empleado | Ya existe (`trips.cancel`, `logistics_cancel_trip`), hasta antes de "en tránsito". Falta confirmar ese límite |
+| L-D3, cancelar viajes | Logística cancela con motivo, como permiso por empleado | Ya existe (`trips.cancel`, `logistics_cancel_trip`), hasta antes de "en tránsito". JP confirmó ese límite el 2026-12-22 |
 | Año del camión | Se queda | Sin trabajo |
 
-M-D1 (registrar cobros y pagos desde Logística) sigue sin respuesta.
+JP respondió M-D1 (registrar cobros y pagos desde Logística) el 2026-12-22: sí, y puede dar el permiso a sus empleados. Es el bloque M1b de [plan-cierre-logistica.md](plan-cierre-logistica.md).
 
 ## 2. Bloques
 
@@ -27,7 +27,7 @@ Un PR por bloque, con el gate D14. 🔒 marca los que tocan permisos o dinero.
 | N0 | Este plan, las decisiones de JP en `decisiones.md` y el estado de M3 y M4 en los planes que las citan (`plan-v1.md` y `plan-cierre-logistica.md`) | |
 | N1 | Registro de camión: tipo de camión, tipo de unidad, tamaño en pies, capacidad en toneladas, sencillo o full, ejes del tractocamión y del remolque, año, cámara y GPS. Catálogo de configuraciones con sus límites. Web y app | N0 |
 | N2 🔒 | Nueva carga del cliente: unidad, tamaño y ejes con opciones dependientes, requisitos escritos, "Notas para el gerente del transportista" (solo Logística y el gerente), precio opcional sin IVA, tiempos de carga y descarga, casetas opcionales desglosadas, valor declarado y seguro. Logística confirma la cobertura antes de salir. Propuestas N-D9 a N-D15 | N1 |
-| N3 🔒 | Compatibilidad: una carga publicada solo llega a empresas con una unidad que cumpla tipo, tamaño, ejes, capacidad y peso | N1, N2 |
+| N3 🔒 | Compatibilidad: una carga publicada solo llega a empresas con una unidad que cumpla tipo, tamaño, ejes, capacidad y peso. Lo que falta registrar no excluye: avisa. Propuestas N-D16 a N-D20 | N1, N2 |
 | N4 🔒 | Quitar la publicación directa y la negociación entre cliente y transportista. Un solo botón "Enviar carga a Logística". Los ocho estados que pidió JP, con "Transportista asignado" en lugar de "Contratada" | N0 |
 | N5 | Ficha del camión asignado para el cliente (tipo, tamaño, placas, empresa, operador, cámara, GPS) y leyenda "Ruta sugerida por Logística" para gerente, coordinador y operador | N1 |
 | N6 | Cliente: documento vencido como "Vencido" con botón para subir otro, y avisos reducidos a los seis que listó | N0 |
@@ -56,10 +56,10 @@ Orden: N0. Después N1, N4, N6, N7 y N8 en paralelo, coordinando las fechas de l
 
 ## 5. Falta que conteste JP
 
-1. Cancelar un viaje que ya va en tránsito: hoy no se puede, se abre una incidencia. ¿Lo dejamos así?
+1. Contestada el 2026-12-22 (L-D3): un viaje en tránsito no se cancela, se abre una incidencia.
 2. Contestada el 2026-12-22 (N-D7): las evaluaciones internas son por viaje, y el coordinador y el operador ven las suyas.
 3. Contestada el 2026-12-22 (N-D7): los clientes y Logística ven las estrellas del transportista. Quedan tres dudas en "Evaluaciones (N7)" de [decisiones.md](decisiones.md).
-4. M-D1: ¿registra él los cobros y pagos hechos desde Finanzas?
+4. M-D1: ¿registra él los cobros y pagos hechos desde Finanzas? Respondida el 2026-12-22: sí. Queda por preguntar si un empleado puede autorizar pagos rápidos.
 5. ¿"Cuenta con cámara" y "cuenta con GPS" es lo que declara el transportista, o Logística lo comprueba?
 6. Nueva carga (N2): las cuatro preguntas de "Nueva carga del cliente" en [decisiones.md](decisiones.md).
 

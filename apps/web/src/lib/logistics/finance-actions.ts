@@ -20,7 +20,7 @@ import { createClient } from '../supabase/server';
 import { budgetFieldName, financeHref } from './finance-url';
 
 // Server actions of Finanzas (L11). Each write is an RPC of L10 that checks in
-// Postgres that the caller is the principal; nothing here decides who may do
+// Postgres that the caller may write costs (M1b); nothing here decides who may do
 // what. It reads the form, words the answer in Spanish and keeps the view the
 // person was on (the filters travel in hidden fields).
 

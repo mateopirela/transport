@@ -159,6 +159,7 @@ export type BrokeredLoadDetails = NonNullable<Awaited<ReturnType<typeof getBroke
 
 /** How many approved carriers a brokered load reaches, and how many of them with incomplete data (N3). */
 export async function getLoadReach(supabase: Supabase, loadId: string) {
+  if (!uuidField.safeParse(loadId).success) return null;
   const { data, error } = await supabase.rpc('logistics_load_reach', { p_load_id: loadId });
   if (error) throw new Error(`Load reach query failed: ${error.message}`);
   return data[0] ?? null;

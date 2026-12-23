@@ -5759,10 +5759,7 @@ export interface Database {
       auth_is_manager: { Args: Record<PropertyKey, never>; Returns: boolean };
       auth_managed_company_id: { Args: Record<PropertyKey, never>; Returns: string };
       auth_operator_id: { Args: Record<PropertyKey, never>; Returns: string };
-      auth_reached_load_ids: {
-        Args: Record<PropertyKey, never>;
-        Returns: string[];
-      };
+      auth_reached_load_ids: { Args: Record<PropertyKey, never>; Returns: string[] };
       auth_role: {
         Args: Record<PropertyKey, never>;
         Returns: Database['public']['Enums']['user_role'];
@@ -6450,10 +6447,7 @@ export interface Database {
           vehicle_id: string;
         }[];
       };
-      load_reaches_company: {
-        Args: { p_company_id: string; p_load_id: string };
-        Returns: boolean;
-      };
+      load_reaches_company: { Args: { p_company_id: string; p_load_id: string }; Returns: boolean };
       load_route_data: { Args: { p_load_id: string }; Returns: Json };
       load_route_plan: {
         Args: {

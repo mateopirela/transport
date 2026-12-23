@@ -12,9 +12,12 @@ export interface BrowserSubscription {
   auth: string;
 }
 
+/** Web Crypto's key, named through the API: Node's types have no global for it. */
+type Key = Awaited<ReturnType<typeof crypto.subtle.importKey>>;
+
 export interface VapidKeys {
   publicKey: string;
-  signingKey: CryptoKey;
+  signingKey: Key;
 }
 
 /** A notice that did not reach the browser in a day is no longer news. */
@@ -94,7 +97,7 @@ async function hkdf(salt: Bytes, secret: Bytes, info: Bytes, length: number): Pr
 export async function encryptForBrowser(
   subscription: Pick<BrowserSubscription, 'p256dh' | 'auth'>,
   plaintext: string,
-  fixed?: { salt: Bytes; keys: CryptoKeyPair },
+  fixed?: { salt: Bytes; keys: { publicKey: Key; privateKey: Key } },
 ): Promise<Bytes> {
   const browserKey = fromBase64Url(subscription.p256dh);
   const salt = fixed?.salt ?? crypto.getRandomValues(new Uint8Array(16));

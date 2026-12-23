@@ -508,8 +508,8 @@ select is(
   'every document so far is a manual review (no RPC writes automatic yet)'
 );
 select is(
-  (select count(*)::int from public.document_requirements where auto_review_eligible), 0,
-  'no requirement is marked for an automatic reviewer yet'
+  (select string_agg(code, ',') from public.document_requirements where auto_review_eligible), 'tax_status_certificate',
+  'only the constancia is marked for the automatic reviewer (M3)'
 );
 select ok(
   not has_column_privilege('authenticated', 'public.documents', 'review_source', 'insert')
@@ -532,11 +532,11 @@ select is(
 );
 select tests.login('a6600000-0000-4000-8000-000000000003');
 select lives_ok(
-  $$ update public.document_requirements set auto_review_eligible = true where code = 'tax_status_certificate' $$,
+  $$ update public.document_requirements set auto_review_eligible = true where code = 'legal_representative_id' $$,
   'an admin marks what an automatic reviewer could check'
 );
 select is(
-  (select count(*)::int from public.document_requirements where auto_review_eligible), 1, 'and it is kept'
+  (select count(*)::int from public.document_requirements where auto_review_eligible), 2, 'and it is kept'
 );
 reset role;
 select ok(

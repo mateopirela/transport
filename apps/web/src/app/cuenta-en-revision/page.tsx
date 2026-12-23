@@ -35,6 +35,7 @@ import { CreateBusinessUnitForm } from '@/components/carrier/company-forms';
 import { InvitationLinkForm } from '@/components/carrier/invitation-link-form';
 import { VehicleForm } from '@/components/carrier/vehicle-form';
 import { CompanyAddressForm } from '@/components/company-address-form';
+import { CsfCheckNotice } from '@/components/csf-check-notice';
 import { DocumentUpload } from '@/components/document-upload';
 import { PendingIneQr } from '@/components/ine-qr-reader';
 import {
@@ -80,16 +81,19 @@ function uploads(
     return document && qr ? (
       <PendingIneQr kind={qr} documentId={document.id} scanned={documentQrScanned(qr, document)} />
     ) : state === 'missing' || isSentBack(state) || state === 'expired' ? (
-      <DocumentUpload
-        companyId={companyId}
-        ownerType={owner.type}
-        ownerId={owner.id}
-        requirementId={requirement.id}
-        requirementCode={requirement.code}
-        requiresExpiry={requirement.requires_expiry}
-        replacing={state !== 'missing'}
-        renewing={state === 'expired'}
-      />
+      <div className="space-y-3">
+        <CsfCheckNotice requirementCode={requirement.code} />
+        <DocumentUpload
+          companyId={companyId}
+          ownerType={owner.type}
+          ownerId={owner.id}
+          requirementId={requirement.id}
+          requirementCode={requirement.code}
+          requiresExpiry={requirement.requires_expiry}
+          replacing={state !== 'missing'}
+          renewing={state === 'expired'}
+        />
+      </div>
     ) : null;
   };
 }

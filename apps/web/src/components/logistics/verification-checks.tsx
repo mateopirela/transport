@@ -12,8 +12,8 @@ const TONE: Record<CheckResult, PillTone> = { pass: 'done', fail: 'problem', unk
 /**
  * The automatic signals of an item of the queue: one pill per check, each with
  * its words (never the colour alone), and the worst one first in the line read
- * by a screen reader. They only order the queue; nothing is approved by them
- * (L-D5, D10-E1).
+ * by a screen reader. They only order the queue (L-D5); what approves a
+ * constancia is decided in Postgres (M-D3).
  */
 export function VerificationChecks({ checks }: { checks: readonly VerificationCheck[] }) {
   const c = logisticsVerificationCopy.checks;

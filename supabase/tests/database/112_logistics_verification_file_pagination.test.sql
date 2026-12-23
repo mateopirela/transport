@@ -280,10 +280,10 @@ select ok(
   'every document the old function returns is in the pages, with the same keys and values'
 );
 select is(
-  (select array_agg(k order by k) from jsonb_object_keys(tests.page(2, 2, 1, 0) -> 'items' -> 0) k),
+  (select array_agg(k order by k) from jsonb_object_keys((tests.page(2, 2, 1, 0) -> 'items' -> 0) - 'source_check') k),
   (select array_agg(k order by k) from jsonb_object_keys(
      tests.run(2, format('select (public.logistics_verification_company(%L) -> ''documents'' -> 0)::text', tests.cid(2)))::jsonb) k),
-  'an item has exactly the keys the old function returns'
+  'an item has exactly the keys the old function returns, and the check of M3'
 );
 select is(
   (select count(*)::integer from (

@@ -1122,6 +1122,75 @@ export interface Database {
           },
         ];
       };
+      document_source_checks: {
+        Row: {
+          approved_at: string | null;
+          attempts: number;
+          checked_at: string | null;
+          claimed_at: string;
+          document_id: string;
+          legal_name: string;
+          next_attempt_at: string | null;
+          qr_url: string | null;
+          reasons: string[];
+          replaced_document_id: string | null;
+          reverted_at: string | null;
+          reverted_by: string | null;
+          rfc: string;
+          state: string;
+          token: string | null;
+        };
+        Insert: {
+          approved_at?: string | null;
+          attempts?: number;
+          checked_at?: string | null;
+          claimed_at?: string;
+          document_id: string;
+          legal_name: string;
+          next_attempt_at?: string | null;
+          qr_url?: string | null;
+          reasons?: string[];
+          replaced_document_id?: string | null;
+          reverted_at?: string | null;
+          reverted_by?: string | null;
+          rfc: string;
+          state: string;
+          token?: string | null;
+        };
+        Update: {
+          approved_at?: string | null;
+          attempts?: number;
+          checked_at?: string | null;
+          claimed_at?: string;
+          document_id?: string;
+          legal_name?: string;
+          next_attempt_at?: string | null;
+          qr_url?: string | null;
+          reasons?: string[];
+          replaced_document_id?: string | null;
+          reverted_at?: string | null;
+          reverted_by?: string | null;
+          rfc?: string;
+          state?: string;
+          token?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'document_source_checks_document_id_fkey';
+            columns: ['document_id'];
+            isOneToOne: true;
+            referencedRelation: 'documents';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'document_source_checks_replaced_document_id_fkey';
+            columns: ['replaced_document_id'];
+            isOneToOne: false;
+            referencedRelation: 'documents';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       documents: {
         Row: {
           archived_at: string | null;
@@ -6091,6 +6160,7 @@ export interface Database {
         };
         Returns: undefined;
       };
+      claim_csf_check_service: { Args: Record<PropertyKey, never>; Returns: Json };
       claim_notifications: {
         Args: { p_lease_seconds?: number; p_limit?: number };
         Returns: {
@@ -6401,6 +6471,13 @@ export interface Database {
           token: string;
         }[];
       };
+      csf_check_mode: { Args: Record<PropertyKey, never>; Returns: string };
+      csf_checks_waiting: {
+        Args: { p_mode: string };
+        Returns: {
+          document_id: string;
+        }[];
+      };
       current_terms_version: { Args: Record<PropertyKey, never>; Returns: string };
       deactivate_client_employee: { Args: { p_user_id: string }; Returns: undefined };
       deactivate_logistics_employee: { Args: { p_user_id: string }; Returns: undefined };
@@ -6421,6 +6498,7 @@ export interface Database {
       };
       document_share_active: { Args: { p_share_id: string }; Returns: boolean };
       document_shares_lock: { Args: { p_carrier_company_id: string }; Returns: undefined };
+      document_source_check_json: { Args: { p_document_id: string }; Returns: Json };
       dwell_hour_band: { Args: { p_at: string }; Returns: string };
       expire_stale_loads: { Args: Record<PropertyKey, never>; Returns: number };
       finance_expense_kinds: { Args: Record<PropertyKey, never>; Returns: string[] };
@@ -6437,6 +6515,16 @@ export interface Database {
         }[];
       };
       finance_range_months: { Args: { p_from: string; p_to: string }; Returns: string[] };
+      finish_csf_check_service: {
+        Args: {
+          p_document_id: string;
+          p_qr_url?: string;
+          p_reasons: string[];
+          p_state: string;
+          p_token: string;
+        };
+        Returns: string;
+      };
       finish_sat_list_import_service: {
         Args: {
           p_error?: string;
@@ -6583,6 +6671,7 @@ export interface Database {
         }[];
       };
       invitation_token_hash: { Args: { p_token: string }; Returns: string };
+      invoke_csf_checks: { Args: Record<PropertyKey, never>; Returns: number };
       invoke_function_lambda: { Args: { p_body: Json; p_function: string }; Returns: boolean };
       invoke_notification_dispatcher: { Args: Record<PropertyKey, never>; Returns: number };
       invoke_sat_list_imports: { Args: Record<PropertyKey, never>; Returns: number };
@@ -6786,6 +6875,10 @@ export interface Database {
           is_principal: boolean;
           user_id: string;
         }[];
+      };
+      logistics_automatic_approvals: {
+        Args: { p_limit?: number; p_offset?: number };
+        Returns: Json;
       };
       logistics_available_trucks: {
         Args: {
@@ -7251,6 +7344,10 @@ export interface Database {
       };
       logistics_release_carrier: {
         Args: { p_company_id: string; p_reason?: string };
+        Returns: undefined;
+      };
+      logistics_revert_automatic_approval: {
+        Args: { p_document_id: string; p_reason: string };
         Returns: undefined;
       };
       logistics_review_company: {
@@ -7854,6 +7951,7 @@ export interface Database {
       };
       revoke_share_link: { Args: { p_id: string }; Returns: undefined };
       revoke_user_sessions_service: { Args: { p_user_id: string }; Returns: number };
+      rfc_is_own_with_check_digit: { Args: { p_rfc: string }; Returns: boolean };
       road_catalog: { Args: Record<PropertyKey, never>; Returns: Json };
       road_crosses_band: {
         Args: { p_enter: string; p_exit: string; p_from: number; p_to: number };

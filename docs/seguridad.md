@@ -78,6 +78,7 @@ Criterios: `search_path` fijo, `auth.uid()` obligatorio, validación explícita 
 | `recommendations` | 30 llamadas por minuto | Usuario (`auth.uid()` del JWT) | `429` con `Retry-After`. La app ordena los candidatos con distancias estimadas, sin gastar Routes |
 | `dispatch-notifications` | 10 ejecuciones por minuto | Global | `429`. pg_cron vuelve a intentar al minuto siguiente |
 | `import-sat-lists` (W1) | 10 ejecuciones por hora | Global | `429`. pg_cron la llama dos veces al día, una por lista |
+| `check-csf` (M3) | 40 ejecuciones por hora | Global | `429`. pg_cron la llama cada 2 minutos, solo si hay una constancia en espera |
 | `shared-document-url` (G6) | 30 llamadas por minuto | Usuario (`auth.uid()` del JWT) | `429` con `Retry-After`. Cada llamada firma un documento del transportista y escribe la bitácora de consultas |
 
 Las RPC de cliente más costosas o abusables también tienen límite propio (F12), por usuario y por minuto:
@@ -737,6 +738,28 @@ Migración `20261231001300_logistics_verification_file_pagination.sql`, suite 11
 - **Bitácora (L-D4).** Registra la misma vista que la función anterior (`verification_company`), una fila de `directory_views` por persona, empresa y 10 minutos, con `logistics_directory_record_view` (M2). La función anterior sigue escribiendo su fila en cada llamada, y como la web aún la usa para la empresa, el SAT y el historial, una carga de la ficha deja una fila.
 - **Lo que no cambia.** `logistics_verification_company` sigue igual y todavía devuelve sus primeros 300 documentos, que la web ya no muestra.
 - **Revertir:** `drop function public.logistics_verification_company_documents(uuid, integer, integer, uuid)`. La web de esta versión necesita la función; revierte primero la web.
+
+## Constancia comprobada con el SAT (M3, M-D3)
+
+Migración `20270112000000_csf_check.sql`, Edge Function `check-csf`, suite 139 (`supabase/tests/database/139_csf_check.test.sql`), la 18, la 68 y la matriz. El interruptor `verification.csf_check` nace apagado: sin él no se lee ningún archivo ni se consulta al SAT.
+
+| Amenaza | Qué la frena |
+| --- | --- |
+| Quien sube el documento manda la URL de otra constancia | La URL que mandó no se usa. El servidor lee el QR del archivo guardado |
+| El QR del archivo apunta a otro sitio (SSRF) | Del QR solo se toman el idCIF y el RFC, con formato estricto, y la dirección se arma de nuevo con el servidor y la ruta fijos del validador. Las redirecciones se siguen a mano, 3 como máximo, solo por `https` dentro de `sat.gob.mx` y sin otro puerto ni credenciales |
+| Un archivo hecho para agotar la función | 5 MB, 3 páginas, 9 millones de pixeles por imagen y 20 s; un PNG o un PDF que se infla más de eso se corta. Un archivo que la tumba se intenta 3 veces y se queda en la cola |
+| Un QR verdadero pegado en una constancia alterada | Se compara el RFC, el nombre y el idCIF impresos con lo que contesta el SAT. Una foto o un escaneo no trae texto que leer: queda "Coincide en parte" y la revisa una persona |
+| Una constancia real de otra empresa | El RFC del QR, el del SAT y el impreso deben ser el de la empresa registrada |
+| La empresa cambia su RFC o su nombre mientras se comprueba | La comprobación guarda los que usó y `finish_csf_check_service` los compara otra vez con el documento bloqueado |
+| Dos ejecuciones a la vez, o una atrasada | Cada reclamo tiene su token; con uno viejo no se escribe nada |
+| Alguien llama a la función o a sus RPC | La función pide `x-dispatch-secret` y falla cerrada. Las RPC son solo del rol de servicio |
+
+- **Quién decide.** La función solo informa. `finish_csf_check_service` aprueba dentro de Postgres si el interruptor está en `approve`, el requisito tiene `auto_review_eligible`, el documento sigue pendiente y vigente, el dígito del RFC pasa y `logistics_sat_state` da `clear`. Una lista del SAT sin cargar no cuenta como limpia.
+- **Registro.** `verification_reviews` con `source = 'automatic'` y sin revisor, y `audit_log`.
+- **Revertir.** `logistics_revert_automatic_approval` pide ser el principal o tener `directory.verify`, con `aal2`, y un motivo. El documento vuelve a la cola, el que había reemplazado vuelve a contar y no se comprueba de nuevo.
+- **Quién lo ve.** `document_source_checks` no tiene escritura directa. El admin lee sus columnas menos el token; Logística, solo por sus RPC. Las empresas no ven el resultado.
+- **Qué sale de la plataforma.** El idCIF y el RFC del QR, hacia el SAT, en la misma dirección que abre un teléfono. La bitácora de la función no escribe RFC, nombres ni direcciones.
+- **Riesgo conocido.** Quien altere el texto de un PDF conservando RFC, nombre e idCIF (por ejemplo, el domicilio) pasa: el domicilio no se compara. El validador del SAT no pide sesión, así que la garantía es la de esa página.
 
 ## Equipo del cliente (N8, N-D8)
 

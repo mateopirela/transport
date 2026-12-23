@@ -321,6 +321,8 @@ select set_eq(
     'logistics_verification_queue_companies',
     -- M2b (112_logistics_verification_file_pagination): the documents of the reviewer's file, paged.
     'logistics_verification_company_documents',
+    -- M3 (139_csf_check): what was approved on its own, and sending it back to the queue.
+    'logistics_automatic_approvals', 'logistics_revert_automatic_approval',
     -- Camiones disponibles (L6, 105_logistics_available_trucks): the principal or an employee with
     -- loads.view reads the units the carriers marked as free, without private fleet data.
     'logistics_available_trucks',
@@ -442,6 +444,8 @@ select set_eq(
     'load_route_points_service',
     -- W1 (D58): the import-sat-lists Edge Function loads the lists of the SAT.
     'begin_sat_list_import_service', 'add_sat_list_rows_service', 'finish_sat_list_import_service',
+    -- M3: the check-csf Edge Function takes a constancia and says what it found.
+    'claim_csf_check_service', 'finish_csf_check_service',
     -- G6's shared-document-url Edge Function.
     'authorize_shared_document_view_service',
     -- H3: a subscription row per carrier company (trigger) and the billing

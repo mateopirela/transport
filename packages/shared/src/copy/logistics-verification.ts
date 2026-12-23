@@ -7,6 +7,7 @@ import type {
   CompanyInvitationState,
   VerificationCheckCode,
 } from '../logistics-verification';
+import { csfCheckCopy } from './csf-check';
 
 export const logisticsVerificationCopy = {
   nav: {
@@ -17,8 +18,6 @@ export const logisticsVerificationCopy = {
   },
   queue: {
     title: 'Verificación',
-    description:
-      'Documentos y empresas que esperan tu revisión. Nada se aprueba solo: las señales solo ponen primero lo que falla o no se pudo validar.',
     order:
       'Orden: primero lo que falla, luego lo que no se pudo validar y al final lo que pasa las validaciones; dentro de cada grupo, lo más antiguo. La cola se lee por páginas y cada página va ordenada con todas las señales.',
     loadFailed: 'No pudimos cargar la cola de verificación. Inténtalo de nuevo.',
@@ -52,6 +51,7 @@ export const logisticsVerificationCopy = {
       rfc: 'RFC',
       sat: 'Listas del SAT',
       qr: 'QR',
+      csf: 'Comprobación con el SAT',
     } satisfies Record<VerificationCheckCode, string>,
     results: {
       pass: 'Correcta',
@@ -69,6 +69,7 @@ export const logisticsVerificationCopy = {
       rfc: 'La forma, la fecha y el dígito verificador del RFC de la empresa.',
       sat: 'Si el RFC está en las listas públicas del SAT (69-B y no localizados).',
       qr: 'Si quien subió el documento leyó el QR de la INE o de la constancia.',
+      csf: 'Si el QR, el RFC, el nombre y la situación de la constancia coinciden con lo que muestra el SAT.',
     } satisfies Record<VerificationCheckCode, string>,
   },
   file: {
@@ -160,7 +161,7 @@ export const logisticsVerificationCopy = {
     title: 'Guía para revisar la INE y la constancia',
     summary: 'Qué mirar en cada documento y de dónde salen las fuentes oficiales.',
     intro:
-      'La revisión es manual (nada se aprueba solo). El panel de cada INE y cada constancia muestra señales de autenticidad: revisan la forma y la coherencia de los datos que copias del archivo. No consultan al INE ni al SAT, así que un documento falso bien hecho puede pasarlas. Si algo no cuadra, solicita la corrección con el motivo.',
+      'El panel de cada INE y cada constancia muestra señales de autenticidad: revisan la forma y la coherencia de los datos que copias del archivo. Esas señales no consultan al INE ni al SAT, así que un documento falso bien hecho puede pasarlas. Si algo no cuadra, solicita la corrección con el motivo.',
     ineTitle: 'INE',
     ine: [
       'La foto del frente, la foto fantasma y la del reverso deben ser de la misma persona.',
@@ -295,6 +296,7 @@ export const logisticsVerificationCopy = {
 export function logisticsVerificationErrorText(message: string | null | undefined): string {
   const text = message ?? '';
   const e = logisticsVerificationCopy.errors;
+  if (text.includes('not an automatic approval in force')) return csfCheckCopy.revert.notInForce;
   if (text.includes('needs a reason')) return e.reasonRequired;
   if (text.includes('is not pending review')) return e.notPending;
   if (text.includes('cannot approve a company') || text.includes('cannot reject a company')) {

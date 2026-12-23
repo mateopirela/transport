@@ -3,6 +3,7 @@
 import {
   authErrors,
   companyInviteSchema,
+  csfCheckCopy,
   endOfDayInMexicoCity,
   invitationUrl,
   logisticsCompanyReviewSchema,
@@ -56,6 +57,28 @@ export async function reviewDocumentAction(
   }
   revalidateVerification(v.companyId);
   return { message: c.decisions.done[v.decision] };
+}
+
+/** logistics_revert_automatic_approval: back to the queue, with a reason (M3). */
+export async function revertAutomaticApprovalAction(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const documentId = uuidField.safeParse(formData.get('documentId'));
+  const companyId = uuidField.safeParse(formData.get('companyId'));
+  if (!documentId.success || !companyId.success) return { error: c.errors.generic };
+  const raw = formData.get('notes');
+  const notes = typeof raw === 'string' ? raw.trim() : '';
+  if (!notes) return { fieldErrors: { notes: c.errors.reasonRequired } };
+  const supabase = await createClient();
+  if (!supabase) return notConfigured;
+  const { error } = await supabase.rpc('logistics_revert_automatic_approval', {
+    p_document_id: documentId.data,
+    p_reason: notes,
+  });
+  if (error) return { error: logisticsVerificationErrorText(error.message), values: { notes } };
+  revalidateVerification(companyId.data);
+  return { message: csfCheckCopy.revert.done };
 }
 
 /** logistics_review_company: approve or reject (suspending stays the admin's). */

@@ -1,15 +1,18 @@
 import {
   VERIFICATION_PAGE_SIZE,
   companyTypeLabels,
+  csfCheckCopy,
   documentOwnerTypeLabels,
   formatDateTime,
   logisticsVerificationCopy,
+  parsePageParam,
   parseVerificationQueuePages,
 } from '@transport/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
+import { AutomaticApprovalsTable } from '@/components/logistics/automatic-approvals';
 import { DirectoryNav } from '@/components/logistics/directory-nav';
 import { VerificationChecks } from '@/components/logistics/verification-checks';
 import { VerificationGuide } from '@/components/logistics/verification-guide';
@@ -23,7 +26,11 @@ import { Pill } from '@/components/ui/pill';
 import { Table, TableCell, TableRow } from '@/components/ui/table';
 import { canInviteToDirectory, canVerifyDirectory, canViewDirectory } from '@/lib/logistics/access';
 import { logisticsContext } from '@/lib/logistics/context';
-import { getVerificationQueuePage } from '@/lib/logistics/verification';
+import {
+  AUTOMATIC_APPROVALS_PAGE_SIZE,
+  getAutomaticApprovals,
+  getVerificationQueuePage,
+} from '@/lib/logistics/verification';
 import { withParams } from '@/lib/pagination';
 import {
   logisticsDirectoryCompanyPath,
@@ -41,27 +48,36 @@ export const metadata: Metadata = { title: c.queue.title };
  * Verificación (L9): the documents and the companies that wait for the manual
  * review. It reads one RPC that checks the caller in Postgres (the principal or
  * `directory.verify`) and audits the consult. The queue puts first what fails
- * an automatic check and then what could not be checked (L-D5); nothing is
- * approved on its own (D10-E1).
+ * an automatic check and then what could not be checked (L-D5). Below, the
+ * constancias approved on their own, if there are any (M3, M-D3).
  */
 export default async function LogisticsVerificationPage({
   searchParams,
 }: PageProps<'/logistica/directorio/verificacion'>) {
   const { supabase, access } = await logisticsContext(paths.logisticsVerification, ['directory']);
   if (!canVerifyDirectory(access)) notFound();
-  const pages = parseVerificationQueuePages(await searchParams);
+  const params = await searchParams;
+  const pages = parseVerificationQueuePages(params);
+  const approvalsPage = parsePageParam(params.solas);
   const current = {
     documentos: pages.documents > 1 ? String(pages.documents) : undefined,
     empresas: pages.companies > 1 ? String(pages.companies) : undefined,
+    solas: approvalsPage > 1 ? String(approvalsPage) : undefined,
   };
-  const result = await getVerificationQueuePage(supabase, pages).then(
-    (queue) => ({ ok: true as const, queue }),
+  const result = await Promise.all([
+    getVerificationQueuePage(supabase, pages),
+    getAutomaticApprovals(supabase, approvalsPage),
+  ]).then(
+    ([queue, approvals]) => ({ ok: true as const, queue, approvals }),
     () => ({ ok: false as const }),
   );
 
   return (
     <>
-      <PageHeader title={c.queue.title} description={c.queue.description} />
+      <PageHeader
+        title={c.queue.title}
+        description={csfCheckCopy.queue.description(result.ok ? result.approvals.mode : 'off')}
+      />
       <DirectoryNav
         current="verification"
         canView={canViewDirectory(access)}
@@ -230,6 +246,30 @@ export default async function LogisticsVerificationPage({
               )}
             </PageSection>
           </div>
+
+          {result.approvals.total > 0 && (
+            <div id="solas" className="scroll-mt-24">
+              <PageSection
+                title={csfCheckCopy.approvals.title}
+                description={csfCheckCopy.approvals.count(result.approvals.total)}
+              >
+                <div className="space-y-2">
+                  {result.approvals.items.length > 0 && (
+                    <AutomaticApprovalsTable items={result.approvals.items} />
+                  )}
+                  <Pager
+                    page={approvalsPage}
+                    pageSize={AUTOMATIC_APPROVALS_PAGE_SIZE}
+                    shown={result.approvals.items.length}
+                    total={result.approvals.total}
+                    href={(n) =>
+                      `${withParams(paths.logisticsVerification, current, { solas: n > 1 ? n : undefined })}#solas`
+                    }
+                  />
+                </div>
+              </PageSection>
+            </div>
+          )}
         </div>
       )}
     </>

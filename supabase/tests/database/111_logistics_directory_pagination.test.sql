@@ -445,10 +445,10 @@ select is(
   'documents: the same keys as the documents of the old file, and no file or path'
 );
 select is(
-  array(select k from jsonb_object_keys(tests.queue_documents(9, 1, 0) -> 'items' -> 0) k order by k),
+  array(select k from jsonb_object_keys((tests.queue_documents(9, 1, 0) -> 'items' -> 0) - 'source_check') k order by k),
   array(select k from jsonb_object_keys(
     tests.run(9, 'select public.logistics_verification_queue()::text')::jsonb -> 'documents' -> 0) k order by k),
-  'queue documents: the same keys as the old queue'
+  'queue documents: the same keys as the old queue, and the check of M3'
 );
 select is(
   array(select k from jsonb_object_keys(tests.queue_companies(9, 1, 0) -> 'items' -> 0) k order by k),

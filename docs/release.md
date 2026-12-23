@@ -205,6 +205,24 @@ select list, status, error, row_count, list_date, finished_at from public.sat_li
 
 Una carga con `failed` deja la lista como estaba. `download_failed`: el SAT no respondió (si se repite, puede que no atienda desde la región del proyecto). `format_changed`: cambió el archivo y hay que ajustar `supabase/functions/import-sat-lists/lists.ts`. Si solo cambió la dirección, basta con `SAT_69B_CSV_URL` o `SAT_NOT_LOCATED_CSV_URL` en los secretos. Para cargarlas sin esperar al día siguiente: `select public.invoke_sat_list_imports();`.
 
+### 3.10.1 Constancia comprobada con el SAT (M3, M-D3)
+
+Se publica apagada. Usa los mismos secretos de Vault que §3.10; no hay variables nuevas. Se maneja en Admin → Ajustes → "Constancias".
+
+1. Revisa con JP el aviso que verán las empresas (`companyNotice` en `packages/shared/src/copy/csf-check.ts`; también sale en Ajustes al elegir otro modo).
+2. Elige "Solo comprobar". Cada 2 minutos pg_cron manda a `check-csf` las constancias pendientes, también las que ya estaban en la cola. El resultado sale junto a cada documento y nada se aprueba.
+3. Mira qué contesta el SAT desde la región del proyecto:
+
+```sql
+select state, reasons, attempts, count(*) from public.document_source_checks group by 1, 2, 3 order by 4 desc;
+```
+
+`passed`, `partial` o `mismatch` quieren decir que el SAT contestó. Si todas salen `unreachable` con `sat_unreachable`, no atiende desde esa región: déjalo en "Solo comprobar" o apágalo. `sat_unexpected` es que cambió su página y hay que ajustar `parseSatValidator`.
+
+4. Si las respuestas cuadran con lo que ve quien revisa, elige "Comprobar y aprobar". Las constancias pendientes que ya habían pasado se vuelven a comprobar y se aprueban solas.
+
+Las aprobadas solas salen en la cola de verificación, en "Aprobadas solas". "Regresar a revisión", en el documento, deshace una. Para apagar todo, elige "Apagado": se deja de consultar al SAT y lo ya aprobado se queda como está. El modo `off` también detiene una comprobación que iba a medias.
+
 ### 3.11 Ruta de camión con HERE (W5, D31-E3)
 
 Sin la llave, la ruta asignada sale de Google Routes (o del trazo aproximado) y la pantalla dice que no considera restricciones para camión.

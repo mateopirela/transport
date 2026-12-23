@@ -1,6 +1,7 @@
 import {
   companyFiscalFieldLabels,
   companyReadyToApprove,
+  csfCheckCopy,
   csfQrCopy,
   csfQrState,
   documentQrKind,
@@ -16,6 +17,7 @@ import {
   toMexicoCityDate,
   verificationStatusLabels,
   type CompanyFiscalColumn,
+  type CsfCheck,
   type VerificationCompanyFile,
   type VerificationDocumentsPage,
   type VerificationDocument,
@@ -27,6 +29,7 @@ import { Pager } from '@/components/pager';
 import { SatListingAlerts, SatListings } from '@/components/admin/sat-listings';
 import { textLink } from '@/components/page-section';
 import { Notice } from '@/components/ui/notice';
+import { Pill, type PillTone } from '@/components/ui/pill';
 import { Panel } from '@/components/ui/panel';
 import { Table, TableCell, TableRow } from '@/components/ui/table';
 import { StatusBadge } from '@/components/verification';
@@ -35,6 +38,7 @@ import { ScrollToDocument } from '@/components/logistics/scroll-to-document';
 import {
   LogisticsCompanyDecisionForm,
   LogisticsDocumentDecisionForm,
+  RevertAutomaticApprovalForm,
 } from '@/components/logistics/verification-forms';
 import { logisticsDocumentFileHref } from '@/lib/routing';
 import { cn } from '@/lib/utils';
@@ -42,6 +46,57 @@ import { cn } from '@/lib/utils';
 const c = logisticsVerificationCopy;
 const f = c.file;
 const link = `inline-flex items-center gap-1 text-subhead ${textLink}`;
+
+const CHECK_TONE: Record<CsfCheck['state'], PillTone> = {
+  checking: 'pending',
+  passed: 'done',
+  partial: 'pending',
+  mismatch: 'problem',
+  unreadable: 'pending',
+  unreachable: 'pending',
+};
+
+/** What the server found when it compared the constancia with the SAT (M3). */
+function SourceCheck({ check }: { check: CsfCheck }) {
+  const k = csfCheckCopy.check;
+  const a = csfCheckCopy.approvals;
+  return (
+    <div className="space-y-1.5" data-testid="csf-check">
+      <p className="flex flex-wrap items-center gap-2 text-subhead text-text">
+        {k.title}: <Pill tone={CHECK_TONE[check.state]}>{k.states[check.state]}</Pill>
+        {check.checkedAt && (
+          <span className="text-footnote text-text-dim">
+            {k.checkedAt(formatDateTime(check.checkedAt))}
+          </span>
+        )}
+      </p>
+      {check.reasons.length > 0 && (
+        <ul className="list-disc space-y-1 pl-5 text-subhead text-text">
+          {check.reasons.map((reason) => (
+            <li key={reason}>{k.reasons[reason]}</li>
+          ))}
+        </ul>
+      )}
+      {check.revertedAt ? (
+        <p className="text-subhead text-text-dim">
+          {a.revertedDocument(formatDateTime(check.revertedAt))}
+        </p>
+      ) : (
+        check.approvedAt && (
+          <p className="text-subhead text-text-dim">
+            {a.document(formatDateTime(check.approvedAt))}
+          </p>
+        )
+      )}
+      {check.qrUrl && (
+        <a href={check.qrUrl} target="_blank" rel="noopener noreferrer" className={link}>
+          {k.openRead}
+          <ExternalLink aria-hidden className="size-3.5" />
+        </a>
+      )}
+    </div>
+  );
+}
 
 /** File link, QR links and, while pending, the signals and the decision form of one document. */
 function DocumentRow({
@@ -111,6 +166,7 @@ function DocumentRow({
           <span className="text-subhead text-text-dim">{csfQrCopy.missing}</span>
         )}
       </div>
+      {document.sourceCheck && <SourceCheck check={document.sourceCheck} />}
       {pending && qrKind && (
         <DocumentSignals
           // A replacement of the document starts with nothing typed.
@@ -128,6 +184,11 @@ function DocumentRow({
           expiresOn={document.expiresAt ? toMexicoCityDate(document.expiresAt) : undefined}
         />
       )}
+      {document.status === 'approved' &&
+        document.reviewSource === 'automatic' &&
+        document.sourceCheck?.approvedAt && (
+          <RevertAutomaticApprovalForm documentId={document.id} companyId={companyId} />
+        )}
     </li>
   );
 }
@@ -137,7 +198,8 @@ function DocumentRow({
  * company decision, each document with its file, its QR, the authenticity
  * signals and the decision, the public lists of the SAT and the history. All
  * of it comes from one RPC that checks the caller in Postgres and audits the
- * consult; the decisions are RPCs too. Nothing is approved on its own.
+ * consult; the decisions are RPCs too. A constancia approved on its own (M3)
+ * says so and can be sent back to the queue.
  */
 export function CompanyVerification({
   file,
@@ -277,7 +339,10 @@ export function CompanyVerification({
                   {entry.source === 'automatic' ? ` · ${c.history.source.automatic}` : ''}
                 </TableCell>
                 <TableCell label={c.history.columns.who}>
-                  {entry.reviewerName ?? c.history.byUnknown}
+                  {entry.reviewerName ??
+                    (entry.source === 'automatic'
+                      ? csfCheckCopy.approvals.reviewer
+                      : c.history.byUnknown)}
                   {entry.reviewerRole && c.history.roles[entry.reviewerRole]
                     ? ` · ${c.history.roles[entry.reviewerRole]}`
                     : ''}

@@ -84,5 +84,7 @@ export * from './trip-checklist';
 export * from './trips';
 export * from './vehicle-release';
 export * from './verification';
+export * from './web-push';
+export * from './web-push-endpoint';
 
 export type { Database, Enums, Json, Tables, TablesInsert, TablesUpdate } from './db';

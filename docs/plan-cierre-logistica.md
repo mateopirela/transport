@@ -94,6 +94,7 @@ Este documento, M-D1 a M-D3 en `decisiones.md` y el enlace en `plan-v1.md`. Solo
 - La suscripción es de la cuenta que la activó. Al cerrar sesión, la web la borra del servidor y del navegador antes de terminar la sesión, como hace la app con su token de push (`apps/mobile/src/lib/push-session.ts`). Si otra cuenta entra en el mismo navegador, la suscripción anterior se borra y la nueva cuenta tiene que activarla de nuevo. El envío comprueba que la suscripción siga siendo de quien recibe el aviso.
 - Pruebas: pgTAP de la tabla y e2e con dos cuentas en el mismo navegador (la segunda no recibe los avisos de la primera, y después de cerrar sesión no llega ninguno).
 - Límite: en iPhone solo funciona si la persona agrega la web a la pantalla de inicio.
+- Hecho: migración `20270113000000_web_push.sql`, suite 140. Reglas en [seguridad.md](seguridad.md), "Avisos en el navegador de Logística". Queda apagado hasta que Mateo ponga las llaves ([release.md](release.md) §3.13).
 
 #### M5 · Cierre
 
@@ -106,5 +107,5 @@ Este documento, M-D1 a M-D3 en `decisiones.md` y el enlace en `plan-v1.md`. Solo
 ## 3. Pasos para Mateo
 
 1. Llevar M-D1 a JP (M-D2 y M-D3 ya están confirmadas), junto con L-D1 a L-D8 si siguen sin confirmar.
-2. Para M4: generar el par de llaves VAPID y ponerlo en los secretos de Supabase y en Vercel. No se crea ninguna cuenta.
+2. Para M4: generar el par de llaves VAPID y ponerlo en los secretos de Supabase y en Vercel ([release.md](release.md) §3.13). No se crea ninguna cuenta.
 3. Para M3: revisar con JP el aviso a las empresas de que su constancia se comprueba contra el SAT.

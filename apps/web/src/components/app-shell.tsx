@@ -1,9 +1,11 @@
-import { isPlatformStaff, shellCopy, supportRoleLabel } from '@transport/shared';
+import { isLogisticsStaff, isPlatformStaff, shellCopy, supportRoleLabel } from '@transport/shared';
 import { cookies } from 'next/headers';
 
 import { ShellChrome, type ShellNavGroup, type ShellNavItem } from '@/components/app-shell-client';
 import { Button } from '@/components/ui/button';
-import { signOut } from '@/lib/auth/actions';
+import { SignOutForm } from '@/components/web-push/sign-out-form';
+import { WebPushSession } from '@/components/web-push/web-push-session';
+import { webPushKey } from '@/lib/env';
 import { loadSupportSettings } from '@/lib/support/queries';
 import { themeChoiceFromCookie, THEME_COOKIE } from '@/lib/theme';
 import type { ViewerDetails } from '@/lib/viewer';
@@ -58,6 +60,11 @@ export async function AppShell({
     : null;
   return (
     <div className="flex min-h-dvh flex-col lg:pl-60">
+      <WebPushSession
+        userId={viewer.userId}
+        keep={isLogisticsStaff(viewer.role)}
+        vapidKey={webPushKey()}
+      />
       <ShellChrome
         area={area}
         groups={groups}
@@ -88,10 +95,10 @@ export function SignOutButton({
   className?: string;
 }) {
   return (
-    <form action={signOut}>
+    <SignOutForm>
       <Button type="submit" variant={variant} size="sm" className={className}>
         {shellCopy.signOut}
       </Button>
-    </form>
+    </SignOutForm>
   );
 }

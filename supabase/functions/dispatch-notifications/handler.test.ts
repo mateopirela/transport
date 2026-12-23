@@ -2,6 +2,13 @@
 // with simulated Supabase, Expo Push and Resend (no network, no keys).
 import assert from 'node:assert/strict';
 import {
+  encryptForBrowser,
+  fromBase64Url,
+  importVapidKeys,
+  toBase64Url,
+  type BrowserSubscription,
+} from './web-push.ts';
+import {
   EXPO_PUSH_URL,
   RESEND_URL,
   handleDispatch,
@@ -37,6 +44,7 @@ interface Call {
   url: string;
   body: unknown;
   headers: Record<string, string>;
+  init: RequestInit;
 }
 
 function setup(options: {
@@ -44,6 +52,8 @@ function setup(options: {
   env?: Record<string, string | undefined>;
   expo?: (messages: { to: string }[]) => Response;
   resend?: () => Response;
+  /** Answer of a browser's push service (201 by default). */
+  webPush?: (url: string) => Response | Promise<Response>;
   claimFails?: boolean;
   /** Answer of consume_service_rate_limit (seconds to wait; 0 = allowed). */
   rateLimit?: () => Response;
@@ -62,8 +72,13 @@ function setup(options: {
   const deps: Dependencies = {
     env: (name) => env[name],
     fetch: (url, init) => {
-      const body = init.body ? JSON.parse(String(init.body)) : null;
-      calls.push({ url, body, headers: init.headers as Record<string, string> });
+      const body =
+        init.body instanceof Uint8Array
+          ? init.body
+          : init.body
+            ? JSON.parse(String(init.body))
+            : null;
+      calls.push({ url, body, headers: init.headers as Record<string, string>, init });
       if (url.endsWith('/rpc/consume_service_rate_limit'))
         return Promise.resolve(options.rateLimit?.() ?? Response.json(0));
       if (url.endsWith('/rpc/claim_notifications')) {
@@ -73,6 +88,13 @@ function setup(options: {
       if (url.endsWith('/rpc/record_notification_dispatch'))
         return Promise.resolve(Response.json((body as { p_results: unknown[] }).p_results.length));
       if (url.endsWith('/rpc/delete_push_tokens')) return Promise.resolve(Response.json(1));
+      if (url.endsWith('/rpc/delete_web_push_subscriptions'))
+        return Promise.resolve(Response.json(1));
+      if (
+        url.startsWith('https://fcm.googleapis.com/') ||
+        url.startsWith('https://web.push.apple.com/')
+      )
+        return Promise.resolve(options.webPush?.(url) ?? new Response(null, { status: 201 }));
       if (url === EXPO_PUSH_URL) {
         const messages = body as { to: string }[];
         return Promise.resolve(
@@ -155,6 +177,8 @@ Deno.test(
       simulatedEmails: 0,
       retried: 1,
       invalidTokens: 1,
+      webPushed: 0,
+      goneBrowsers: 0,
     });
 
     // One Expo request with the three devices, rendered with the shared copy.
@@ -183,9 +207,23 @@ Deno.test(
 
     assert.deepEqual(of('/rpc/delete_push_tokens')[0]!.body, { p_tokens: [TOKEN_B] });
     assert.deepEqual(recorded(), [
-      { id: 'n1', attempt: 1, push: 'skipped', email: 'sent' },
-      { id: 'n2', attempt: 1, push: 'sent', email: 'skipped', error: 'push: DeviceNotRegistered' },
-      { id: 'n3', attempt: 1, push: 'retry', email: 'skipped', error: 'push: MessageRateExceeded' },
+      { id: 'n1', attempt: 1, push: 'skipped', email: 'sent', web_push: 'skipped' },
+      {
+        id: 'n2',
+        attempt: 1,
+        push: 'sent',
+        email: 'skipped',
+        web_push: 'skipped',
+        error: 'push: DeviceNotRegistered',
+      },
+      {
+        id: 'n3',
+        attempt: 1,
+        push: 'retry',
+        email: 'skipped',
+        web_push: 'skipped',
+        error: 'push: MessageRateExceeded',
+      },
     ]);
     assert.equal(of('/rpc/claim_notifications').length, 1, 'a short batch ends the run');
     const claim = of('/rpc/claim_notifications')[0]!;
@@ -218,8 +256,8 @@ Deno.test('a retry only sends the channels that are still pending', async () => 
   assert.equal(of(RESEND_URL).length, 1);
   assert.equal(of(RESEND_URL)[0]!.headers['Idempotency-Key'], 'notification-n1');
   assert.deepEqual(recorded(), [
-    { id: 'n1', attempt: 2, push: 'skipped', email: 'sent' },
-    { id: 'n2', attempt: 3, push: 'sent', email: 'skipped' },
+    { id: 'n1', attempt: 2, push: 'skipped', email: 'sent', web_push: 'skipped' },
+    { id: 'n2', attempt: 3, push: 'sent', email: 'skipped', web_push: 'skipped' },
   ]);
 });
 
@@ -232,7 +270,9 @@ Deno.test('without an email provider the email is simulated, not sent', async ()
   assert.equal((await response.json()).simulatedEmails, 1);
   assert.equal(of(RESEND_URL).length, 0);
   assert.equal(of(EXPO_PUSH_URL).length, 0, 'no devices, no push request');
-  assert.deepEqual(recorded(), [{ id: 'n1', attempt: 1, push: 'skipped', email: 'skipped' }]);
+  assert.deepEqual(recorded(), [
+    { id: 'n1', attempt: 1, push: 'skipped', email: 'skipped', web_push: 'skipped' },
+  ]);
 });
 
 Deno.test('Logística gets the email of a brokered load, with its area (W2)', async () => {
@@ -341,7 +381,9 @@ Deno.test('internal chat messages go by push only, never by email (H1)', async (
     notificationId: 'n1',
     type: 'internal_message',
   });
-  assert.deepEqual(recorded(), [{ id: 'n1', attempt: 1, push: 'sent', email: 'skipped' }]);
+  assert.deepEqual(recorded(), [
+    { id: 'n1', attempt: 1, push: 'sent', email: 'skipped', web_push: 'skipped' },
+  ]);
 });
 
 Deno.test('messages of the chat with the shipper go by push only, never by email', async () => {
@@ -384,8 +426,8 @@ Deno.test('messages of the chat with the shipper go by push only, never by email
     type: 'chat_message',
   });
   assert.deepEqual(recorded(), [
-    { id: 'n1', attempt: 1, push: 'skipped', email: 'skipped' },
-    { id: 'n2', attempt: 1, push: 'sent', email: 'skipped' },
+    { id: 'n1', attempt: 1, push: 'skipped', email: 'skipped', web_push: 'skipped' },
+    { id: 'n2', attempt: 1, push: 'sent', email: 'skipped', web_push: 'skipped' },
   ]);
 });
 
@@ -407,6 +449,7 @@ Deno.test('email failures: temporary ones are retried, permanent ones are not', 
         attempt: 1,
         push: 'skipped',
         email: outcome,
+        web_push: 'skipped',
         error: `email: HTTP ${status}`,
       },
     ]);
@@ -441,6 +484,7 @@ Deno.test('each channel reports its own outcome: a permanent and a temporary fai
       attempt: 1,
       push: 'retry',
       email: 'failed',
+      web_push: 'skipped',
       error: 'push: RequestFailed; email: HTTP 422',
     },
   ]);
@@ -467,7 +511,7 @@ Deno.test('a push whose result could not be recorded is not sent again', async (
   await handleDispatch(post(), second.deps);
   assert.equal(second.of(EXPO_PUSH_URL).length, 0, 'the push is not resent');
   assert.deepEqual(second.recorded(), [
-    { id: 'n1', attempt: 2, push: 'skipped', email: 'skipped' },
+    { id: 'n1', attempt: 2, push: 'skipped', email: 'skipped', web_push: 'skipped' },
   ]);
 });
 
@@ -613,3 +657,295 @@ Deno.test('emails the employees of Logística the notices of trips and incidents
     ['sent', 'sent'],
   );
 });
+
+// ---------------------------------------------------------------------------
+// Web Push (M4). Throwaway keys, made for each run.
+// ---------------------------------------------------------------------------
+
+const ECDSA = { name: 'ECDSA', namedCurve: 'P-256' } as const;
+
+async function throwawayVapid() {
+  const pair = await crypto.subtle.generateKey(ECDSA, true, ['sign', 'verify']);
+  const jwk = await crypto.subtle.exportKey('jwk', pair.privateKey);
+  const raw = new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey));
+  return {
+    env: { VAPID_PUBLIC_KEY: toBase64Url(raw), VAPID_PRIVATE_KEY: jwk.d! },
+    verifyKey: pair.publicKey,
+  };
+}
+
+/** A browser: its subscription, and how it reads what it receives (RFC 8291). */
+async function browser(id: string, endpoint = `https://fcm.googleapis.com/fcm/send/${id}`) {
+  const keys = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, [
+    'deriveBits',
+  ]);
+  const publicKey = new Uint8Array(await crypto.subtle.exportKey('raw', keys.publicKey));
+  const auth = crypto.getRandomValues(new Uint8Array(16));
+  const text = new TextEncoder();
+  const hkdf = async (
+    salt: BufferSource,
+    secret: BufferSource,
+    info: BufferSource,
+    size: number,
+  ) => {
+    const key = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveBits']);
+    return crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt, info }, key, size * 8);
+  };
+  const read = async (body: Uint8Array<ArrayBuffer>) => {
+    const salt = body.slice(0, 16);
+    const sender = body.slice(21, 21 + 65);
+    const shared = await crypto.subtle.deriveBits(
+      {
+        name: 'ECDH',
+        public: await crypto.subtle.importKey(
+          'raw',
+          sender,
+          { name: 'ECDH', namedCurve: 'P-256' },
+          false,
+          [],
+        ),
+      },
+      keys.privateKey,
+      256,
+    );
+    const info = new Uint8Array([...text.encode('WebPush: info\0'), ...publicKey, ...sender]);
+    const secret = await hkdf(auth, shared, info, 32);
+    const key = await hkdf(salt, secret, text.encode('Content-Encoding: aes128gcm\0'), 16);
+    const iv = await hkdf(salt, secret, text.encode('Content-Encoding: nonce\0'), 12);
+    const plain = new Uint8Array(
+      await crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv },
+        await crypto.subtle.importKey('raw', key, 'AES-GCM', false, ['decrypt']),
+        body.slice(86),
+      ),
+    );
+    assert.equal(plain.at(-1), 2);
+    return JSON.parse(new TextDecoder().decode(plain.slice(0, -1)));
+  };
+  const subscription: BrowserSubscription = {
+    id,
+    endpoint,
+    p256dh: toBase64Url(publicKey),
+    auth: toBase64Url(auth),
+  };
+  return { subscription, read };
+}
+
+const webRow = (id: string, browsers: BrowserSubscription[], extra = {}) =>
+  row(id, {
+    type: 'brokered_quote_approved',
+    role: 'logistics',
+    web_push_pending: true,
+    web_push_subscriptions: browsers,
+    ...extra,
+  });
+
+Deno.test('web push: encrypts as the example of RFC 8291', async () => {
+  const publicKey = fromBase64Url(
+    'BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8',
+  );
+  const point = {
+    kty: 'EC',
+    crv: 'P-256',
+    x: toBase64Url(publicKey.slice(1, 33)),
+    y: toBase64Url(publicKey.slice(33)),
+  };
+  const algorithm = { name: 'ECDH', namedCurve: 'P-256' };
+  const keys = {
+    publicKey: await crypto.subtle.importKey('jwk', point, algorithm, true, []),
+    privateKey: await crypto.subtle.importKey(
+      'jwk',
+      { ...point, d: 'yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw' },
+      algorithm,
+      true,
+      ['deriveBits'],
+    ),
+  };
+  const body = await encryptForBrowser(
+    {
+      p256dh:
+        'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4',
+      auth: 'BTBZMqHH6r4Tts7J_aSIgg',
+    },
+    'When I grow up, I want to be a watermelon',
+    { salt: fromBase64Url('DGv6ra1nlYgDCS1FRnbzlw'), keys },
+  );
+  assert.equal(
+    toBase64Url(body),
+    'DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN',
+  );
+});
+
+Deno.test(
+  'web push: every browser of Logística gets the notice, encrypted and signed',
+  async () => {
+    const vapid = await throwawayVapid();
+    const a = await browser('a');
+    const b = await browser('b', 'https://web.push.apple.com/b');
+    const now = Date.parse('2026-12-22T12:00:00Z');
+    const { deps, calls, recorded } = setup({
+      batches: [[webRow('n1', [a.subscription, b.subscription])]],
+      env: vapid.env,
+    });
+    const response = await handleDispatch(post(), { ...deps, now: () => now });
+    assert.equal((await response.json()).webPushed, 1);
+    const [toA, toB] = [a, b].map((x) => calls.find((c) => c.url === x.subscription.endpoint)!);
+
+    const notice = await a.read(toA!.body as Uint8Array<ArrayBuffer>);
+    assert.deepEqual(notice, {
+      id: 'n1',
+      title: 'El cliente aceptó el precio',
+      // The amount of the row (34,500) is not in the text of a locked screen.
+      body: 'Aceptó su precio por la carga Monterrey → Guadalajara. Ya está publicada a los transportistas.',
+      path: '/logistica/notificaciones',
+    });
+    assert.deepEqual(await b.read(toB!.body as Uint8Array<ArrayBuffer>), notice);
+
+    assert.equal(toA!.headers['Content-Encoding'], 'aes128gcm');
+    assert.equal(toA!.headers.TTL, '86400');
+    assert.equal(toA!.init.redirect, 'manual');
+    const [, token, key] = /^vapid t=([^,]+), k=(.+)$/u.exec(toB!.headers.Authorization!)!;
+    assert.equal(key, vapid.env.VAPID_PUBLIC_KEY);
+    const [header, claims, signature] = token!.split('.');
+    assert.deepEqual(JSON.parse(atob(claims!.replace(/-/gu, '+').replace(/_/gu, '/'))), {
+      aud: 'https://web.push.apple.com',
+      exp: now / 1000 + 12 * 3600,
+      sub: 'https://transport.test',
+    });
+    assert.ok(
+      await crypto.subtle.verify(
+        { name: 'ECDSA', hash: 'SHA-256' },
+        vapid.verifyKey,
+        fromBase64Url(signature!),
+        new TextEncoder().encode(`${header}.${claims}`),
+      ),
+    );
+    assert.deepEqual(recorded(), [
+      { id: 'n1', attempt: 1, push: 'skipped', email: 'skipped', web_push: 'sent' },
+    ]);
+  },
+);
+
+Deno.test(
+  'web push: without keys, or with wrong ones, the other channels work the same',
+  async () => {
+    const { env } = await throwawayVapid();
+    const other = await throwawayVapid();
+    const { subscription } = await browser('a');
+    for (const keys of [
+      {},
+      { VAPID_PUBLIC_KEY: env.VAPID_PUBLIC_KEY },
+      { VAPID_PRIVATE_KEY: env.VAPID_PRIVATE_KEY },
+      { VAPID_PUBLIC_KEY: 'x', VAPID_PRIVATE_KEY: 'y' },
+      { ...env, VAPID_PRIVATE_KEY: other.env.VAPID_PRIVATE_KEY },
+    ]) {
+      const { deps, calls, recorded } = setup({
+        batches: [[webRow('n1', [subscription], { email: 'jp@l.test', push_tokens: [TOKEN_A] })]],
+        env: keys,
+      });
+      assert.equal((await handleDispatch(post(), deps)).status, 200);
+      assert.equal(calls.filter((c) => c.url === subscription.endpoint).length, 0);
+      assert.deepEqual(recorded(), [
+        { id: 'n1', attempt: 1, push: 'sent', email: 'sent', web_push: 'skipped' },
+      ]);
+    }
+    await assert.rejects(importVapidKeys(env.VAPID_PUBLIC_KEY, other.env.VAPID_PRIVATE_KEY));
+  },
+);
+
+Deno.test('web push: nothing for a client, a row already sent or an older database', async () => {
+  const vapid = await throwawayVapid();
+  const { subscription } = await browser('a');
+  const { deps, calls, recorded } = setup({
+    batches: [
+      [
+        webRow('client', [subscription], { role: 'shipper' }),
+        webRow('sent', [subscription], { web_push_pending: false }),
+        webRow('old', [], { web_push_pending: undefined, web_push_subscriptions: undefined }),
+      ],
+    ],
+    env: vapid.env,
+  });
+  await handleDispatch(post(), deps);
+  assert.equal(calls.filter((c) => c.url === subscription.endpoint).length, 0);
+  assert.deepEqual(
+    recorded().map((r) => r.web_push),
+    ['skipped', 'skipped', 'skipped'],
+  );
+});
+
+Deno.test('web push: never connects to an address that is not a push service', async () => {
+  const vapid = await throwawayVapid();
+  const evil = await Promise.all(
+    [
+      'http://169.254.169.254/latest/meta-data',
+      'https://localhost/x',
+      'https://fcm.googleapis.com@evil.test/x',
+      'https://fcm.googleapis.com.evil.test/x',
+    ].map((endpoint, i) => browser(`e${i}`, endpoint)),
+  );
+  const { deps, calls, recorded } = setup({
+    batches: [
+      [
+        webRow(
+          'n1',
+          evil.map((e) => e.subscription),
+        ),
+      ],
+    ],
+    env: vapid.env,
+  });
+  await handleDispatch(post(), deps);
+  assert.ok(calls.every((c) => c.url.startsWith('http://supabase.test/')));
+  assert.deepEqual(recorded()[0], {
+    id: 'n1',
+    attempt: 1,
+    push: 'skipped',
+    email: 'skipped',
+    web_push: 'failed',
+    error: 'web push: EndpointNotAllowed',
+  });
+});
+
+Deno.test(
+  'web push: forgets the browsers that are gone and retries only what may work later',
+  async () => {
+    const vapid = await throwawayVapid();
+    const ok = (await browser('ok')).subscription;
+    const gone = (await browser('gone')).subscription;
+    const busy = (await browser('busy')).subscription;
+    const refused = (await browser('refused')).subscription;
+    const moved = (await browser('moved')).subscription;
+    const down = (await browser('down')).subscription;
+    const statuses: Record<string, number> = { gone: 410, busy: 503, refused: 403, moved: 307 };
+    const { deps, of, recorded } = setup({
+      batches: [
+        [
+          webRow('partial', [ok, gone, busy]),
+          webRow('gone', [gone]),
+          webRow('busy', [gone, busy]),
+          webRow('refused', [refused, moved]),
+          webRow('down', [down]),
+        ],
+      ],
+      env: vapid.env,
+      webPush: (url) => {
+        const id = url.split('/').at(-1)!;
+        if (id === 'down') return Promise.reject(new TypeError('network'));
+        return new Response(null, { status: statuses[id] ?? 201 });
+      },
+    });
+    await handleDispatch(post(), deps);
+    assert.deepEqual(
+      recorded().map((r) => [r.id, r.web_push, r.error]),
+      [
+        ['partial', 'sent', 'web push: HTTP 410, HTTP 503'],
+        ['gone', 'failed', 'web push: HTTP 410'],
+        ['busy', 'retry', 'web push: HTTP 410, HTTP 503'],
+        ['refused', 'failed', 'web push: HTTP 403, HTTP 307'],
+        ['down', 'retry', 'web push: TypeError'],
+      ],
+    );
+    assert.deepEqual(of('/rpc/delete_web_push_subscriptions')[0]!.body, { p_ids: ['gone'] });
+  },
+);

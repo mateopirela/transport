@@ -21,7 +21,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(49);
+select plan(50);
 
 create schema tests;
 grant usage on schema tests to anon, authenticated;
@@ -352,7 +352,7 @@ insert into tests.ownership values
   -- through shipper_freight_ledger and carrier_freight_ledger.
   ('public.freight_ledgers', 'false'),
   ('public.freight_payments', 'false'),
-  -- Finanzas de Logística (L10): the principal and the admin only.
+  -- Finanzas de Logística (L10, M1b): the principal, the admin and employees with finance.view.
   ('public.finance_expenses', 'false'),
   ('public.finance_fixed_costs', 'false'),
   ('public.finance_budgets', 'false'),
@@ -982,8 +982,8 @@ insert into tests.rpc_calls values
   ('logistics_assignees', $$ (select count(*) from public.logistics_assignees()) $$),
   ('logistics_employee_activity', $$ (select count(*) from public.logistics_employee_activity(
        tests.val('logistics_employee'))) $$),
-  -- Finanzas (L10, 101_logistics_finance): the principal's and the admin's; the
-  -- payments are the principal's alone.
+  -- Finanzas (L10, 101_logistics_finance; M1b, 138_logistics_finance_access): the principal's, the
+  -- admin's, and an employee's with the key; the last ones are the doors of Logística, not the admin's.
   ('logistics_add_expense', $$ public.logistics_add_expense(current_date, 100, 'fuel', 'Ajeno') $$),
   ('logistics_update_expense', $$ public.logistics_update_expense(tests.val('finance_expense'), current_date, 200, 'fuel', 'Ajeno') $$),
   ('logistics_delete_expense', $$ public.logistics_delete_expense(tests.val('finance_expense')) $$),
@@ -1000,6 +1000,12 @@ insert into tests.rpc_calls values
   ('logistics_reject_quick_pay', $$ public.logistics_reject_quick_pay(tests.val('trip'), 'x') $$),
   ('logistics_payment_inbox', $$ (select count(*) from public.logistics_payment_inbox()) $$),
   ('logistics_quick_pay_exposure', $$ (select count(*) from public.logistics_quick_pay_exposure()) $$),
+  ('logistics_record_freight_payment', $$ public.logistics_record_freight_payment(tests.val('trip'), 'client_to_fulmis', 1,
+       public.freight_today(), 'AJENO1') $$),
+  ('logistics_finance_recordable', $$ (select count(*) from public.logistics_finance_recordable()) $$),
+  ('logistics_finance_payments', $$ (select count(*) from public.logistics_finance_payments()) $$),
+  ('logistics_finance_trip_options', $$ (select count(*) from public.logistics_finance_trip_options()) $$),
+  ('logistics_finance_outcomes', $$ (select count(*) from public.logistics_finance_outcomes(current_date - 365, current_date)) $$),
   -- Viajes de Logística (L7, 102_logistics_trips): the principal and an employee with trips.view read the
   -- trips of a brokered load; cancelling and writing in the chat have their own keys.
   ('logistics_trips', $$ (select count(*) from public.logistics_trips()) $$),
@@ -1220,6 +1226,7 @@ select results_eq(
             ('logistics_finance_open_items'), ('logistics_finance_trip_margins'),
             ('logistics_finance_budget_vs_actual'), ('logistics_approve_quick_pay'),
             ('logistics_reject_quick_pay'), ('logistics_quick_pay_exposure'),
+            ('logistics_record_freight_payment'), ('logistics_finance_recordable'), ('logistics_finance_payments'),
             ('create_logistics_employee_invitation'), ('deactivate_logistics_employee'), ('load_is_brokered'),
             ('logistics_assignees'), ('logistics_available_trucks'), ('logistics_cancel_load'),
             ('logistics_decide_margin_approval'), ('logistics_load_facts'), ('logistics_margin_approvals_inbox'),
@@ -1261,12 +1268,14 @@ select is_empty(
        'set_logistics_employee_permissions', 'set_logistics_employee_limits', 'deactivate_logistics_employee',
        'reactivate_logistics_employee', 'logistics_team', 'admin_set_logistics', 'admin_quote_brokered_load',
        'admin_brokered_loads', 'load_is_brokered', 'assign_load_responsible', 'logistics_employee_activity',
-       -- L10: Finanzas is not delegable, whatever the employee holds.
+       -- L10, M1b: Finanzas needs its own keys, and this employee holds none.
        'logistics_add_expense', 'logistics_update_expense', 'logistics_delete_expense', 'logistics_add_fixed_cost',
        'logistics_update_fixed_cost', 'logistics_set_budget', 'logistics_delete_budget', 'logistics_finance_accrual',
        'logistics_finance_cashflow', 'logistics_finance_open_items', 'logistics_finance_trip_margins',
        'logistics_finance_budget_vs_actual', 'logistics_approve_quick_pay', 'logistics_reject_quick_pay',
-       'logistics_payment_inbox', 'logistics_quick_pay_exposure',
+       'logistics_payment_inbox', 'logistics_quick_pay_exposure', 'logistics_record_freight_payment',
+       'logistics_finance_recordable', 'logistics_finance_payments', 'logistics_finance_trip_options',
+       'logistics_finance_outcomes',
        -- L4: the employee here holds loads.view only: no cancelling, no rejecting a client's quote.
        'logistics_cancel_load', 'reject_brokered_quote',
        -- L8: the Directorio needs directory.view.
@@ -1401,8 +1410,9 @@ select is_empty($$ select * from tests.review_source_writers() $$,
 -- being deactivated or on a session without the second factor. Every probe
 -- below (a read RPC, or a table that must show rows) says which keys open it;
 -- the employee's answer must be exactly that. The principal is the oracle of
--- the cells that are theirs: what is never delegated (Equipo, Finanzas, the
--- minimum margin) has an empty list of keys, so not even all sixteen open it.
+-- the cells that are theirs: what is never delegated (Equipo, the minimum
+-- margin) has an empty list of keys, so not even all of them open it. A probe
+-- with two keys needs both (the actions of Finanzas also ask for finance.view).
 -- The seed's trip becomes a brokered one first (as the owner, at the end of
 -- the file: nothing above depends on it), so the tables have rows to leak.
 update public.loads set brokered = true
@@ -1461,13 +1471,21 @@ insert into tests.employee_probes (name, kind, call, needs, principal) values
   ('verification_reviews (rows)', 'rows', 'select count(*) from public.verification_reviews', '{directory.verify}', true),
   ('logistics_company_invitations', 'rpc', 'select count(*) from public.logistics_company_invitations()',
    '{directory.invite}', true),
+  -- Finanzas (M1b)
+  ('logistics_finance_accrual', 'rpc',
+   'select count(*) from public.logistics_finance_accrual(current_date - 30, current_date)', '{finance.view}', true),
+  ('logistics_finance_payments', 'rpc', 'select count(*) from public.logistics_finance_payments()', '{finance.view}', true),
+  ('logistics_payment_inbox', 'rpc', 'select count(*) from public.logistics_payment_inbox()', '{finance.view}', true),
+  ('finance_expenses (rows)', 'rows', 'select count(*) from public.finance_expenses', '{finance.view}', true),
+  ('logistics_finance_recordable', 'rpc', 'select count(*) from public.logistics_finance_recordable()',
+   '{finance.view,finance.record}', true),
+  ('finance.expenses (gate)', 'rows', 'select public.logistics_finance_can(''finance.expenses'')::integer',
+   '{finance.view,finance.expenses}', true),
+  ('finance.authorize (gate)', 'rows', 'select public.logistics_finance_can(''finance.authorize'')::integer',
+   '{finance.view,finance.authorize}', true),
   -- Never delegated, and the tables the employee never reads directly (the RPCs above are their door).
   ('logistics_team', 'rpc', 'select count(*) from public.logistics_team()', '{}', true),
   ('logistics_min_margin', 'rpc', 'select public.logistics_min_margin()', '{}', true),
-  ('logistics_finance_accrual', 'rpc',
-   'select count(*) from public.logistics_finance_accrual(current_date - 30, current_date)', '{}', true),
-  ('logistics_payment_inbox', 'rpc', 'select count(*) from public.logistics_payment_inbox()', '{}', true),
-  ('finance_expenses (rows)', 'rows', 'select count(*) from public.finance_expenses', '{}', true),
   ('logistics_margin_approvals (rows)', 'rows', 'select count(*) from public.logistics_margin_approvals', '{}', true),
   ('loads (rows)', 'rows', 'select count(*) from public.loads', '{}', true),
   ('load_client_prices (rows)', 'rows', 'select count(*) from public.load_client_prices', '{}', true),
@@ -1528,10 +1546,10 @@ begin
   where user_id = v_uid;
   return query
   select format('%s: %s (expected %s)', o.name, o.outcome,
-                case when p.needs && p_perms and p_active and p_aal = 'aal2' then 'allowed' else 'denied' end)
+                case when p.needs <> '{}' and p.needs <@ p_perms and p_active and p_aal = 'aal2' then 'allowed' else 'denied' end)
   from tests.probe_outcomes(v_uid, p_aal) o
   join tests.employee_probes p on p.name = o.name
-  where o.outcome <> case when p.needs && p_perms and p_active and p_aal = 'aal2' then 'allowed' else 'denied' end;
+  where o.outcome <> case when p.needs <> '{}' and p.needs <@ p_perms and p_active and p_aal = 'aal2' then 'allowed' else 'denied' end;
 end;
 $$;
 
@@ -1539,11 +1557,15 @@ select is_empty(
   $$ select k.perm || ' -> ' || d
      from public.logistics_permission_keys k
      cross join lateral tests.employee_diff(array[k.perm]) d $$,
-  'matrix: an employee holding one key alone opens exactly what that key opens (Inicio, Cargas, Viajes, chats, Directorio)'
+  'matrix: an employee holding one key alone opens exactly what that key opens (Inicio, Cargas, Viajes, chats, Directorio, Finanzas)'
 );
 select is_empty(
   $$ select * from tests.employee_diff(array(select perm from public.logistics_permission_keys)) $$,
-  'matrix: an employee with all sixteen keys opens no Finanzas, Equipo, minimum margin or table of the principal'
+  'matrix: an employee with every key opens no Equipo, minimum margin or table of the principal'
+);
+select is_empty(
+  $$ select * from tests.employee_diff(array(select perm from public.logistics_permission_keys where tab <> 'finance')) $$,
+  'matrix: an employee with every key but those of Finanzas opens nothing of Finanzas (M1b)'
 );
 select is_empty($$ select * from tests.employee_diff('{}') $$,
   'matrix: an employee without keys opens nothing');

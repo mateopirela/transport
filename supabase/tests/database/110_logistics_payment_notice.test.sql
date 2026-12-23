@@ -2,9 +2,9 @@
 --   * request_quick_pay avisa (`quick_pay_requested`) a los admins, como antes, y
 --     ahora también al principal de Logística, con el neto rápido y la tarifa,
 --     marcado `logistics: true`;
---   * nunca a un empleado: ni con todos los permisos, ni desactivado; ningún
---     permiso abre este aviso (logistics_notice_perm da null) y el empleado
---     tampoco puede llamar a las RPC de pagos;
+--   * a un empleado solo con finance.authorize (M1b, 138_logistics_finance_access):
+--     ni con todos los demás permisos, ni desactivado; sin las llaves de
+--     Finanzas tampoco puede llamar a las RPC de pagos;
 --   * una solicitud rechazada y pedida otra vez avisa otra vez;
 --   * quitarle el rol al principal borra estos avisos con los demás de Logística;
 --   * el principal decide (aprueba y rechaza) y el cliente, el transportista y el
@@ -186,7 +186,7 @@ as $$
   from public.freight_ledgers f where f.trip_id = p_trip;
 $$;
 
--- p_sql as an employee with every permission, a deactivated one, a client, a
+-- p_sql as an employee with every other permission, a deactivated one, a client, a
 -- carrier, an operator, the principal without aal2 and anon.
 create function tests.denied(p_sql text)
 returns text[]
@@ -205,7 +205,7 @@ as $$ select array['42501:', '42501:', '42501:', '42501:', '42501:', '42501:', '
 grant execute on all functions in schema tests to authenticated, anon, service_role;
 
 -- ---------------------------------------------------------------------------
--- Fixtures. Users: 1 principal (JP) · 2 employee with every permission ·
+-- Fixtures. Users: 1 principal (JP) · 2 employee with every other permission ·
 -- 3 deactivated employee · 4 client · 5 Gerente of the carrier · 6 admin ·
 -- 7 operator · 8 employee without permissions.
 -- ---------------------------------------------------------------------------
@@ -217,11 +217,13 @@ update public.profiles set role = 'admin' where id = tests.id(6);
 
 insert into public.logistics_staff (user_id, invited_by) values (tests.id(2), tests.id(1)), (tests.id(8), tests.id(1));
 insert into public.logistics_permissions (user_id, perm, granted_by)
-select tests.id(2), k.perm, tests.id(1) from public.logistics_permission_keys k;
+select tests.id(2), k.perm, tests.id(1) from public.logistics_permission_keys k
+where k.tab <> 'finance';
 insert into public.logistics_staff (user_id, invited_by, active, deactivated_at, deactivated_by)
 values (tests.id(3), tests.id(1), false, now(), tests.id(1));
 insert into public.logistics_permissions (user_id, perm, granted_by)
-select tests.id(3), k.perm, tests.id(1) from public.logistics_permission_keys k;
+select tests.id(3), k.perm, tests.id(1) from public.logistics_permission_keys k
+where k.tab <> 'finance';
 
 insert into public.companies (id, type, legal_name, rfc, status, payment_terms_days) values
   ('c1000000-0000-4000-8000-000000000004', 'shipper', 'Envíos M1 SA de CV', 'ERA050505GH5', 'approved', 30);
@@ -268,7 +270,7 @@ as $$ select count(*)::integer from public.notifications n where n.user_id = tes
 select is(tests.notices(1), 1, 'the principal gets the notice');
 select is(tests.notices(6), 1, 'the admin still gets his');
 select is(tests.notices(2) + tests.notices(3) + tests.notices(8), 0,
-  'no employee does: not with every permission, not deactivated, not without any');
+  'no employee does: not with every other permission, not deactivated, not without any');
 select is(tests.notices(4) + tests.notices(5) + tests.notices(7), 0, 'nor the client, the carrier or the operator');
 select is((select count(*) from public.notifications n join public.profiles p on p.id = n.user_id
            where n.type = 'quick_pay_requested' and p.role not in ('admin', 'logistics'))::integer, 0,
@@ -282,12 +284,12 @@ select is(
 select is((select data ? 'logistics' from public.notifications where user_id = tests.id(6) and type = 'quick_pay_requested'),
   false, 'the admin''s notice stays as it was, without the mark');
 
-select is(public.logistics_notice_perm('quick_pay_requested'), null,
-  'no permission opens the notice for an employee (logistics_notice_perm)');
+select is(public.logistics_notice_perm('quick_pay_requested'), 'finance.authorize',
+  'only finance.authorize opens the notice for an employee (logistics_notice_perm)');
 select is(tests.sees(1, $$ select 1 from public.notifications where type = 'quick_pay_requested' $$), 1,
   'the principal reads it');
 select is(tests.sees(2, $$ select 1 from public.notifications where type = 'quick_pay_requested' $$), 0,
-  'an employee with every permission reads none');
+  'an employee with every other permission reads none');
 
 -- A notice an employee was somehow given is still hidden (the restrictive policy) and never e-mailed.
 insert into public.notifications (user_id, type, data)
@@ -298,16 +300,16 @@ select is(tests.sees(2, $$ select 1 from public.notifications where type = 'quic
 delete from public.notifications where user_id = tests.id(2) and type = 'quick_pay_requested';
 
 -- ---------------------------------------------------------------------------
--- The payment RPCs are the principal's alone, whatever an employee holds
+-- The payment RPCs refuse an employee without the keys of Finanzas
 -- ---------------------------------------------------------------------------
 select is(tests.denied($$ select * from public.logistics_payment_inbox() $$), tests.refused(),
-  'the inbox: only the principal');
+  'the inbox: not an employee without the keys of Finanzas, nor the rest');
 select is(tests.denied($$ select * from public.logistics_quick_pay_exposure() $$), tests.refused(),
-  'the exposure: only the principal');
+  'the exposure: not an employee without the keys of Finanzas, nor the rest');
 select is(tests.denied(format($$ select public.logistics_approve_quick_pay(%L) $$, tests.val('t1'))), tests.refused(),
-  'approving: only the principal');
+  'approving: not an employee without the keys of Finanzas, nor the rest');
 select is(tests.denied(format($$ select public.logistics_reject_quick_pay(%L, 'No') $$, tests.val('t1'))), tests.refused(),
-  'rejecting: only the principal');
+  'rejecting: not an employee without the keys of Finanzas, nor the rest');
 select is(tests.try(8, $$ select * from public.logistics_payment_inbox() $$), '42501:',
   'an employee without permissions neither');
 select is((select carrier_status::text from public.freight_ledgers where trip_id = tests.val('t1')), 'quick_pay_requested',

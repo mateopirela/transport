@@ -1,4 +1,5 @@
 import { logisticsCopy, notificationsInboxCopy, type LogisticsTab } from '@transport/shared';
+import type { Metadata } from 'next';
 import { Bell, Building2, LayoutDashboard, Package, Truck, Users, Wallet } from 'lucide-react';
 
 import { AppShell, type ShellNavGroup } from '@/components/app-shell';
@@ -9,6 +10,9 @@ import { LOGISTICS_TAB_PATHS } from '@/lib/logistics/tabs';
 import { unreadNotificationCount } from '@/lib/notifications/queries';
 import { paths } from '@/lib/routing';
 import { requireAccess } from '@/lib/session';
+
+/** On an iPhone the notices (M4) need the page on the home screen, as an app. */
+export const metadata: Metadata = { manifest: '/logistica.webmanifest' };
 
 const icons: Record<LogisticsTab, React.ReactNode> = {
   home: <LayoutDashboard aria-hidden />,

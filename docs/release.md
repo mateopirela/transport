@@ -37,7 +37,7 @@ Orden dentro de un despliegue: **migraciones → funciones → web**. Si una mig
    - _Redirect URLs_: `https://<web>/**` y `transport://auth/callback` (app móvil).
    - Plantillas de correo: copiar las de `supabase/templates/` (confirmación y recuperación, en español). Desde S1 traen el código de 6 dígitos: ver [3.6](#36-plantillas-de-correo-con-código-s1-d15-e3).
    - SMTP propio con el proveedor de email (Resend) y el dominio verificado.
-3. **Secretos de Edge Functions** (Dashboard → Edge Functions → Secrets): `NOTIFICATIONS_DISPATCH_SECRET`, `GOOGLE_ROUTES_API_KEY`, `ROAD_DISTANCE_FACTOR`, `MATCHING_WEIGHTS` (opcional), `EMAIL_PROVIDER_API_KEY`, `EMAIL_FROM`, `SITE_URL`, `EXPO_ACCESS_TOKEN` (opcional), `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `LOG_LEVEL`. Significado de cada una en [.env.example](../.env.example).
+3. **Secretos de Edge Functions** (Dashboard → Edge Functions → Secrets): `NOTIFICATIONS_DISPATCH_SECRET`, `GOOGLE_ROUTES_API_KEY`, `ROAD_DISTANCE_FACTOR`, `MATCHING_WEIGHTS` (opcional), `EMAIL_PROVIDER_API_KEY`, `EMAIL_FROM`, `SITE_URL`, `EXPO_ACCESS_TOKEN` (opcional), `VAPID_PUBLIC_KEY` y `VAPID_PRIVATE_KEY` ([3.13](#313-avisos-en-el-navegador-para-logística-m4-m-d2)), `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `LOG_LEVEL`. Significado de cada una en [.env.example](../.env.example).
 4. Después del primer despliegue, guardar en **Vault** la URL de la función y el secreto para el cron de notificaciones (SQL Editor):
    ```sql
    select vault.create_secret('https://<ref>.supabase.co/functions/v1/dispatch-notifications', 'notifications_dispatch_url');
@@ -68,7 +68,7 @@ En `production`: _Deployment branches and tags_ limitado a `main` y `v*`, **sin*
 
 1. Crear el proyecto desde el repo con **Root Directory** `apps/web` (framework Next.js, pnpm).
 2. Los despliegues los hace CI con el CLI. Para que producción no salga antes que las migraciones, desactivar los despliegues automáticos de Git (Settings → Git → _Ignored Build Step_: `exit 0`, o desconectar el repositorio).
-3. Variables de entorno: en **Preview** las de staging y en **Production** las de producción: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`, `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID` (las dos de Google Maps: [3.7](#37-google-maps-llaves-apis-y-restricciones-t4-d31-e1)), `NEXT_PUBLIC_SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_ENVIRONMENT`, `NEXT_PUBLIC_SENTRY_RELEASE` (opcional) y, para subir source maps, `SENTRY_AUTH_TOKEN` (sensible), `SENTRY_ORG`, `SENTRY_PROJECT`.
+3. Variables de entorno: en **Preview** las de staging y en **Production** las de producción: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`, `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID` (las dos de Google Maps: [3.7](#37-google-maps-llaves-apis-y-restricciones-t4-d31-e1)), `NEXT_PUBLIC_SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_ENVIRONMENT`, `NEXT_PUBLIC_SENTRY_RELEASE` (opcional), `VAPID_PUBLIC_KEY` ([3.13](#313-avisos-en-el-navegador-para-logística-m4-m-d2)) y, para subir source maps, `SENTRY_AUTH_TOKEN` (sensible), `SENTRY_ORG`, `SENTRY_PROJECT`.
 4. Dominio propio para producción. El aviso de privacidad queda en `https://<dominio>/aviso-de-privacidad` y los términos en `/terminos` (los enlazan las tiendas y la app).
 
 ### 3.4 Expo / EAS y tiendas
@@ -248,6 +248,35 @@ Todo está desplegado y funciona sin estos pasos. Cada uno prende lo que dice la
 | 5 | Dar el rol de Logística a una cuenta de JP sin empresa; JP inscribe su segundo factor al entrar | [§3.9.1](#391-logística-w2-d39-e1) | El administrador cotiza cada carga en `/admin/intermediadas` |
 | 6 | Comprobar que la carga diaria de las listas del SAT llega desde producción | [§3.10](#310-listas-públicas-del-sat-w1-d58) | Si falla, el admin no ve avisos del SAT |
 | 7 | ~~Decidir si se paga una validación del RFC~~. Resuelto el 2026-12-14 (D58-E1): no se paga. El RFC se acepta en cualquier formato y el admin ve "RFC por revisar" cuando no tiene el formato del SAT | — | — |
+
+### 3.13 Avisos en el navegador para Logística (M4, M-D2)
+
+Con las llaves puestas, Logística ve "Activar avisos en este dispositivo" en `/logistica/notificaciones`. Mientras falten, el botón no aparece y la función `dispatch-notifications` omite el canal; el push de la app y el correo no cambian. No se crea ninguna cuenta.
+
+Las llaves son un par. La privada va solo en los secretos de Supabase. La pública va en Supabase y en Vercel, y tiene que ser la misma en los dos lados.
+
+1. Generar el par. El comando lo guarda en `~/transport-vapid.env`, legible solo para tu usuario, y muestra la pública. Si el archivo ya existe, falla y no lo toca.
+
+   ```sh
+   node -e 'const c=require("crypto"),k=c.generateKeyPairSync("ec",{namedCurve:"P-256"}).privateKey.export({format:"jwk"}),p=Buffer.concat([Buffer.from([4]),Buffer.from(k.x,"base64url"),Buffer.from(k.y,"base64url")]).toString("base64url");require("fs").writeFileSync(process.env.HOME+"/transport-vapid.env",`VAPID_PUBLIC_KEY=${p}\nVAPID_PRIVATE_KEY=${k.d}\n`,{mode:0o600,flag:"wx"});console.log(p)'
+   ```
+
+2. Poner las dos en Supabase (`<ref>` es el del proyecto). La función las lee sin volver a desplegarla.
+
+   ```sh
+   supabase secrets set --env-file ~/transport-vapid.env --project-ref <ref>
+   ```
+
+   Comprobar que `SITE_URL` esté en los secretos con la URL `https` de la web: va en la firma y Apple rechaza los avisos que no la traen.
+
+3. Poner **solo la pública** en Vercel: proyecto `transport` → Settings → Environment Variables → `VAPID_PUBLIC_KEY`, entorno Production, con el valor que mostró el paso 1.
+4. Volver a desplegar la web para que lea la variable: en Vercel, Deployments → el último de Production → Redeploy.
+5. Probar: entrar como Logística, activar los avisos en Notificaciones y provocar uno (por ejemplo, que un cliente publique una carga). Llega en un minuto o dos.
+6. Guardar `~/transport-vapid.env` en el gestor de contraseñas y borrar el archivo.
+
+**iPhone y iPad:** hay que abrir la web en Safari, Compartir → "Agregar a inicio", y activar los avisos desde ese ícono.
+
+**Apagar el canal:** quitar `VAPID_PUBLIC_KEY` de Vercel (y volver a desplegar) y las dos de Supabase. **Cambiar las llaves:** repetir los pasos. Los avisos no llegan a un dispositivo hasta que esa persona vuelve a entrar a la web, que se suscribe otra vez con la llave nueva.
 
 ## 4. Liberar una versión
 

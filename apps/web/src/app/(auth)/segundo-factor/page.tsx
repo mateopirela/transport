@@ -5,6 +5,7 @@ import { SignOutButton } from '@/components/app-shell';
 import { AuthCard } from '@/components/auth-card';
 import { TotpChallengeForm, TotpEnrollmentForm } from '@/components/second-factor-forms';
 import { Notice } from '@/components/ui/notice';
+import { WebPushSession } from '@/components/web-push/web-push-session';
 import { paths, safeNextPath } from '@/lib/routing';
 import { cognitoAccess, webAuthBackend } from '@/lib/auth/cognito';
 import { requireAccess } from '@/lib/session';
@@ -21,7 +22,7 @@ export const metadata: Metadata = { title: c.pageTitle };
  * nobody is locked out; with one, it types the code.
  */
 export default async function SecondFactorPage({ searchParams }: PageProps<'/segundo-factor'>) {
-  await requireAccess(paths.secondFactor);
+  const viewer = await requireAccess(paths.secondFactor);
   const { next } = await searchParams;
   const nextPath = safeNextPath(typeof next === 'string' ? next : null);
 
@@ -44,6 +45,8 @@ export default async function SecondFactorPage({ searchParams }: PageProps<'/seg
         </>
       }
     >
+      {/* M4: another account's notices stop here, before the code. */}
+      <WebPushSession userId={viewer.userId} keep={false} vapidKey={null} />
       {failed ? (
         <Notice tone="error">{authErrors.generic}</Notice>
       ) : enrolled ? (

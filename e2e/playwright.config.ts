@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
 import { baseURL } from './support/env';
+import { throwawayVapidPublicKey } from './support/web-push';
 
 // End-to-end suite (B26). Runs against the local stack: `supabase start`
 // (migrations + demo seed) and the web app built with its URL and anon key.
@@ -36,6 +37,8 @@ export default defineConfig({
           url: baseURL,
           reuseExistingServer: !isCI,
           timeout: 120_000,
+          // M4: shows the button of the browser notifications. Nothing is sent.
+          env: { VAPID_PUBLIC_KEY: throwawayVapidPublicKey() },
         },
       }),
 });

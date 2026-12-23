@@ -93,7 +93,7 @@ Este documento, M-D1 a M-D3 en `decisiones.md` y el enlace en `plan-v1.md`. Solo
 - Alcance: (a) una función del servidor lee la URL del QR de la constancia, comprueba que sea del dominio oficial (`packages/shared/src/official-url.ts`), consulta la fuente y compara RFC, nombre y situación. Guarda el resultado. Si la fuente no responde queda como "no se pudo comprobar". La URL sale del archivo subido: el servidor lee el QR del PDF o de la imagen guardada y no usa la que mandó quien lo subió (hoy `attach_csf_qr` recibe la URL aparte del archivo y no lee el archivo). Además compara el RFC y el nombre impresos en el archivo con lo que contesta la fuente. Si el servidor no puede leer el QR del archivo, o algo no coincide, el documento se queda en la cola manual. (b) Una RPC interna aprueba con `review_source = 'automatic'` solo si el requisito tiene `auto_review_eligible`, la comprobación pasó sobre el archivo subido, el dígito del RFC pasa y `logistics_sat_state` da `clear`. Queda en `verification_reviews` y en `audit_log`. (c) Un interruptor en la configuración y un botón para que quien verifica revierta una aprobación automática. (d) La cola marca lo que se aprobó solo.
 - Riesgo: que el SAT no atienda desde la región del proyecto, como ya se anotó para las listas ([release.md](release.md) §3.10). Se prueba primero. Si no responde, el bloque se queda en (a) como señal de la cola y nada se aprueba solo.
 - La aprobación de la empresa sigue siendo manual.
-- Hecho: función `check-csf`, migración `20270112000000_csf_check.sql`, suite 139. El interruptor es `verification.csf_check` y se publica apagado (`off`, `check`, `approve`). Cómo prenderlo: [release.md](release.md) §3.10.1. Reglas y amenazas: [seguridad.md](seguridad.md), "Constancia comprobada con el SAT".
+- Hecho: función `check-csf`, migración `20270114000000_csf_check.sql`, suite 139. El interruptor es `verification.csf_check` y se publica apagado (`off`, `check`, `approve`). Cómo prenderlo: [release.md](release.md) §3.10.1. Reglas y amenazas: [seguridad.md](seguridad.md), "Constancia comprobada con el SAT".
 - Prueba previa (2026-12-22): la página del validador contesta desde la imagen oficial de Edge Functions en una máquina local (`200` en 0.6 s, sin datos de nadie). No contesta a Node, que rechaza la llave de su certificado, así que la consulta no puede salir de Vercel. Desde la región del proyecto (`us-east-1`) no está probado: se sabrá con el modo `check`, que no aprueba nada.
 - Además de lo que pide el alcance, no se aprueba sola una constancia de más de 3 meses, una cuyo texto puede no ser el que se ve, ni la siguiente a una que una persona rechazó o regresó.
 - Falta: el aviso en la app (la web lo muestra) y revisar el texto con JP.
@@ -106,6 +106,7 @@ Este documento, M-D1 a M-D3 en `decisiones.md` y el enlace en `plan-v1.md`. Solo
 - La suscripción es de la cuenta que la activó. Al cerrar sesión, la web la borra del servidor y del navegador antes de terminar la sesión, como hace la app con su token de push (`apps/mobile/src/lib/push-session.ts`). Si otra cuenta entra en el mismo navegador, la suscripción anterior se borra y la nueva cuenta tiene que activarla de nuevo. El envío comprueba que la suscripción siga siendo de quien recibe el aviso.
 - Pruebas: pgTAP de la tabla y e2e con dos cuentas en el mismo navegador (la segunda no recibe los avisos de la primera, y después de cerrar sesión no llega ninguno).
 - Límite: en iPhone solo funciona si la persona agrega la web a la pantalla de inicio.
+- Hecho: migración `20270113000000_web_push.sql`, suite 140. Reglas en [seguridad.md](seguridad.md), "Avisos en el navegador de Logística". Queda apagado hasta que Mateo ponga las llaves ([release.md](release.md) §3.13).
 
 #### M5 · Cierre
 
@@ -118,5 +119,5 @@ Este documento, M-D1 a M-D3 en `decisiones.md` y el enlace en `plan-v1.md`. Solo
 ## 3. Pasos para Mateo
 
 1. Llevar M-D1 a JP (M-D2 y M-D3 ya están confirmadas), junto con L-D1 a L-D8 si siguen sin confirmar.
-2. Para M4: generar el par de llaves VAPID y ponerlo en los secretos de Supabase y en Vercel. No se crea ninguna cuenta.
+2. Para M4: generar el par de llaves VAPID y ponerlo en los secretos de Supabase y en Vercel ([release.md](release.md) §3.13). No se crea ninguna cuenta.
 3. Para M3: revisar con JP el aviso a las empresas de que su constancia se comprueba contra el SAT.

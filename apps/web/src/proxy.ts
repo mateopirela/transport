@@ -216,7 +216,10 @@ function cognitoStoredSession(
 
 export const config = {
   // Everything except static assets. No exception by file extension (AWS16):
-  // the app has no public folder, and a dynamic path such as /viaje/x.png is
-  // a page that would skip the checks above.
-  matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'],
+  // a dynamic path such as /viaje/x.png is a page that would skip the checks
+  // above. The only two files of public/ (M4) are named in full: the browser
+  // asks for them without a session and takes no redirect.
+  matcher: [
+    '/((?!_next/static|_next/image|favicon.ico|web-push-sw\\.js$|logistica\\.webmanifest$).*)',
+  ],
 };

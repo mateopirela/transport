@@ -18,6 +18,7 @@
     "../../../packages/shared/src/copy/notifications": "../../../packages/shared/src/copy/notifications.ts",
     "../../../packages/shared/src/copy/route-deviation": "../../../packages/shared/src/copy/route-deviation.ts",
     "../../../packages/shared/src/copy/ui": "../../../packages/shared/src/copy/ui.ts",
+    "../../../packages/shared/src/copy/web-push": "../../../packages/shared/src/copy/web-push.ts",
     "../../../packages/shared/src/csf-check": "../../../packages/shared/src/csf-check.ts",
     "../../../packages/shared/src/csf-qr": "../../../packages/shared/src/csf-qr.ts",
     "../../../packages/shared/src/db": "../../../packages/shared/src/db.ts",
@@ -35,6 +36,7 @@
     "../../../packages/shared/src/paging": "../../../packages/shared/src/paging.ts",
     "../../../packages/shared/src/rfc": "../../../packages/shared/src/rfc.ts",
     "../../../packages/shared/src/roads/route-path": "../../../packages/shared/src/roads/route-path.ts",
-    "../../../packages/shared/src/sat-lists": "../../../packages/shared/src/sat-lists.ts"
+    "../../../packages/shared/src/sat-lists": "../../../packages/shared/src/sat-lists.ts",
+    "../../../packages/shared/src/web-push-endpoint": "../../../packages/shared/src/web-push-endpoint.ts"
   }
 }

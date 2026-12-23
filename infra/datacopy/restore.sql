@@ -117,6 +117,8 @@ $$;
 \if :keep_push_tokens
 \else
 delete from public.push_tokens;
+-- M4: the same for the browsers of Logística.
+delete from public.web_push_subscriptions;
 \endif
 
 -- Staging only (SMOKE_FIXTURES=1): the two accounts of the PostgREST smoke

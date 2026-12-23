@@ -20,7 +20,7 @@ import { ThemeSwitcher } from '@/components/theme-switcher';
 import { Button } from '@/components/ui/button';
 import { DialogOverlay } from '@/components/ui/dialog';
 import { focusRing } from '@/components/ui/variants';
-import { signOut } from '@/lib/auth/actions';
+import { SignOutForm } from '@/components/web-push/sign-out-form';
 import { activeNavHref, initialsOf, type NavItem } from '@/lib/nav';
 import { tripIdFromPath } from '@/lib/support/trip-path';
 import { cn } from '@/lib/utils';
@@ -247,7 +247,7 @@ function AccountMenu({
               className="flex w-full [&>*]:flex-1"
             />
           </div>
-          <form action={signOut} className="border-t pt-2">
+          <SignOutForm className="border-t pt-2">
             <Button
               type="submit"
               variant="plain"
@@ -257,7 +257,7 @@ function AccountMenu({
               <LogOut aria-hidden />
               {shellCopy.signOut}
             </Button>
-          </form>
+          </SignOutForm>
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>

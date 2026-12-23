@@ -747,7 +747,7 @@ Migración `20261231001300_logistics_verification_file_pagination.sql`, suite 11
 
 ## Constancia comprobada con el SAT (M3, M-D3)
 
-Migración `20270112000000_csf_check.sql`, Edge Function `check-csf`, suite 139 (`supabase/tests/database/139_csf_check.test.sql`), la 18, la 68 y la matriz. El interruptor `verification.csf_check` nace apagado: sin él no se lee ningún archivo ni se consulta al SAT.
+Migración `20270114000000_csf_check.sql`, Edge Function `check-csf`, suite 139 (`supabase/tests/database/139_csf_check.test.sql`), la 18, la 68 y la matriz. El interruptor `verification.csf_check` nace apagado: sin él no se lee ningún archivo ni se consulta al SAT.
 
 | Amenaza | Qué la frena |
 | --- | --- |
@@ -860,3 +860,20 @@ Migración `20270111000000_load_matching.sql`, suite 135 (`supabase/tests/databa
 
 - **Empresa que dejó de estar aprobada.** Sigue abriendo los enlaces internos que creó antes, sin la opción de ofertar, como antes de N3 (`71_access_audit`). La lista y el detalle no le muestran cargas abiertas.
 - **Límite conocido.** El enlace público de una carga lo crea el cliente y lo abre quien lo tenga. No pasa por esta regla y no permite ofertar.
+
+## Avisos en el navegador de Logística (M4, M-D2, N-D6)
+
+Migración `20270113000000_web_push.sql`, suite 140 (`supabase/tests/database/140_web_push.test.sql`), la 18 y la matriz.
+
+- **Quién.** Solo el principal de Logística y sus empleados activos, con `aal2`. `register_web_push_subscription` lo comprueba al registrar y `claim_notifications` al enviar. Un cliente o un transportista no puede registrar un navegador (N-D6).
+- **Qué avisos.** Los mismos que ya le llegan a esa cuenta en la bandeja: el canal envía filas de `notifications`, que se crean según los permisos de cada empleado (L13).
+- **La dirección del navegador es un dato no confiable (SSRF).** El servidor se conecta a ella, así que solo se aceptan direcciones `https`, sin usuario ni puerto, de Google, Mozilla, Apple y Microsoft. La regla está en `is_web_push_endpoint` (restricción de la tabla) y otra vez en `normalizeWebPushEndpoint`, justo antes de conectarse. El envío no sigue redirecciones, tiene 5 segundos de límite y no guarda la respuesta.
+- **Tope.** 10 navegadores por cuenta.
+- **De quién es la suscripción.** De la cuenta y la sesión que la activaron. Al cerrar sesión, la web la borra del servidor y del navegador antes de terminar la sesión. Si la web no pudo (sin conexión, sesión cerrada desde otro lado), `claim_notifications` borra las que se quedaron sin sesión y no les envía. Una sesión que no trae identificador (Cognito, D60) no puede registrar un navegador, porque nada avisaría de que terminó: en AWS el canal queda apagado. Si otra cuenta entra en ese navegador, la web borra la anterior desde la pantalla del segundo factor, y la cuenta nueva tiene que activar los avisos otra vez.
+- **Desactivar a un empleado** o quitar el rol de Logística borra sus suscripciones con un trigger.
+- **Llaves del navegador.** `p256dh`, `auth_secret` y la sesión no se pueden leer con la API, ni siquiera el dueño. Para borrar una suscripción ajena hay que presentar el secreto de ese navegador.
+- **Texto en la pantalla bloqueada.** `webPushNotificationContent` arma el texto con una lista corta de campos (ciudades, tipo de evento, días). Montos, nombres y texto escrito por personas quedan fuera, también los de avisos futuros que no estén en la lista.
+- **Cifrado.** El texto va cifrado para ese navegador (RFC 8291). El servicio de push ve la dirección, el tamaño y la hora.
+- **Service worker.** `web-push-sw.js` no intercepta peticiones ni guarda datos. Al tocar un aviso solo abre pantallas de `/logistica`.
+- **Riesgo conocido.** Entre que alguien entra con otra cuenta y que carga la primera pantalla, un aviso de la cuenta anterior todavía puede aparecer en ese dispositivo.
+- **Llaves VAPID.** La privada está solo en los secretos de Supabase. Con ella y las suscripciones se podrían enviar avisos falsos; cambiarla: [release.md](release.md) §3.13.

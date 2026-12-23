@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 
+import { webPushCopy } from '@transport/shared';
 import { describe, expect, it, vi } from 'vitest';
 
 const source = readFileSync(new URL('../../../public/web-push-sw.js', import.meta.url), 'utf8');
@@ -63,8 +64,21 @@ describe('service worker of the browser notifications (M4)', () => {
     ]) {
       const w = worker();
       await w.fire('push', { data });
-      expect(w.showNotification).toHaveBeenCalledWith('Tienes un aviso nuevo', expect.anything());
+      expect(w.showNotification).toHaveBeenCalledWith(
+        webPushCopy.fallback.title,
+        expect.objectContaining({ body: webPushCopy.fallback.body }),
+      );
     }
+  });
+
+  it('names the app of the home screen as the shared copy does', () => {
+    const manifest: unknown = JSON.parse(
+      readFileSync(new URL('../../../public/logistica.webmanifest', import.meta.url), 'utf8'),
+    );
+    expect(manifest).toMatchObject({
+      name: webPushCopy.app.name,
+      short_name: webPushCopy.app.shortName,
+    });
   });
 
   it('opens only screens of Logística', async () => {

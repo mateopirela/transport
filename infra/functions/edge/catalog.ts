@@ -52,14 +52,7 @@ export const EDGE_FUNCTIONS: readonly EdgeFunctionSpec[] = [
     kind: 'invoke',
     timeoutSeconds: 90,
     memoryMb: 256,
-    secretNames: [
-      'EXPO_ACCESS_TOKEN',
-      'EMAIL_PROVIDER_API_KEY',
-      'EMAIL_FROM',
-      'SITE_URL',
-      'VAPID_PUBLIC_KEY',
-      'VAPID_PRIVATE_KEY',
-    ],
+    secretNames: ['EXPO_ACCESS_TOKEN', 'EMAIL_PROVIDER_API_KEY', 'EMAIL_FROM', 'SITE_URL'],
     generatedSecret: 'NOTIFICATIONS_DISPATCH_SECRET',
   },
   // pg_cron, once a day per list. Downloads up to 30 MB as a stream (90 s

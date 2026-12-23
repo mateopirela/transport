@@ -42,9 +42,8 @@ revoke all on function public.is_web_push_endpoint(text) from public, anon, auth
 create table public.web_push_subscriptions (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users (id) on delete cascade,
-  -- The Auth session that registered it. Null only where the token names no
-  -- session (Cognito, D60): there only the web's own cleanup applies.
-  session_id uuid,
+  -- The Auth session that registered it: when it ends, so does this.
+  session_id uuid not null,
   endpoint text not null constraint web_push_subscriptions_endpoint_allowed
     check (public.is_web_push_endpoint(endpoint)),
   -- The browser's public key (65 bytes) and its secret (16), base64url.
@@ -104,8 +103,10 @@ begin
   ) then
     raise exception 'only Logística gets browser notifications' using errcode = '42501';
   end if;
-  -- A token outlives its session for a while: it registers nothing after the sign-out.
-  if v_session is not null and not exists (select 1 from auth.sessions s where s.id = v_session and s.user_id = v_uid) then
+  -- A token outlives its session for a while: it registers nothing after the
+  -- sign-out. Nor does one that names no session (Cognito, D60): nothing would
+  -- tell the dispatcher that it ended.
+  if v_session is null or not exists (select 1 from auth.sessions s where s.id = v_session and s.user_id = v_uid) then
     raise exception 'the session ended' using errcode = '42501';
   end if;
   if not public.is_web_push_endpoint(p_endpoint)
@@ -220,8 +221,7 @@ begin
        '  -- M4: a browser whose session ended (signed out here or elsewhere, or
   -- revoked) is forgotten, never sent to.
   delete from public.web_push_subscriptions w
-  where w.session_id is not null
-    and not exists (select 1 from auth.sessions s where s.id = w.session_id);
+  where not exists (select 1 from auth.sessions s where s.id = w.session_id);
 
   return query
   with due as ('),

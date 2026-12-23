@@ -192,8 +192,8 @@ insert into public.operator_provisioning_tickets (email, nonce_hash, expires_at)
 values ('528119990002@tel.transport.invalid', extensions.digest(repeat('n', 64), 'sha256'), now() + interval '5 minutes');
 insert into public.push_tokens (user_id, token, platform)
 values ('5eed0001-0000-4000-8000-000000000008', 'ExponentPushToken[b24SeedDeviceToken]', 'android');
-insert into public.web_push_subscriptions (user_id, endpoint, p256dh, auth_secret)
-values ('5eed0001-0000-4000-8000-000000000008', 'https://fcm.googleapis.com/fcm/send/b24SeedBrowser',
+insert into public.web_push_subscriptions (user_id, session_id, endpoint, p256dh, auth_secret)
+values ('5eed0001-0000-4000-8000-000000000008', gen_random_uuid(), 'https://fcm.googleapis.com/fcm/send/b24SeedBrowser',
         'B' || repeat('A', 86), repeat('A', 22));
 insert into public.route_distance_cache (origin_lat, origin_lng, destination_lat, destination_lng, distance_km, duration_minutes)
 values (25.69, -100.32, 20.66, -103.35, 820, 540);

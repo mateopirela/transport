@@ -17,6 +17,13 @@ export const webPushCopy = {
   deactivateFailed: 'No pudimos desactivar los avisos. Intenta de nuevo.',
   iphone:
     'En iPhone y iPad, primero agrega esta página a la pantalla de inicio (Compartir, "Agregar a inicio") y ábrela desde ahí.',
+  /**
+   * Static files of apps/web/public cannot import this: web-push-sw.js repeats
+   * `fallback` and logistica.webmanifest `app`. service-worker.test.ts fails
+   * if they differ.
+   */
+  fallback: { title: 'Tienes un aviso nuevo', body: 'Ábrelo en Notificaciones.' },
+  app: { name: 'Transporte de carga: Logística', shortName: 'Logística' },
 } as const;
 
 /**

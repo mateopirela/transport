@@ -11,7 +11,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(53);
+select plan(54);
 
 create schema tests;
 grant usage on schema tests to authenticated, anon;
@@ -244,6 +244,12 @@ delete from auth.sessions where id = tests.sid(1);
 select results_eq($$ select browsers from tests.claim() $$, $$ values ('{}'::text[]) $$, 'after the sign-out nothing is sent');
 select is(tests.owner_of('P1'), null, 'and the browser is forgotten');
 select throws_ok($$ select tests.register(1, 'P1') $$, '42501', 'the session ended', 'a token that outlives its session registers nothing');
+select set_config('request.jwt.claims', jsonb_build_object('sub', tests.id(1), 'role', 'authenticated', 'aal', 'aal2')::text, true);
+select throws_ok(
+  $$ select public.register_web_push_subscription('https://fcm.googleapis.com/fcm/send/no-session', 'B' || repeat('A', 86), repeat('A', 22)) $$,
+  '42501', 'the session ended', 'a token that names no session registers nothing'
+);
+select set_config('request.jwt.claims', '', true);
 insert into auth.sessions (id, user_id, created_at, updated_at) values (tests.sid(1), tests.id(1), now(), now());
 select tests.register(1, 'P1');
 delete from public.notifications;
@@ -269,9 +275,9 @@ select is_empty($$ select * from tests.claim() $$, 'and the notice that waited i
 delete from public.notifications;
 
 -- A client: even with a row of its own (never through the RPC), nothing.
-insert into public.web_push_subscriptions (user_id, endpoint, p256dh, auth_secret)
-values (tests.id(5), tests.endpoint('S1'), tests.key('S1'), tests.secret('S1')),
-       (tests.id(7), tests.endpoint('A1'), tests.key('A1'), tests.secret('A1'));
+insert into public.web_push_subscriptions (user_id, session_id, endpoint, p256dh, auth_secret)
+values (tests.id(5), tests.sid(5), tests.endpoint('S1'), tests.key('S1'), tests.secret('S1')),
+       (tests.id(7), tests.sid(7), tests.endpoint('A1'), tests.key('A1'), tests.secret('A1'));
 select tests.notify(5, 'brokered_load_quoted'), tests.notify(7, 'brokered_load_requested');
 select results_eq($$ select distinct browsers from tests.claim() $$, $$ values ('{}'::text[]) $$, 'a client or an admin never gets one');
 delete from public.notifications;

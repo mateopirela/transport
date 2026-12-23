@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { shellCopy, uiCopy, webPushCopy } from '@transport/shared';
 
 import { signInAs } from '../support/actors';
@@ -30,6 +30,12 @@ async function browsersOf({ client }: Employee): Promise<number> {
   return data.length;
 }
 
+const appears = (target: Locator) =>
+  target.waitFor({ timeout: 10_000 }).then(
+    () => true,
+    () => false,
+  );
+
 async function signOut(page: Page): Promise<void> {
   await page.getByRole('button', { name: uiCopy.account }).click();
   await page.getByRole('button', { name: shellCopy.signOut }).click();
@@ -48,6 +54,12 @@ test('the browser notices stay with the account that turned them on', async ({ b
   await test.step('Ana turns them on, and they stay on after a reload', async () => {
     await signInOnWeb(page, ana, INBOX);
     await passSecondFactorOnWeb(page, ana.totpKey);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    // Only a web server that Playwright did not start can lack the key; CI always starts its own.
+    test.skip(
+      !process.env.CI && !(await appears(activate)),
+      'the web server under test has no VAPID_PUBLIC_KEY: start it with one (.env.example)',
+    );
     await activate.click();
     await expect(card.getByText(webPushCopy.active)).toBeVisible();
     expect(await browsersOf(ana)).toBe(1);

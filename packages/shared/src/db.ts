@@ -6487,6 +6487,7 @@ export interface Database {
           document_id: string;
         }[];
       };
+      csf_needs_person: { Args: { p_document_id: string }; Returns: boolean };
       current_terms_version: { Args: Record<PropertyKey, never>; Returns: string };
       deactivate_client_employee: { Args: { p_user_id: string }; Returns: undefined };
       deactivate_logistics_employee: { Args: { p_user_id: string }; Returns: undefined };

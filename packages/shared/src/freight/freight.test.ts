@@ -23,6 +23,8 @@ import {
   normalizeSpeiReference,
   parseFreightPayments,
   portfolioTotals,
+  readReversalReason,
+  reverseFreightPaymentErrorText,
 } from '.';
 import { FREIGHT_CARRIER_STATUSES, FREIGHT_CLIENT_STATUSES, NOTIFICATION_TYPES } from '../enums';
 import {
@@ -239,6 +241,27 @@ describe('freightAdminErrorText', () => {
       freightAdminErrorText({ code: '55000', message: 'the client has not paid this trip yet' }),
     ).toBe(e.clientUnpaid);
     expect(freightAdminErrorText({ code: 'XX000' })).toBe(e.generic);
+  });
+});
+
+describe('taking out a payment recorded by mistake (O1)', () => {
+  it('needs a reason of 3 to 500 characters', () => {
+    expect(readReversalReason('  Monto equivocado ')).toBe('Monto equivocado');
+    expect(readReversalReason('a'.repeat(500))).toHaveLength(500);
+    for (const wrong of ['', '  ab  ', 'a'.repeat(501), null, undefined, 5]) {
+      expect(readReversalReason(wrong)).toBeNull();
+    }
+  });
+
+  it('maps the errors to Spanish', () => {
+    const e = freightCopy.reversal.errors;
+    expect(reverseFreightPaymentErrorText({ code: '42501' })).toBe(e.notAllowed);
+    expect(reverseFreightPaymentErrorText({ code: 'P0002' })).toBe(e.notFound);
+    expect(reverseFreightPaymentErrorText({ code: '55000' })).toBe(e.already);
+    expect(reverseFreightPaymentErrorText({ code: '22023' })).toBe(e.reason);
+    expect(reverseFreightPaymentErrorText({ code: 'XX000' })).toBe(
+      freightCopy.admin.errors.generic,
+    );
   });
 });
 

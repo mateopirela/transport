@@ -223,6 +223,11 @@ describe('notificationHref', () => {
     const data = { ledgerId: LOAD, tripId: NEGOTIATION };
     expect(notificationHref('freight_payment_received', data)).toBe('/cliente/cartera');
     expect(notificationHref('freight_overdue', data)).toBe('/cliente/cartera');
+    // O1: a payment recorded by mistake opens the same place.
+    expect(notificationHref('freight_payment_reversed', data)).toBe('/cliente/cartera');
+    expect(notificationHref('freight_payment_reversed', data, 'transportista')).toBe(
+      '/transportista/cobranza',
+    );
     expect(notificationHref('freight_on_hold', data)).toBeNull();
     expect(notificationHref('freight_payment_received', data, 'transportista')).toBe(
       '/transportista/cobranza',

@@ -31,6 +31,35 @@ export const freightCopy = {
   termsDays: (days: number) => `${days} días`,
   dueOnAfterDelivery: 'Después de la entrega',
   route: (origin: string, destination: string) => `${origin} → ${destination}`,
+  /** A collection or payment recorded by mistake (O1): /admin/flete and Finanzas. */
+  reversal: {
+    open: 'Anular registro',
+    help: 'Úsalo si el monto, la fecha, la clave o el viaje están mal. Después registra el correcto. Si el viaje está cancelado, solo se puede anular.',
+    reason: 'Motivo',
+    reasonHelp: 'Queda en el historial. No lo ven el cliente ni el transportista.',
+    submit: 'Anular',
+    confirmTitle: {
+      client_to_fulmis: '¿Anular este cobro?',
+      fulmis_to_carrier: '¿Anular este pago?',
+    },
+    confirmBody: {
+      client_to_fulmis: (amount: string, reference: string) =>
+        `El cobro de ${amount} con la clave ${reference} deja de contar. Si el viaje sigue activo, el cliente vuelve a deber ese monto. Si ya registraste un pago al transportista de este viaje, ese pago no cambia. No se puede deshacer.`,
+      fulmis_to_carrier: (amount: string, reference: string) =>
+        `El pago de ${amount} con la clave ${reference} deja de contar y el transportista recibe un aviso. Si el viaje sigue activo, se le vuelve a deber ese monto. No se puede deshacer.`,
+    },
+    confirm: 'Sí, anular',
+    done: 'Listo: quedó anulado. Si el viaje sigue activo, ya puedes registrar el correcto.',
+    pill: 'Anulado',
+    line: (date: string, person: string | null, reason: string) =>
+      `Anulado el ${date}${person ? ` por ${person}` : ''}. Motivo: ${reason}`,
+    errors: {
+      notAllowed: 'Solo el principal de Logística y el administrador pueden anular un registro.',
+      notFound: 'No encontramos ese registro.',
+      already: 'Este registro ya estaba anulado. Actualiza la página.',
+      reason: 'Escribe el motivo, de 3 a 500 caracteres.',
+    },
+  },
   /** Cobranza (carrier, app and web). */
   collections: {
     title: 'Cobranza',

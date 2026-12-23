@@ -331,6 +331,21 @@ Por confirmar con JP: preguntas 2, 6, 7 y 13 de [preguntas-jp.md](preguntas-jp.m
 | N-D34 | **No se oferta con una unidad que se sabe que no cumple.** Una empresa que ve la carga solo puede ofertar o contraofertar con una unidad cuyos datos registrados no contradigan lo que pide la carga. Lo que falta registrar sigue sin excluir (N-D16). El formulario lista solo las unidades que puede usar y el servidor aplica la misma regla. Aceptar una oferta que ya estaba hecha no la vuelve a revisar | Propuesta; completa N-D16 y N-D17 |
 | N-D35 | **La pausa también detiene al administrador de la plataforma.** No puede abrir una negociación nueva con un transportista al que Logística le detuvo la publicación. Las que ya estaban abiertas siguen (N-D22) | Propuesta; completa N-D22 |
 
+### Anular un cobro o un pago mal registrado (O1): propuestas, pendientes de confirmar con JP
+
+Hasta este bloque ninguna pantalla corregía un cobro o un pago mal registrado. Ahora se anula y se registra el correcto. El registro original no se edita ni se borra.
+
+| # | Propuesta |
+|---|---|
+| O-D1 | **Quién anula.** El principal de Logística, desde Finanzas, y el administrador de la plataforma, desde el libro del flete. Ningún empleado, aunque tenga permiso de registrar pagos. Un empleado con "Ver finanzas" lee qué se anuló, quién lo hizo y el motivo |
+| O-D2 | **Qué queda escrito.** Motivo obligatorio (de 3 a 500 caracteres), autor, fecha y hora. El registro anulado sigue en la lista, tachado y con la marca "Anulado". Una anulación no se deshace: si fue un error, se registra el pago otra vez, y se puede usar la misma clave de rastreo |
+| O-D3 | **Saldo del cliente.** Vuelve a deber el monto anulado. Un viaje que estaba pagado regresa a "Facturado" si ya tiene factura de Fulmis, o a "Pendiente" si no la tiene. Si ya pasó su fecha, se lee vencido de inmediato. En un viaje cancelado se puede anular, pero nadie vuelve a deber y no se registra otro pago |
+| O-D4 | **Saldo del transportista.** Si se anula el cobro del cliente, lo que ya se le pagó al transportista no cambia y lo que falta vuelve a esperar al cliente. Un pago rápido aprobado sigue aprobado y cuenta otra vez en el tope de exposición. Una solicitud de pago rápido que se retiró porque el cliente pagó no regresa sola: el transportista la puede pedir de nuevo |
+| O-D5 | **Finanzas y Excel.** El monto anulado sale del mes en que se había registrado, porque ese dinero no se movió. Un mes ya consultado puede cambiar |
+| O-D6 | **Avisos.** El Gerente del transportista recibe un aviso cuando se anula un pago suyo, con el monto y sin el motivo. El cliente no recibe aviso, igual que con los cobros (N-D6), y lo ve en Cartera |
+
+Por confirmar con JP: preguntas 33 y 34 de [preguntas-jp.md](preguntas-jp.md). Revertir: quitar `reverse_freight_payment` y el botón; las anulaciones hechas siguen contando.
+
 ## D16 · Documentos por perfil (lista de JP)
 
 | Perfil | Datos del registro | Documentos |

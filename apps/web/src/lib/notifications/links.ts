@@ -150,6 +150,7 @@ export function notificationHref(
       // "Cobranza"; I4: the decision on a quick pay request too. An overdue
       // client is for the shipper and the admin.
       case 'freight_payment_received':
+      case 'freight_payment_reversed':
       case 'freight_on_hold':
       case 'quick_pay_approved':
       case 'quick_pay_rejected':
@@ -238,6 +239,7 @@ export function notificationHref(
     // The freight ledger (I3): the client's payment or its overdue trip, in
     // "Cartera". A held payment is the carrier's.
     case 'freight_payment_received':
+    case 'freight_payment_reversed':
     case 'freight_overdue':
       return paths.shipperPortfolio;
     // I6 (D39): the client's quote, on its load; the carrier Transport found,

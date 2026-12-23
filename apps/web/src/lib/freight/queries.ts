@@ -64,10 +64,20 @@ export type CarrierFreightRow = Omit<
   quick_pay_blocker: QuickPayBlocker | null;
 };
 
+/** Why, when and by whom a payment recorded by mistake was taken out (O1). */
+export interface PaymentReversal {
+  at: string;
+  /** Null when the account no longer exists. */
+  by: string | null;
+  reason: string;
+}
+
 export interface AdminFreightPayment extends FreightPayment {
   id: string;
   direction: FreightPaymentDirection;
   note: string | null;
+  /** Set when the payment was recorded by mistake (O1): it counts nowhere. */
+  reversal: PaymentReversal | null;
 }
 
 export type AdminFreightRow = Omit<
@@ -165,6 +175,14 @@ function adminPayments(value: unknown): AdminFreightPayment[] {
         id: record.id,
         direction,
         note: typeof record.note === 'string' ? record.note : null,
+        reversal:
+          typeof record.reversedAt === 'string'
+            ? {
+                at: record.reversedAt,
+                by: typeof record.reversedBy === 'string' ? record.reversedBy : null,
+                reason: typeof record.reversalReason === 'string' ? record.reversalReason : '',
+              }
+            : null,
       },
     ];
   });

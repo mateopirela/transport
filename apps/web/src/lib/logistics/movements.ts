@@ -2,6 +2,7 @@ import 'server-only';
 
 import { MOVEMENTS_PAGE_SIZE, toCents, type FreightPaymentDirection } from '@transport/shared';
 
+import type { PaymentReversal } from '../freight/queries';
 import type { Supabase } from '../viewer';
 
 // Reads of "Cobros y pagos" (M1b), one page at a time. Postgres answers only
@@ -79,6 +80,8 @@ export interface RecordedRow {
   reference: string;
   note: string | null;
   recordedBy: string | null;
+  /** Set when it was recorded by mistake (O1): it counts nowhere. */
+  reversal: PaymentReversal | null;
 }
 
 /** The payments already recorded, by the admin or by Logística, newest first. */
@@ -103,6 +106,9 @@ export async function fetchRecordedPayments(
       reference: row.spei_reference,
       note: row.note,
       recordedBy: row.recorded_by_name,
+      reversal: row.reversed_at
+        ? { at: row.reversed_at, by: row.reversed_by_name, reason: row.reversal_reason }
+        : null,
     })),
   };
 }

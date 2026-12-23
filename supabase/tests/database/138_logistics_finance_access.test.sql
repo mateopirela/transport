@@ -536,7 +536,7 @@ select set_config('request.jwt.claims', '', true);
 select ok(public.process_freight_due() >= 1, 'a client goes past its date');
 -- Only this trip: the demo seed has clients past their date too.
 select is((select string_agg(w.n || '=' || (select count(*) from public.notifications n
-    where n.user_id = tests.id(w.n) and n.type = 'freight_overdue' and n.data ->> 'trip_id' = tests.val('t1')::text), ' ' order by w.n)
+    where n.user_id = tests.id(w.n) and n.type = 'freight_overdue' and n.data ->> 'tripId' = tests.val('t1')::text), ' ' order by w.n)
   from (values (1), (2), (3), (8)) w(n)), '1=1 2=1 3=0 8=0', 'the overdue payment reaches the principal and who sees Finanzas');
 
 -- ---------------------------------------------------------------------------

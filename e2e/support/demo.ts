@@ -40,6 +40,10 @@ export const carrierName = 'Transportes Regios del Norte';
 export const ids = {
   /** Trip MTY -> GDL in `unloading`, estimated end in 2 hours (load 01). */
   unloadingTrip: '5eed0008-0000-4000-8000-000000000001',
+  /** Closed trip MTY -> GDL of Ana with Transportes Regios: Andrea coordinated, Pedro drove (N7). */
+  ratedTrip: '5eed0008-0000-4000-8000-000000000003',
+  /** Transportes Regios del Norte. */
+  regiosCompany: '5eed0002-0000-4000-8000-000000000004',
   /** Load GDL -> MTY, published: the return trip of CS53-01 (B08). */
   returnLoad: '5eed0005-0000-4000-8000-000000000002',
   /** Load Tlaquepaque -> San Nicolás, published, refrigerated: only read (share-links.spec.ts). */

@@ -190,6 +190,7 @@ export function BrokeredLoadDetail({
   readOnly = false,
   canRespond = !readOnly,
   approvals,
+  offerMarks,
   showMargin = true,
   notice,
   railActions,
@@ -213,6 +214,8 @@ export function BrokeredLoadDetail({
    * waiting is answered by the principal's decision, not by accepting.
    */
   approvals?: ReadonlyMap<string, LoadMarginApproval>;
+  /** What to say under the carrier of each offer, by offer id (its stars, N7). */
+  offerMarks?: Readonly<Record<string, React.ReactNode>>;
   /** The margin is a figure of the platform: Logística shows it to the principal and to margin.view (§1.2). */
   showMargin?: boolean;
   /** What the top of the page says before anything else (the quote the client rejected, L4). */
@@ -392,6 +395,7 @@ export function BrokeredLoadDetail({
                     {/* One block, so the card of a phone keeps the unit under the name. */}
                     <span className="block">
                       <span className="block">{offer.carrierName}</span>
+                      {offerMarks?.[offer.id]}
                       {offer.unitType && (
                         <span className="block text-footnote font-normal text-text-dim">
                           {w.offeredUnit}: {unitTypeLabels[offer.unitType]}

@@ -47,6 +47,7 @@ import { getOfferBoard } from '@/lib/offers/queries';
 import { editLoadPath, loadPath, paths, tripPath } from '@/lib/routing';
 import { listActiveShareLinks } from '@/lib/share-links/queries';
 import { getProviderDecisions } from '@/lib/shared-documents/queries';
+import { getCarrierRatings } from '@/lib/ratings/queries';
 import { findLoadTrip, getAssignedTruck } from '@/lib/trips/queries';
 import { cn } from '@/lib/utils';
 
@@ -95,12 +96,17 @@ export default async function LoadDetailPage({ params }: PageProps<'/cliente/car
   // A published load can be shared with anyone, read-only (G7, D23). Its
   // active links stay listed (and revocable) after it leaves the market.
   const shareable = load.status === 'published' || load.status === 'negotiating';
-  const [shareLinks, siteDwells, truck] = await Promise.all([
+  const [shareLinks, siteDwells, truck, carrierRatings] = await Promise.all([
     listActiveShareLinks(supabase, { loadId: load.id }),
     // H5: how long trucks usually take at the shipper's own pickup and delivery.
     ownSiteDwells(supabase, load),
     // N5: only an account that may see trips has one here.
     trip ? getAssignedTruck(supabase, trip.id) : null,
+    // N7: the stars of the carriers that made an offer, or of the one that took the trip.
+    getCarrierRatings(supabase, [
+      ...(trip ? [trip.carrierCompanyId] : []),
+      ...offers.map((row) => row.carrierCompanyId),
+    ]),
   ]);
   const origin = { lat: load.origin_lat, lng: load.origin_lng, label: load.origin_city };
   const destination = {
@@ -263,6 +269,7 @@ export default async function LoadDetailPage({ params }: PageProps<'/cliente/car
                 loadId={load.id}
                 rows={offers}
                 providerStates={providerStates}
+                ratings={Object.fromEntries(carrierRatings)}
                 canRespond={can('quotes.respond')}
               />
             ) : (
@@ -271,7 +278,14 @@ export default async function LoadDetailPage({ params }: PageProps<'/cliente/car
           </PageSection>
         )}
 
-        {trip && <AssignedTruckCard truck={truck} cancelled={trip.status === 'cancelled'} />}
+        {trip && (
+          <AssignedTruckCard
+            truck={truck}
+            carrier={trip.carrier}
+            rating={carrierRatings.get(trip.carrierCompanyId) ?? null}
+            cancelled={trip.status === 'cancelled'}
+          />
+        )}
 
         <PageSection title={clientListsCopy.load.details}>
           <Group>

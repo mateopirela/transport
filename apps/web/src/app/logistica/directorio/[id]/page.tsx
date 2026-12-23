@@ -26,6 +26,7 @@ import { Pill } from '@/components/ui/pill';
 import { Table, TableCell, TableRow } from '@/components/ui/table';
 import { StatusBadge } from '@/components/verification';
 import { ClientAdministrationPanel } from '@/components/client/administration-panel';
+import { CarrierStanding } from '@/components/logistics/carrier-standing';
 import { CompanyVerification } from '@/components/logistics/company-verification';
 import { canVerifyDirectory, canViewDirectory } from '@/lib/logistics/access';
 import { logisticsContext } from '@/lib/logistics/context';
@@ -34,8 +35,10 @@ import {
   listDirectoryDocuments,
   listDirectoryUnits,
 } from '@/lib/logistics/directory';
+import { listPublishingHolds } from '@/lib/logistics/publishing-holds';
 import { getVerificationCompany, getVerificationDocumentsPage } from '@/lib/logistics/verification';
 import { withParams } from '@/lib/pagination';
+import { getCarrierRatings, listTripRatings } from '@/lib/ratings/queries';
 import { logisticsDirectoryCompanyPath, paths } from '@/lib/routing';
 
 const c = logisticsDirectoryCopy;
@@ -91,6 +94,13 @@ export default async function LogisticsDirectoryCompanyPage({
   if (!profile) {
     // An employee who only verifies sees the company through its verification.
     if (!verification || !reviewDocuments) notFound();
+    const [ratings, holds] =
+      verification.company.type === 'carrier'
+        ? await Promise.all([
+            getCarrierRatings(supabase, [companyId.data]),
+            listPublishingHolds(supabase, companyId.data),
+          ])
+        : [null, null];
     return (
       <>
         <BackLink href={paths.logisticsVerification}>
@@ -109,20 +119,43 @@ export default async function LogisticsDirectoryCompanyPage({
           targetMissing={reviewParams.documentId !== null && !reviewDocuments.targetFound}
           pageHref={reviewHref({})}
         />
+        {ratings && holds && (
+          // N7: this employee sees the stars and the pause, not the comments (`directory.view`).
+          <div className="mt-6">
+            <CarrierStanding
+              companyId={companyId.data}
+              summary={ratings.get(companyId.data) ?? null}
+              ratings={null}
+              page={1}
+              pageHref={() => filePath}
+              holds={holds}
+              canHold={canVerify}
+            />
+          </div>
+        )}
       </>
     );
   }
   const { company, stats } = profile;
   // The fleet and the documents come a page at a time; the page is in the URL.
-  const [fleet, documents] = await Promise.all([
+  const [fleet, documents, standing] = await Promise.all([
     company.type === 'carrier'
       ? listDirectoryUnits(supabase, company.id, pages.fleet)
       : { items: [], total: 0 },
     listDirectoryDocuments(supabase, company.id, pages.documents),
+    // N7: the clients' ratings and the publishing pause, only of a carrier.
+    company.type === 'carrier'
+      ? Promise.all([
+          getCarrierRatings(supabase, [company.id]),
+          listTripRatings(supabase, { carrierId: company.id }, pages.ratings),
+          listPublishingHolds(supabase, company.id),
+        ])
+      : null,
   ]);
   const current = {
     unidades: pages.fleet > 1 ? String(pages.fleet) : undefined,
     documentos: pages.documents > 1 ? String(pages.documents) : undefined,
+    evaluaciones: pages.ratings > 1 ? String(pages.ratings) : undefined,
     // The page of the review documents the reviewer is on (also when `doc` chose it).
     revision:
       reviewDocuments && reviewDocuments.page > 1 ? String(reviewDocuments.page) : undefined,
@@ -176,6 +209,20 @@ export default async function LogisticsDirectoryCompanyPage({
               hint={p.kpis.moneyOnlyPrincipal}
             />
           </KpiGrid>
+        )}
+
+        {standing && (
+          <CarrierStanding
+            companyId={company.id}
+            summary={standing[0].get(company.id) ?? null}
+            ratings={standing[1]}
+            page={pages.ratings}
+            pageHref={(n) =>
+              `${withParams(filePath, current, { evaluaciones: n > 1 ? n : undefined })}#evaluaciones`
+            }
+            holds={standing[2]}
+            canHold={canVerify}
+          />
         )}
 
         <Panel title={p.company}>

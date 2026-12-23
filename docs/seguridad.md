@@ -752,7 +752,7 @@ Migraciones `20270104000000_client_employee_invitation_kind.sql` y `202701040001
 
 ## Transferir la administración de una empresa cliente (N9, N-D8)
 
-Migraciones `20270108000000_client_admin_transferred_kind.sql` y `20270108000100_transfer_admin.sql`, suite 136 (`supabase/tests/database/136_transfer_admin.test.sql`), la 18, la 131 y la matriz. Quién y cómo está en [decisiones.md](decisiones.md), pendiente de confirmar con JP.
+Migraciones `20270109000100_client_admin_transferred_kind.sql` y `20270109000200_transfer_admin.sql`, suite 136 (`supabase/tests/database/136_transfer_admin.test.sql`), la 18, la 131 y la matriz. Quién y cómo está en [decisiones.md](decisiones.md), pendiente de confirmar con JP.
 
 | Función | Quién | Qué hace |
 | --- | --- | --- |
@@ -768,6 +768,23 @@ Migraciones `20270108000000_client_admin_transferred_kind.sql` y `20270108000100
 - **Mientras se recupera.** Quien entró por el enlace de la plataforma no puede ser limitado ni desactivado desde Equipo durante 7 días, porque la cuenta del principal puede estar en malas manos. La empresa ve ese enlace como pendiente y no lo puede revocar.
 - **Enlaces.** Al transferir se revocan los pendientes del principal anterior y los de la plataforma; al recuperar, todos los de la empresa.
 - **Límites conocidos.** Quien tiene el correo del principal puede entrar a la cuenta y usarla hasta que la plataforma la recupere; lo que no puede es quedarse con la administración en otra cuenta durante los primeros 7 días. Los demás empleados conservan sus permisos tras una recuperación. La comprobación de identidad la hace una persona: la base guarda quién la marcó y el motivo, no el documento. Con Cognito, que está apagado, la transferencia voluntaria no está disponible porque su token no trae `amr`.
+
+## Evaluaciones y pausa de publicación (N7, N-D7 y N-D21 a N-D25)
+
+Migración `20270109000000_ratings.sql`, suite 137 (`supabase/tests/database/137_ratings.test.sql`), la 18 y la matriz.
+
+| Evaluación (`trip_ratings.subject`) | Quién la escribe | Quién lee la fila, con comentario |
+| --- | --- | --- |
+| `carrier` | la empresa cliente del viaje: el principal, o un empleado con `trips.manage` | esa empresa (principal o `trips.view`) y Logística (principal o `directory.view`, `aal2`) |
+| `coordinator` | un gerente de la empresa | los gerentes de la empresa y ese coordinador |
+| `operator` | quien coordinó el viaje; un gerente si nadie lo coordinó | los gerentes, los coordinadores de la unidad de negocio del operador y ese operador |
+
+- **Escritura.** Ninguna directa. `rate_trip` comprueba en el servidor que el viaje se entregó, que quien llama participó y que la persona evaluada estuvo en el viaje. Un índice único deja una por quien evalúa y viaje. No hay edición ni borrado.
+- **Estrellas de un transportista.** `carrier_rating_summaries` devuelve solo el promedio y la cuenta, a los clientes con la empresa aprobada y a Logística. Cualquiera puede registrar una empresa cliente, también un transportista para ver sus propias estrellas; por eso una empresa sin aprobar no las lee. No devuelve comentarios, viajes ni quién evaluó. Los transportistas y sus operadores no reciben nada, tampoco de su propia empresa.
+- **El administrador de la plataforma** no lee evaluaciones por estas funciones ni por la tabla.
+- **Riesgo conocido.** Con una sola evaluación, el promedio es la calificación de ese cliente. Otro cliente no sabe de quién es; Logística sí puede deducirlo por el viaje.
+- **Pausa.** `carrier_publishing_holds` no la lee nadie directo. `logistics_hold_carrier` y `logistics_release_carrier` piden ser el principal o tener `directory.verify`, con `aal2`, y quedan en `audit_log`. `carrier_receives_loads` aplica la pausa en la política de `loads`, las sugerencias, los avisos, las ofertas nuevas, los enlaces internos y los camiones disponibles de Logística. No toca viajes ni negociaciones abiertas.
+- **El transportista en pausa** no recibe aviso ni ve el motivo. Puede deducirla porque su lista de cargas queda vacía, y `auth_receives_loads` se lo confirma a quien la llame por la API.
 
 ## Nueva carga del cliente y cobertura (N2, N-D9 a N-D15)
 

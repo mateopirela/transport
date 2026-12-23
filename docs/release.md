@@ -221,7 +221,7 @@ select state, reasons, attempts, count(*) from public.document_source_checks gro
 
 4. Si las respuestas cuadran con lo que ve quien revisa, elige "Comprobar y aprobar". Las constancias pendientes que ya habían pasado se vuelven a comprobar y se aprueban solas.
 
-Las aprobadas solas salen en la cola de verificación, en "Aprobadas solas". "Regresar a revisión", en el documento, deshace una. Para apagar todo, elige "Apagado": se deja de consultar al SAT y lo ya aprobado se queda como está. El modo `off` también detiene una comprobación que iba a medias.
+Las aprobadas solas salen en la cola de verificación, en "Aprobadas solas". "Regresar a revisión", en el documento, deshace una. Para apagar todo, elige "Apagado": se deja de consultar al SAT y lo ya aprobado se queda como está. Una comprobación que iba a medias termina, pero ya no aprueba.
 
 ### 3.11 Ruta de camión con HERE (W5, D31-E3)
 

@@ -104,9 +104,11 @@ using (
 );
 
 -- The coordinators who ran a trip: those who assigned it or recorded one of
--- its events, or who closed its offer. When none did (the Gerente did it all),
--- those who already had its business unit when it ended. Nobody when the one
--- who ran it is no longer a coordinator of the company.
+-- its events, or who made or answered any offer of its negotiation (the one
+-- accepted may be a counteroffer). When none did (the Gerente did it all),
+-- those who already had its business unit when it ended. Nobody when one who
+-- acted for the carrier is no longer in its staff: they may have run it, and
+-- nobody else takes their place.
 create function public.trip_coordinator_ids(p_trip_id uuid)
 returns setof uuid
 language sql
@@ -115,26 +117,44 @@ security definer
 set search_path = ''
 as $$
   with t as (
-    select tr.id, tr.offer_id, tr.carrier_company_id, tr.business_unit_id,
+    select tr.id, n.id as negotiation_id, tr.carrier_company_id, tr.business_unit_id,
            coalesce(tr.delivered_at, tr.closed_at, now()) as ended_at
-    from public.trips tr where tr.id = p_trip_id
+    from public.trips tr
+    left join public.offers a on a.id = tr.offer_id
+    left join public.negotiations n on n.id = a.negotiation_id
+    where tr.id = p_trip_id
   ),
   staff as (
-    select p.id from public.profiles p join t on p.company_id = t.carrier_company_id where p.role = 'coordinator'
+    select p.id, p.role from public.profiles p join t on p.company_id = t.carrier_company_id
+    where p.role in ('manager', 'coordinator')
+  ),
+  -- Who acted for the carrier; null when their account no longer exists.
+  actors as (
+    select e.actor_id as id from public.trip_events e join t on e.trip_id = t.id
+    where e.actor_role in ('manager', 'coordinator')
+    union
+    select w.id
+    from public.offers o
+    join t on o.negotiation_id = t.negotiation_id
+    cross join lateral (
+      select case when o.side = 'carrier' then o.created_by else o.responded_by end as id
+    ) w
+    left join public.profiles p on p.id = w.id
+    where (o.side = 'carrier' or o.status in ('accepted', 'countered'))
+      -- Logística and the admin also answer offers: they are not the carrier's.
+      and (p.id is null or p.role in ('manager', 'coordinator'))
   ),
   acted as (
-    select s.id from staff s
-    where exists (select 1 from public.trip_events e join t on e.trip_id = t.id where e.actor_id = s.id)
-       or exists (select 1 from public.offers o join t on o.id = t.offer_id where s.id in (o.created_by, o.responded_by))
+    select s.id from staff s join actors x on x.id = s.id where s.role = 'coordinator'
   )
   select a.id from acted a
   union
   select s.id from staff s
   join public.business_unit_coordinators bc on bc.profile_id = s.id
   join t on t.business_unit_id = bc.business_unit_id and bc.created_at <= t.ended_at
-  where not exists (select 1 from acted)
-    -- Whoever ran it left the company: nobody else takes their place.
-    and not exists (select 1 from public.trip_events e where e.trip_id = t.id and e.actor_role = 'coordinator');
+  where s.role = 'coordinator'
+    and not exists (select 1 from acted)
+    and not exists (select 1 from actors x where not exists (select 1 from staff m where m.id = x.id));
 $$;
 
 revoke all on function public.trip_coordinator_ids(uuid) from public, anon, authenticated, service_role;

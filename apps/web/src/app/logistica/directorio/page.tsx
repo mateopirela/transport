@@ -192,7 +192,6 @@ export default async function LogisticsDirectoryPage({
             headers={[
               c.columns.company,
               c.columns.verification,
-              ratingsCopy.logistics.column,
               c.columns.trips,
               c.columns.incidents,
               c.columns.fleet,
@@ -212,6 +211,11 @@ export default async function LogisticsDirectoryPage({
                       <span className="block text-footnote font-normal text-text-dim">
                         {companyTypeLabels[row.type]} · {row.rfc}
                       </span>
+                      {row.type === 'carrier' && (
+                        <span className="block">
+                          <RatingBadge summary={ratings.get(row.id)} />
+                        </span>
+                      )}
                       {(attention.length > 0 || held.has(row.id)) && (
                         <span className="mt-1 flex flex-wrap gap-1.5">
                           {held.has(row.id) && <Pill tone="problem">{ratingsCopy.hold.mark}</Pill>}
@@ -229,13 +233,6 @@ export default async function LogisticsDirectoryPage({
                   </TableCell>
                   <TableCell label={c.columns.verification}>
                     <StatusBadge state={row.status} kind="verification" />
-                  </TableCell>
-                  <TableCell label={ratingsCopy.logistics.column}>
-                    {row.type === 'carrier' ? (
-                      <RatingBadge summary={ratings.get(row.id)} />
-                    ) : (
-                      c.none
-                    )}
                   </TableCell>
                   <TableCell label={c.columns.trips} className="whitespace-nowrap tabular-nums">
                     {c.tripsCell(stats.tripsTotal, stats.tripsActive)}

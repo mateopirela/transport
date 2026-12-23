@@ -6004,10 +6004,6 @@ export interface Database {
       business_units_mark_internal: { Args: Record<PropertyKey, never>; Returns: number };
       can_operate_unit: { Args: { p_unit_id: string }; Returns: boolean };
       can_see_trip: { Args: { p_trip_id: string }; Returns: boolean };
-      cancel_cognito_operator_service: {
-        Args: { p_email: string; p_nonce: string; p_user_id: string };
-        Returns: boolean;
-      };
       cancel_load: { Args: { p_load_id: string; p_reason?: string }; Returns: undefined };
       cancel_trip:
         | { Args: { p_reason: string; p_trip_id: string }; Returns: undefined }
@@ -6247,7 +6243,6 @@ export interface Database {
         }[];
       };
       client_user_holds: { Args: { p_perms: string[]; p_user_id: string }; Returns: boolean };
-      cognito_sync_account: { Args: { p_metadata?: Json }; Returns: undefined };
       company_billing_state: {
         Args: { p_company_id?: string };
         Returns: {
@@ -7583,7 +7578,6 @@ export interface Database {
         };
       };
       operator_license_current: { Args: { p_operator_id: string }; Returns: boolean };
-      operator_login_email_service: { Args: { p_user_id: string }; Returns: string };
       operator_missing_requirements: {
         Args: { p_operator_id: string };
         Returns: {
@@ -7611,7 +7605,6 @@ export interface Database {
           isSetofReturn: true;
         };
       };
-      operator_phone_taken_service: { Args: { p_phone: string }; Returns: boolean };
       owner_operator_id: { Args: { p_company_id: string }; Returns: string };
       owner_operator_ready: { Args: { p_company_id: string }; Returns: boolean };
       payload_cents: { Args: { p_key: string; p_payload: Json }; Returns: number };
@@ -7728,18 +7721,6 @@ export interface Database {
         Returns: string;
       };
       record_trip_locations: { Args: { p_points: Json; p_trip_id: string }; Returns: number };
-      redeem_operator_invitation_cognito_service: {
-        Args: {
-          p_email?: string;
-          p_full_name: string;
-          p_nonce: string;
-          p_phone: string;
-          p_terms_version?: string;
-          p_token: string;
-          p_user_id: string;
-        };
-        Returns: undefined;
-      };
       redeem_operator_invitation_service: {
         Args: {
           p_email?: string;
@@ -7781,7 +7762,6 @@ export interface Database {
       remind_stale_trip_locations: { Args: { p_stale_after?: string }; Returns: number };
       remove_company_member: { Args: { p_profile_id: string }; Returns: undefined };
       rename_business_unit: { Args: { p_id: string; p_name: string }; Returns: undefined };
-      reopen_access_reset_service: { Args: { p_token: string }; Returns: boolean };
       report_incident: {
         Args: {
           p_client_event_id?: string;

@@ -281,6 +281,7 @@ export default async function LoadDetailPage({ params }: PageProps<'/cliente/car
         {trip && (
           <AssignedTruckCard
             truck={truck}
+            carrier={trip.carrier}
             rating={carrierRatings.get(trip.carrierCompanyId) ?? null}
             cancelled={trip.status === 'cancelled'}
           />

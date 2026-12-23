@@ -89,7 +89,6 @@ export const ratingsCopy = {
     empty: 'Todavía no tienes evaluaciones.',
   },
   logistics: {
-    column: 'Evaluación',
     title: 'Evaluaciones de los clientes',
     empty: 'Ningún cliente ha evaluado a este transportista.',
     note: 'Los demás clientes ven el promedio y cuántas evaluaciones tiene, sin comentarios.',

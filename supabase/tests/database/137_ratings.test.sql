@@ -8,7 +8,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(158);
+select plan(163);
 
 create schema tests;
 grant usage on schema tests to authenticated, anon;
@@ -220,6 +220,23 @@ values (tests.val('alone'), 'assigned', 'pending_assignment', 'assigned', now(),
 select is(tests.options(7, 'alone'), 'operator:12', 'when who ran it left, the Gerente rates the operator');
 select is(tests.options(9, 'alone'), null, 'and another coordinator of the unit rates nobody');
 rollback to savepoint gone;
+
+-- 8 made the offer, Logística countered and the Gerente accepted and did the rest: 8 still ran it.
+savepoint countered;
+select tests.load('counter-load');
+insert into tests.vals values ('counter-first', tests.run(8, format('select public.make_offer(%L, 1100000, null, %L)',
+  tests.val('counter-load'), 'ea370000-0000-4000-8000-000000000003'))::uuid);
+insert into tests.vals values ('counter-second', tests.run(15, format('select public.counter_offer(%L, 1080000)', tests.val('counter-first')))::uuid);
+insert into tests.vals values ('counter', tests.run(7, format('select public.accept_offer(%L)', tests.val('counter-second')))::uuid);
+update public.trips set vehicle_id = 'ea370000-0000-4000-8000-000000000003', operator_id = tests.op(12), assigned_at = now(),
+  status = 'closed', delivered_at = now(), closed_at = now() where id = tests.val('counter');
+select is(tests.options(7, 'counter'), 'coordinator:08', 'who made the first offer of a countered negotiation ran the trip');
+select is(tests.options(8, 'counter'), 'operator:12', 'and rates the operator');
+select is(tests.options(9, 'counter'), null, 'another coordinator of the unit does not');
+update public.profiles set company_id = null where id = tests.id(8);
+select is(tests.options(7, 'counter'), 'operator:12', 'once they leave, the Gerente rates the operator');
+select is(tests.options(9, 'counter'), null, 'and the other coordinator still does not');
+rollback to savepoint countered;
 
 -- ---------------------------------------------------------------------------
 -- Rating

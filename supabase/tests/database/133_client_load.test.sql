@@ -185,10 +185,10 @@ insert into public.business_unit_coordinators (business_unit_id, company_id, pro
   (tests.val('bu'), tests.cid(7), tests.id(11)), (tests.cid(99), tests.cid(7), tests.id(16));
 insert into public.operators (id, company_id, business_unit_id, profile_id, full_name, license_type, license_expires_on)
 values (tests.cid(120), tests.cid(7), tests.val('bu'), tests.id(12), 'Óscar Operador', 'B', current_date + 300);
-insert into public.vehicles (id, company_id, business_unit_id, kind, plate, unit_type, capacity_kg)
-values (tests.cid(130), tests.cid(7), tests.val('bu'), 'rigid', 'HN21301', 'dry_van', 30000);
-insert into public.vehicles (id, company_id, kind, plate, unit_type, capacity_kg)
-values (tests.cid(131), tests.cid(10), 'rigid', 'HN21302', 'dry_van', 30000);
+insert into public.vehicles (id, company_id, business_unit_id, kind, plate, truck_type, body_type, capacity_kg)
+values (tests.cid(130), tests.cid(7), tests.val('bu'), 'trailer', 'HN21301', 'fifth_wheel', 'dry_van', 30000);
+insert into public.vehicles (id, company_id, kind, plate, truck_type, body_type, capacity_kg)
+values (tests.cid(131), tests.cid(10), 'trailer', 'HN21302', 'fifth_wheel', 'dry_van', 30000);
 insert into public.documents (company_id, requirement_id, owner_type, owner_id, storage_path, status, expires_at)
 select o.company_id, r.id, r.owner_type, o.id, o.company_id || '/' || r.owner_type || '/' || o.id || '/' || gen_random_uuid() || '.pdf',
        'approved', now() + interval '1 year'

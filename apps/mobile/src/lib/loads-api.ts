@@ -230,6 +230,26 @@ export async function searchLoads(client: Supabase, filters: LoadFilters) {
   return check(await query.order('pickup_window_start').limit(50)) satisfies CarrierLoad[];
 }
 
+/** What a unit of the company lacks for a load it sees anyway (N3). */
+export interface MissingLoadData {
+  missing: string[];
+  /** The unit to complete; null when it is of a business unit the viewer does not run. */
+  vehicleId: string | null;
+}
+
+/**
+ * Of these loads, the open ones the company sees although its units lack data
+ * the load asks for (carrier_load_missing_data, N3), by load.
+ */
+export async function missingLoadData(
+  client: Supabase,
+  loadIds: readonly string[],
+): Promise<Map<string, MissingLoadData>> {
+  if (loadIds.length === 0) return new Map();
+  const rows = check(await client.rpc('carrier_load_missing_data', { p_load_ids: [...loadIds] }));
+  return new Map(rows.map((r) => [r.load_id, { missing: r.missing, vehicleId: r.vehicle_id }]));
+}
+
 export interface CarrierNegotiationSummary {
   negotiationId: string;
   /** Null when the load was contracted with another carrier. */

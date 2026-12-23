@@ -5945,7 +5945,7 @@ export interface Database {
       auth_is_manager: { Args: Record<PropertyKey, never>; Returns: boolean };
       auth_managed_company_id: { Args: Record<PropertyKey, never>; Returns: string };
       auth_operator_id: { Args: Record<PropertyKey, never>; Returns: string };
-      auth_receives_loads: { Args: Record<PropertyKey, never>; Returns: boolean };
+      auth_reached_load_ids: { Args: Record<PropertyKey, never>; Returns: string[] };
       auth_role: {
         Args: Record<PropertyKey, never>;
         Returns: Database['public']['Enums']['user_role'];
@@ -6063,6 +6063,14 @@ export interface Database {
           trip_created_at: string;
           trip_id: string;
           trip_status: Database['public']['Enums']['trip_status'];
+        }[];
+      };
+      carrier_load_missing_data: {
+        Args: { p_load_ids: string[] };
+        Returns: {
+          load_id: string;
+          missing: string[];
+          vehicle_id: string;
         }[];
       };
       carrier_owner_operator_gate: { Args: Record<PropertyKey, never>; Returns: Json };
@@ -6667,6 +6675,7 @@ export interface Database {
           vehicle_id: string;
         }[];
       };
+      load_reaches_company: { Args: { p_company_id: string; p_load_id: string }; Returns: boolean };
       load_route_data: { Args: { p_load_id: string }; Returns: Json };
       load_route_plan: {
         Args: {
@@ -6694,6 +6703,16 @@ export interface Database {
         }[];
       };
       load_route_truck: { Args: { p_load_id: string }; Returns: Json };
+      load_unit_matches: {
+        Args: { p_company_id?: string; p_load_id?: string };
+        Returns: {
+          company_id: string;
+          data_vehicle_id: string;
+          load_id: string;
+          missing: string[];
+          vehicle_id: string;
+        }[];
+      };
       lock_client_administration: { Args: { p_company_id: string }; Returns: undefined };
       lock_client_employee: {
         Args: {
@@ -7258,6 +7277,14 @@ export interface Database {
           status: Database['public']['Enums']['offer_status'];
           unit_type: Database['public']['Enums']['unit_type'];
           vehicle_id: string;
+        }[];
+      };
+      logistics_load_reach: {
+        Args: { p_load_id: string };
+        Returns: {
+          carriers: number;
+          companies: number;
+          incomplete: number;
         }[];
       };
       logistics_loads: {

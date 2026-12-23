@@ -6,6 +6,7 @@ import {
   cargoTypeLabels,
   formatDateTime,
   formatMoney,
+  loadMatchingCopy,
   loadsCopy,
   loadUnitFacts,
   logisticsMarginCopy,
@@ -31,7 +32,7 @@ import { Money } from '@/components/ui/money';
 import { PageHeader } from '@/components/ui/page-header';
 import { Pill } from '@/components/ui/pill';
 import { Table, TableCell, TableRow } from '@/components/ui/table';
-import type { AdminBrokeredLoad, BrokeredLoadDetails } from '@/lib/brokered/queries';
+import type { AdminBrokeredLoad, BrokeredLoadDetails, LoadReach } from '@/lib/brokered/queries';
 import type { LoadPrivateDetails } from '@/lib/loads/form';
 import type { LoadMarginApproval } from '@/lib/logistics/margin';
 import { offerStatusTone } from '@/lib/status-tones';
@@ -64,6 +65,7 @@ const c = brokeredCopy.admin;
 const p = adminPanelCopy.brokered;
 const w = waveWWebCopy.logistics;
 const d = loadsCopy.detail;
+const reachCopy = loadMatchingCopy.logistics;
 const mc = logisticsMarginCopy.offer;
 const number = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 2 });
 
@@ -192,6 +194,7 @@ export function BrokeredLoadDetail({
   approvals,
   offerMarks,
   showMargin = true,
+  reach,
   notice,
   railActions,
 }: {
@@ -218,6 +221,8 @@ export function BrokeredLoadDetail({
   offerMarks?: Readonly<Record<string, React.ReactNode>>;
   /** The margin is a figure of the platform: Logística shows it to the principal and to margin.view (§1.2). */
   showMargin?: boolean;
+  /** How many carriers the load reaches (N3), said while it can still be published or is open. */
+  reach: LoadReach | null;
   /** What the top of the page says before anything else (the quote the client rejected, L4). */
   notice?: React.ReactNode;
   /** The destructive actions of the rail (cancel, L4). */
@@ -231,6 +236,8 @@ export function BrokeredLoadDetail({
       ? brokeredMarginCents(row.client_price_cents, row.agreed_price_cents)
       : null;
   const { offers, trip } = details;
+  const openReach =
+    stage === 'toQuote' || stage === 'waitingClient' || stage === 'published' ? reach : null;
   const pendingApprovals = offers.flatMap((offer) => {
     const approval = approvals?.get(offer.id);
     return approval?.status === 'pending' && offer.status === 'pending'
@@ -283,6 +290,20 @@ export function BrokeredLoadDetail({
           </ValueRow>
         )}
       </div>
+      {openReach && (
+        <RailSection label={reachCopy.title}>
+          <div data-testid="load-reach">
+            <p className="text-body text-text tabular-nums">
+              {reachCopy.count(openReach.companies, openReach.carriers)}
+            </p>
+            {openReach.incomplete > 0 && (
+              <p className="text-footnote text-text-dim">
+                {reachCopy.incomplete(openReach.incomplete)}
+              </p>
+            )}
+          </div>
+        </RailSection>
+      )}
       {loadHref && (
         <RailSection>
           <Link href={loadHref} className={textLink}>
@@ -306,6 +327,14 @@ export function BrokeredLoadDetail({
 
       <DetailLayout rail={rail}>
         {notice}
+        {openReach?.companies === 0 && (
+          <div data-testid="load-reaches-none">
+            <Notice tone="attention">
+              <strong className="block font-semibold">{reachCopy.noneTitle}</strong>
+              <span className="block">{reachCopy.noneBody}</span>
+            </Notice>
+          </div>
+        )}
         {trip && (
           <PageSection title={w.trip.title}>
             <Group data-testid="brokered-trip">

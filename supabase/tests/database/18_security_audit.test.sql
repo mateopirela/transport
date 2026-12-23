@@ -305,6 +305,9 @@ select set_eq(
     'trip_chat_supervised', 'logistics_post_trip_message',
     -- N2 (133_client_load): the coverage of a trip and what the client wrote for its carrier.
     'logistics_trip_coverage', 'confirm_trip_coverage', 'trip_load_details',
+    -- N3 (135_load_matching): the open loads that reach the caller's company, what its units
+    -- lack for them, and how many companies a load reaches (counts only, principal, admin or loads.view).
+    'auth_reached_load_ids', 'carrier_load_missing_data', 'logistics_load_reach',
     -- Cargas (L4, 103_logistics_loads): the client rejects its own quote; the principal or an
     -- employee with loads.cancel cancels with a reason; the principal or an employee with
     -- loads.view reads the list, the facts and the offers.
@@ -357,7 +360,7 @@ select set_eq(
     -- the stars of a carrier for clients and Logística; the internal averages of the caller's scope;
     -- the two helpers of the policies answer about the caller only.
     'trip_rating_options', 'rate_trip', 'carrier_rating_summaries', 'staff_rating_summaries',
-    'coordinates_operator', 'auth_receives_loads',
+    'coordinates_operator',
     -- N7: the principal or an employee with directory.verify pauses and resumes publishing to a
     -- carrier, audited; Logística reads the pauses.
     'logistics_hold_carrier', 'logistics_release_carrier', 'logistics_carrier_holds', 'logistics_held_carriers',

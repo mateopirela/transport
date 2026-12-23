@@ -47,7 +47,12 @@ test('a change of weight after the price goes back to Logística, and a note doe
   const loadId = await loadWithCarriers(sofia, {
     unitType: 'dry_van',
     weightKg: 12000,
-    truck: { truckType: 'fifth_wheel', bodyType: 'dry_van', bodyLengthFt: 53, doubleTrailer: false },
+    truck: {
+      truckType: 'fifth_wheel',
+      bodyType: 'dry_van',
+      bodyLengthFt: 53,
+      doubleTrailer: false,
+    },
   });
   await makeOffer(await signInAs('jorge'), {
     loadId,
@@ -70,7 +75,11 @@ test('a change of weight after the price goes back to Logística, and a note doe
     await shot(page, 'client-edit');
     await page.getByRole('button', { name: f.saveChanges }).click();
     await expect(page.getByRole('alertdialog')).toContainText(c.confirmTitle);
-    await shot(page, 'client-confirm');
+    if (shotsDir) {
+      // The dialog alone: a full page would stretch behind it. After its animation.
+      await page.waitForTimeout(500);
+      await page.screenshot({ path: join(shotsDir, 'client-confirm.png') });
+    }
     // Backing out saves nothing and keeps what she wrote.
     await page.getByRole('alertdialog').getByRole('button', { name: 'Cancelar' }).click();
     await expect(weight).toHaveValue('14000');
@@ -88,7 +97,9 @@ test('a change of weight after the price goes back to Logística, and a note doe
     await signInOnWeb(jorge, 'jorge');
     await jorge.goto(`/transportista/cargas/${loadId}`);
     await expect(jorge.getByText(carrierWebCopy.detail.notFound)).toBeVisible();
-    const { data } = await (await signInAs('jorge'))
+    const { data } = await (
+      await signInAs('jorge')
+    )
       .from('negotiations')
       .select('id')
       .eq('load_id', loadId)
@@ -105,6 +116,8 @@ test('a change of weight after the price goes back to Logística, and a note doe
     await desk.goto(`/logistica/cargas/${loadId}`);
     await expect(desk.getByTestId('load-reopened')).toContainText(l.reopenedTitle);
     const history = desk.getByTestId('load-corrections');
+    // Visible, not only in the page: what streams in is hidden until it is complete.
+    await expect(history).toBeVisible();
     await expect(history).toContainText('12,000 kg');
     await expect(history).toContainText('14,000 kg');
     await expect(history).toContainText(l.clientPrice('$45,000'));

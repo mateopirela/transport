@@ -610,8 +610,8 @@ select pg_temp.patch_function('public.request_quick_pay(uuid,integer)',
 -- the money has its own filter.
 -- ---------------------------------------------------------------------------
 select pg_temp.patch_function('public.logistics_activity_category(text,jsonb,jsonb)',
-  $f$when p_table in ('companies', 'directory_views') then 'directory'$f$,
-  $t$when p_table in ('companies', 'directory_views') then 'directory'
+  $f$when p_table in ('companies', 'directory_views', 'carrier_publishing_holds') then 'directory'$f$,
+  $t$when p_table in ('companies', 'directory_views', 'carrier_publishing_holds') then 'directory'
     when p_table in ('freight_payments', 'freight_ledgers', 'finance_expenses', 'finance_fixed_costs',
                      'finance_budgets') then 'finance'$t$, 1);
 select pg_temp.patch_function('public.logistics_employee_activity(uuid,text,integer,timestamptz,uuid)',

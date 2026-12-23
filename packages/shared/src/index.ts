@@ -44,6 +44,7 @@ export * from './observability';
 export * from './official-url';
 export * from './phone';
 export * from './phone-verification';
+export * from './ratings';
 export * from './realtime';
 export * from './rfc';
 export * from './roads';

@@ -254,18 +254,21 @@ describe('the pages of the file of a company (M2)', () => {
   });
 
   it('reads the page of each list from the URL, bounded', () => {
-    expect(parseDirectoryFilePages({})).toEqual({ fleet: 1, documents: 1 });
-    expect(parseDirectoryFilePages({ unidades: '2', documentos: '5' })).toEqual({
+    expect(parseDirectoryFilePages({})).toEqual({ fleet: 1, documents: 1, ratings: 1 });
+    expect(parseDirectoryFilePages({ unidades: '2', documentos: '5', evaluaciones: '3' })).toEqual({
       fleet: 2,
       documents: 5,
+      ratings: 3,
     });
     expect(parseDirectoryFilePages({ unidades: '0', documentos: 'abc' })).toEqual({
       fleet: 1,
       documents: 1,
+      ratings: 1,
     });
     expect(parseDirectoryFilePages({ unidades: ['3', '4'], documentos: '99999999' })).toEqual({
       fleet: 3,
       documents: 1_000_000,
+      ratings: 1,
     });
   });
 

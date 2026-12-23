@@ -67,6 +67,7 @@ export const logisticsOwnerCopy = {
       logistics_staff: 'un empleado del equipo',
       logistics_permissions: 'los permisos de un empleado',
       directory_views: 'el Directorio',
+      carrier_publishing_holds: 'la pausa de publicación a un transportista',
       freight_payments: 'un cobro o pago',
       freight_ledgers: 'el estado de pago de un viaje',
       finance_expenses: 'un gasto',

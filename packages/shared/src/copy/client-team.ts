@@ -37,7 +37,7 @@ export const clientTeamCopy = {
     'trips.manage': {
       label: 'Atender viajes',
       description:
-        'Confirma entregas, cancela viajes, reporta incidencias, sube documentos, comparte el seguimiento y escribe en el chat.',
+        'Confirma entregas, evalúa al transportista, cancela viajes, reporta incidencias, sube documentos, comparte el seguimiento y escribe en el chat.',
     },
     'payments.view': {
       label: 'Consultar pagos',

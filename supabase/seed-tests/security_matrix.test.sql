@@ -314,6 +314,18 @@ where i.trip_id = tests.val('trip');
 insert into public.load_private_details (load_id, requirements_text, manager_notes, declared_value_cents)
 select load_id, 'Requisitos', 'Notas para el gerente', 100000 from public.trips where id = tests.val('trip')
 on conflict (load_id) do update set manager_notes = excluded.manager_notes;
+-- Ratings (N7) of the seed's closed trip of Aceros del Norte, Andrea and Pedro, and a pause already lifted.
+insert into public.trip_ratings (trip_id, subject, stars, rater_id, shipper_company_id, carrier_company_id, coordinator_id, operator_id)
+select t.id, x.subject, 4, x.rater, t.shipper_company_id, t.carrier_company_id, x.coordinator, x.operator
+from public.trips t
+cross join (values
+  ('carrier'::public.rating_subject, '5eed0001-0000-4000-8000-000000000002'::uuid, null::uuid, null::uuid),
+  ('coordinator', '5eed0001-0000-4000-8000-000000000005', '5eed0001-0000-4000-8000-000000000011', null),
+  ('operator', '5eed0001-0000-4000-8000-000000000011', null, '5eed0003-0000-4000-8000-000000000001')
+) as x(subject, rater, coordinator, operator)
+where t.id = '5eed0008-0000-4000-8000-000000000003';
+insert into public.carrier_publishing_holds (company_id, reason, lifted_at)
+values (tests.val('carrier_company'), 'Prueba de la matriz', now());
 insert into public.trip_coverage_confirmations (trip_id, trip_document_id, confirmed_by)
 select trip_id, id, '5eed0001-0000-4000-8000-000000000015' from public.trip_documents
 where trip_id = tests.val('trip') limit 1;
@@ -376,6 +388,15 @@ insert into tests.ownership values
   -- logistics_load_facts, trip_load_details and logistics_trip_coverage (133_client_load).
   ('public.load_private_details', 'false'),
   ('public.trip_coverage_confirmations', 'false'),
+  -- Ratings (N7): the carrier's, its client; the internal ones, the Gerente, and an operator their own.
+  ('public.trip_ratings', $$
+     case when t.subject = 'carrier' then t.shipper_company_id = $1
+     else t.carrier_company_id = $1 and (
+       exists (select 1 from public.profiles p where p.id = $2 and p.role = 'manager')
+       or exists (select 1 from public.operators o where o.id = t.operator_id and o.profile_id = $2)) end
+  $$),
+  -- N7: the pauses of a carrier are Logística's, through logistics_carrier_holds.
+  ('public.carrier_publishing_holds', 'false'),
   -- Brokered loads (I6): the client's price, its shipper only (and admins).
   ('public.load_client_prices', 't.shipper_company_id = $1'),
   -- Catalogs every signed-in user reads.
@@ -533,6 +554,11 @@ insert into tests.unit_ownership values
   ('public.trip_backhaul_checks', 'exists (select 1 from public.trips x where x.id = t.trip_id and x.business_unit_id = any ($3))'),
   ('public.trip_routes', 'exists (select 1 from public.trips x where x.id = t.trip_id and x.business_unit_id = any ($3))'),
   ('public.trip_route_deviations', 'exists (select 1 from public.trips x where x.id = t.trip_id and x.business_unit_id = any ($3))'),
+  -- N7: a coordinator reads their own ratings and those of the operators of their business units.
+  ('public.trip_ratings', $$
+     t.coordinator_id = $2
+     or exists (select 1 from public.operators o where o.id = t.operator_id and o.business_unit_id = any ($3))
+  $$),
   -- T1 (D53): Cobranza is the Gerente's. A coordinator reads no invoice, not
   -- even the carrier's own of the trips of their business units.
   ('public.freight_invoices', 'false'),
@@ -576,6 +602,8 @@ insert into tests.logistics_ownership values
   ('public.logistics_permissions', 'true'),
   ('public.logistics_permission_keys', 'true'),
   ('public.load_responsibles', 'true'),
+  -- N7: the ratings of the carriers, never the internal ones.
+  ('public.trip_ratings', 't.subject = ''carrier'''),
   ('public.invitations', 't.kind = ''logistics_employee'''),
   ('public.negotiations', 'exists (select 1 from public.loads l where l.id = t.load_id and l.brokered)'),
   ('public.offers', 'exists (select 1 from public.loads l where l.id = t.load_id and l.brokered)'),
@@ -910,6 +938,13 @@ insert into tests.rpc_calls values
   -- The client's load (N2, 133_client_load): what the contracted company reads, and the coverage of Logística.
   ('trip_load_details', $$ (select count(*) from public.trip_load_details(tests.val('trip'))) $$),
   ('logistics_trip_coverage', $$ (select count(*) from public.logistics_trip_coverage(tests.val('trip'))) $$),
+  -- N7 (137_ratings): the ratings of a closed trip of others, and the publishing pause.
+  ('trip_rating_options', $$ (select count(*) from public.trip_rating_options('5eed0008-0000-4000-8000-000000000003')) $$),
+  ('rate_trip', $$ public.rate_trip('5eed0008-0000-4000-8000-000000000005', 'carrier', tests.val('carrier_company'), 1) $$),
+  ('logistics_carrier_holds', $$ (select count(*) from public.logistics_carrier_holds(tests.val('carrier_company'))) $$),
+  ('logistics_held_carriers', $$ (select count(*) from public.logistics_held_carriers(array[tests.val('carrier_company')])) $$),
+  ('logistics_hold_carrier', $$ public.logistics_hold_carrier(tests.val('carrier_company'), 'Prueba') $$),
+  ('logistics_release_carrier', $$ public.logistics_release_carrier(tests.val('carrier_company')) $$),
   ('confirm_trip_coverage', $$ public.confirm_trip_coverage(tests.val('trip'), gen_random_uuid()) $$),
   ('trip_document_readable', $$ public.trip_document_readable(tests.val('trip'), 'carta_porte', null) $$),
   ('trip_document_object_readable', $$ public.trip_document_object_readable(
@@ -1081,6 +1116,9 @@ insert into tests.self_scoped values
   -- that company alone (no argument names another one).
   ('auth_client_company_id'), ('client_allows'), ('auth_managed_company_id'), ('client_notice_visible'),
   ('create_client_employee_invitation'), ('client_team'), ('client_team_history'),
+  -- N7: whether the caller's company gets new loads, whether they run an operator, and the people whose
+  -- ratings they read. The stars of a carrier (average and count alone) are for every client by design.
+  ('auth_receives_loads'), ('coordinates_operator'), ('staff_rating_summaries'), ('carrier_rating_summaries'),
   -- L9: whether the caller consulted a file a moment ago (audit_log); the policy of the reviewers reads it.
   ('logistics_document_object_audited'),
   -- L13: whether a notice of Logística may reach the caller now (their permissions only; it takes no user).
@@ -1239,7 +1277,8 @@ select results_eq(
             ('logistics_review_company'), ('logistics_document_file'), ('create_logistics_company_invitation'),
             ('revoke_logistics_company_invitation'), ('logistics_company_invitations'),
             ('revoke_logistics_employee_invitation'), ('set_logistics_employee_limits'),
-            ('set_logistics_employee_permissions') ) v(n) order by 1 $$,
+            ('set_logistics_employee_permissions'),
+            ('logistics_carrier_holds'), ('logistics_hold_carrier'), ('logistics_release_carrier') ) v(n) order by 1 $$,
   'RPCs: logistics reaches the brokered load of the seed and, as the principal, the team (and Finanzas) (nothing else answers it)'
 );
 
@@ -1288,7 +1327,9 @@ select is_empty(
        'logistics_verification_queue', 'logistics_verification_company', 'logistics_review_document',
        'logistics_verification_company_documents', 'logistics_verification_queue_documents', 'logistics_verification_queue_companies',
        'logistics_review_company', 'logistics_document_file', 'create_logistics_company_invitation',
-       'revoke_logistics_company_invitation', 'logistics_company_invitations']) $$,
+       'revoke_logistics_company_invitation', 'logistics_company_invitations',
+       -- N7: nor the pauses of a carrier without the Directorio.
+       'logistics_carrier_holds', 'logistics_hold_carrier', 'logistics_release_carrier']) $$,
   'RPCs: an employee of Logística cannot run the principal''s RPCs or the brokered load''s (nor assign or cancel without the key, nor read a history, nor open the Directorio without directory.view)'
 );
 
@@ -1411,8 +1452,8 @@ select is_empty($$ select * from tests.review_source_writers() $$,
 -- below (a read RPC, or a table that must show rows) says which keys open it;
 -- the employee's answer must be exactly that. The principal is the oracle of
 -- the cells that are theirs: what is never delegated (Equipo, the minimum
--- margin) has an empty list of keys, so not even all of them open it. A probe
--- with two keys needs both (the actions of Finanzas also ask for finance.view).
+-- margin) has an empty list of keys, so not even all of them open it. Any of
+-- the keys of a probe opens it, and those of Finanzas only with finance.view (M1b).
 -- The seed's trip becomes a brokered one first (as the owner, at the end of
 -- the file: nothing above depends on it), so the tables have rows to leak.
 update public.loads set brokered = true
@@ -1460,6 +1501,10 @@ insert into tests.employee_probes (name, kind, call, needs, principal) values
    format('select public.logistics_directory_company_vehicles(%L, 10, 0)', tests.val('carrier_company')), '{directory.view}', true),
   ('logistics_directory_company_documents', 'rpc',
    format('select public.logistics_directory_company_documents(%L, 10, 0)', tests.val('carrier_company')), '{directory.view}', true),
+  ('trip_ratings (rows)', 'rows', 'select count(*) from public.trip_ratings', '{directory.view}', true),
+  ('logistics_carrier_holds', 'rpc',
+   format('select count(*) from public.logistics_carrier_holds(%L)', tests.val('carrier_company')),
+   '{directory.view,directory.verify}', true),
   ('logistics_verification_queue', 'rpc', 'select public.logistics_verification_queue()', '{directory.verify}', true),
   ('logistics_verification_company_documents', 'rpc',
    format('select public.logistics_verification_company_documents(%L, 10, 0)', tests.val('carrier_company')),
@@ -1478,11 +1523,11 @@ insert into tests.employee_probes (name, kind, call, needs, principal) values
   ('logistics_payment_inbox', 'rpc', 'select count(*) from public.logistics_payment_inbox()', '{finance.view}', true),
   ('finance_expenses (rows)', 'rows', 'select count(*) from public.finance_expenses', '{finance.view}', true),
   ('logistics_finance_recordable', 'rpc', 'select count(*) from public.logistics_finance_recordable()',
-   '{finance.view,finance.record}', true),
+   '{finance.record}', true),
   ('finance.expenses (gate)', 'rows', 'select public.logistics_finance_can(''finance.expenses'')::integer',
-   '{finance.view,finance.expenses}', true),
+   '{finance.expenses}', true),
   ('finance.authorize (gate)', 'rows', 'select public.logistics_finance_can(''finance.authorize'')::integer',
-   '{finance.view,finance.authorize}', true),
+   '{finance.authorize}', true),
   -- Never delegated, and the tables the employee never reads directly (the RPCs above are their door).
   ('logistics_team', 'rpc', 'select count(*) from public.logistics_team()', '{}', true),
   ('logistics_min_margin', 'rpc', 'select public.logistics_min_margin()', '{}', true),
@@ -1546,10 +1591,12 @@ begin
   where user_id = v_uid;
   return query
   select format('%s: %s (expected %s)', o.name, o.outcome,
-                case when p.needs <> '{}' and p.needs <@ p_perms and p_active and p_aal = 'aal2' then 'allowed' else 'denied' end)
+                case when p.needs && p_perms and (p.needs[1] not like 'finance.%' or 'finance.view' = any (p_perms))
+                  and p_active and p_aal = 'aal2' then 'allowed' else 'denied' end)
   from tests.probe_outcomes(v_uid, p_aal) o
   join tests.employee_probes p on p.name = o.name
-  where o.outcome <> case when p.needs <> '{}' and p.needs <@ p_perms and p_active and p_aal = 'aal2' then 'allowed' else 'denied' end;
+  where o.outcome <> case when p.needs && p_perms and (p.needs[1] not like 'finance.%' or 'finance.view' = any (p_perms))
+                  and p_active and p_aal = 'aal2' then 'allowed' else 'denied' end;
 end;
 $$;
 

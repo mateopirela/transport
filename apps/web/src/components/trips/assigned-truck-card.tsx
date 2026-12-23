@@ -2,10 +2,12 @@ import {
   assignedTruckCopy as c,
   assignedTruckLines,
   type AssignedTruck,
+  type RatingSummary,
   type VerificationStatus,
 } from '@transport/shared';
 
 import { VerificationBadge } from '@/components/offers/offer-board';
+import { RatingBadge } from '@/components/ratings/stars';
 import { ValueRow } from '@/components/ui/cell';
 import { Empty } from '@/components/ui/empty';
 import { Group } from '@/components/ui/group';
@@ -19,11 +21,14 @@ import { Group } from '@/components/ui/group';
 export function AssignedTruckCard({
   truck,
   carrier = null,
+  rating = null,
   cancelled = false,
 }: {
   truck: AssignedTruck | null;
   /** The carrier of the trip and its verification, known before there is a truck. */
   carrier?: { name: string; status: VerificationStatus } | null;
+  /** The stars the clients gave the carrier (N7); null while nobody rated it. */
+  rating?: RatingSummary | null;
   cancelled?: boolean;
 }) {
   if (!truck) {
@@ -31,7 +36,7 @@ export function AssignedTruckCard({
       <Group label={c.title} data-testid="assigned-truck">
         {carrier && (
           <ValueRow label={c.carrier}>
-            <CarrierValue name={carrier.name} status={carrier.status} />
+            <CarrierValue name={carrier.name} status={carrier.status} rating={rating} />
           </ValueRow>
         )}
         <Empty
@@ -54,8 +59,8 @@ export function AssignedTruckCard({
         <ValueRow key={key} label={label}>
           {value === null ? (
             <span className="font-normal text-text-dim">{c.missing}</span>
-          ) : key === 'carrier' && carrier ? (
-            <CarrierValue name={value} status={carrier.status} />
+          ) : key === 'carrier' ? (
+            <CarrierValue name={value} status={carrier?.status} rating={rating} />
           ) : (
             value
           )}
@@ -65,11 +70,20 @@ export function AssignedTruckCard({
   );
 }
 
-function CarrierValue({ name, status }: { name: string; status: VerificationStatus }) {
+function CarrierValue({
+  name,
+  status,
+  rating,
+}: {
+  name: string;
+  status?: VerificationStatus;
+  rating: RatingSummary | null;
+}) {
   return (
     <span className="inline-flex flex-wrap items-center justify-end gap-2">
       {name}
-      <VerificationBadge status={status} />
+      <RatingBadge summary={rating} />
+      {status && <VerificationBadge status={status} />}
     </span>
   );
 }

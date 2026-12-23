@@ -82,6 +82,7 @@ export const LOGISTICS_ACTIVITY_SUBJECTS = [
   'logistics_staff',
   'logistics_permissions',
   'directory_views',
+  'carrier_publishing_holds',
   'freight_payments',
   'freight_ledgers',
   'finance_expenses',

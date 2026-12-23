@@ -40,6 +40,7 @@ import { TripLinkPanel } from '@/components/carrier/trip-link-panel';
 import { ChatPanel } from '@/components/chat/chat-panel';
 import { BackLink, PageSection } from '@/components/page-section';
 import { ProviderBadge } from '@/components/shared-documents/provider-status';
+import { TripRatings } from '@/components/ratings/trip-ratings';
 import { SharedDocumentsList } from '@/components/shared-documents/shared-documents-list';
 import { AutoRefresh } from '@/components/trips/auto-refresh';
 import { TripEndRow } from '@/components/trips/site-dwell';
@@ -82,6 +83,7 @@ import { getCarrierTrip } from '@/lib/carrier/trips';
 import { getChat } from '@/lib/chat/queries';
 import { tripEndEstimate } from '@/lib/dwell';
 import { carrierLoadPath, carrierTripPath, paths, tripFileHref } from '@/lib/routing';
+import { getRatingQuestions } from '@/lib/ratings/queries';
 import { activeTripOperatorLink } from '@/lib/share-links/queries';
 import { getProviderDecisionForCarrier, getSharedDocuments } from '@/lib/shared-documents/queries';
 import { loadTripRouteDeviations } from '@/lib/trips/route-deviation';
@@ -160,7 +162,7 @@ export default async function CarrierTripPage({
     data.operatorName !== null &&
     !data.soloOwnerOperator &&
     canSendTripLink({ status: trip.status, operatorId: trip.operator_id });
-  const [chat, sharedDocuments, decision, endEstimate, tripLink, backhaul, deviations] =
+  const [chat, sharedDocuments, decision, endEstimate, tripLink, backhaul, deviations, questions] =
     await Promise.all([
       chatId ? getChat(supabase, chatId, companyId) : null,
       getSharedDocuments(supabase, trip.id),
@@ -175,6 +177,8 @@ export default async function CarrierTripPage({
       tripBackhaul(supabase, trip),
       // T5 (D31-E2): the episodes off the assigned route, when it has one.
       isRouteAvailable(data.route) ? loadTripRouteDeviations(supabase, trip.id) : null,
+      // N7: the coordinator and the operator, once the trip was delivered.
+      getRatingQuestions(supabase, trip.id),
     ]);
   // H4: the unsafe stretches of the stored route at the hour of passage,
   // while the trip is ahead or on the road (the catalog's reports of today).
@@ -256,6 +260,8 @@ export default async function CarrierTripPage({
           )}
         </RailSection>
       </DetailRail>
+
+      <TripRatings tripId={trip.id} questions={questions} />
 
       {sendsLink && data.operatorName && (
         <TripLinkPanel

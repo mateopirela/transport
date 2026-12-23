@@ -5318,7 +5318,7 @@ export interface Database {
           id: string;
           last_seen_at: string;
           p256dh: string;
-          session_id: string | null;
+          session_id: string;
           user_id: string;
         };
         ComputedFields: never;
@@ -5329,7 +5329,7 @@ export interface Database {
           id?: string;
           last_seen_at?: string;
           p256dh: string;
-          session_id?: string | null;
+          session_id: string;
           user_id: string;
         };
         Update: {
@@ -5339,7 +5339,7 @@ export interface Database {
           id?: string;
           last_seen_at?: string;
           p256dh?: string;
-          session_id?: string | null;
+          session_id?: string;
           user_id?: string;
         };
         Relationships: [];

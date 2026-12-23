@@ -283,7 +283,7 @@ JP pidió (petición df1ca502, §7) que la empresa conserve su cuenta, documento
 | El administrador anterior | Se queda como empleado, con todos los permisos menos administrar empleados | Queda desactivado y se cierran sus sesiones |
 
 - **Siempre hay un administrador principal, y solo uno.** La base no deja borrar su cuenta ni sacarlo de la empresa mientras haya otra persona activa: primero se transfiere. Si era la única persona, la cuenta se puede borrar y la plataforma recupera la empresa.
-- **Avisos.** Las dos personas reciben el aviso en la bandeja y por correo, también la que quedó desactivada. Se suma a la lista de N-D6.
+- **Avisos.** Las dos personas reciben el aviso por correo. Quien conserva su acceso lo ve también en la bandeja; quien quedó desactivado ya no abre la bandeja y en la web ve la pantalla de acceso desactivado. Se suma a la lista de N-D6.
 - **Registro.** Quién lo hizo y cuándo queda en el historial del equipo y en `audit_log`. El motivo que escribe la plataforma lo ve la empresa en su historial.
 - **Después de una recuperación** los demás empleados conservan sus permisos. El nuevo administrador los revisa en Equipo.
 

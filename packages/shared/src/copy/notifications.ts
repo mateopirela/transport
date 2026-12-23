@@ -314,6 +314,17 @@ export function notificationContent(type: NotificationType, data: unknown): Noti
             title: 'Recibimos tu pago',
             body: `Recibimos tu pago${amount(data)} por el viaje${route(data)}. Gracias.`,
           };
+    // O1: a payment recorded by mistake no longer counts. The reason is internal.
+    case 'freight_payment_reversed':
+      return text(data, 'direction') === 'fulmis_to_carrier'
+        ? {
+            title: 'Se anuló un pago registrado',
+            body: `Fulmis registró por error un pago${amount(data)} del viaje${route(data)} y lo anuló. Ya no cuenta en tu cobranza.`,
+          }
+        : {
+            title: 'Se anuló un pago registrado',
+            body: `Fulmis registró por error un pago tuyo${amount(data)} del viaje${route(data)} y lo anuló. Ya no cuenta en tu cartera.`,
+          };
     case 'freight_overdue':
       return {
         title: 'Pago vencido',

@@ -8,6 +8,7 @@ import {
 import Link from 'next/link';
 
 import { RecordPaymentForm } from '@/components/freight/admin-freight-forms';
+import { PaymentReversalPart } from '@/components/freight/payment-reversal';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Empty } from '@/components/ui/empty';
 import { Label } from '@/components/ui/label';
@@ -71,6 +72,7 @@ function Pages({
 export async function MovementsView({
   supabase,
   canRecord,
+  canReverse,
   search,
   page,
   recordedPage,
@@ -78,6 +80,8 @@ export async function MovementsView({
 }: {
   supabase: Supabase;
   canRecord: boolean;
+  /** The principal of Logística only (O1). */
+  canReverse: boolean;
   search: string | undefined;
   page: number;
   recordedPage: number;
@@ -216,12 +220,22 @@ export async function MovementsView({
             {recorded.rows.map((row) => (
               <TableRow key={row.id} data-testid={`recorded-${row.reference}`}>
                 <TableCell primary>
-                  {row.counterpartyName}
-                  {row.note && (
-                    <span className="block text-footnote font-normal text-text-dim">
-                      {row.note}
-                    </span>
-                  )}
+                  <div className="w-full">
+                    {row.counterpartyName}
+                    {row.note && (
+                      <span className="block text-footnote font-normal text-text-dim">
+                        {row.note}
+                      </span>
+                    )}
+                    <PaymentReversalPart
+                      paymentId={row.id}
+                      direction={row.direction}
+                      amount={formatMoney(row.amountCents)}
+                      reference={row.reference}
+                      reversal={row.reversal}
+                      canReverse={canReverse}
+                    />
+                  </div>
                 </TableCell>
                 <TableCell label={c.columns.kind}>{c.kinds[row.direction]}</TableCell>
                 <TableCell label={c.columns.date} className="whitespace-nowrap">
@@ -233,7 +247,10 @@ export async function MovementsView({
                   {row.recordedBy ?? c.unknownPerson}
                 </TableCell>
                 <TableCell numeric label={c.columns.amount}>
-                  <Money cents={row.amountCents} />
+                  <Money
+                    cents={row.amountCents}
+                    className={row.reversal ? 'text-text-dim line-through' : undefined}
+                  />
                 </TableCell>
               </TableRow>
             ))}

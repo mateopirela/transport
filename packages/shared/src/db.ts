@@ -1610,6 +1610,39 @@ export interface Database {
           },
         ];
       };
+      freight_payment_reversals: {
+        Row: {
+          created_at: string;
+          id: string;
+          payment_id: string;
+          reason: string;
+          reversed_by: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          id?: string;
+          payment_id: string;
+          reason: string;
+          reversed_by?: string | null;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          payment_id?: string;
+          reason?: string;
+          reversed_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'freight_payment_reversals_payment_id_fkey';
+            columns: ['payment_id'];
+            isOneToOne: true;
+            referencedRelation: 'freight_payments';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       freight_payments: {
         Row: {
           amount_cents: number;
@@ -7447,6 +7480,9 @@ export interface Database {
           payment_id: string;
           recorded_at: string;
           recorded_by_name: string;
+          reversal_reason: string;
+          reversed_at: string;
+          reversed_by_name: string;
           spei_reference: string;
           total: number;
           trip_id: string;
@@ -8378,6 +8414,10 @@ export interface Database {
         Args: { p_trip_id: string; p_vehicle_id: string };
         Returns: undefined;
       };
+      reverse_freight_payment: {
+        Args: { p_payment_id: string; p_reason: string };
+        Returns: string;
+      };
       review_company: {
         Args: { p_company_id: string; p_decision: string; p_notes?: string };
         Returns: Database['public']['Enums']['verification_status'];
@@ -9092,7 +9132,8 @@ export interface Database {
         | 'coverage_confirmation_pending'
         | 'client_admin_transferred'
         | 'brokered_load_changed'
-        | 'load_changed';
+        | 'load_changed'
+        | 'freight_payment_reversed';
       offer_side: 'shipper' | 'carrier';
       offer_status: 'pending' | 'accepted' | 'rejected' | 'countered' | 'withdrawn' | 'expired';
       pipeline_status:
@@ -9455,6 +9496,7 @@ export const Constants = {
         'client_admin_transferred',
         'brokered_load_changed',
         'load_changed',
+        'freight_payment_reversed',
       ],
       offer_side: ['shipper', 'carrier'],
       offer_status: ['pending', 'accepted', 'rejected', 'countered', 'withdrawn', 'expired'],

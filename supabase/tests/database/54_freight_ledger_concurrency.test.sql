@@ -6,14 +6,17 @@
 --   * the same SPEI reference sent twice is recorded once: the second call
 --     returns the first payment (idempotency);
 --   * two full payments with different references: the second one is
---     refused, the side is already paid.
+--     refused, the side is already paid;
+--   * the same payment taken out twice (O1): the second one is refused;
+--   * the same SPEI reference on two trips: they take turns, one is refused;
+--   * a payment taken out while the right one is recorded: both happen.
 -- Committed fixtures through the setup connection, deleted at the end (same
 -- approach as 50_chat_message_notifications_concurrency).
 begin;
 create extension if not exists pgtap with schema extensions;
 create extension if not exists dblink with schema extensions;
 
-select plan(15);
+select plan(25);
 
 create schema tests;
 
@@ -306,6 +309,64 @@ select is(
     from public.freight_ledgers f where f.trip_id = %L
   $sql$, tests.val('trip3'))),
   '1000000,paid,1', 'one payment, paid once'
+);
+
+-- ---------------------------------------------------------------------------
+-- 4. The same payment taken out from two tabs (O1)
+-- ---------------------------------------------------------------------------
+create function tests.reverse_sql(p_reference text)
+returns text
+language sql
+as $$
+  select format('select public.reverse_freight_payment(%L, ''Se registró por error'')::text',
+    tests.peek(format('select id::text from public.freight_payments where spei_reference = %L', p_reference)))
+$$;
+select tests.begin_as('s1', 'a5200000-0000-4000-8000-000000000003');
+select lives_ok(format($$ select * from extensions.dblink('s1', %L) as t(r text) $$, tests.reverse_sql('PARCIAL02')),
+  'one tab takes the $4,000 out (not committed yet)');
+select tests.begin_as('s2', 'a5200000-0000-4000-8000-000000000003');
+select extensions.dblink_send_query('s2', tests.reverse_sql('PARCIAL02'));
+select ok(tests.wait_until_blocked('s2'), 'the other tab waits');
+select extensions.dblink_exec('s1', 'commit');
+select throws_ok($$ select * from extensions.dblink_get_result('s2') as t(r text) $$, '55000', null, 'then it is refused');
+select * from extensions.dblink_get_result('s2', false) as t(r text);
+select extensions.dblink_exec('s2', 'rollback');
+select is(
+  tests.peek(format($sql$ select concat_ws(',', client_paid_cents, client_status, carrier_status)
+    from public.freight_ledgers where trip_id = %L $sql$, tests.val('trip1'))),
+  '600000,pending,pending', 'the amount left the balance once'
+);
+
+-- ---------------------------------------------------------------------------
+-- 5. The same SPEI reference on two trips at the same time
+-- ---------------------------------------------------------------------------
+select tests.begin_as('s1', 'a5200000-0000-4000-8000-000000000003');
+select lives_ok(format($$ select * from extensions.dblink('s1', %L) as t(r text) $$, tests.pay_sql('trip1', 400000, 'MISMA01')),
+  'a reference on one trip (not committed yet)');
+select tests.begin_as('s2', 'a5200000-0000-4000-8000-000000000003');
+select extensions.dblink_send_query('s2', tests.pay_sql('trip2', 100000, 'MISMA01'));
+select ok(tests.wait_until_blocked('s2'), 'the other trip has another ledger, and waits for the reference');
+select extensions.dblink_exec('s1', 'commit');
+select throws_ok($$ select * from extensions.dblink_get_result('s2') as t(r text) $$, '23505', null, 'then it is refused');
+select * from extensions.dblink_get_result('s2', false) as t(r text);
+select extensions.dblink_exec('s2', 'rollback');
+
+-- ---------------------------------------------------------------------------
+-- 6. A payment taken out while the right one is recorded with its reference
+-- ---------------------------------------------------------------------------
+select tests.begin_as('s1', 'a5200000-0000-4000-8000-000000000003');
+select * from extensions.dblink('s1', tests.reverse_sql('MISMA01')) as t(r text);
+select tests.begin_as('s2', 'a5200000-0000-4000-8000-000000000003');
+select extensions.dblink_send_query('s2', tests.pay_sql('trip1', 250000, 'MISMA01'));
+select ok(tests.wait_until_blocked('s2'), 'the right payment waits for the correction');
+select extensions.dblink_exec('s1', 'commit');
+select lives_ok($$ select * from extensions.dblink_get_result('s2') as t(r text) $$, 'then it is recorded');
+select * from extensions.dblink_get_result('s2', false) as t(r text);
+select extensions.dblink_exec('s2', 'commit');
+select is(
+  tests.peek(format($sql$ select concat_ws(',', client_paid_cents, client_status) from public.freight_ledgers where trip_id = %L $sql$,
+                    tests.val('trip1'))),
+  '850000,pending', 'and only it counts'
 );
 
 select tests.cleanup();

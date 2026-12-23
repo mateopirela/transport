@@ -390,6 +390,9 @@ select set_eq(
     'logistics_finance_cashflow', 'logistics_finance_open_items', 'logistics_finance_trip_margins',
     'logistics_finance_budget_vs_actual', 'logistics_approve_quick_pay', 'logistics_reject_quick_pay',
     'logistics_payment_inbox', 'logistics_quick_pay_exposure',
+    -- Taking out a payment recorded by mistake (O1, 143_reverse_freight_payment): the principal
+    -- of Logística and the admin, never an employee; audited.
+    'reverse_freight_payment',
     -- Trip document gate (R4): the carrier staff read what blocks the
     -- hombre-camión's units, codes and names only (68_trip_document_gate).
     'carrier_owner_operator_gate',

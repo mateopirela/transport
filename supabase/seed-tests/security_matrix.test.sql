@@ -179,6 +179,11 @@ values ('f2400000-0000-4000-8000-000000000007', date_trunc('month', current_date
 -- Margen mínimo y aprobaciones (L5): a request of the matrix's employee on an offer of the seed.
 insert into public.logistics_margin_approvals (offer_id, load_id, requested_by, amount_cents, client_price_cents, margin_cents, min_margin_cents)
 select o.id, o.load_id, 'b2400000-0000-4000-8000-000000000005', 1000, 1200, 200, 300 from public.offers o limit 1;
+-- O1: one payment of the seed taken out, and one that counts for the calls below.
+insert into public.freight_payment_reversals (payment_id, reason)
+select p.id, 'Fixture de la matriz' from public.freight_payments p order by p.created_at, p.id limit 1;
+insert into tests.vals select 'payment', p.id from public.freight_payments p
+where not exists (select 1 from public.freight_payment_reversals r where r.payment_id = p.id) order by p.created_at desc, p.id limit 1;
 insert into tests.vals values ('finance_expense', 'f2400000-0000-4000-8000-000000000005'),
   ('finance_fixed_cost', 'f2400000-0000-4000-8000-000000000006');
 -- The business units of the carrier, by id: an outsider cannot read them, so
@@ -380,6 +385,8 @@ insert into tests.ownership values
   -- through shipper_freight_ledger and carrier_freight_ledger.
   ('public.freight_ledgers', 'false'),
   ('public.freight_payments', 'false'),
+  -- O1: why a payment was taken out; admins only, Logística reads logistics_finance_payments.
+  ('public.freight_payment_reversals', 'false'),
   -- Finanzas de Logística (L10, M1b): the principal, the admin and employees with finance.view.
   ('public.finance_expenses', 'false'),
   ('public.finance_fixed_costs', 'false'),
@@ -1078,6 +1085,7 @@ insert into tests.rpc_calls values
   ('logistics_quick_pay_exposure', $$ (select count(*) from public.logistics_quick_pay_exposure()) $$),
   ('logistics_record_freight_payment', $$ public.logistics_record_freight_payment(tests.val('trip'), 'client_to_fulmis', 1,
        public.freight_today(), 'AJENO1') $$),
+  ('reverse_freight_payment', $$ public.reverse_freight_payment(tests.val('payment'), 'Ajeno') $$),
   ('logistics_finance_recordable', $$ (select count(*) from public.logistics_finance_recordable()) $$),
   ('logistics_finance_payments', $$ (select count(*) from public.logistics_finance_payments()) $$),
   ('logistics_finance_trip_options', $$ (select count(*) from public.logistics_finance_trip_options()) $$),
@@ -1311,6 +1319,7 @@ select results_eq(
             ('logistics_finance_budget_vs_actual'), ('logistics_approve_quick_pay'),
             ('logistics_reject_quick_pay'), ('logistics_quick_pay_exposure'),
             ('logistics_record_freight_payment'), ('logistics_finance_recordable'), ('logistics_finance_payments'),
+            ('reverse_freight_payment'),
             ('create_logistics_employee_invitation'), ('deactivate_logistics_employee'), ('load_is_brokered'),
             ('logistics_assignees'), ('logistics_available_trucks'), ('logistics_cancel_load'),
             ('logistics_decide_margin_approval'), ('logistics_load_facts'), ('logistics_load_reach'), ('logistics_margin_approvals_inbox'),
@@ -1371,6 +1380,8 @@ select is_empty(
        'logistics_payment_inbox', 'logistics_quick_pay_exposure', 'logistics_record_freight_payment',
        'logistics_finance_recordable', 'logistics_finance_payments', 'logistics_finance_trip_options',
        'logistics_finance_outcomes',
+       -- O1: only the principal and the admin take out a payment.
+       'reverse_freight_payment',
        -- L4: the employee here holds loads.view only: no cancelling, no rejecting a client's quote.
        'logistics_cancel_load', 'reject_brokered_quote',
        -- N10: a load is corrected by its client alone.
@@ -1623,7 +1634,11 @@ insert into tests.employee_probes (name, kind, call, needs, principal) values
   ('audit_log (rows)', 'rows', 'select count(*) from public.audit_log', '{}', false),
   ('companies (rows)', 'rows', 'select count(*) from public.companies', '{}', false),
   ('documents (rows)', 'rows', 'select count(*) from public.documents', '{}', false),
-  ('freight_ledgers (rows)', 'rows', 'select count(*) from public.freight_ledgers', '{}', false);
+  ('freight_ledgers (rows)', 'rows', 'select count(*) from public.freight_ledgers', '{}', false),
+  ('freight_payment_reversals (rows)', 'rows', 'select count(*) from public.freight_payment_reversals', '{}', false),
+  -- O1: taking out a payment is the principal's alone, whatever keys the employee holds.
+  ('reverse_freight_payment', 'rpc', format('select public.reverse_freight_payment(%L, ''Motivo'')', tests.val('payment')),
+   '{}', true);
 grant select on tests.employee_probes to authenticated;
 
 -- What the probes open for `p_uid` with `p_aal`: "allowed" when the call does

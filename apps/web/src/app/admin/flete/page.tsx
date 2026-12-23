@@ -24,6 +24,7 @@ import {
   InvoiceSummary,
 } from '@/components/freight/freight-ui';
 import { InvoiceUpload } from '@/components/freight/invoice-upload';
+import { PaymentReversalPart } from '@/components/freight/payment-reversal';
 import { textLink } from '@/components/page-section';
 import { buttonVariants } from '@/components/ui/button';
 import { Empty } from '@/components/ui/empty';
@@ -298,11 +299,25 @@ function LedgerCard({
         ) : (
           <ul className="space-y-1 text-subhead text-text">
             {row.payments.map((payment) => (
-              <li key={payment.id} className="tabular-nums">
-                {freightPaymentDirectionLabels[payment.direction]}:{' '}
-                {formatMoney(payment.amountCents)} · {formatCalendarDate(payment.paidOn)} ·{' '}
-                <span className="text-meta">{payment.speiReference}</span>
+              <li
+                key={payment.id}
+                className="tabular-nums"
+                data-testid={`payment-${payment.speiReference}`}
+              >
+                <span className={payment.reversal ? 'text-text-dim line-through' : undefined}>
+                  {freightPaymentDirectionLabels[payment.direction]}:{' '}
+                  {formatMoney(payment.amountCents)} · {formatCalendarDate(payment.paidOn)} ·{' '}
+                  <span className="text-meta">{payment.speiReference}</span>
+                </span>
                 {payment.note && <span className="text-text-dim"> · {payment.note}</span>}
+                <PaymentReversalPart
+                  paymentId={payment.id}
+                  direction={payment.direction}
+                  amount={formatMoney(payment.amountCents)}
+                  reference={payment.speiReference}
+                  reversal={payment.reversal}
+                  canReverse
+                />
               </li>
             ))}
           </ul>

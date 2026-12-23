@@ -7,6 +7,8 @@ import {
   freightCopy,
   isPaymentTermsDays,
   isValidCommissionBps,
+  readReversalReason,
+  reverseFreightPaymentErrorText,
   uuidField,
 } from '@transport/shared';
 import { revalidatePath } from 'next/cache';
@@ -44,6 +46,32 @@ export async function recordFreightPaymentAction(
   if (error) return { error: freightAdminErrorText(error) };
   refreshLedger();
   return { message: a.saved };
+}
+
+/**
+ * Takes out a collection or payment recorded by mistake (O1), from /admin/flete
+ * or from Finanzas. Postgres checks that the caller is the admin or the
+ * principal of Logística, and that nobody did it before.
+ */
+export async function reverseFreightPaymentAction(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const r = freightCopy.reversal;
+  const paymentId = uuidField.safeParse(formData.get('paymentId'));
+  const reason = readReversalReason(formData.get('reason'));
+  if (!paymentId.success) return { error: r.errors.notFound };
+  if (!reason) return { error: r.errors.reason };
+  const supabase = await createClient();
+  if (!supabase) return notConfigured;
+  const { error } = await supabase.rpc('reverse_freight_payment', {
+    p_payment_id: paymentId.data,
+    p_reason: reason,
+  });
+  if (error) return { error: reverseFreightPaymentErrorText(error) };
+  refreshLedger();
+  revalidatePath(paths.logistics);
+  return { message: r.done };
 }
 
 /** Marks the manual review of a cancelled trip with payments as resolved. */

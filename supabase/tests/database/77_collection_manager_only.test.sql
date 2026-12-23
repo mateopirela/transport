@@ -318,7 +318,7 @@ select is(tests.told('trip_document_added'), 'AM', '8. and so does a trip docume
 select results_eq(
   $$ select t::text from unnest(enum_range(null::public.notification_type)) t
      where public.is_collection_notification(t) order by 1 $$,
-  $$ values ('freight_on_hold'), ('freight_overdue'), ('freight_payment_received'),
+  $$ values ('freight_on_hold'), ('freight_overdue'), ('freight_payment_received'), ('freight_payment_reversed'),
             ('quick_pay_approved'), ('quick_pay_rejected'), ('quick_pay_requested') $$,
   '8. the collection types are the freight and quick pay ones, and nothing else');
 

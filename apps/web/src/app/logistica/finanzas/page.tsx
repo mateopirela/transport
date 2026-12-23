@@ -126,6 +126,7 @@ export default async function LogisticsFinancePage({
         <MovementsView
           supabase={supabase}
           canRecord={can.record}
+          canReverse={access.principal}
           search={firstParam(query.buscar)?.trim().slice(0, 100)}
           page={parsePage(query.pagina)}
           recordedPage={parsePage(query.hoja)}

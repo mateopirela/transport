@@ -121,7 +121,7 @@ export const adminPanelCopy = {
     recordPayment: {
       title: '¿Registrar este pago?',
       body: (direction: string, amount: string, reference: string) =>
-        `${direction}: ${amount} con la clave de rastreo ${reference}. El pago queda registrado en el libro del flete y no se puede borrar.`,
+        `${direction}: ${amount} con la clave de rastreo ${reference}. El pago queda registrado en el libro del flete y no se puede borrar. Si hay un error, el principal de Logística o el administrador lo puede anular.`,
       confirm: 'Registrar pago',
     },
     resolveReview: {

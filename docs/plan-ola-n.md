@@ -77,7 +77,7 @@ Qué cerró N11:
 Qué queda fuera, sin bloque asignado:
 
 - Cambiar una carga con transportista asignado (N-D33). Espera la pregunta 2 de JP.
-- Corregir un cobro o un pago mal registrado.
+- Corregir un cobro o un pago mal registrado. Hecho después, en O1 (O-D1 a O-D6 de [decisiones.md](decisiones.md)).
 - Que un empleado cambie su propio correo con verificación.
 - Limitar qué datos de sus compañeros puede leer una cuenta por la API (nombre y teléfono).
 - Revisar la unidad al asignarla: después de contratar se puede asignar otra que no cumple lo que pidió la carga.

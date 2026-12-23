@@ -59,3 +59,8 @@ Cuando conteste, la respuesta se anota en su fila de [decisiones.md](decisiones.
 
 31. ¿Confirma cómo quedó su equipo? Son propuestas de la ola L que ya están en uso: permisos por empleado (L-D1), segundo factor para todos (L-D7) y lectura del chat del viaje contratado, con un aviso a los participantes (L-D8).
 32. ¿Acepta que, como Logística, ve ofertas y datos de transportistas que compiten con su empresa? Cada consulta queda registrada (L-D4).
+
+## Corregir cobros y pagos
+
+33. ¿Un empleado de Logística puede anular un cobro o un pago mal registrado? Hoy solo JP y el administrador de la plataforma, con un motivo escrito (O-D1).
+34. Cuando se anula un pago de un mes anterior, ¿se resta de ese mes o del mes en que se anuló? Hoy se resta del mes en que se había registrado, así que un reporte ya descargado puede no coincidir (O-D5).

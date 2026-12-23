@@ -20,6 +20,7 @@ import { toMexicoCityDate } from '../verification';
  */
 export const COLLECTION_NOTIFICATION_TYPES = [
   'freight_payment_received',
+  'freight_payment_reversed',
   'freight_overdue',
   'freight_on_hold',
   'quick_pay_requested',
@@ -384,6 +385,29 @@ export function freightAdminErrorText(error: FreightRpcError): string {
       return e.invalid;
     default:
       return e.generic;
+  }
+}
+
+/** A reason of reverse_freight_payment (O1), trimmed, or null when it is too short or too long. */
+export function readReversalReason(value: unknown): string | null {
+  const reason = typeof value === 'string' ? value.trim() : '';
+  return reason.length >= 3 && reason.length <= 500 ? reason : null;
+}
+
+/** The Spanish text of an error of reverse_freight_payment (O1). */
+export function reverseFreightPaymentErrorText(error: FreightRpcError): string {
+  const e = freightCopy.reversal.errors;
+  switch (error.code) {
+    case '42501':
+      return e.notAllowed;
+    case 'P0002':
+      return e.notFound;
+    case '55000':
+      return e.already;
+    case '22023':
+      return e.reason;
+    default:
+      return freightCopy.admin.errors.generic;
   }
 }
 

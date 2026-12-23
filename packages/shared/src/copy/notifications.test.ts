@@ -221,6 +221,24 @@ describe('notification content', () => {
     });
   });
 
+  it('tells the carrier a payment was recorded by mistake, never the reason (O1)', () => {
+    const data = { ...ROUTE, amountCents: 970_000, reason: 'interno' };
+    const carrier = notificationContent('freight_payment_reversed', {
+      ...data,
+      direction: 'fulmis_to_carrier',
+    });
+    expect(carrier).toEqual({
+      title: 'Se anuló un pago registrado',
+      body: 'Fulmis registró por error un pago de $9,700.00 del viaje Monterrey → Guadalajara y lo anuló. Ya no cuenta en tu cobranza.',
+    });
+    const client = notificationContent('freight_payment_reversed', {
+      ...data,
+      direction: 'client_to_fulmis',
+    });
+    expect(client.body).toContain('Ya no cuenta en tu cartera.');
+    expect(client.body).not.toContain('interno');
+  });
+
   it('warns of an overdue client and a held carrier payment (I3)', () => {
     expect(notificationContent('freight_overdue', { ...ROUTE, amountCents: 400_000 }).body).toBe(
       'Venció el pago del viaje Monterrey → Guadalajara (pendiente: $4,000.00).',

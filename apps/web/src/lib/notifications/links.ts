@@ -182,6 +182,7 @@ export function notificationHref(
       case 'trip_confirmed_logistics':
       case 'incident_reported':
       case 'coverage_confirmation_pending':
+      case 'client_admin_transferred':
       case 'brokered_quote_rejected':
       case 'margin_approval_requested':
       case 'margin_approval_decided':
@@ -254,6 +255,11 @@ export function notificationHref(
     case 'margin_approval_decided':
     case 'verification_pending':
       return null;
+    // N9: only who received the administration has something to open.
+    case 'client_admin_transferred':
+      return (data as { outcome?: unknown } | null)?.outcome === 'received'
+        ? paths.shipperTeam
+        : null;
     // S1 (D51): the review of the company, as for the carrier.
     case 'company_approved':
       return paths.shipper;

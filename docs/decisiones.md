@@ -284,12 +284,36 @@ JP dio como ejemplo "publicar cargas, aceptar cotizaciones, revisar viajes, cons
 | Administrar la empresa (`company.manage`) | Abrir Empresa y actualizar sus datos y documentos (los datos fiscales los puede leer cualquier empleado activo) | |
 | Administrar empleados (`team.manage`) | Invitar, cambiar permisos, desactivar y leer el historial | |
 
-- **Administrador principal:** la primera cuenta de la empresa. Puede todo, hay uno por empresa y nadie lo puede desactivar ni limitar desde Equipo. Transferir la administración es N9.
+- **Administrador principal:** la primera cuenta de la empresa. Puede todo, hay uno por empresa y nadie lo puede desactivar ni limitar desde Equipo. Para transferir la administración, ver N9 abajo.
 - **Quien administra empleados** solo da permisos que tiene, aunque puede quitar cualquiera, y no puede cambiar su propia cuenta, la del principal ni la de otra persona que administre empleados. Ese permiso solo lo da el principal.
 - **Cuentas que ya existían:** la primera de cada empresa queda como principal y las demás conservan todo lo que podían hacer, salvo administrar empleados, que no existía.
 - **Al desactivar** se cierran las sesiones y la base deja de responder a esa cuenta. Lo que hizo se queda en la empresa. Si se reactiva, vuelve sin permisos.
 
 Por confirmar con JP: si la lista le sirve, si está bien que quien ve las cargas vea también el precio cotizado, y si quiere que un empleado pueda administrar a otros con esos límites o que solo lo haga el principal.
+
+### Transferir la administración de una empresa cliente (N9): propuesta, pendiente de confirmar con JP
+
+JP pidió (petición df1ca502, §7) que la empresa conserve su cuenta, documentos y viajes cuando se va el administrador, que el acceso al correo anterior no baste y que se verifique "la identidad y representación del nuevo responsable". No dijo quién lo hace en la plataforma. Se tomó la opción con menos personas autorizadas.
+
+| | El administrador transfiere | La plataforma recupera |
+|---|---|---|
+| Cuándo | El administrador sigue en la empresa | Se fue o perdió su acceso |
+| Quién | Solo el administrador principal | El principal de Logística o el administrador de la plataforma, con segundo factor. Los empleados de Logística no, aunque verifiquen empresas |
+| A quién | Un empleado activo con el correo confirmado | Lo mismo. Si no tiene cuenta, se le manda antes un enlace de 72 horas que entra sin permisos |
+| Qué se pide | Su contraseña otra vez, y que no la haya cambiado en los últimos 7 días | Marcar que se comprobó la identidad y la representación, y escribir el motivo |
+| El administrador anterior | Se queda como empleado, con todos los permisos menos administrar empleados | Queda desactivado y se cierran sus sesiones |
+
+- **Siempre hay un administrador principal, y solo uno.** La base no deja borrar su cuenta ni sacarlo de la empresa mientras haya otra persona activa: primero se transfiere. Si era la única persona, la cuenta se puede borrar y la plataforma recupera la empresa.
+- **Avisos.** Las dos personas reciben el aviso por correo. Quien conserva su acceso lo ve también en la bandeja; quien quedó desactivado ya no abre la bandeja y en la web ve la pantalla de acceso desactivado. Se suma a la lista de N-D6.
+- **Registro.** Quién lo hizo y cuándo queda en el historial del equipo y en `audit_log`. El motivo que escribe la plataforma lo ve la empresa en su historial.
+- **Después de una recuperación** los demás empleados conservan sus permisos. El nuevo administrador los revisa en Equipo.
+
+Por confirmar con JP:
+
+1. ¿Está bien que la recuperación la hagan solo él y el administrador de la plataforma, y no sus empleados?
+2. ¿Qué documento quiere exigir para comprobar la representación (acta, poder, carta del representante legal)? Hoy se marca una casilla y se escribe el motivo; no se guarda ningún archivo.
+3. ¿El administrador anterior debe quedar desactivado cuando recupera la plataforma, y como empleado cuando él mismo transfiere?
+4. ¿La empresa debe leer el motivo que escribe Logística?
 
 ## D16 · Documentos por perfil (lista de JP)
 

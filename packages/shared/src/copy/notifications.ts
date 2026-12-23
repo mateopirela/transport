@@ -4,6 +4,7 @@
 import type { NotificationType, TripDocumentKind, TripEventType, TripStatus } from '../enums';
 import { formatDistance, formatMxn } from '../formatters';
 import { backhaulCopy } from './backhaul';
+import { clientAdminTransferCopy } from './client-admin-transfer';
 import { clientNoticesCopy } from './client-notices';
 import { PLATFORM_NAME } from './brokered';
 import {
@@ -452,6 +453,25 @@ export function notificationContent(type: NotificationType, data: unknown): Noti
         title: 'Tu cuenta necesita cambios',
         body: `No pudimos aprobar ${companyName(data)}.${reason ? ` Motivo: ${reason}` : ''} Corrige lo necesario y vuelve a enviarla a revisión.`,
       };
+    }
+    // N9: the administration of a client changed hands, to both people.
+    case 'client_admin_transferred': {
+      const n = clientAdminTransferCopy.notice;
+      const person = text(data, 'personName') ?? null;
+      const company = companyName(data);
+      switch (text(data, 'outcome')) {
+        case 'received': {
+          const byPlatform = (data as Record<string, unknown>).byPlatform === true;
+          return {
+            title: n.received.title,
+            body: n.received.body(company, person, byPlatform),
+          };
+        }
+        case 'removed':
+          return { title: n.removed.title, body: n.removed.body(company, person) };
+        default:
+          return { title: n.handedOver.title, body: n.handedOver.body(company, person) };
+      }
     }
     // T5 (D31-E2): the truck left the assigned route, or came back to it.
     // The operator (`audience` operator) is told in the second person; the

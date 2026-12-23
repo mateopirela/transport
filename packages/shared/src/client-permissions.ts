@@ -114,6 +114,10 @@ export const CLIENT_TEAM_EVENTS = [
   'permissions_changed',
   'deactivated',
   'reactivated',
+  // N9: the administration changed hands, by its owner or by the platform.
+  'admin_transferred',
+  'admin_recovered',
+  'recovery_invited',
   'load_sent',
   'quote_approved',
   'quote_rejected',

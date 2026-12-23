@@ -783,7 +783,25 @@ Migraciones `20270104000000_client_employee_invitation_kind.sql` y `202701040001
 - **El enlace.** Token de un solo uso, 7 días, guardado como hash. La cuenta del empleado se crea sin teléfono únicamente si sus metadatos traen el hash de un enlace vigente; eso no la une a la empresa. La une `accept_client_employee_invitation`, con el correo confirmado.
 - **Precios.** `client_loads()` devuelve los precios en nulo a quien solo tiene permisos de viajes.
 - **Historial.** `client_team_history` lee `audit_log` de la propia empresa y devuelve campos escogidos. Los renglones de cargas salen solo para quien tiene `loads.view`.
-- **Límite conocido.** Si se borra a mano la cuenta del principal, la empresa queda sin principal hasta que exista la recuperación de N9.
+
+## Transferir la administración de una empresa cliente (N9, N-D8)
+
+Migraciones `20270111000100_client_admin_transferred_kind.sql` y `20270111000200_transfer_admin.sql`, suite 136 (`supabase/tests/database/136_transfer_admin.test.sql`), la 18, la 131 y la matriz. Quién y cómo está en [decisiones.md](decisiones.md), pendiente de confirmar con JP.
+
+| Función | Quién | Qué hace |
+| --- | --- | --- |
+| `transfer_client_administration(user)` | el principal de la empresa, con la contraseña escrita en los últimos 10 minutos y sin haberla cambiado en 7 días | mueve la administración; el anterior queda como empleado sin `team.manage` |
+| `client_administration(company)` | principal de Logística o admin, `aal2` | las personas de la empresa, con su correo |
+| `create_client_recovery_invitation(company, name)` | los mismos | un enlace de 72 horas, uno vivo por empresa, sin permisos |
+| `recover_client_administration(company, user, expected, reason, identity, representation)` | los mismos | mueve la administración; el anterior queda desactivado y sin sesiones |
+
+- **Nadie se nombra a sí mismo.** Ninguna función acepta a quien la llama como destino y un empleado, con cualquier permiso, recibe `42501`. El enlace de la plataforma tampoco nombra a nadie: después de que la persona se une hace falta la recuperación.
+- **El correo no basta.** La base lee del token (`amr`) que la sesión se abrió con contraseña hace menos de 10 minutos. Una sesión abierta con un enlace o código del correo no sirve. Quien tiene el correo, o una sesión abierta, puede poner una contraseña nueva, así que cualquier cambio de contraseña detiene la transferencia 7 días (`client_members.password_changed_at`, que escribe un trigger en `auth.users`). Pedir el correo de recuperación sin usarlo no detiene nada.
+- **Un principal, siempre.** `client_members_one_principal_idx` impide dos y el trigger diferido `client_members_keep_principal` impide cero mientras haya alguien activo (`23514`). Las dos funciones toman un candado por empresa y bloquean las filas. La recuperación recibe el principal que la persona tenía en pantalla y se detiene si ya cambió (`55000`).
+- **Borrar a mano la cuenta del principal** falla si queda otra persona activa. Si no queda ninguna se permite, y la plataforma recupera la empresa con un enlace.
+- **Mientras se recupera.** Quien entró por el enlace de la plataforma no puede ser limitado ni desactivado desde Equipo durante 7 días, porque la cuenta del principal puede estar en malas manos. La empresa ve ese enlace como pendiente y no lo puede revocar.
+- **Enlaces.** Al transferir se revocan los pendientes del principal anterior y los de la plataforma; al recuperar, todos los de la empresa.
+- **Límites conocidos.** Quien tiene el correo del principal puede entrar a la cuenta y usarla hasta que la plataforma la recupere; lo que no puede es quedarse con la administración en otra cuenta durante los primeros 7 días. Los demás empleados conservan sus permisos tras una recuperación. La comprobación de identidad la hace una persona: la base guarda quién la marcó y el motivo, no el documento. Con Cognito, que está apagado, la transferencia voluntaria no está disponible porque su token no trae `amr`.
 
 ## Evaluaciones y pausa de publicación (N7, N-D7 y N-D21 a N-D25)
 

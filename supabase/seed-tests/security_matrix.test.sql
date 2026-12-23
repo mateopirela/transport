@@ -21,7 +21,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(50);
+select plan(51);
 
 create schema tests;
 grant usage on schema tests to anon, authenticated;
@@ -147,7 +147,10 @@ values ('f2400000-0000-4000-8000-000000000006', '5eed0002-0000-4000-8000-0000000
         'Ajena', '{loads.view}', sha256(convert_to(rpad('b24clientemployeelink', 43, '0'), 'UTF8')),
         now() + interval '1 day', '5eed0001-0000-4000-8000-000000000002');
 insert into tests.vals values ('client_employee', 'b2400000-0000-4000-8000-000000000006'),
+  ('client_employee_company', '5eed0002-0000-4000-8000-000000000001'),
   ('client_employee_invitation', 'f2400000-0000-4000-8000-000000000006');
+insert into tests.vals select 'client_principal', user_id from public.client_members
+where company_id = '5eed0002-0000-4000-8000-000000000001' and is_principal;
 insert into tests.vals values ('logistics_employee', 'b2400000-0000-4000-8000-000000000005'),
   ('logistics_employee_invitation', 'f2400000-0000-4000-8000-000000000004');
 -- ...and a link Logística sent to a client (L9), for the list and the revoking.
@@ -1021,6 +1024,15 @@ insert into tests.rpc_calls values
   ('deactivate_client_employee', $$ public.deactivate_client_employee(tests.val('client_employee')) $$),
   ('reactivate_client_employee', $$ public.reactivate_client_employee(tests.val('client_employee')) $$),
   ('client_pays_trip', $$ public.client_pays_trip(tests.val('trip')) $$),
+  -- N9 (136_transfer_admin): the main administrator alone, inside their company; the platform's, never a client's.
+  ('transfer_client_administration', $$ public.transfer_client_administration(tests.val('client_employee')) $$),
+  ('client_administration', $$ (select count(*) from public.client_administration(
+       tests.val('client_employee_company'))) $$),
+  ('create_client_recovery_invitation', $$ (select count(*) from public.create_client_recovery_invitation(
+       tests.val('client_employee_company'), 'Ajena')) $$),
+  ('recover_client_administration', $$ public.recover_client_administration(
+       tests.val('client_employee_company'),
+       tests.val('client_employee'), tests.val('client_principal'), 'Motivo de la matriz', true, true) $$),
   -- Responsable e historial (L3, 100_logistics_owner_audit): the principal (or an employee with the key)
   -- assigns and lists; only the principal reads an employee's history.
   ('assign_load_responsible', $$ public.assign_load_responsible('5eed0005-0000-4000-8000-000000000026',
@@ -1293,8 +1305,17 @@ select results_eq(
             ('revoke_logistics_company_invitation'), ('logistics_company_invitations'),
             ('revoke_logistics_employee_invitation'), ('set_logistics_employee_limits'),
             ('set_logistics_employee_permissions'),
-            ('logistics_carrier_holds'), ('logistics_hold_carrier'), ('logistics_release_carrier') ) v(n) order by 1 $$,
+            ('logistics_carrier_holds'), ('logistics_hold_carrier'), ('logistics_release_carrier'),
+            ('client_administration'), ('create_client_recovery_invitation'), ('recover_client_administration') ) v(n) order by 1 $$,
   'RPCs: logistics reaches the brokered load of the seed and, as the principal, the team (and Finanzas) (nothing else answers it)'
+);
+-- N9: and those of the administration of a client do their work, instead of failing on the way.
+select results_eq(
+  $$ select regexp_replace(b, ' returned .*', ' answered') from tests.rpc_breaches('5eed0001-0000-4000-8000-000000000015') b
+     where b ~ '^(client_administration|create_client_recovery_invitation|recover_client_administration) ' order by 1 $$,
+  $$ values ('client_administration answered'), ('create_client_recovery_invitation changed data'),
+            ('recover_client_administration changed data') $$,
+  'RPCs: Logística reads, invites to and recovers the administration of a client'
 );
 
 -- The coordinator of another business unit of the same company (Héctor,

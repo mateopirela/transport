@@ -497,6 +497,8 @@ export interface Database {
           invitation_id: string | null;
           invited_by: string | null;
           is_principal: boolean;
+          password_changed_at: string | null;
+          protected_until: string | null;
           updated_at: string;
           user_id: string;
         };
@@ -510,6 +512,8 @@ export interface Database {
           invitation_id?: string | null;
           invited_by?: string | null;
           is_principal?: boolean;
+          password_changed_at?: string | null;
+          protected_until?: string | null;
           updated_at?: string;
           user_id: string;
         };
@@ -522,6 +526,8 @@ export interface Database {
           invitation_id?: string | null;
           invited_by?: string | null;
           is_principal?: boolean;
+          password_changed_at?: string | null;
+          protected_until?: string | null;
           updated_at?: string;
           user_id?: string;
         };
@@ -1742,6 +1748,7 @@ export interface Database {
           created_at: string;
           created_by: string | null;
           expires_at: string;
+          from_platform: boolean;
           id: string;
           invitee_name: string | null;
           invitee_phone: string | null;
@@ -1761,6 +1768,7 @@ export interface Database {
           created_at?: string;
           created_by?: string | null;
           expires_at: string;
+          from_platform?: boolean;
           id?: string;
           invitee_name?: string | null;
           invitee_phone?: string | null;
@@ -1778,6 +1786,7 @@ export interface Database {
           created_at?: string;
           created_by?: string | null;
           expires_at?: string;
+          from_platform?: boolean;
           id?: string;
           invitee_name?: string | null;
           invitee_phone?: string | null;
@@ -6187,6 +6196,18 @@ export interface Database {
         }[];
       };
       clear_vehicle_availability: { Args: { p_vehicle_id: string }; Returns: undefined };
+      client_administration: {
+        Args: { p_company_id: string };
+        Returns: {
+          active: boolean;
+          created_at: string;
+          email: string;
+          email_confirmed: boolean;
+          full_name: string;
+          is_principal: boolean;
+          user_id: string;
+        }[];
+      };
       client_allows: { Args: { p_perm: string }; Returns: boolean };
       client_assigned_truck: {
         Args: { p_trip_id: string };
@@ -6318,6 +6339,7 @@ export interface Database {
           occurred_at: string;
           permissions_after: string[];
           permissions_before: string[];
+          reason: string;
           subject_name: string;
         }[];
       };
@@ -6406,6 +6428,14 @@ export interface Database {
       create_business_unit: { Args: { p_name: string }; Returns: string };
       create_client_employee_invitation: {
         Args: { p_invitee_name: string; p_perms: string[]; p_valid_for_hours?: number };
+        Returns: {
+          expires_at: string;
+          invitation_id: string;
+          token: string;
+        }[];
+      };
+      create_client_recovery_invitation: {
+        Args: { p_company_id: string; p_invitee_name: string };
         Returns: {
           expires_at: string;
           invitation_id: string;
@@ -6774,6 +6804,7 @@ export interface Database {
           vehicle_id: string;
         }[];
       };
+      lock_client_administration: { Args: { p_company_id: string }; Returns: undefined };
       lock_client_employee: {
         Args: {
           p_manager: Omit<
@@ -6791,6 +6822,31 @@ export interface Database {
           invitation_id: string | null;
           invited_by: string | null;
           is_principal: boolean;
+          password_changed_at: string | null;
+          protected_until: string | null;
+          updated_at: string;
+          user_id: string;
+        };
+        SetofOptions: {
+          from: '*';
+          to: 'client_members';
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
+      lock_client_successor: {
+        Args: { p_company_id: string; p_user_id: string };
+        Returns: {
+          active: boolean;
+          company_id: string;
+          created_at: string;
+          deactivated_at: string | null;
+          deactivated_by: string | null;
+          invitation_id: string | null;
+          invited_by: string | null;
+          is_principal: boolean;
+          password_changed_at: string | null;
+          protected_until: string | null;
           updated_at: string;
           user_id: string;
         };
@@ -7674,6 +7730,17 @@ export interface Database {
         };
       };
       mobile_app_requirements: { Args: { p_platform: string }; Returns: Json };
+      move_client_administration: {
+        Args: {
+          p_actor: string;
+          p_company_id: string;
+          p_details: Json;
+          p_event: string;
+          p_from: string;
+          p_to: string;
+        };
+        Returns: undefined;
+      };
       move_operator_to_unit: {
         Args: { p_operator_id: string; p_unit_id: string };
         Returns: undefined;
@@ -7921,6 +7988,17 @@ export interface Database {
         Returns: string;
       };
       record_trip_locations: { Args: { p_points: Json; p_trip_id: string }; Returns: number };
+      recover_client_administration: {
+        Args: {
+          p_company_id: string;
+          p_expected_principal: string;
+          p_identity_verified: boolean;
+          p_reason: string;
+          p_representation_verified: boolean;
+          p_user_id: string;
+        };
+        Returns: undefined;
+      };
       redeem_operator_invitation_service: {
         Args: {
           p_email?: string;
@@ -7997,6 +8075,7 @@ export interface Database {
           truck: Json;
         }[];
       };
+      require_client_recovery_authority: { Args: { p_company_id: string }; Returns: string };
       require_client_team_manager: {
         Args: Record<PropertyKey, never>;
         Returns: {
@@ -8008,6 +8087,8 @@ export interface Database {
           invitation_id: string | null;
           invited_by: string | null;
           is_principal: boolean;
+          password_changed_at: string | null;
+          protected_until: string | null;
           updated_at: string;
           user_id: string;
         };
@@ -8337,6 +8418,7 @@ export interface Database {
         };
         Returns: undefined;
       };
+      transfer_client_administration: { Args: { p_user_id: string }; Returns: undefined };
       trip_backhaul: {
         Args: { p_trip_id: string };
         Returns: {
@@ -8729,7 +8811,8 @@ export interface Database {
         | 'margin_approval_decided'
         | 'verification_pending'
         | 'correction_requested'
-        | 'coverage_confirmation_pending';
+        | 'coverage_confirmation_pending'
+        | 'client_admin_transferred';
       offer_side: 'shipper' | 'carrier';
       offer_status: 'pending' | 'accepted' | 'rejected' | 'countered' | 'withdrawn' | 'expired';
       pipeline_status:
@@ -9089,6 +9172,7 @@ export const Constants = {
         'verification_pending',
         'correction_requested',
         'coverage_confirmation_pending',
+        'client_admin_transferred',
       ],
       offer_side: ['shipper', 'carrier'],
       offer_status: ['pending', 'accepted', 'rejected', 'countered', 'withdrawn', 'expired'],

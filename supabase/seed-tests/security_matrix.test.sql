@@ -192,6 +192,9 @@ insert into public.operator_provisioning_tickets (email, nonce_hash, expires_at)
 values ('528119990002@tel.transport.invalid', extensions.digest(repeat('n', 64), 'sha256'), now() + interval '5 minutes');
 insert into public.push_tokens (user_id, token, platform)
 values ('5eed0001-0000-4000-8000-000000000008', 'ExponentPushToken[b24SeedDeviceToken]', 'android');
+insert into public.web_push_subscriptions (user_id, session_id, endpoint, p256dh, auth_secret)
+values ('5eed0001-0000-4000-8000-000000000008', gen_random_uuid(), 'https://fcm.googleapis.com/fcm/send/b24SeedBrowser',
+        'B' || repeat('A', 86), repeat('A', 22));
 insert into public.route_distance_cache (origin_lat, origin_lng, destination_lat, destination_lng, distance_km, duration_minutes)
 values (25.69, -100.32, 20.66, -103.35, 820, 540);
 insert into storage.objects (bucket_id, name, owner_id, metadata) values
@@ -496,6 +499,7 @@ insert into tests.ownership values
   ('public.pipeline_requests', 't.submitted_by = $2'),
   ('public.pipeline_steps', 'exists (select 1 from public.pipeline_requests x where x.id = t.request_id and x.submitted_by = $2)'),
   ('public.push_tokens', 't.user_id = $2'),
+  ('public.web_push_subscriptions', 't.user_id = $2'),
   ('public.location_consents', 't.user_id = $2'),
   ('public.terms_acceptances', 't.user_id = $2'),
   -- Files: by the first segment of the path.
@@ -908,6 +912,7 @@ insert into tests.rpc_calls values
   ('send_message', $$ public.send_message(tests.val('internal_conversation'), 'hola', '[]', null) $$),
   ('mark_conversation_read', $$ public.mark_conversation_read(tests.val('internal_conversation'), null) $$),
   ('is_conversation_participant', $$ public.is_conversation_participant(tests.val('internal_conversation')) $$),
+  ('unregister_web_push_subscription', $$ public.unregister_web_push_subscription('https://fcm.googleapis.com/fcm/send/b24SeedBrowser', repeat('B', 22)) $$),
   ('unregister_push_token', $$ public.unregister_push_token('ExponentPushToken[b24SeedDeviceToken]') $$),
   ('mark_notifications_read', $$ public.mark_notifications_read(array(select id from tests.foreign_notifications)) $$),
   -- Share links (G7): a load the outsiders do not see (contracted), the
@@ -1153,6 +1158,8 @@ insert into tests.self_scoped values
   ('auth_carrier_company_id'), ('auth_is_manager'), ('auth_business_unit_ids'), ('can_operate_unit'),
   ('coordinator_runs_document_owner'), ('conversation_business_unit_id'),
   ('create_load'), ('request_brokered_load'), ('record_location_consent'), ('revoke_location_consent'), ('register_push_token'),
+  -- M4: the caller's own browser; another account's moves only with the browser's own keys (140_web_push).
+  ('register_web_push_subscription'),
   ('consume_rate_limit'), ('track_product_event'), ('invitation_preview'),
   -- G4: creates a business unit in the caller's own company (the Gerente's).
   ('create_business_unit'),

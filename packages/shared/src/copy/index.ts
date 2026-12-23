@@ -75,3 +75,4 @@ export * from './validation';
 export * from './vehicle-release';
 export * from './verification';
 export * from './wave-w-web';
+export * from './web-push';

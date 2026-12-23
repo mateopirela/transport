@@ -1,6 +1,7 @@
 import 'server-only';
 
 import {
+  parseLoadChanges,
   toCents,
   uuidField,
   type BrokeredAdminStage,
@@ -32,6 +33,10 @@ export interface AdminBrokeredLoad {
   agreed_price_cents: number | null;
   pending_offers: number;
   requested_at: string;
+  /** How many versions of the load there have been: 1 until the client corrects it (N10). */
+  revision: number;
+  /** When a change of the client withdrew the price for the last time (N10). */
+  reopened_at: string | null;
 }
 
 const cents = (value: number | null | undefined) =>
@@ -166,6 +171,26 @@ export async function getLoadReach(supabase: Supabase, loadId: string) {
 }
 
 export type LoadReach = NonNullable<Awaited<ReturnType<typeof getLoadReach>>>;
+
+/** What the client changed after sending the load, newest first (N10). */
+export async function getLoadCorrections(supabase: Supabase, loadId: string) {
+  if (!uuidField.safeParse(loadId).success) return [];
+  const { data, error } = await supabase.rpc('logistics_load_changes', { p_load_id: loadId });
+  if (error) throw new Error(`Load changes query failed: ${error.message}`);
+  return data.map((row) => ({
+    id: row.id,
+    changedAt: row.changed_at,
+    // Null for a deleted account, which the generated types do not say.
+    changedBy: row.changed_by_name as string | null,
+    changes: parseLoadChanges(row.changes),
+    priceWithdrawn: row.price_withdrawn,
+    clientPriceCents: cents(row.client_price_before_cents),
+    carrierPriceCents: cents(row.carrier_price_before_cents),
+    offersClosed: row.offers_closed,
+  }));
+}
+
+export type LoadCorrection = Awaited<ReturnType<typeof getLoadCorrections>>[number];
 
 /** One brokered load, or null when the id is malformed or not a brokered load. */
 export async function getAdminBrokered(

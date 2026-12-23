@@ -29,6 +29,12 @@ function refresh(loadId: string) {
   revalidatePath(paths.logistics, 'layout');
 }
 
+/** The version of a load the screen showed (N10): the RPC refuses another one. */
+function revisionOf(formData: FormData): number | null {
+  const revision = Number(formData.get('revision'));
+  return Number.isSafeInteger(revision) && revision > 0 ? revision : null;
+}
+
 function pesos(formData: FormData, name: string): number | null {
   const text = String(formData.get(name) ?? '').trim();
   return text === '' ? null : parsePesosToCents(text);
@@ -44,7 +50,8 @@ export async function quoteBrokeredLoadAction(
   formData: FormData,
 ): Promise<FormState> {
   const loadId = uuidField.safeParse(formData.get('loadId'));
-  if (!loadId.success) return { error: e.generic };
+  const revision = revisionOf(formData);
+  if (!loadId.success || revision === null) return { error: e.generic };
   const clientPrice = pesos(formData, 'clientPrice');
   const carrierPrice = pesos(formData, 'carrierPrice');
   const values = {
@@ -60,9 +67,11 @@ export async function quoteBrokeredLoadAction(
     p_load_id: loadId.data,
     p_client_price_cents: clientPrice as number,
     p_carrier_price_cents: carrierPrice as number,
+    p_revision: revision,
   });
-  if (error) return { error: brokeredAdminErrorMessage(error), values };
+  // After an error too: a load that changed is read again next to the message.
   refresh(loadId.data);
+  if (error) return { error: brokeredAdminErrorMessage(error), values };
   return { message: brokeredCopy.admin.saved };
 }
 

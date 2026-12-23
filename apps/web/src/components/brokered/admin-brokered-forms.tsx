@@ -29,11 +29,14 @@ const priceText = (cents: number | null) => (cents === null ? '' : centsToPesosI
  */
 export function QuoteForm({
   loadId,
+  revision,
   clientPriceCents,
   carrierPriceCents,
   clientApproved,
 }: {
   loadId: string;
+  /** The version of the load being quoted (N10). */
+  revision: number;
   clientPriceCents: number | null;
   carrierPriceCents: number | null;
   clientApproved: boolean;
@@ -44,6 +47,7 @@ export function QuoteForm({
     <form action={action} className="space-y-3" noValidate>
       <StateNotice state={state} />
       <input type="hidden" name="loadId" value={loadId} />
+      <input type="hidden" name="revision" value={revision} />
       {/* An approved price is sent as it is: the RPC refuses a change. */}
       {clientApproved && (
         <input type="hidden" name="clientPrice" value={priceText(clientPriceCents)} />

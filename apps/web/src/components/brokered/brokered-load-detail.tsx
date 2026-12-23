@@ -6,6 +6,7 @@ import {
   cargoTypeLabels,
   formatDateTime,
   formatMoney,
+  loadCorrectionsCopy,
   loadMatchingCopy,
   loadsCopy,
   loadUnitFacts,
@@ -19,6 +20,7 @@ import {
 import Link from 'next/link';
 
 import { OfferResponseForm, QuoteForm } from '@/components/brokered/admin-brokered-forms';
+import { LoadCorrections } from '@/components/brokered/load-corrections';
 import { Notice } from '@/components/ui/notice';
 import { MarginDecisionForm } from '@/components/logistics/margin-forms';
 import { BrokeredStagePill } from '@/components/brokered/brokered-stage-pill';
@@ -32,7 +34,12 @@ import { Money } from '@/components/ui/money';
 import { PageHeader } from '@/components/ui/page-header';
 import { Pill } from '@/components/ui/pill';
 import { Table, TableCell, TableRow } from '@/components/ui/table';
-import type { AdminBrokeredLoad, BrokeredLoadDetails, LoadReach } from '@/lib/brokered/queries';
+import type {
+  AdminBrokeredLoad,
+  BrokeredLoadDetails,
+  LoadCorrection,
+  LoadReach,
+} from '@/lib/brokered/queries';
 import type { LoadPrivateDetails } from '@/lib/loads/form';
 import type { LoadMarginApproval } from '@/lib/logistics/margin';
 import { offerStatusTone } from '@/lib/status-tones';
@@ -66,6 +73,7 @@ const p = adminPanelCopy.brokered;
 const w = waveWWebCopy.logistics;
 const d = loadsCopy.detail;
 const reachCopy = loadMatchingCopy.logistics;
+const corr = loadCorrectionsCopy.logistics;
 const mc = logisticsMarginCopy.offer;
 const number = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 2 });
 
@@ -195,6 +203,7 @@ export function BrokeredLoadDetail({
   offerMarks,
   showMargin = true,
   reach,
+  corrections,
   notice,
   railActions,
 }: {
@@ -223,6 +232,8 @@ export function BrokeredLoadDetail({
   showMargin?: boolean;
   /** How many carriers the load reaches (N3), said while it can still be published or is open. */
   reach: LoadReach | null;
+  /** What the client changed after sending the load (N10). */
+  corrections: readonly LoadCorrection[];
   /** What the top of the page says before anything else (the quote the client rejected, L4). */
   notice?: React.ReactNode;
   /** The destructive actions of the rail (cancel, L4). */
@@ -327,6 +338,14 @@ export function BrokeredLoadDetail({
 
       <DetailLayout rail={rail}>
         {notice}
+        {row.quote_status === 'requested' && row.reopened_at !== null && stage === 'toQuote' && (
+          <div data-testid="load-reopened">
+            <Notice tone="attention">
+              <strong className="block font-semibold">{corr.reopenedTitle}</strong>
+              <span className="block">{corr.reopenedBody}</span>
+            </Notice>
+          </div>
+        )}
         {openReach?.companies === 0 && (
           <div data-testid="load-reaches-none">
             <Notice tone="attention">
@@ -363,6 +382,7 @@ export function BrokeredLoadDetail({
               ) : null}
               <QuoteForm
                 loadId={row.load_id}
+                revision={row.revision}
                 clientPriceCents={row.client_price_cents}
                 carrierPriceCents={row.carrier_price_cents}
                 clientApproved={row.quote_status === 'approved'}
@@ -471,6 +491,8 @@ export function BrokeredLoadDetail({
             </Table>
           )}
         </PageSection>
+
+        <LoadCorrections corrections={corrections} />
 
         <LoadFacts load={details.load} hasPrice={row.target_price_cents !== null} />
       </DetailLayout>

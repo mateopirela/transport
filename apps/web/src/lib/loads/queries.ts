@@ -56,6 +56,10 @@ export type ClientLoad = Omit<
   brokered_status: BrokeredQuoteStatus | null;
   target_price_cents: number | null;
   quoted_at: string | null;
+  /** The version of a load sent to Logística (N10); null for one that was not. */
+  revision: number | null;
+  /** When a change of the client withdrew its price for the last time (N10). */
+  reopened_at: string | null;
   /** The status of its trip; null until a carrier is contracted. */
   trip_status: TripStatus | null;
 } & LoadPrivateDetails;

@@ -16,6 +16,8 @@ export function brokeredAdminErrorMessage(error: PostgrestLikeError): string {
     return message.startsWith('invalid quote') ? e.carrierOverClient : e.overClientPrice;
   }
   if (message.startsWith('the client already approved its price')) return e.clientApproved;
+  // N10: the client corrected the load after this screen was read.
+  if (message.startsWith('the load changed since it was read')) return e.loadChanged;
   if (message.startsWith('cannot quote a load')) return e.notQuotable;
   // L5: the minimum margin of an employee of Logística.
   if (message.includes('the counteroffer leaves the margin under the minimum')) {

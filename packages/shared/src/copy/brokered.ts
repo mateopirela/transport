@@ -32,6 +32,9 @@ export const brokeredCopy = {
     stageHelp: {
       requested: 'Logística revisa tu carga y te envía el precio.',
       quoted: 'Logística cotizó tu carga. Acepta el precio para que busque al transportista.',
+      /** N10: the client changed the load after its price. */
+      reopened:
+        'Cambiaste la carga después de recibir el precio, así que ese precio ya no vale. Logística la revisa y te envía otro.',
       rejected: 'Rechazaste el precio. Logística revisa tu carga y te envía otro.',
       searching: 'Logística negocia con los transportistas. Te avisamos cuando haya uno asignado.',
     },
@@ -127,7 +130,9 @@ export const brokeredCopy = {
     noQuote: 'Esta carga no tiene una cotización por aceptar.',
     directPublishingClosed: 'Envía tu carga a Logística para recibir tu precio.',
     alreadySent: 'Esta carga ya se envió a Logística.',
-    notEditable: 'Las cargas enviadas a Logística no se editan. Cancélala y envía una nueva.',
+    /** N10: a correction, a quote or an answer over a load that changed meanwhile. */
+    loadChanged:
+      'La carga cambió desde que la abriste. Revisa los datos nuevos antes de continuar.',
     generic: 'No pudimos guardar el cambio. Intenta de nuevo.',
   },
 } as const;

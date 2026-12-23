@@ -224,6 +224,7 @@ const EVENT_TEXT: Record<ClientTeamEvent, (actor: string, subject: string) => st
     `${PLATFORM_TEAM} (${actor}) nombró administrador principal a ${subject}`,
   recovery_invited: (actor, subject) => `${PLATFORM_TEAM} (${actor}) invitó a ${subject}`,
   load_sent: (actor, route) => `${actor} envió la carga ${route} a Logística`,
+  load_corrected: (actor, route) => `${actor} cambió la carga ${route}`,
   quote_approved: (actor, route) => `${actor} aceptó la cotización de ${route}`,
   quote_rejected: (actor, route) => `${actor} rechazó la cotización de ${route}`,
   load_cancelled: (actor, route) => `${actor} canceló la carga ${route}`,

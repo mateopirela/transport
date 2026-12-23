@@ -221,6 +221,7 @@ describe('offerStatusReasonText', () => {
       offersCopy.statusReasons.other_offer_accepted,
     );
     expect(offerStatusReasonText('load_cancelled')).toBe(offersCopy.statusReasons.load_cancelled);
+    expect(offerStatusReasonText('load_changed')).toBe(offersCopy.statusReasons.load_changed);
     expect(offerStatusReasonText('load_expired')).toBe(offersCopy.statusReasons.load_expired);
     expect(offerStatusReasonText('Muy caro para la ruta')).toBe('Muy caro para la ruta');
     expect(offerStatusReasonText(null)).toBeNull();

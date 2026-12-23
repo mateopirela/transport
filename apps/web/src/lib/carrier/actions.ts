@@ -27,6 +27,16 @@ function uuidOf(formData: FormData, name: string): string | null {
   return parsed.success ? parsed.data : null;
 }
 
+/**
+ * The publication the carrier read (N10), for make_offer to refuse a load that
+ * was corrected and published again meanwhile. As text: a Date would lose the
+ * microseconds it is compared with.
+ */
+function publishedAtOf(formData: FormData): string | undefined {
+  const value = formData.get('publishedAt');
+  return typeof value === 'string' && !Number.isNaN(Date.parse(value)) ? value : undefined;
+}
+
 /** Spanish message for an error of a negotiation RPC (fixed English messages). */
 function offerError(error: { message?: string | null } | null): string {
   return carrierOfferErrorText(error?.message ?? '') ?? carrierLoadsCopy.errors.generic;
@@ -57,6 +67,7 @@ export async function makeCarrierOffer(_prev: FormState, formData: FormData): Pr
     p_amount_cents: parsed.data.amountCents,
     p_conditions: parsed.data.conditions,
     p_vehicle_id: parsed.data.vehicleId,
+    p_published_at: publishedAtOf(formData),
   });
   if (error) return { error: offerError(error), values: refillValues(entries) };
   return done(carrierLoadsCopy.actions.sent);
@@ -86,6 +97,7 @@ export async function acceptProposedPrice(
     p_load_id: loadId,
     p_amount_cents: load.proposed_price_cents,
     p_vehicle_id: vehicleId ?? undefined,
+    p_published_at: publishedAtOf(formData),
   });
   if (error) return { error: offerError(error) };
   return done(carrierLoadsCopy.actions.sent);

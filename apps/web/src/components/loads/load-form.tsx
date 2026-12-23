@@ -15,6 +15,7 @@ import {
   formatDuration,
   HANDLING_MINUTES,
   LOAD_TRUCK_VALUES,
+  loadCorrectionsCopy,
   loadsCopy,
   loadTruckLabels,
   OTHER_LENGTH,
@@ -24,16 +25,17 @@ import {
   unitTypeLabels,
   type SelectOption,
 } from '@transport/shared';
-import { useActionState, useId, useState } from 'react';
+import { useActionState, useId, useRef, useState } from 'react';
 
 import { Field, Notice } from '@/components/auth-forms';
 import { Choice } from '@/components/choice';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { ErrorText, Field as FieldFrame, fieldHelpId } from '@/components/ui/field';
 import { Select as SelectControl } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { formEntries, type FormState } from '@/lib/forms';
-import { saveLoad } from '@/lib/loads/actions';
+import { saveLoad, type LoadFormState } from '@/lib/loads/actions';
 import {
   DRAFT_INTENT,
   newLoadIntent,
@@ -50,6 +52,7 @@ import { RouteMap, type RoutePoint } from './route-map';
 
 const c = loadsCopy.form;
 const b = brokeredCopy.shipper;
+const corrections = loadCorrectionsCopy.client;
 
 const cargoOptions = toOptions(CARGO_TYPES, cargoTypeLabels);
 const bodyOptions = toOptions(BODY_TYPES, unitTypeLabels);
@@ -73,6 +76,8 @@ export function LoadForm({
   initialValues = {},
   roadFactor,
   published = false,
+  revision: readRevision,
+  hidePrice = false,
 }: {
   /** Present when editing an existing load. */
   loadId?: string;
@@ -80,8 +85,19 @@ export function LoadForm({
   roadFactor: number;
   /** An edited load published directly before N4: its price is the carriers' to accept. */
   published?: boolean;
+  /** A load Logística already has (N10): the version these values are of. */
+  revision?: number;
+  /** Without the target price: the client accepted a price, or does not read them. */
+  hidePrice?: boolean;
 }) {
-  const [state, action, pending] = useActionState(saveLoad, { values: initialValues });
+  const [state, action, pending] = useActionState<LoadFormState, FormData>(saveLoad, {
+    values: initialValues,
+  });
+  // The version of what the form was filled with, even if the page is read again under it.
+  const [revision] = useState(readRevision);
+  // The answer whose question the client already closed.
+  const [answered, setAnswered] = useState<LoadFormState | null>(null);
+  const acceptRef = useRef<HTMLButtonElement>(null);
   const [clientErrors, setClientErrors] = useState<Record<string, string> | null>(null);
   const [origin, setOrigin] = useState(() => placeFromValues(initialValues, 'origin'));
   const [destination, setDestination] = useState(() =>
@@ -111,6 +127,12 @@ export function LoadForm({
     setClientErrors(result.state.fieldErrors ?? {});
   }
 
+  function acceptNewQuote() {
+    setAnswered(state);
+    const button = acceptRef.current;
+    button?.form?.requestSubmit(button);
+  }
+
   const steps = (Object.keys(SECTION_IDS) as SectionKey[]).map((key) => ({
     key,
     title: c.sections[key],
@@ -119,6 +141,7 @@ export function LoadForm({
   return (
     <form action={action} onSubmit={validate} noValidate>
       {loadId && <input type="hidden" name="loadId" value={loadId} />}
+      {revision !== undefined && <input type="hidden" name="revision" value={revision} />}
       <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_18rem] xl:items-start">
         <div className="min-w-0 space-y-8">
           {error && <Notice tone="error">{error}</Notice>}
@@ -207,15 +230,17 @@ export function LoadForm({
 
           <Section step={5} id={SECTION_IDS.price} title={c.sections.price}>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field
-                name="price"
-                label={!loadId ? b.targetPrice : published ? c.price : b.draftTargetPrice}
-                hint={
-                  !loadId ? b.targetPriceHint : published ? c.priceHint : b.draftTargetPriceHint
-                }
-                inputMode="decimal"
-                state={view}
-              />
+              {!hidePrice && (
+                <Field
+                  name="price"
+                  label={!loadId ? b.targetPrice : published ? c.price : b.draftTargetPrice}
+                  hint={
+                    !loadId ? b.targetPriceHint : published ? c.priceHint : b.draftTargetPriceHint
+                  }
+                  inputMode="decimal"
+                  state={view}
+                />
+              )}
               <Field
                 name="tolls"
                 label={c.tolls}
@@ -291,6 +316,22 @@ export function LoadForm({
           </div>
         </aside>
       </div>
+      {revision !== undefined && (
+        <>
+          {/* What the dialog submits: the same form, accepting a new price. */}
+          <button ref={acceptRef} type="submit" name="acceptNewQuote" value="1" hidden />
+          <ConfirmDialog
+            open={state.newQuote === true && answered !== state}
+            onOpenChange={(open) => {
+              if (!open) setAnswered(state);
+            }}
+            title={corrections.confirmTitle}
+            description={corrections.confirmBody}
+            confirmLabel={corrections.confirm}
+            onConfirm={acceptNewQuote}
+          />
+        </>
+      )}
     </form>
   );
 }

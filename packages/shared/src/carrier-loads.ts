@@ -194,6 +194,7 @@ const OFFER_ERRORS: readonly (readonly [RegExp, string])[] = [
     /^cannot offer on a load in status|^load is no longer open/u,
     carrierLoadsCopy.errors.loadClosed,
   ],
+  [/^the load changed since it was read/u, carrierLoadsCopy.errors.loadChanged],
   [/^pickup window already ended/u, carrierLoadsCopy.errors.pickupEnded],
   [/^negotiation already has a pending offer/u, carrierLoadsCopy.errors.pending],
   [

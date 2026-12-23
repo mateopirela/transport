@@ -52,6 +52,8 @@ export const offersCopy = {
   statusReasons: {
     other_offer_accepted: 'El cliente aceptó otra oferta.',
     load_cancelled: 'El cliente canceló la carga.',
+    /** N10: the offer was for the load before the change. */
+    load_changed: 'El cliente cambió la carga.',
     load_expired: 'La ventana de recolección terminó sin acuerdo.',
   },
   actions: {

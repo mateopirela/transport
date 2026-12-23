@@ -38,6 +38,7 @@ function load(id: string, status: CarrierLoad['status'] = 'negotiating'): Carrie
     axle_configuration: null,
     loading_minutes: null,
     unloading_minutes: null,
+    published_at: '2026-07-20T12:00:00.123456+00:00',
   };
 }
 

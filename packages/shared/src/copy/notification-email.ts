@@ -84,6 +84,7 @@ export function notificationWebPath(
       type === 'brokered_load_requested' ||
       type === 'brokered_quote_approved' ||
       type === 'brokered_quote_rejected' ||
+      type === 'brokered_load_changed' ||
       (typeof data === 'object' &&
         data !== null &&
         (data as Record<string, unknown>).brokered === true);
@@ -105,6 +106,7 @@ export function notificationWebPath(
     }
     if (
       (type === 'brokered_quote_rejected' ||
+        type === 'brokered_load_changed' ||
         type === 'margin_approval_requested' ||
         type === 'margin_approval_decided') &&
       loadId

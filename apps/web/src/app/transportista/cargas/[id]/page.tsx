@@ -154,6 +154,7 @@ export default async function CarrierLoadPage({
               status: load.status,
               proposedPriceCents: load.proposed_price_cents,
               brokered: load.brokered,
+              publishedAt: load.published_at,
             }}
             offers={negotiation?.offers ?? []}
             units={carrierUnits.map((u) => ({

@@ -119,6 +119,8 @@ export const CLIENT_TEAM_EVENTS = [
   'admin_recovered',
   'recovery_invited',
   'load_sent',
+  // N10: a load already sent, changed.
+  'load_corrected',
   'quote_approved',
   'quote_rejected',
   'load_cancelled',

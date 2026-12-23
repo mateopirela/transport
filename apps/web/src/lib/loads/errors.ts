@@ -4,7 +4,15 @@ type PostgrestLikeError =
   { code?: string | null; message?: string | null; details?: string | null } | null | undefined;
 
 /**
- * Spanish message for an error of the load RPCs (create_load, update_load,
+ * Whether correct_load stopped because the change makes the price fall (N10):
+ * nothing was saved, and the client has to say it wants another price.
+ */
+export function needsNewQuote(error: PostgrestLikeError): boolean {
+  return error?.code === '55000' && error.message === 'the change needs a new quote';
+}
+
+/**
+ * Spanish message for an error of the load RPCs (create_load, update_load, correct_load,
  * publish_load, cancel_load, request_brokered_load, request_brokered_draft,
  * approve_brokered_quote, reject_brokered_quote). They raise SQLSTATE codes with fixed English messages; only known ones are mapped, so database text never reaches the user.
  */
@@ -26,7 +34,9 @@ export function loadErrorMessage(error: PostgrestLikeError): string {
       if (message.startsWith('there is no quote to approve')) return brokeredCopy.errors.noQuote;
       if (message.startsWith('there is no quote to reject'))
         return brokeredCopy.errors.notRejectable;
-      if (message.startsWith('a brokered load')) return brokeredCopy.errors.notEditable;
+      // N10: another correction, or a new price, since the screen was read.
+      if (message.startsWith('the load changed since it was read'))
+        return brokeredCopy.errors.loadChanged;
       return e.invalidStatus;
     case '22023':
       if (message.includes('reason is too long')) return brokeredCopy.errors.reasonTooLong;

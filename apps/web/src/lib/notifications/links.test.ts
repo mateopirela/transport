@@ -36,10 +36,13 @@ describe('notificationHref', () => {
     expect(notificationHref('brokered_load_requested', { loadId: LOAD })).toBeNull();
     expect(notificationHref('brokered_quote_approved', { loadId: LOAD })).toBeNull();
     expect(notificationHref('brokered_quote_rejected', { loadId: LOAD })).toBeNull();
+    expect(notificationHref('brokered_load_changed', { loadId: LOAD })).toBeNull();
+    expect(notificationHref('load_changed', { loadId: LOAD })).toBeNull();
     for (const type of [
       'brokered_load_requested',
       'brokered_quote_approved',
       'brokered_quote_rejected',
+      'brokered_load_changed',
       'brokered_load_quoted',
       'brokered_load_contracted',
     ] as const) {
@@ -101,7 +104,12 @@ describe('notificationHref', () => {
 
   it('sends the carrier staff to their negotiation or load (G10a)', () => {
     const data = { loadId: LOAD, negotiationId: NEGOTIATION };
-    for (const type of ['offer_received', 'counter_offer_received', 'offer_accepted'] as const) {
+    for (const type of [
+      'offer_received',
+      'counter_offer_received',
+      'offer_accepted',
+      'load_changed',
+    ] as const) {
       expect(notificationHref(type, data, 'transportista')).toBe(
         `/transportista/negociaciones/${NEGOTIATION}`,
       );
@@ -271,6 +279,7 @@ describe('the notices of Logística (W3, D39-E1)', () => {
       'brokered_load_requested',
       'brokered_quote_approved',
       'brokered_quote_rejected',
+      'brokered_load_changed',
       'margin_approval_requested',
       'margin_approval_decided',
       'offer_received',

@@ -317,6 +317,12 @@ where i.trip_id = tests.val('trip');
 insert into public.load_private_details (load_id, requirements_text, manager_notes, declared_value_cents)
 select load_id, 'Requisitos', 'Notas para el gerente', 100000 from public.trips where id = tests.val('trip')
 on conflict (load_id) do update set manager_notes = excluded.manager_notes;
+-- N10: a correction of that load, with the price it withdrew.
+insert into public.load_changes (load_id, revision, load_status_before, quote_status_before, changes, price_withdrawn,
+  client_price_before_cents, carrier_price_before_cents)
+select load_id, 2, 'published', 'approved', '[{"field": "weight_kg", "from": 1000, "to": 2000, "review": true}]', true,
+       4200000, 4074000
+from public.trips where id = tests.val('trip');
 -- Ratings (N7) of the seed's closed trip of Aceros del Norte, Andrea and Pedro, and a pause already lifted.
 insert into public.trip_ratings (trip_id, subject, stars, rater_id, shipper_company_id, carrier_company_id, coordinator_id, operator_id)
 select t.id, x.subject, 4, x.rater, t.shipper_company_id, t.carrier_company_id, x.coordinator, x.operator
@@ -400,6 +406,8 @@ insert into tests.ownership values
   $$),
   -- N7: the pauses of a carrier are Logística's, through logistics_carrier_holds.
   ('public.carrier_publishing_holds', 'false'),
+  -- N10: what the client changed carries both prices: Logística's, through logistics_load_changes.
+  ('public.load_changes', 'false'),
   -- Brokered loads (I6): the client's price, its shipper only (and admins).
   ('public.load_client_prices', 't.shipper_company_id = $1'),
   -- Catalogs every signed-in user reads.
@@ -975,6 +983,9 @@ insert into tests.rpc_calls values
   ('client_loads', $$ (select count(*) from public.client_loads() where id = '5eed0005-0000-4000-8000-000000000026') $$),
   ('load_is_brokered', $$ public.load_is_brokered('5eed0005-0000-4000-8000-000000000026') $$),
   ('approve_brokered_quote', $$ public.approve_brokered_quote('5eed0005-0000-4000-8000-000000000026', 1200000) $$),
+  -- N10: its client corrects it; Logística reads what changed.
+  ('correct_load', $$ public.correct_load('5eed0005-0000-4000-8000-000000000026', '{}', 1) $$),
+  ('logistics_load_changes', $$ (select count(*) from public.logistics_load_changes('5eed0005-0000-4000-8000-000000000026')) $$),
   ('admin_quote_brokered_load', $$ public.admin_quote_brokered_load('5eed0005-0000-4000-8000-000000000026',
        1200000, 1000000) $$),
   ('admin_brokered_loads', $$ (select count(*) from public.admin_brokered_loads()) $$),
@@ -1343,6 +1354,8 @@ select is_empty(
        'logistics_finance_outcomes',
        -- L4: the employee here holds loads.view only: no cancelling, no rejecting a client's quote.
        'logistics_cancel_load', 'reject_brokered_quote',
+       -- N10: a load is corrected by its client alone.
+       'correct_load',
        -- L8: the Directorio needs directory.view.
        'logistics_directory_list', 'logistics_directory_company', 'logistics_directory_company_summary',
        'logistics_directory_company_vehicles', 'logistics_directory_company_documents',

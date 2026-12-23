@@ -46,6 +46,9 @@ const LOAD_RULES: readonly Rule<LoadStatus>[] = [
   // Driven by the trip: departure starts it, confirmed delivery completes it.
   { from: ['contracted'], to: 'in_progress', by: ['system'] },
   { from: ['in_progress'], to: 'completed', by: ['system'] },
+  // `correct_load` (N10): the client changes the work, so its price falls and
+  // Logística quotes it again.
+  { from: ['published', 'negotiating'], to: 'draft', by: ['shipper'] },
   { from: ['draft', 'published', 'negotiating'], to: 'cancelled', by: ['shipper', 'admin'] },
   // After contracting, cancelling the trip cancels the load (`system`).
   { from: ['contracted', 'in_progress'], to: 'cancelled', by: ['admin', 'system'] },

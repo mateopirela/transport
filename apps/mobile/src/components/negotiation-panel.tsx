@@ -133,7 +133,7 @@ export function useNegotiation({
   /** Sends an offer (or a counteroffer) and records where it came from. */
   async function sendOffer(input: OfferInput, counterTo?: string) {
     if (counterTo) await counterOffer(client, counterTo, input);
-    else await makeOffer(client, load.id, input);
+    else await makeOffer(client, load, input);
     track({
       name: 'offer_submitted',
       loadId: load.id,

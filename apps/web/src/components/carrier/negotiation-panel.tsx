@@ -74,7 +74,14 @@ export function CarrierNegotiationPanel({
   tripHref,
 }: {
   /** `brokered`: published by Transport (I6), which answers the offers. */
-  load: { id: string; status: LoadStatus; proposedPriceCents: number; brokered?: boolean } | null;
+  load: {
+    id: string;
+    status: LoadStatus;
+    proposedPriceCents: number;
+    brokered?: boolean;
+    /** The publication on screen: an offer on another one is refused (N10). */
+    publishedAt: string | null;
+  } | null;
   offers: readonly NegotiationOffer[];
   units: readonly PanelUnit[];
   /**
@@ -125,6 +132,7 @@ export function CarrierNegotiationPanel({
           <RailActions>
             <AcceptProposedDialog
               loadId={load.id}
+              publishedAt={load.publishedAt}
               proposed={formatMoney(load.proposedPriceCents)}
               vehicleId={defaultUnit}
               options={askUnit ? options : []}
@@ -134,7 +142,7 @@ export function CarrierNegotiationPanel({
               trigger={a.negotiate}
               title={c.negotiateTitle}
               submit={c.submit}
-              hidden={{ loadId: load.id }}
+              hidden={{ loadId: load.id, publishedAt: load.publishedAt }}
               defaultAmount={centsToPesosInput(latest?.amount_cents ?? load.proposedPriceCents)}
               options={options}
               defaultUnit={defaultUnit}
@@ -255,11 +263,13 @@ function Hidden({ values }: { values: Record<string, string | null> }) {
  */
 function AcceptProposedDialog({
   loadId,
+  publishedAt,
   proposed,
   vehicleId,
   options,
 }: {
   loadId: string;
+  publishedAt: string | null;
   proposed: string;
   vehicleId: string | null;
   /** Trucks to choose from; empty when the screen already has one or none is needed. */
@@ -276,7 +286,7 @@ function AcceptProposedDialog({
       pending={pending}
       error={state.error}
     >
-      <Hidden values={{ loadId }} />
+      <Hidden values={{ loadId, publishedAt }} />
       {options.length > 0 ? (
         <Field label={c.unitField} htmlFor="accept-unit">
           <Select id="accept-unit" name="vehicleId" required defaultValue="">
@@ -310,7 +320,7 @@ function OfferDialog({
   trigger: string;
   title: string;
   submit: string;
-  hidden: Record<string, string>;
+  hidden: Record<string, string | null>;
   defaultAmount: string;
   options: readonly PanelUnit[];
   defaultUnit: string | null;
@@ -390,7 +400,7 @@ function ActionDialog({
   title: string;
   description: string;
   confirm: string;
-  hidden: Record<string, string>;
+  hidden: Record<string, string | null>;
   tone: 'primary' | 'destructive';
 }) {
   const [state, action, pending] = useActionState(serverAction, {});

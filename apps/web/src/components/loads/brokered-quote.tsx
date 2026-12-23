@@ -20,13 +20,23 @@ const c = brokeredCopy.shipper;
  * Accepts the price Transport quoted (I6): the primary of a quoted brokered
  * load. It sends the price on screen, so a price changed meanwhile is refused.
  */
-export function ApproveQuoteButton({ loadId, priceCents }: { loadId: string; priceCents: number }) {
+export function ApproveQuoteButton({
+  loadId,
+  priceCents,
+  revision,
+}: {
+  loadId: string;
+  priceCents: number;
+  /** The version of the load the price is for (N10). */
+  revision: number;
+}) {
   const [state, action, pending] = useActionState(approveBrokeredQuote, {});
   return (
     <form action={action} className="space-y-2">
       {state.error && <Notice tone="error">{state.error}</Notice>}
       <input type="hidden" name="loadId" value={loadId} />
       <input type="hidden" name="priceCents" value={priceCents} />
+      <input type="hidden" name="revision" value={revision} />
       <Button type="submit" className="w-full" disabled={pending} loading={pending}>
         {pending ? c.approving : c.approve(formatMoney(priceCents))}
       </Button>

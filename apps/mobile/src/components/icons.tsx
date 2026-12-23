@@ -66,6 +66,7 @@ const GLYPHS = {
   chevronDown: 'chevron-down',
   chevronBack: 'chevron-back',
   swap: 'swap-horizontal',
+  star: 'star-outline',
 } as const satisfies Record<string, IoniconName>;
 
 export type IconName = keyof typeof GLYPHS;
@@ -78,6 +79,7 @@ const FILLED: Partial<Record<IconName, IoniconName>> = {
   trips: 'map',
   more: 'menu',
   navigate: 'navigate',
+  star: 'star',
 };
 
 /** The Ionicons name of an icon (exported for the tests and the tab bar). */

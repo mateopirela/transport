@@ -55,6 +55,10 @@ export type TripCancellationReason = (typeof TRIP_CANCELLATION_REASONS)[number];
 /** Who cancelled a trip (trips.cancelled_by_side, G5). */
 export type TripCancellationSide = (typeof DB_ENUMS.trip_cancellation_side)[number];
 
+/** Who a trip rating is about (trip_ratings, N7). */
+export const RATING_SUBJECTS = DB_ENUMS.rating_subject;
+export type RatingSubject = (typeof RATING_SUBJECTS)[number];
+
 /** A unit waiting to be released after its trip was cancelled on the way (G5, D20). */
 export const RELEASE_TASK_STATUSES = DB_ENUMS.release_task_status;
 export type ReleaseTaskStatus = (typeof RELEASE_TASK_STATUSES)[number];

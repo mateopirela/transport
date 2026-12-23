@@ -751,6 +751,23 @@ Migraciones `20270104000000_client_employee_invitation_kind.sql` y `202701040001
 - **Historial.** `client_team_history` lee `audit_log` de la propia empresa y devuelve campos escogidos. Los renglones de cargas salen solo para quien tiene `loads.view`.
 - **Límite conocido.** Si se borra a mano la cuenta del principal, la empresa queda sin principal hasta que exista la recuperación de N9.
 
+## Evaluaciones y pausa de publicación (N7, N-D7 y N-D21 a N-D25)
+
+Migración `20270109000000_ratings.sql`, suite 137 (`supabase/tests/database/137_ratings.test.sql`), la 18 y la matriz.
+
+| Evaluación (`trip_ratings.subject`) | Quién la escribe | Quién lee la fila, con comentario |
+| --- | --- | --- |
+| `carrier` | la empresa cliente del viaje: el principal, o un empleado con `trips.manage` | esa empresa (principal o `trips.view`) y Logística (principal o `directory.view`, `aal2`) |
+| `coordinator` | un gerente de la empresa | los gerentes de la empresa y ese coordinador |
+| `operator` | quien coordinó el viaje; un gerente si nadie lo coordinó | los gerentes, los coordinadores de la unidad de negocio del operador y ese operador |
+
+- **Escritura.** Ninguna directa. `rate_trip` comprueba en el servidor que el viaje se entregó, que quien llama participó y que la persona evaluada estuvo en el viaje. Un índice único deja una por quien evalúa y viaje. No hay edición ni borrado.
+- **Estrellas de un transportista.** `carrier_rating_summaries` devuelve solo el promedio y la cuenta, a los clientes con la empresa aprobada y a Logística. Cualquiera puede registrar una empresa cliente, también un transportista para ver sus propias estrellas; por eso una empresa sin aprobar no las lee. No devuelve comentarios, viajes ni quién evaluó. Los transportistas y sus operadores no reciben nada, tampoco de su propia empresa.
+- **El administrador de la plataforma** no lee evaluaciones por estas funciones ni por la tabla.
+- **Riesgo conocido.** Con una sola evaluación, el promedio es la calificación de ese cliente. Otro cliente no sabe de quién es; Logística sí puede deducirlo por el viaje.
+- **Pausa.** `carrier_publishing_holds` no la lee nadie directo. `logistics_hold_carrier` y `logistics_release_carrier` piden ser el principal o tener `directory.verify`, con `aal2`, y quedan en `audit_log`. `carrier_receives_loads` aplica la pausa en la política de `loads`, las sugerencias, los avisos, las ofertas nuevas, los enlaces internos y los camiones disponibles de Logística. No toca viajes ni negociaciones abiertas.
+- **El transportista en pausa** no recibe aviso ni ve el motivo. Puede deducirla porque su lista de cargas queda vacía, y `auth_receives_loads` se lo confirma a quien la llame por la API.
+
 ## Nueva carga del cliente y cobertura (N2, N-D9 a N-D15)
 
 Migraciones `20270105000000_coverage_confirmation_kind.sql` y `20270105000100_client_load.sql`, suite 133 (`supabase/tests/database/133_client_load.test.sql`), la 18, la 99 y la matriz.

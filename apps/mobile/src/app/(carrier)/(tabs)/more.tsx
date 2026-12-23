@@ -5,6 +5,7 @@ import {
   freightCopy,
   managerCompanyCopy,
   ownerOperatorDocumentsCopy,
+  ratingsCopy,
 } from '@transport/shared';
 import { useRouter, type Href } from 'expo-router';
 
@@ -33,6 +34,8 @@ const COLLECTIONS: [string, Href, IconName] = [
 ];
 // The operators live in the Flota tab with the units and the coordinators (D52).
 const ROUTES: [string, Href, IconName] = [fleetCopy.onboarding.routes, '/routes', 'route'];
+// The stars of the coordinators and the operators (N7).
+const RATINGS: [string, Href, IconName] = [ratingsCopy.nav, '/ratings', 'star'];
 const MY_COMPANY: [string, Href, IconName] = [managerCompanyCopy.title, '/my-company', 'company'];
 
 /** One group of "Más": its short label over its rows, each opening its screen. */
@@ -74,7 +77,7 @@ export default function MoreTab() {
     <AccountScreen>
       <LinkGroup
         label={groups.company}
-        links={manager ? [MY_COMPANY, documents, ROUTES] : [documents, ROUTES]}
+        links={manager ? [MY_COMPANY, documents, ROUTES, RATINGS] : [documents, ROUTES, RATINGS]}
       />
       {collections ? <LinkGroup label={groups.money} links={[COLLECTIONS]} /> : null}
     </AccountScreen>

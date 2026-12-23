@@ -17,6 +17,7 @@ import {
   tripStatusLabels,
   tripStatusTone,
   type AssignedRoute,
+  type RatingQuestion,
   type TripChatTab,
   type TripEndEstimate,
   roadsCopy,
@@ -33,6 +34,7 @@ import { ClientDetailsSection } from '../../../components/client-details-section
 import { CargoInsuranceSection } from '../../../components/cargo-insurance-section';
 import { HelpCell } from '../../../components/help-cell';
 import { RecommendationCell } from '../../../components/load-card';
+import { RatingSection } from '../../../components/rating-section';
 import { SharedDocumentsSection } from '../../../components/shared-documents-section';
 import { useTripAssignment } from '../../../components/trip-assign-form';
 import { TripCancelSection } from '../../../components/trip-cancel-section';
@@ -70,6 +72,7 @@ import {
   loadTripRouteDeviations,
   type TripRouteDeviations,
 } from '../../../lib/route-deviation-api';
+import { loadRatingQuestions } from '../../../lib/ratings-api';
 import { useCarrierData, type CarrierContext } from '../../../lib/use-carrier';
 import { usePolling } from '../../../lib/use-polling';
 import { useSession } from '../../../providers/session';
@@ -91,18 +94,20 @@ export default function CarrierTripScreen() {
   const load = useCallback(
     async ({ client, companyId, isManager }: CarrierContext) => {
       // H5: the estimated end of unloading, with the times measured at the site.
-      const [detail, endEstimate, route, deviations] = await Promise.all([
+      const [detail, endEstimate, route, deviations, ratings] = await Promise.all([
         loadCarrierTrip(client, companyId, id, isManager),
         tripEndEstimate(client, id),
         // D31-E1: the route stored with the trip when it was assigned.
         loadTripRoute(client, id),
         // T5 (D31-E2): its episodes off that route.
         loadTripRouteDeviations(client, id),
+        // N7: the coordinator and the operator, once the trip was delivered.
+        loadRatingQuestions(client, id),
       ]);
       if (!detail) return null;
       // I7 (D40): the return loads, once the trip arrived or came near its destination.
       const backhaul = await tripBackhaul(client, detail.trip);
-      return { ...detail, endEstimate, backhaul, route, deviations };
+      return { ...detail, endEstimate, backhaul, route, deviations, ratings };
     },
     [id],
   );
@@ -150,6 +155,7 @@ function TripBody({
     backhaul: TripBackhaul | null;
     route: AssignedRoute | null;
     deviations: TripRouteDeviations | null;
+    ratings: RatingQuestion[];
   };
   reload: () => Promise<void>;
   initialChat: TripChatTab;
@@ -223,6 +229,15 @@ function TripBody({
           />
         )}
         {trip.status === 'delivered' ? <Notice tone="done">{copy.delivered}</Notice> : null}
+        {detail.ratings.map((question) => (
+          <RatingSection
+            key={question.subject}
+            client={carrier.client}
+            tripId={trip.id}
+            question={question}
+            onRated={reload}
+          />
+        ))}
         {openDeviation && onRoad ? (
           <RouteDeviationNotice deviation={openDeviation} viewer="staff" />
         ) : null}

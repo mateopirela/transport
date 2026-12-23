@@ -5,9 +5,20 @@ import {
   managerCompanyCopy,
   navCopy,
   notificationsInboxCopy,
+  ratingsCopy,
   shellCopy,
 } from '@transport/shared';
-import { Bell, Building2, Handshake, House, Package, Route, Truck, Wallet } from 'lucide-react';
+import {
+  Bell,
+  Building2,
+  Handshake,
+  House,
+  Package,
+  Route,
+  Star,
+  Truck,
+  Wallet,
+} from 'lucide-react';
 
 import { AppShell, type ShellNavGroup } from '@/components/app-shell';
 import { NotificationBadge } from '@/components/notifications/notification-badge';
@@ -54,6 +65,7 @@ export default async function CarrierLayout({ children }: { children: React.Reac
           label: carrierWebCopy.nav.fleet,
           icon: <Truck aria-hidden />,
         },
+        { href: paths.carrierRatings, label: ratingsCopy.nav, icon: <Star aria-hidden /> },
         // D53: Cobranza is the Gerente's (closed in Postgres too).
         ...(canSeeCollections(viewer.role)
           ? [

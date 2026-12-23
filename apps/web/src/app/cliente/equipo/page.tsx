@@ -1,5 +1,6 @@
 import {
   CLIENT_PERMISSIONS,
+  clientAdminTransferCopy,
   clientPermissionChanges,
   clientTeamCopy,
   clientTeamEventText,
@@ -111,10 +112,16 @@ export default async function ClientTeamPage({ searchParams }: PageProps<'/clien
                       {permissionsText(invitation.permissions)}
                     </p>
                   </div>
-                  <RevokeInvitationForm
-                    invitationId={invitation.id}
-                    name={invitation.inviteeName ?? c.members.unnamed}
-                  />
+                  {invitation.fromPlatform ? (
+                    <span className="text-footnote text-text-dim">
+                      {clientAdminTransferCopy.platformInvitation}
+                    </span>
+                  ) : (
+                    <RevokeInvitationForm
+                      invitationId={invitation.id}
+                      name={invitation.inviteeName ?? c.members.unnamed}
+                    />
+                  )}
                 </li>
               ))}
             </ul>
@@ -170,6 +177,9 @@ export default async function ClientTeamPage({ searchParams }: PageProps<'/clien
                       )}
                     </p>
                     {changes && <p className="text-footnote text-text">{changes}</p>}
+                    {entry.reason && (
+                      <p className="text-footnote text-text">{c.history.reason(entry.reason)}</p>
+                    )}
                     <time className="block text-meta text-text-dim" dateTime={entry.at}>
                       {formatDateTime(entry.at)}
                     </time>

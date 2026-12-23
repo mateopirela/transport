@@ -38,6 +38,8 @@ export interface PendingClientInvitation {
   inviteeName: string | null;
   expiresAt: string;
   permissions: string[];
+  /** Sent by Logística to recover the administration (N9): the client cannot revoke it. */
+  fromPlatform: boolean;
 }
 
 /** The links nobody has used yet (never the token: the database keeps its hash). */
@@ -47,7 +49,7 @@ export async function listClientInvitations(
 ): Promise<PendingClientInvitation[]> {
   const { data, error } = await supabase
     .from('invitations')
-    .select('id, invitee_name, expires_at, client_permissions')
+    .select('id, invitee_name, expires_at, client_permissions, from_platform')
     .eq('kind', 'client_employee')
     .eq('company_id', companyId)
     .is('accepted_at', null)
@@ -60,6 +62,7 @@ export async function listClientInvitations(
     inviteeName: row.invitee_name,
     expiresAt: row.expires_at,
     permissions: row.client_permissions ?? [],
+    fromPlatform: row.from_platform,
   }));
 }
 
@@ -73,6 +76,8 @@ export interface ClientTeamEntry {
   loadId: string | null;
   before: string[] | null;
   after: string[] | null;
+  /** Why the platform changed the main administrator (N9). */
+  reason: string | null;
 }
 
 /** A page of the history (client_team_history), newest first. */
@@ -101,6 +106,7 @@ export async function loadClientTeamHistory(
               loadId: row.load_id,
               before: row.permissions_before,
               after: row.permissions_after,
+              reason: row.reason,
             },
           ]
         : [],

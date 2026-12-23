@@ -25,6 +25,7 @@ import { Panel } from '@/components/ui/panel';
 import { Pill } from '@/components/ui/pill';
 import { Table, TableCell, TableRow } from '@/components/ui/table';
 import { StatusBadge } from '@/components/verification';
+import { ClientAdministrationPanel } from '@/components/client/administration-panel';
 import { CarrierStanding } from '@/components/logistics/carrier-standing';
 import { CompanyVerification } from '@/components/logistics/company-verification';
 import { canVerifyDirectory, canViewDirectory } from '@/lib/logistics/access';
@@ -414,6 +415,11 @@ export default async function LogisticsDirectoryCompanyPage({
             targetMissing={reviewParams.documentId !== null && !reviewDocuments.targetFound}
             pageHref={reviewHref(current)}
           />
+        )}
+
+        {/* N9: only the principal of Logística; no permission of an employee opens it. */}
+        {access.principal && company.type === 'shipper' && (
+          <ClientAdministrationPanel supabase={supabase} company={company} />
         )}
       </div>
     </>

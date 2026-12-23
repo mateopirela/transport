@@ -67,6 +67,11 @@ export function notificationWebPath(
     if (type === 'company_rejected') return ACCOUNT_REVIEW_PATH;
     return role === 'shipper' ? '/cliente' : '/transportista';
   }
+  // N9: only who received the administration has something to open.
+  if (type === 'client_admin_transferred') {
+    const received = (data as { outcome?: unknown } | null)?.outcome === 'received';
+    return role === 'shipper' && received ? '/cliente/equipo' : null;
+  }
   // The freight ledger (I3): the admin's reconciliation, the carrier's
   // "Cobranza" and the client's "Cartera".
   const freight = uuid(data, 'ledgerId') !== null;

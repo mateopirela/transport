@@ -21,7 +21,7 @@ import { Notice } from '@/components/ui/notice';
 import { PageHeader } from '@/components/ui/page-header';
 import { Panel, panelLink } from '@/components/ui/panel';
 import { Pill } from '@/components/ui/pill';
-import { canReadLoads } from '@/lib/logistics/access';
+import { canReadLoads, financeAccess } from '@/lib/logistics/access';
 import { logisticsContext } from '@/lib/logistics/context';
 import {
   loadHomeCounts,
@@ -57,19 +57,19 @@ const TILE_HREFS: Record<LogisticsHomeTileKey, string> = {
  * Inicio (L12, L-D1, L-D2): the board of Logística. What waits for them (loads
  * to quote, quotes waiting for the client, offers), what is on the road
  * (active trips, incidents), the urgent loads with a direct link and, for the
- * principal alone and only when Finanzas answers, the month's revenue and
- * margin. Each count comes from an RPC that gives it only to who holds its key,
+ * who sees Finanzas and only when it answers, the month's revenue and margin. Each count comes from an RPC that gives it only to who holds its key,
  * so a tile an account may not read is never drawn; the access check here only
  * decides what to draw.
  */
 export default async function LogisticsPage() {
   const { supabase, access } = await logisticsContext(paths.logistics, ['home']);
+  const can = financeAccess(access);
   const [counts, finance, pendingPayments] = await Promise.all([
     optional(loadHomeCounts(supabase)),
-    // Only the principal reads Finanzas (§1.1); an employee's board never asks.
-    access.principal ? optional(loadHomeFinance(supabase)) : Promise.resolve(null),
-    // The same for the payments he authorizes (M1): undefined asks for no tile.
-    access.principal ? loadPendingPayments(supabase) : Promise.resolve(undefined),
+    // Only who sees Finanzas (M1b); another employee's board never asks.
+    can.view ? optional(loadHomeFinance(supabase)) : Promise.resolve(null),
+    // The same for the payments to authorize (M1): undefined asks for no tile.
+    can.authorize ? loadPendingPayments(supabase) : Promise.resolve(undefined),
   ]);
   if (!counts) {
     return (
@@ -82,7 +82,8 @@ export default async function LogisticsPage() {
   const reads = counts.urgentLoads !== null;
   const urgent = reads ? await optional(loadUrgentLoads(supabase)) : null;
   const tiles = logisticsHomeTiles({
-    principal: access.principal,
+    seesFinance: can.view,
+    authorizesPayments: can.authorize,
     counts,
     finance,
     ...(pendingPayments === undefined ? {} : { pendingPayments }),

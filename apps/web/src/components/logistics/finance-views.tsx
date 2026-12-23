@@ -273,6 +273,7 @@ export async function ExpensesView({
   context,
   editExpense,
   editFixedCost,
+  canEdit,
 }: {
   supabase: Supabase;
   period: FinancePeriod;
@@ -281,6 +282,8 @@ export async function ExpensesView({
   context: FinanceFormContext;
   editExpense: string | undefined;
   editFixedCost: string | undefined;
+  /** Whether the account writes the costs (M1b); without it the lists have no form or action. */
+  canEdit: boolean;
 }) {
   const kindFilter = financeKindFilter(kind);
   const [expenses, fixed, trips] = await Promise.all([
@@ -300,18 +303,20 @@ export async function ExpensesView({
   const t = c.expenses;
   return (
     <div className="space-y-8">
-      <Panel title={editing ? t.editTitle : t.addTitle}>
-        <div className="p-5">
-          <ExpenseForm
-            key={editing?.id ?? 'new'}
-            expense={editing}
-            trips={trips}
-            context={context}
-            today={today}
-            cancelHref={editing ? back : undefined}
-          />
-        </div>
-      </Panel>
+      {canEdit && (
+        <Panel title={editing ? t.editTitle : t.addTitle}>
+          <div className="p-5">
+            <ExpenseForm
+              key={editing?.id ?? 'new'}
+              expense={editing}
+              trips={trips}
+              context={context}
+              today={today}
+              cancelHref={editing ? back : undefined}
+            />
+          </div>
+        </Panel>
+      )}
 
       <section aria-labelledby="finance-expenses" className="space-y-3">
         <h2 id="finance-expenses" className="text-headline font-extrabold text-text">
@@ -329,7 +334,7 @@ export async function ExpensesView({
               t.columns.trip,
               t.columns.paid,
               right(t.columns.amount),
-              { label: t.columns.actions, srOnly: true },
+              ...(canEdit ? [{ label: t.columns.actions, srOnly: true }] : []),
             ]}
           >
             {expenses.map((row) => (
@@ -352,23 +357,25 @@ export async function ExpensesView({
                 <TableCell numeric label={t.columns.amount}>
                   <Amount cents={row.amountCents} />
                 </TableCell>
-                <TableCell action>
-                  <span className="inline-flex items-center gap-3">
-                    <Link
-                      href={financeHref({
-                        view: 'expenses',
-                        year: context.anio,
-                        month: context.mes,
-                        kind: context.tipo,
-                        expense: row.id,
-                      })}
-                      className={rowLink}
-                    >
-                      {t.edit}
-                    </Link>
-                    <DeleteExpenseForm id={row.id} what={row.description} />
-                  </span>
-                </TableCell>
+                {canEdit && (
+                  <TableCell action>
+                    <span className="inline-flex items-center gap-3">
+                      <Link
+                        href={financeHref({
+                          view: 'expenses',
+                          year: context.anio,
+                          month: context.mes,
+                          kind: context.tipo,
+                          expense: row.id,
+                        })}
+                        className={rowLink}
+                      >
+                        {t.edit}
+                      </Link>
+                      <DeleteExpenseForm id={row.id} what={row.description} />
+                    </span>
+                  </TableCell>
+                )}
               </TableRow>
             ))}
           </Table>
@@ -382,17 +389,19 @@ export async function ExpensesView({
           </h2>
           <p className="text-subhead text-text-dim">{t.fixed.description}</p>
         </div>
-        <Panel title={editingFixed ? t.fixed.editTitle : t.fixed.addTitle}>
-          <div className="p-5">
-            <FixedCostForm
-              key={editingFixed?.id ?? 'new'}
-              cost={editingFixed}
-              context={context}
-              today={today}
-              cancelHref={editingFixed ? back : undefined}
-            />
-          </div>
-        </Panel>
+        {canEdit && (
+          <Panel title={editingFixed ? t.fixed.editTitle : t.fixed.addTitle}>
+            <div className="p-5">
+              <FixedCostForm
+                key={editingFixed?.id ?? 'new'}
+                cost={editingFixed}
+                context={context}
+                today={today}
+                cancelHref={editingFixed ? back : undefined}
+              />
+            </div>
+          </Panel>
+        )}
         {fixed.length === 0 ? (
           <Empty title={t.fixed.empty} />
         ) : (
@@ -403,7 +412,7 @@ export async function ExpensesView({
               t.fixed.columns.kind,
               right(t.fixed.columns.amount),
               t.fixed.columns.period,
-              { label: t.fixed.columns.actions, srOnly: true },
+              ...(canEdit ? [{ label: t.fixed.columns.actions, srOnly: true }] : []),
             ]}
           >
             {fixed.map((row) => (
@@ -418,20 +427,22 @@ export async function ExpensesView({
                     ? t.fixed.range(financeMonthLabel(row.startsOn), financeMonthLabel(row.endsOn))
                     : t.fixed.since(financeMonthLabel(row.startsOn))}
                 </TableCell>
-                <TableCell action>
-                  <Link
-                    href={financeHref({
-                      view: 'expenses',
-                      year: context.anio,
-                      month: context.mes,
-                      kind: context.tipo,
-                      fixedCost: row.id,
-                    })}
-                    className={rowLink}
-                  >
-                    {t.edit}
-                  </Link>
-                </TableCell>
+                {canEdit && (
+                  <TableCell action>
+                    <Link
+                      href={financeHref({
+                        view: 'expenses',
+                        year: context.anio,
+                        month: context.mes,
+                        kind: context.tipo,
+                        fixedCost: row.id,
+                      })}
+                      className={rowLink}
+                    >
+                      {t.edit}
+                    </Link>
+                  </TableCell>
+                )}
               </TableRow>
             ))}
           </Table>
@@ -446,10 +457,13 @@ export async function BudgetView({
   supabase,
   period,
   today,
+  canEdit,
 }: {
   supabase: Supabase;
   period: FinancePeriod;
   today: string;
+  /** Whether the account writes the budget (M1b). */
+  canEdit: boolean;
 }) {
   const month = financeBudgetMonth(period, today);
   const lines = await fetchBudgetVsActual(supabase, month);
@@ -461,12 +475,14 @@ export async function BudgetView({
   return (
     <div className="space-y-8">
       {period.month === null && <p className="text-subhead text-text-dim">{b.yearHint(label)}</p>}
-      <Panel title={b.title(label)}>
-        <div className="space-y-4 p-5">
-          <p className="text-subhead text-text-dim">{b.description}</p>
-          <BudgetForm key={month} month={month} budgets={budgets} />
-        </div>
-      </Panel>
+      {canEdit && (
+        <Panel title={b.title(label)}>
+          <div className="space-y-4 p-5">
+            <p className="text-subhead text-text-dim">{b.description}</p>
+            <BudgetForm key={month} month={month} budgets={budgets} />
+          </div>
+        </Panel>
+      )}
       <section aria-labelledby="finance-actual" className="space-y-3">
         <h2 id="finance-actual" className="text-headline font-extrabold text-text">
           {b.actualTitle}

@@ -1,7 +1,7 @@
 // Inicio de Logística (L12, docs/plan-logistica.md §L12): which tiles of the
 // board an account sees, as a pure rule. Nothing here authorizes anything:
 // Postgres answers a count only to who holds the key (logistics_home) and the
-// finance figures only to the principal (logistics_finance_accrual); this only
+// finance figures only to who sees Finanzas (logistics_finance_accrual); this only
 // decides what to draw from what came back.
 
 /** What logistics_home returns: a count, or null when the caller may not read it. */
@@ -15,7 +15,7 @@ export interface LogisticsHomeCounts {
   openIncidents: number | null;
 }
 
-/** The month's figures of Finanzas, when L10 exists and the principal reads them. */
+/** The month's figures of Finanzas, when L10 exists and the account sees Finanzas. */
 export interface LogisticsHomeFinance {
   revenueCents: number;
   marginCents: number;
@@ -48,16 +48,20 @@ export interface LogisticsHomeTile {
 /**
  * The tiles of the board, in the order they are drawn. A count tile exists only
  * when its count is not null (the caller holds the key); the finance tiles only
- * for the principal and only when the figures exist, so an employee, or a
- * database without L10, gets a board with no finance and no message about it.
+ * for who sees Finanzas and only when the figures exist, so an employee without
+ * the key, or a database without L10, gets a board with no finance and no
+ * message about it.
  */
 export function logisticsHomeTiles(input: {
-  principal: boolean;
+  /** Whether the account sees Finanzas (M1b: the principal, or `finance.view`). */
+  seesFinance: boolean;
+  /** Whether it decides quick pays (M1b: the principal, or `finance.authorize`). */
+  authorizesPayments: boolean;
   counts: LogisticsHomeCounts;
   finance: LogisticsHomeFinance | null;
   /**
-   * The quick pay requests waiting for the principal's decision (M1), or null
-   * when they were not read. Only the principal gets the tile (L-D2).
+   * The quick pay requests waiting for a decision (M1), or null when they were
+   * not read. Only who decides them gets the tile.
    */
   pendingPayments?: number | null;
 }): LogisticsHomeTile[] {
@@ -77,10 +81,10 @@ export function logisticsHomeTiles(input: {
   add('pendingOffers', 'loads', counts.pendingOffers, true);
   add('activeTrips', 'trips', counts.activeTrips, (counts.delayedTrips ?? 0) > 0);
   add('openIncidents', 'trips', counts.openIncidents, true);
-  if (input.principal && input.pendingPayments !== undefined) {
+  if (input.authorizesPayments && input.pendingPayments !== undefined) {
     add('pendingPayments', 'payments', input.pendingPayments, true);
   }
-  if (input.principal && input.finance) {
+  if (input.seesFinance && input.finance) {
     tiles.push(
       {
         key: 'revenue',

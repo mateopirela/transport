@@ -1,6 +1,6 @@
 // Spanish copy of "Pagos por autorizar" (M1, ola M): the view of Finanzas where
-// the principal of Logística decides the quick pay requests of the carriers
-// (L-D2: only he authorizes payments). Its own file so it does not collide with
+// the principal of Logística, or an employee with finance.authorize (M1b),
+// decides the quick pay requests of the carriers. Its own file so it does not collide with
 // the other blocks of the wave.
 
 /** Why a request cannot be approved: the carrier's CFDI to Fulmis (QuickPayInvoiceBlocker). */
@@ -15,7 +15,9 @@ const blockers = {
 export const logisticsPaymentsCopy = {
   title: 'Pagos por autorizar',
   description:
-    'Solicitudes de pago rápido de los transportistas y pagos ya autorizados que faltan por enviar. Solo tú autorizas pagos.',
+    'Solicitudes de pago rápido de los transportistas y pagos ya autorizados que faltan por enviar.',
+  /** An employee who sees the view and does not decide (M1b). */
+  readOnly: 'Puedes ver las solicitudes. Para aprobarlas o rechazarlas te falta el permiso.',
   empty: {
     title: 'No hay pagos por autorizar',
     description: 'Cuando un transportista pida pago rápido, su solicitud aparece aquí.',
@@ -29,15 +31,15 @@ export const logisticsPaymentsCopy = {
     used: (percent: number) => `${percent} % del límite`,
   },
   requests: {
-    title: 'Esperan tu decisión',
+    title: 'Esperan decisión',
     count: (n: number) => (n === 1 ? '1 solicitud' : `${n} solicitudes`),
-    empty: 'No hay solicitudes esperando tu decisión.',
+    empty: 'No hay solicitudes esperando decisión.',
   },
   scheduled: {
     title: 'Autorizados, por enviar',
     count: (n: number) => (n === 1 ? '1 pago' : `${n} pagos`),
     empty: 'No hay pagos autorizados pendientes de enviar.',
-    hint: 'Ya los autorizaste. El administrador registra el pago cuando lo envía.',
+    hint: 'Ya están autorizados. Cuando envíes el SPEI, regístralo en "Cobros y pagos".',
   },
   fields: {
     carrier: 'Transportista',
@@ -73,7 +75,7 @@ export const logisticsPaymentsCopy = {
     done: 'Listo: la solicitud quedó rechazada.',
   },
   errors: {
-    notAllowed: 'Solo el responsable de Logística autoriza pagos.',
+    notAllowed: 'No tienes permiso para autorizar pagos.',
     notRequested: 'Esta solicitud ya se resolvió. Actualiza la página.',
     reason: 'Escribe un motivo de hasta 500 caracteres.',
     generic: 'No se pudo completar. Intenta de nuevo.',

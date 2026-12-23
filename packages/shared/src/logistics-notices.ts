@@ -8,9 +8,8 @@ import { isLogisticsPermission, type LogisticsPermission } from './logistics-per
 /**
  * The permission that opens each notice an employee of Logística can receive.
  * `any` means every active employee (a decision on a request they made). A type
- * that is not here is never an employee's: the principal alone gets it
- * (margin approvals to decide, overdue payments and quick pay requests: Finanzas is not
- * delegable).
+ * that is not here is never an employee's: the principal alone gets it (the
+ * margin approvals to decide).
  */
 export const LOGISTICS_NOTICE_PERMISSION = {
   brokered_load_requested: 'loads.view',
@@ -24,15 +23,15 @@ export const LOGISTICS_NOTICE_PERMISSION = {
   coverage_confirmation_pending: 'trips.coverage',
   verification_pending: 'directory.verify',
   document_expiring: 'directory.view',
+  // M1b: the overdue payment, to who sees Finanzas; the quick pay request, to who decides it.
+  freight_overdue: 'finance.view',
+  quick_pay_requested: 'finance.authorize',
   margin_approval_decided: 'any',
 } as const satisfies Partial<Record<NotificationType, LogisticsPermission | 'any'>>;
 
 /** The notices that only the principal receives, whatever permission an employee holds. */
 export const LOGISTICS_PRINCIPAL_ONLY_NOTICES = [
   'margin_approval_requested',
-  'freight_overdue',
-  // M1: a carrier asked for the quick pay; the principal decides it (L-D2).
-  'quick_pay_requested',
 ] as const satisfies readonly NotificationType[];
 
 /**

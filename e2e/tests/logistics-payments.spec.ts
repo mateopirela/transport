@@ -21,8 +21,9 @@ import { confirmDialog, passSecondFactorOnWeb, signInOnWeb } from '../support/we
 // Pagos por autorizar (M1, L-D2). Two carrier trips of Transportes Regios with
 // the CFDI validated ask for the quick pay; the principal (JP) finds them in
 // Finanzas, approves one and rejects the other with a reason the carrier reads.
-// An employee with every permission is told of none, cannot open the view and
-// cannot call the payment functions. Fulmis' RFC is set for the run and put
+// An employee with every permission but the ones of Finanzas is told of none,
+// cannot open the view and cannot call the payment functions (M1b: who has them
+// is in logistics-finance-access.spec.ts). Fulmis' RFC is set for the run and put
 // back at the end, because quick-pay.spec.ts starts without it.
 
 const c = logisticsPaymentsCopy;
@@ -168,12 +169,12 @@ test('the principal approves one request and rejects another; an employee is kep
       ).toHaveText(q.carrier.rejected('Falta el comprobante de entrega'));
     });
 
-    await test.step('an employee with every permission is told of none and cannot decide', async () => {
+    await test.step('an employee with every other permission is told of none and cannot decide', async () => {
       const employee = await createEmployee({
         fullName: lettersFor(run, 'Pablo Pagos'),
         email: `pablo.e2e.${run}@demo.test`,
         phone: '+528155550195',
-        permissions: LOGISTICS_PERMISSIONS,
+        permissions: LOGISTICS_PERMISSIONS.filter((perm) => !perm.startsWith('finance.')),
       });
       const notices = await employee.client
         .from('notifications')

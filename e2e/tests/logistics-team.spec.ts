@@ -118,8 +118,11 @@ test('the principal invites an employee, gives permissions and deactivates them'
     await page.goto('/logistica/equipo');
     await page.getByRole('link', { name: employee.fullName }).first().click();
     await expect(page.getByRole('heading', { name: employee.fullName, level: 1 })).toBeVisible();
-    for (const perm of ['home.view', 'trips.view', 'notifications.view'] as const) {
-      await page.getByLabel(logisticsCopy.permissions[perm].label, { exact: true }).check();
+    // Each tab has its switch (M1b); turning it on gives the key that opens it.
+    for (const tab of ['home', 'trips', 'notifications'] as const) {
+      await page
+        .getByLabel(team.member.tabSwitch(logisticsCopy.tabs[tab]), { exact: true })
+        .check();
     }
     await page.getByRole('button', { name: team.member.permissionsSubmit }).click();
     await expect(page.getByText(team.member.permissionsSaved)).toBeVisible();

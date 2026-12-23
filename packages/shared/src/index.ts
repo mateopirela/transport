@@ -65,6 +65,7 @@ export * from './logistics-permissions';
 export * from './logistics-notices';
 export * from './logistics-home';
 export * from './logistics-payments';
+export * from './logistics-movements';
 export * from './logistics-trips';
 export * from './roles';
 export * from './registration-errors';

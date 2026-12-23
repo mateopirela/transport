@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
   carrierTripsCopy,
   carrierWebCopy,
@@ -6,16 +6,18 @@ import {
   documentGateCopy,
   fleetCopy,
   roadsCopy,
+  specialRequirementLabels,
   tripCancelCopy,
   tripDocumentKindLabels,
   tripStatusLabels,
+  unitTypeLabels,
   vehicleReadinessLabels,
   validationMessages,
 } from '@transport/shared';
 
 import { acceptOffer, findTrip, makeOffer, pendingCarrierOffer, signInAs } from '../support/actors';
 import { ids } from '../support/demo';
-import { SAMPLE_PDF, signInOnWeb } from '../support/web';
+import { SAMPLE_PDF, signInOnWeb, waitForHydration } from '../support/web';
 
 // Carrier web (G10b): the León → Apodaca load is contracted with the offer of
 // the "Corredor MTY–GDL" business unit (carrier-web-offer.spec.ts leaves it
@@ -40,6 +42,13 @@ async function selectByText(select: ReturnType<Page['getByLabel']>, text: string
   const value = await select.locator('option', { hasText: text }).first().getAttribute('value');
   if (!value) throw new Error(`No option mentions ${text}`);
   await select.selectOption(value);
+}
+
+/** The features ticked on screen, which are the ones the next save sends. */
+function tickedFeatures(form: Locator): Promise<string[]> {
+  return form
+    .locator('input[name="features"]:checked')
+    .evaluateAll((boxes) => boxes.map((box) => (box as HTMLInputElement).value));
 }
 
 test('the carrier staff assign, document and cancel trips and run the fleet on the web', async ({
@@ -164,6 +173,8 @@ test('the carrier staff assign, document and cancel trips and run the fleet on t
     await form.getByLabel(fleetCopy.units.lengthOtherLabel).fill('24');
     // Over the gross weight of its axles: refused, and every choice stays.
     await form.getByLabel(fleetCopy.units.capacityTonsLabel).fill('28');
+    await form.getByLabel(specialRequirementLabels.tarp).check();
+    await form.getByLabel(specialRequirementLabels.liftgate).check();
     await form.getByLabel(fleetCopy.units.cameraLabel).check();
     await form.getByRole('button', { name: fleetCopy.units.save }).click();
     const refused = { gross: '27.5', tare: '11', load: '16.5', typicalTare: true };
@@ -171,6 +182,7 @@ test('the carrier staff assign, document and cancel trips and run the fleet on t
     await expect(form.getByLabel(fleetCopy.units.axlesLabel)).toHaveValue('C3-10');
     await expect(form.getByLabel(fleetCopy.units.cameraLabel)).toBeChecked();
     await expect(form.getByLabel(fleetCopy.units.gpsLabel)).not.toBeChecked();
+    await expect.poll(() => tickedFeatures(form)).toEqual(['liftgate', 'tarp']);
     await form.getByLabel(fleetCopy.units.capacityTonsLabel).fill('12');
     await form.getByRole('button', { name: fleetCopy.units.save }).click();
     await expect(jorge).toHaveURL(/\/transportista\/flota\/unidades\/[0-9a-f-]{36}/u);
@@ -197,6 +209,60 @@ test('the carrier staff assign, document and cancel trips and run the fleet on t
     await expect(form.getByLabel(fleetCopy.units.capacityTonsLabel)).toHaveValue('12');
     await expect(form.getByLabel(fleetCopy.units.cameraLabel)).toBeChecked();
     await expect(form.getByLabel(fleetCopy.units.gpsLabel)).not.toBeChecked();
+  });
+
+  await test.step('a refused edit keeps everything Jorge changed, and the next save stores it', async () => {
+    const form = jorge
+      .locator('form')
+      .filter({ has: jorge.getByRole('button', { name: fleetCopy.units.save }) });
+    await jorge.reload();
+    await waitForHydration(form.getByLabel(fleetCopy.units.plateLabel));
+    await expect.poll(() => tickedFeatures(form)).toEqual(['liftgate', 'tarp']);
+    await form.getByLabel(specialRequirementLabels.liftgate).uncheck();
+    await form.getByLabel(specialRequirementLabels.cargo_securing).check();
+    await form.getByLabel(fleetCopy.units.cameraLabel).uncheck();
+    await form.getByLabel(fleetCopy.units.gpsLabel).check();
+    await form.getByLabel(fleetCopy.units.fleetNumberLabel).fill('');
+    await form.getByLabel(fleetCopy.units.modelYearLabel).fill('1900');
+    const expectEdited = async () => {
+      expect(await tickedFeatures(form)).toEqual(['tarp', 'cargo_securing']);
+      await expect(form.getByLabel(fleetCopy.units.cameraLabel)).not.toBeChecked();
+      await expect(form.getByLabel(fleetCopy.units.gpsLabel)).toBeChecked();
+      await expect(form.getByLabel(fleetCopy.units.fleetNumberLabel)).toHaveValue('');
+    };
+    await form.getByRole('button', { name: fleetCopy.units.save }).click();
+    await expect(form.getByLabel(fleetCopy.units.modelYearLabel)).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
+    await expect(form.getByLabel(fleetCopy.units.modelYearLabel)).toHaveValue('1900');
+    await expectEdited();
+    await form.getByLabel(fleetCopy.units.modelYearLabel).fill('2020');
+    await form.getByRole('button', { name: fleetCopy.units.save }).click();
+    await expect(jorge.getByText(f.units.saved)).toBeVisible();
+    await expectEdited();
+    await jorge.reload();
+    await expectEdited();
+    // The number that finds the unit in the next steps.
+    await waitForHydration(form.getByLabel(fleetCopy.units.fleetNumberLabel));
+    await form.getByLabel(fleetCopy.units.fleetNumberLabel).fill('PRB-01');
+    await form.getByRole('button', { name: fleetCopy.units.save }).click();
+    await expect(jorge.getByText(f.units.saved)).toBeVisible();
+  });
+
+  await test.step('a refused route keeps the unit types and the cities', async () => {
+    await jorge.goto('/transportista/rutas');
+    const form = jorge
+      .locator('form')
+      .filter({ has: jorge.getByRole('button', { name: fleetCopy.routes.save }) });
+    const destination = form.getByLabel(fleetCopy.routes.destinationLabel);
+    await waitForHydration(destination);
+    await destination.selectOption('mty');
+    await form.getByLabel(unitTypeLabels.dry_van).check();
+    await form.getByRole('button', { name: fleetCopy.routes.save }).click();
+    await expect(destination).toHaveAttribute('aria-invalid', 'true');
+    await expect(destination).toHaveValue('mty');
+    await expect(form.getByLabel(unitTypeLabels.dry_van)).toBeChecked();
   });
 
   await test.step('the new unit cannot travel nor take the trip without its documents (R4)', async () => {

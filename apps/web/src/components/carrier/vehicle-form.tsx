@@ -29,6 +29,7 @@ import { StickyFormActions } from '@/components/carrier/form-actions';
 import type { BusinessUnitOption } from '@/lib/carrier/business-units';
 import { saveCarrierVehicle } from '@/lib/carrier/fleet-actions';
 import type { FormState } from '@/lib/forms';
+import { submitWithoutReset } from '@/lib/submit-without-reset';
 
 const c = fleetCopy.units;
 const w = carrierWebCopy.fleet;
@@ -93,8 +94,6 @@ export function VehicleForm({
   const [doubleTrailer, setDoubleTrailer] = useState(values.doubleTrailer ?? '');
   const [axles, setAxles] = useState(values.axleConfiguration ?? '');
   const [length, setLength] = useState(values.bodyLength ?? '');
-  // Controlled: React resets uncontrolled inputs after every submit, so a
-  // failed save would silently put back the saved features.
   const [checked, setChecked] = useState<readonly string[]>(features);
   const choice = truckChoice(truck);
   const tractor = choice?.kind === 'tractor';
@@ -105,7 +104,9 @@ export function VehicleForm({
   const errors = state.fieldErrors ?? {};
 
   return (
-    <form action={action} className="space-y-5" noValidate>
+    // Without React's reset, which would untick the features changed since the
+    // page loaded: a refused save would lose them and the next one store that.
+    <form action={action} onSubmit={submitWithoutReset(action)} className="space-y-5" noValidate>
       {state.error && <Notice tone="error">{state.error}</Notice>}
       {state.message && <Notice tone="success">{state.message}</Notice>}
       {vehicleId && <input type="hidden" name="vehicleId" value={vehicleId} />}
@@ -293,8 +294,6 @@ export function VehicleForm({
                   type="checkbox"
                   name={name}
                   value="yes"
-                  // Uncontrolled: the reset after a submit goes back to this
-                  // default, which by then holds what was sent.
                   defaultChecked={values[name] === 'yes'}
                   className="size-4 accent-accent"
                 />

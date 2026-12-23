@@ -16,6 +16,7 @@ import { Notice } from '@/components/ui/notice';
 import { Select } from '@/components/ui/select';
 import { addCarrierRoute, archiveCarrierRoute } from '@/lib/carrier/fleet-actions';
 import type { FormState } from '@/lib/forms';
+import { submitWithoutReset } from '@/lib/submit-without-reset';
 
 const c = fleetCopy.routes;
 const w = carrierWebCopy.fleet.routes;
@@ -23,19 +24,28 @@ const w = carrierWebCopy.fleet.routes;
 /** Adds a usual route of the company between two preset cities (G10b; B18 on the app). */
 export function RouteForm() {
   const id = useId();
-  // Controlled: React resets uncontrolled inputs after every submit, so a
-  // failed save would clear the chosen unit types (none means all of them).
-  // They are cleared only after the route is added.
+  // Sent without React's reset: a refused save would clear the chosen unit
+  // types (none means all of them). The form starts over only after the route
+  // is added.
   const [unitTypes, setUnitTypes] = useState<readonly string[]>([]);
-  const [state, action, pending] = useActionState(async (prev: FormState, formData: FormData) => {
-    const next = await addCarrierRoute(prev, formData);
-    if (next.message) setUnitTypes([]);
-    return next;
-  }, {});
+  const [{ state, added }, action, pending] = useActionState(
+    async (prev: { state: FormState; added: number }, formData: FormData) => {
+      const next = await addCarrierRoute(prev.state, formData);
+      if (!next.message) return { state: next, added: prev.added };
+      setUnitTypes([]);
+      return { state: next, added: prev.added + 1 };
+    },
+    { state: {}, added: 0 },
+  );
   const errors = state.fieldErrors ?? {};
   const values = state.values ?? {};
   return (
-    <form action={action} className="space-y-5 border bg-cell p-5" noValidate>
+    <form
+      action={action}
+      onSubmit={submitWithoutReset(action)}
+      className="space-y-5 border bg-cell p-5"
+      noValidate
+    >
       <h2 className="text-headline text-text">{c.add}</h2>
       {state.error && <Notice tone="error">{state.error}</Notice>}
       {state.message && <Notice tone="success">{state.message}</Notice>}
@@ -48,6 +58,7 @@ export function RouteForm() {
             error={errors[field]}
           >
             <Select
+              key={added}
               id={`${id}-${field}`}
               name={field}
               defaultValue={values[field] ?? (field === 'originId' ? 'mty' : 'gdl')}

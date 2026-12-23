@@ -92,7 +92,7 @@ Qué puede hacer cada quien en cada pestaña. **P** = el principal (JP) siempre,
 
 | Función | Inicio | Cargas | Viajes | Directorio | Finanzas | Equipo | Notificaciones |
 |---|---|---|---|---|---|---|---|
-| Ver | P · E | P · E | P · E | P · E | P+ | P+ | P · E (solo los avisos de lo que puede ver) |
+| Ver | P · E | P · E | P · E | P · E | P · E | P+ | P · E (solo los avisos de lo que puede ver) |
 | Cotizar (poner o actualizar el precio al cliente) | — | P · E | — | — | — | — | — |
 | Modificar tarifa (la del transportista, con límite por empleado) | — | P · E | — | — | — | — | — |
 | Publicar a transportistas | — | P · E | — | — | — | — | — |
@@ -102,8 +102,10 @@ Qué puede hacer cada quien en cada pestaña. **P** = el principal (JP) siempre,
 | Verificar (aprobar, rechazar, solicitar corrección) | — | — | — | P · E | — | — | — |
 | Invitar clientes y transportistas | — | — | — | P · E | — | — | — |
 | Invitar empleados | — | — | — | — | — | P+ | — |
-| Finanzas (ver, gastos, presupuestos, reportes, Excel) | solo mosaicos de ingresos y margen: P+ | — | — | — | P+ | — | — |
-| Autorizar pagos | — | — | — | — | P+ | — | — |
+| Finanzas: ver panel, reportes y Excel | mosaicos de ingresos y margen: P · E | — | — | — | P · E | — | — |
+| Finanzas: gastos, costos fijos y presupuesto | — | — | — | — | P · E | — | — |
+| Registrar cobros y pagos | — | — | — | — | P · E | — | — |
+| Autorizar pagos rápidos | mosaico de pagos por autorizar: P · E | — | — | — | P · E | — | — |
 | Aprobar un margen por debajo del mínimo | P+ | P+ | — | — | — | — | — |
 | Supervisar chats del viaje (leer, intervenir en incidencias) | — | — | P · E | — | — | — | — |
 | Seguimiento de incidencias | P · E (conteo) | — | P · E | — | — | — | — |
@@ -113,7 +115,7 @@ Claves de permiso que guarda L1 (una fila por empleado y clave; cada una la comp
 
 | Clave | Pestaña | Qué permite |
 |---|---|---|
-| `home.view` | Inicio | Ver el tablero (sin los mosaicos de finanzas) |
+| `home.view` | Inicio | Ver el tablero (los mosaicos de finanzas piden además `finance.view`) |
 | `loads.view` | Cargas | Ver cargas, cotizaciones, ofertas y camiones disponibles |
 | `loads.quote` | Cargas | Cotizar y actualizar la cotización |
 | `loads.edit_rate` | Cargas | Modificar la tarifa del transportista, hasta `rate_change_limit_cents` |
@@ -127,9 +129,13 @@ Claves de permiso que guarda L1 (una fila por empleado y clave; cada una la comp
 | `directory.view` | Directorio | Ver empresas y fichas |
 | `directory.verify` | Directorio | Aprobar, rechazar o solicitar corrección |
 | `directory.invite` | Directorio | Invitar clientes y transportistas |
+| `finance.view` | Finanzas | Ver Finanzas y descargar el Excel (M1b) |
+| `finance.record` | Finanzas | Registrar cobros y pagos; necesita `finance.view` |
+| `finance.expenses` | Finanzas | Gastos, costos fijos y presupuesto; necesita `finance.view` |
+| `finance.authorize` | Finanzas | Aprobar o rechazar pagos rápidos; necesita `finance.view` |
 | `notifications.view` | Notificaciones | Ver sus avisos |
 
-No se delegan, solo existen para el principal: administrar equipo, invitar empleados, Finanzas, autorizar pagos y aprobar márgenes por debajo del mínimo. El principal y cada empleado necesitan `aal2` (L-D7). Desactivar a un empleado le quita todos los permisos al instante y cierra sus sesiones.
+No se delegan, solo existen para el principal: administrar equipo, invitar empleados y aprobar márgenes por debajo del mínimo. Finanzas y autorizar pagos tampoco se delegaban hasta el 2026-12-22 (M-D1). El principal y cada empleado necesitan `aal2` (L-D7). Desactivar a un empleado le quita todos los permisos al instante y cierra sus sesiones.
 
 ### 1.2 Matriz de confidencialidad
 
@@ -143,7 +149,7 @@ Qué ve cada quien. Es la regla de D39 e I6 llevada al equipo de Logística: el 
 | Ofertas y contraofertas de otros transportistas | No | No (solo las suyas) | Sí, con `loads.view` | Sí |
 | Margen de una carga o viaje (precio al cliente menos tarifa) | No | No | Como el empleado con `loads.view` ve las dos cifras, puede calcularlo: **no se oculta, solo no se muestra como dato**. El empleado no ve el campo ni los reportes de margen salvo que el principal lo habilite (propuesta: permiso aparte `margin.view`, apagado por defecto). Si JP no quiere que lo conozcan, hay que restringir una de las dos cifras al empleado (por ejemplo, solo la tarifa, sin precio al cliente), y eso se decide el 19-dic | Sí |
 | Margen mínimo y aprobaciones (L5) | No | No | No | Sí |
-| Ingresos, costos, UAFIR, gastos, flujo (Finanzas) | No | No | No | Sí |
+| Ingresos, costos, UAFIR, gastos, flujo y margen por viaje (Finanzas) | No | No | Solo con `finance.view` (M1b); quien lo tiene ve el margen aunque no tenga `margin.view` | Sí |
 | Datos de la empresa del cliente (ficha) | Los suyos | No | Sí, con `directory.view` | Sí |
 | Datos de la empresa del transportista, flota y documentos | No, salvo los documentos aprobados y compartibles del transportista, la unidad y el operador asignados a su viaje, en solo lectura (D21, `trip_shared_documents`): terminan al cerrar o cancelar el viaje o si el Gerente los revoca, y cada consulta queda en bitácora | Los suyos | Sí, con `directory.view`; los archivos de documentos, con `directory.verify` | Sí |
 | Camiones disponibles | No | Los suyos | Solo los marcados como disponibles y sin datos privados, con `loads.view` | Igual |

@@ -17,7 +17,7 @@ export const logisticsCopy = {
   permissions: {
     'home.view': {
       label: 'Ver el inicio',
-      description: 'Ve el tablero, sin los mosaicos de finanzas.',
+      description: 'Ve el tablero. Las cifras de Finanzas solo salen si también ve Finanzas.',
     },
     'loads.view': {
       label: 'Ver cargas',
@@ -75,6 +75,24 @@ export const logisticsCopy = {
       label: 'Invitar empresas',
       description: 'Invita a clientes y transportistas.',
     },
+    'finance.view': {
+      label: 'Ver Finanzas',
+      description:
+        'Ve ingresos, costos, márgenes, lo que se debe y lo que falta por cobrar, y descarga el Excel.',
+    },
+    'finance.record': {
+      label: 'Registrar cobros y pagos',
+      description: 'Registra lo que pagó un cliente y lo que se le envió a un transportista.',
+    },
+    'finance.expenses': {
+      label: 'Editar gastos y presupuesto',
+      description: 'Agrega, cambia y elimina gastos, costos fijos y presupuestos.',
+    },
+    'finance.authorize': {
+      label: 'Autorizar pagos rápidos',
+      description:
+        'Aprueba o rechaza que se le pague a un transportista antes de que pague el cliente.',
+    },
     'notifications.view': {
       label: 'Ver avisos',
       description: 'Ve sus avisos, solo de lo que puede ver.',
@@ -82,7 +100,10 @@ export const logisticsCopy = {
   } satisfies Record<LogisticsPermission, { label: string; description: string }>,
   /** What only the principal does: it has no switch. */
   principalOnly:
-    'Solo tú puedes administrar el equipo, invitar empleados, ver Finanzas, autorizar pagos y aprobar un margen por debajo del mínimo.',
+    'Solo tú puedes administrar el equipo, invitar empleados y aprobar un margen por debajo del mínimo.',
+  /** Shown while `finance.authorize` is ticked (M1b). */
+  authorizeWarning:
+    'Con "Autorizar pagos rápidos" esta persona compromete dinero de Fulmis sin preguntarte: el transportista cobra antes que el cliente pague y Fulmis asume el riesgo. También puede aprobar pagos que pasen el límite de exposición.',
   /** Spanish message for the stable errors of the team RPCs. */
   errors: {
     notAllowed: 'Solo el responsable de Logística puede administrar el equipo.',
@@ -152,21 +173,25 @@ export const logisticsCopy = {
         name: 'Nombre',
         contact: 'Contacto',
         status: 'Estado',
-        permissions: 'Permisos',
+        permissions: 'Ve',
         actions: 'Acciones',
       },
       unnamed: 'Sin nombre',
       active: 'Activo',
       inactive: 'Desactivado',
       noPermissions: 'Sin permisos',
-      permissionCount: (count: number) => (count === 1 ? '1 permiso' : `${count} permisos`),
+      /** The tabs an employee opens, by name. */
+      tabs: (names: readonly string[]) => names.join(', '),
       edit: 'Editar',
     },
     member: {
       back: 'Volver al equipo',
       permissionsTitle: 'Permisos',
       permissionsDescription:
-        'Marca lo que esta persona puede hacer. Los cambios valen en cuanto los guardas.',
+        'Enciende las pestañas que esta persona ve y marca lo que puede hacer en cada una. Los cambios valen en cuanto los guardas.',
+      /** The switch of one tab. */
+      tabSwitch: (tab: string) => `Ve la pestaña ${tab}`,
+      tabOff: 'No la ve ni puede entrar.',
       permissionsSubmit: 'Guardar permisos',
       permissionsPending: 'Guardando…',
       permissionsSaved: 'Permisos guardados.',

@@ -14,7 +14,7 @@ import { paths } from '../routing';
 import { createClient } from '../supabase/server';
 
 // Server actions of "Pagos por autorizar" (M1). Each one is an RPC of L10 that
-// checks in Postgres that the caller is the principal and every rule of the
+// checks in Postgres that the caller may authorize (M1b) and every rule of the
 // payment (validated CFDI, exposure limit); nothing here decides who may. They
 // read the form and word the answer in Spanish.
 
@@ -30,7 +30,7 @@ function refresh(): void {
 }
 
 /**
- * The principal approves a request (logistics_approve_quick_pay). When it goes
+ * Approves a request (logistics_approve_quick_pay). When it goes
  * over the exposure limit Postgres says so and the form comes back asking to
  * tick "Aprobar aunque pase el límite"; ticked, the same action resends it with
  * `p_confirm_over_limit = true`.
@@ -60,7 +60,7 @@ export async function approvePaymentAction(
   return { message: c.approve.done };
 }
 
-/** The principal rejects a request, with the reason the carrier sees (logistics_reject_quick_pay). */
+/** Rejects a request, with the reason the carrier sees (logistics_reject_quick_pay). */
 export async function rejectPaymentAction(
   _prev: FormState,
   formData: FormData,

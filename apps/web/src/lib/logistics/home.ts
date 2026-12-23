@@ -14,8 +14,8 @@ import type { Supabase } from '../viewer';
 import { fetchPaymentInbox } from './payments';
 
 // What Inicio reads (L12): two RPCs that answer each count only to who holds
-// its key (null for the rest), and, for the principal alone, the month's row of
-// Finanzas (L10). Never a table.
+// its key (null for the rest), and, for who sees Finanzas (M1b), its row of the month
+// (L10). Never a table.
 
 /** How many urgent loads the board lists; the rest are counted under them. */
 export const HOME_URGENT_LIMIT = 5;
@@ -71,8 +71,8 @@ export async function loadUrgentLoads(supabase: Supabase): Promise<UrgentLoad[]>
 }
 
 /**
- * Revenue and margin of the current month (America/Mexico_City) for the
- * principal. Null when the function does not answer (finance not there, or an
+ * Revenue and margin of the current month (America/Mexico_City), for who sees
+ * Finanzas. Null when the function does not answer (finance not there, or an
  * error): the board then draws no finance tile and says nothing about it.
  */
 export async function loadHomeFinance(supabase: Supabase): Promise<LogisticsHomeFinance | null> {
@@ -93,9 +93,8 @@ export async function loadHomeFinance(supabase: Supabase): Promise<LogisticsHome
 }
 
 /**
- * How many quick pay requests wait for the principal's decision (M1): the count
- * of the inbox, read on the server for him alone (the function answers nobody
- * else). Null when it cannot be read: the board then draws no tile and says
+ * How many quick pay requests wait for a decision (M1): the count of the inbox,
+ * read on the server only for who decides them (M1b). Null when it cannot be read: the board then draws no tile and says
  * nothing about it.
  */
 export async function loadPendingPayments(supabase: Supabase): Promise<number | null> {

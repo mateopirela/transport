@@ -35,6 +35,16 @@ describe('financeHref', () => {
     expect(financeHref({ view: 'payments' })).toBe('/logistica/finanzas?vista=pagos');
   });
 
+  it('carries the search and the pages of Cobros y pagos, without the first ones (M1b)', () => {
+    expect(financeHref({ view: 'movements', page: 1, recordedPage: 1 })).toBe(
+      '/logistica/finanzas?vista=cobros',
+    );
+    expect(
+      financeHref({ view: 'movements', search: 'Aceros', page: 2, recordedPage: 3, saved: true }),
+    ).toBe('/logistica/finanzas?vista=cobros&buscar=Aceros&pagina=2&hoja=3&registrado=1');
+    expect(financeViewFromParam('cobros')).toBe('movements');
+  });
+
   it('leaves out what is empty', () => {
     expect(financeHref({ year: '', client: undefined })).toBe('/logistica/finanzas');
   });

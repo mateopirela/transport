@@ -367,9 +367,11 @@ select set_eq(
     -- admin reads the exposure and approves or rejects, audited (59_quick_pay).
     'carrier_quick_pay_fee_bps', 'request_quick_pay', 'admin_quick_pay_exposure', 'admin_approve_quick_pay',
     'admin_reject_quick_pay',
-    -- Finanzas de Logística (L10, 101_logistics_finance): the principal (is_logistics())
-    -- and the admin record expenses, fixed costs and budgets and read accrual,
-    -- cash, receivables and margins; only the principal authorizes payments.
+    -- Finanzas de Logística (L10, 101_logistics_finance; M1b, 138_logistics_finance_access): the
+    -- principal, an employee with the key of each action (finance.view, .record, .expenses,
+    -- .authorize) and the admin, who does not come through the doors of Logística.
+    'logistics_record_freight_payment', 'logistics_finance_recordable', 'logistics_finance_payments',
+    'logistics_finance_trip_options', 'logistics_finance_outcomes',
     'logistics_add_expense', 'logistics_update_expense', 'logistics_delete_expense', 'logistics_add_fixed_cost',
     'logistics_update_fixed_cost', 'logistics_set_budget', 'logistics_delete_budget', 'logistics_finance_accrual',
     'logistics_finance_cashflow', 'logistics_finance_open_items', 'logistics_finance_trip_margins',

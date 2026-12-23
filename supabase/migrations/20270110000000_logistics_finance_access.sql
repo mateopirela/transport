@@ -23,7 +23,7 @@
 -- Revert: delete the finance.* rows of logistics_permissions (nobody but the
 -- principal and the admin passes the gate then).
 
-create function pg_temp.patch_function(p_function regprocedure, p_from text, p_to text, p_times integer)
+create or replace function pg_temp.patch_function(p_function regprocedure, p_from text, p_to text, p_times integer)
 returns void
 language plpgsql
 as $$

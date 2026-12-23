@@ -87,7 +87,7 @@ test('the principal opens Finanzas to an employee, who records a collection and 
     await desk.goto(MOVEMENTS);
     const row = desk.getByTestId(/^movement-client_to_fulmis-/u).first();
     await row.getByText(c.openForm.client_to_fulmis, { exact: true }).click();
-    await row.getByLabel(form.paymentAmount).fill('0');
+    await row.getByLabel(form.paymentAmount).fill('mil');
     await row.getByLabel(form.speiReference).fill(reference);
     // Without an amount there is nothing to confirm: the server says it.
     await row.getByRole('button', { name: form.save }).click();
@@ -159,7 +159,10 @@ test('the principal opens Finanzas to an employee, who records a collection and 
     for (const refused of [
       await employee.client.rpc('logistics_finance_recordable'),
       await employee.client.rpc('logistics_finance_payments'),
-      await employee.client.rpc('logistics_finance_accrual'),
+      await employee.client.rpc('logistics_finance_accrual', {
+        p_from: '2026-12-01',
+        p_to: '2026-12-01',
+      }),
     ]) {
       expect(refused.error?.code).toBe('42501');
     }

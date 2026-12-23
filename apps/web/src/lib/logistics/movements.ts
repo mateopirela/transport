@@ -26,6 +26,20 @@ export interface Page<T> {
   total: number;
 }
 
+/**
+ * The page asked for, or the first one when it came back empty: the total comes
+ * with the rows, so a page that no longer exists (others recorded what was on
+ * it) would read as "nothing is owed".
+ */
+export async function pageOrFirst<T>(
+  page: number,
+  fetchPage: (page: number) => Promise<Page<T>>,
+): Promise<Page<T> & { page: number }> {
+  const asked = await fetchPage(page);
+  if (asked.rows.length > 0 || page === 1) return { ...asked, page };
+  return { ...(await fetchPage(1)), page: 1 };
+}
+
 const offset = (page: number): number => (page - 1) * MOVEMENTS_PAGE_SIZE;
 
 /** What clients owe and what can be paid to carriers today. */

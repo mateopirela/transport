@@ -18,7 +18,7 @@ import { Pill } from '@/components/ui/pill';
 import { Search } from '@/components/ui/search';
 import { Table, TableCell, TableRow } from '@/components/ui/table';
 import { financeHref, financeViewParam } from '@/lib/logistics/finance-url';
-import { fetchRecordable, fetchRecordedPayments } from '@/lib/logistics/movements';
+import { fetchRecordable, fetchRecordedPayments, pageOrFirst } from '@/lib/logistics/movements';
 import { recordMovementAction } from '@/lib/logistics/movements-actions';
 import { paths } from '@/lib/routing';
 import type { Supabase } from '@/lib/viewer';
@@ -85,10 +85,15 @@ export async function MovementsView({
   saved: boolean;
 }) {
   const [pending, recorded] = await Promise.all([
-    canRecord ? fetchRecordable(supabase, search, page) : Promise.resolve(null),
-    fetchRecordedPayments(supabase, recordedPage),
+    canRecord ? pageOrFirst(page, (n) => fetchRecordable(supabase, search, n)) : null,
+    pageOrFirst(recordedPage, (n) => fetchRecordedPayments(supabase, n)),
   ]);
-  const link = { view: 'movements' as const, search, page, recordedPage };
+  const link = {
+    view: 'movements' as const,
+    search,
+    page: pending?.page ?? 1,
+    recordedPage: recorded.page,
+  };
   return (
     <div className="space-y-6">
       {saved && <Notice tone="success">{c.saved}</Notice>}
@@ -182,7 +187,7 @@ export async function MovementsView({
             </ul>
           )}
           <Pages
-            page={page}
+            page={pending.page}
             total={pending.total}
             href={(next) => financeHref({ ...link, page: next })}
           />
@@ -235,7 +240,7 @@ export async function MovementsView({
           </Table>
         )}
         <Pages
-          page={recordedPage}
+          page={recorded.page}
           total={recorded.total}
           href={(next) => financeHref({ ...link, recordedPage: next })}
         />

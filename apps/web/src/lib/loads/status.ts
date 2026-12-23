@@ -9,17 +9,17 @@ import {
   type TripStatus,
 } from '@transport/shared';
 
-/** Statuses in which update_load accepts changes (until the load is contracted). */
+/** Statuses in which update_load and correct_load accept changes (until the load is contracted). */
 const EDITABLE: readonly LoadStatus[] = ['draft', 'published', 'negotiating'];
 
 /**
  * What the shipper can do with a load in `status`; the RPCs enforce the same
- * rules. A load already sent to Logística (I6) is neither edited nor sent again:
- * Logística prices it and the client approves its price.
+ * rules. A load already sent to Logística (I6) is not sent again; its client
+ * corrects it (N10), and Logística quotes it again when the work changes.
  */
 export function shipperLoadActions(status: LoadStatus, brokered = false) {
   return {
-    edit: !brokered && EDITABLE.includes(status),
+    edit: EDITABLE.includes(status),
     send: !brokered && status === 'draft',
     cancel: canTransition('load', status, 'cancelled', 'shipper'),
   };

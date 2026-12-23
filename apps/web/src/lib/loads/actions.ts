@@ -7,7 +7,7 @@ import { redirect } from 'next/navigation';
 import { formEntries, refillValues, type FormState } from '../forms';
 import { loadPath, paths } from '../routing';
 import { createClient } from '../supabase/server';
-import { loadErrorMessage } from './errors';
+import { loadErrorMessage, needsNewQuote } from './errors';
 import { newLoadIntent, parseBrokeredLoadForm, parseLoadForm } from './form';
 
 const notConfigured: FormState = { error: authErrors.notConfigured };
@@ -18,18 +18,31 @@ function loadIdOf(formData: FormData): string | null {
   return parsed.success ? parsed.data : null;
 }
 
+/** The version of a load the screen showed (N10), from a hidden input. */
+function revisionOf(formData: FormData): number | null {
+  const revision = Number(formData.get('revision'));
+  return Number.isSafeInteger(revision) && revision > 0 ? revision : null;
+}
+
+/** What saving a load answers; `newQuote`: nothing was saved until the client accepts a new price. */
+export interface LoadFormState extends FormState {
+  newQuote?: true;
+}
+
 /**
  * Sends a new load to Logística (N-D4), keeps it as a draft or updates one:
  * the client never publishes a load itself. The RPCs are the authority: they
  * check the shipper, the company status, the load status and the payload
  * again; this only validates for clear field errors.
  */
-export async function saveLoad(_prev: FormState, formData: FormData): Promise<FormState> {
+export async function saveLoad(_prev: LoadFormState, formData: FormData): Promise<LoadFormState> {
   const entries = formEntries(formData);
   const requirements = formData.getAll('specialRequirements').filter((v) => typeof v === 'string');
   const intent = formData.has('loadId') ? null : newLoadIntent(entries.intent);
   // A new load the client sends to the platform (I6): its own RPC.
   if (intent === 'send') return requestBrokeredLoad(entries, requirements);
+  // A load Logística already has (N10): the form carries its version.
+  if (formData.has('revision')) return correctLoad(formData, entries, requirements);
   const parsed = parseLoadForm(entries, requirements);
   if (!parsed.success) return { ...parsed.state, error: loadsCopy.form.fixErrors };
   const supabase = await createClient();
@@ -51,6 +64,40 @@ export async function saveLoad(_prev: FormState, formData: FormData): Promise<Fo
     loadId = data;
   }
 
+  revalidatePath(paths.shipper, 'layout');
+  redirect(loadPath(loadId));
+}
+
+/**
+ * Corrects a load already sent to Logística (N10). When the change makes the
+ * price fall, correct_load saves nothing until the client accepts it: the form
+ * asks and sends the same again with `acceptNewQuote`.
+ */
+async function correctLoad(
+  formData: FormData,
+  entries: Record<string, string>,
+  requirements: string[],
+): Promise<LoadFormState> {
+  const loadId = loadIdOf(formData);
+  const revision = revisionOf(formData);
+  if (!loadId || revision === null) return { error: loadsCopy.errors.notFound };
+  const parsed = parseBrokeredLoadForm(entries, requirements);
+  if (!parsed.success) return { ...parsed.state, error: loadsCopy.form.fixErrors };
+  const supabase = await createClient();
+  if (!supabase) return notConfigured;
+  const { error } = await supabase.rpc('correct_load', {
+    p_load_id: loadId,
+    p_load: parsed.data as unknown as Json,
+    p_revision: revision,
+    p_target_price_cents: parsed.targetPriceCents ?? undefined,
+    p_accept_new_quote: formData.get('acceptNewQuote') === '1',
+  });
+  if (error) {
+    const values = { ...refillValues(entries), specialRequirements: requirements.join(',') };
+    return needsNewQuote(error)
+      ? { newQuote: true, values }
+      : { error: loadErrorMessage(error), values };
+  }
   revalidatePath(paths.shipper, 'layout');
   redirect(loadPath(loadId));
 }
@@ -116,7 +163,8 @@ export async function approveBrokeredQuote(
 ): Promise<FormState> {
   const loadId = loadIdOf(formData);
   const price = Number(formData.get('priceCents'));
-  if (!loadId || !Number.isSafeInteger(price) || price <= 0) {
+  const revision = revisionOf(formData);
+  if (!loadId || revision === null || !Number.isSafeInteger(price) || price <= 0) {
     return { error: loadsCopy.errors.notFound };
   }
   const supabase = await createClient();
@@ -124,6 +172,7 @@ export async function approveBrokeredQuote(
   const { error } = await supabase.rpc('approve_brokered_quote', {
     p_load_id: loadId,
     p_client_price_cents: price,
+    p_revision: revision,
   });
   revalidatePath(paths.shipper, 'layout');
   if (error) return { error: loadErrorMessage(error) };
@@ -140,7 +189,8 @@ export async function rejectBrokeredQuote(
 ): Promise<FormState> {
   const loadId = loadIdOf(formData);
   const price = Number(formData.get('priceCents'));
-  if (!loadId || !Number.isSafeInteger(price) || price <= 0) {
+  const revision = revisionOf(formData);
+  if (!loadId || revision === null || !Number.isSafeInteger(price) || price <= 0) {
     return { error: loadsCopy.errors.notFound };
   }
   const reason = formData.get('reason');
@@ -152,6 +202,7 @@ export async function rejectBrokeredQuote(
     p_load_id: loadId,
     p_client_price_cents: price,
     p_reason: text || undefined,
+    p_revision: revision,
   });
   revalidatePath(paths.shipper, 'layout');
   if (error) return { error: loadErrorMessage(error) };

@@ -124,7 +124,7 @@ export async function getAdminLoad(supabase: Supabase, loadId: string) {
   const { data: load, error } = await supabase
     .from('loads')
     .select(
-      `id, status, ${ROUTE}, pickup_window_start, proposed_price_cents, agreed_price_cents,
+      `id, status, ${ROUTE}, pickup_window_start, published_at, proposed_price_cents, agreed_price_cents,
        shipper:companies!loads_shipper_company_id_fkey(legal_name),
        carrier:companies!loads_carrier_company_id_fkey(legal_name)`,
     )

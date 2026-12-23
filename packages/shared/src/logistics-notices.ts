@@ -15,6 +15,8 @@ export const LOGISTICS_NOTICE_PERMISSION = {
   brokered_load_requested: 'loads.view',
   brokered_quote_approved: 'loads.view',
   brokered_quote_rejected: 'loads.view',
+  // N10: the client changed a load it had sent.
+  brokered_load_changed: 'loads.view',
   offer_received: 'loads.view',
   counter_offer_received: 'loads.view',
   offer_accepted: 'loads.view',

@@ -6,14 +6,17 @@
 --   * a carrier accepts while the admin changes the rate: the change waits
 --     and is refused, the load is contracted;
 --   * the client approves while the admin quotes a new price: the approval
---     waits and is refused, the client must see the new price first.
+--     waits and is refused, the client must see the new price first;
+--   * N10: the client corrects a load while a carrier accepts, and the other
+--     way around: whoever is second is refused, so no trip is ever of a load
+--     that changed; and a quote written for the load before is refused.
 -- Committed fixtures through the setup connection, deleted at the end (same
 -- approach as 54_freight_ledger_concurrency).
 begin;
 create extension if not exists pgtap with schema extensions;
 create extension if not exists dblink with schema extensions;
 
-select plan(13);
+select plan(23);
 
 create schema tests;
 
@@ -191,7 +194,7 @@ declare
   v_load uuid;
   v_offer uuid;
 begin
-  for i in 1..3 loop
+  for i in 1..5 loop
     v_load := tests.as_user('a5700000-0000-4000-8000-000000000001', $sql$
       select public.request_brokered_load(jsonb_build_object(
         'origin', jsonb_build_object('address', 'Av. Constitución 100', 'city', 'Monterrey', 'state', 'Nuevo León',
@@ -207,7 +210,7 @@ begin
     insert into tests.vals values ('bl' || i, v_load);
     perform tests.as_user('a5700000-0000-4000-8000-000000000003',
       tests.sql('admin_quote_brokered_load', v_load::text, '1200000', '1080000'));
-    if i < 3 then
+    if i <> 3 then
       perform tests.as_user('a5700000-0000-4000-8000-000000000001',
         tests.sql('approve_brokered_quote', v_load::text, '1200000'));
       v_offer := tests.as_user('a5700000-0000-4000-8000-000000000002',
@@ -296,6 +299,73 @@ select is(
                           where l.id = %L $sql$, tests.val('bl3'))),
   'draft,quoted,1300000', 'the load waits for the client with the new price'
 );
+
+-- ---------------------------------------------------------------------------
+-- N10 · The same form with another weight, over the corrected load
+-- ---------------------------------------------------------------------------
+create function tests.correction(p_name text, p_revision integer)
+returns text
+language sql
+as $$
+  select format('select public.correct_load(%L, %L, %s, null, true)', l.id, jsonb_build_object(
+      'origin', jsonb_build_object('address', l.origin_address, 'city', l.origin_city, 'state', l.origin_state,
+                                   'lat', l.origin_lat, 'lng', l.origin_lng),
+      'destination', jsonb_build_object('address', l.destination_address, 'city', l.destination_city,
+                                        'state', l.destination_state, 'lat', l.destination_lat, 'lng', l.destination_lng),
+      'pickupWindow', jsonb_build_object('start', l.pickup_window_start, 'end', l.pickup_window_end),
+      'deliveryWindow', jsonb_build_object('start', l.delivery_window_start, 'end', l.delivery_window_end),
+      'cargoType', l.cargo_type, 'description', l.description, 'weightKg', 9500, 'unitType', l.unit_type,
+      'specialRequirements', jsonb_build_array()), p_revision)
+  from (select r.* from extensions.dblink('setup', format('select to_jsonb(l)::text from public.loads l where id = %L', tests.val(p_name)))
+          as t(j text), jsonb_populate_record(null::public.loads, t.j::jsonb) r) l;
+$$;
+
+-- 4. The client corrects while the carrier accepts
+select tests.begin_as('s1', 'a5700000-0000-4000-8000-000000000001');
+select lives_ok(format($$ select * from extensions.dblink('s1', %L) as t(r text) $$, tests.correction('bl4', 1)),
+  'the client changes the weight of bl4 (not committed yet)');
+select tests.begin_as('s2', 'a5700000-0000-4000-8000-000000000002');
+select extensions.dblink_send_query('s2', tests.sql('accept_offer', tests.val('counter4')::text));
+select ok(tests.wait_until_blocked('s2'), 'the carrier''s acceptance waits for the load');
+select extensions.dblink_exec('s1', 'commit');
+select throws_ok($$ select * from extensions.dblink_get_result('s2') as t(r text) $$, '55000', null,
+  'then it is refused: that offer was for another load');
+select * from extensions.dblink_get_result('s2', false) as t(r text);
+select extensions.dblink_exec('s2', 'rollback');
+select is(
+  tests.peek(format($sql$ select concat_ws(',', l.status, p.status, coalesce(p.client_price_cents::text, '-'),
+                            (select count(*) from public.trips t where t.load_id = l.id))
+                          from public.loads l join public.load_client_prices p on p.load_id = l.id where l.id = %L $sql$, tests.val('bl4'))),
+  'draft,requested,-,0', 'the load waits for a quote and has no trip');
+
+-- 5. The carrier accepts while the client corrects
+select tests.begin_as('s1', 'a5700000-0000-4000-8000-000000000002');
+select lives_ok(format($$ select * from extensions.dblink('s1', %L) as t(r text) $$,
+         tests.sql('accept_offer', tests.val('counter5')::text)), 'the carrier accepts bl5 (not committed yet)');
+select tests.begin_as('s2', 'a5700000-0000-4000-8000-000000000001');
+select extensions.dblink_send_query('s2', tests.correction('bl5', 1));
+select ok(tests.wait_until_blocked('s2'), 'the correction waits for the load');
+select extensions.dblink_exec('s1', 'commit');
+select throws_ok($$ select * from extensions.dblink_get_result('s2') as t(r text) $$, '55000', null,
+  'then it is refused: the load is contracted');
+select * from extensions.dblink_get_result('s2', false) as t(r text);
+select extensions.dblink_exec('s2', 'rollback');
+select is(
+  tests.peek(format($sql$ select concat_ws(',', status, weight_kg) from public.loads where id = %L $sql$, tests.val('bl5'))),
+  'contracted,8000.00', 'with the weight the carrier accepted');
+
+-- 6. The client corrects while the admin quotes (bl3 waits for the client)
+select tests.begin_as('s1', 'a5700000-0000-4000-8000-000000000001');
+select * from extensions.dblink('s1', tests.correction('bl3', 1)) as t(r text);
+select tests.begin_as('s2', 'a5700000-0000-4000-8000-000000000003');
+select extensions.dblink_send_query('s2',
+  tests.sql('admin_quote_brokered_load', tests.val('bl3')::text, '1400000', '1200000', '1'));
+select ok(tests.wait_until_blocked('s2'), 'the quote waits for the load');
+select extensions.dblink_exec('s1', 'commit');
+select throws_ok($$ select * from extensions.dblink_get_result('s2') as t(r text) $$, '55000', 'the load changed since it was read',
+  'then it is refused: it was for the load before');
+select * from extensions.dblink_get_result('s2', false) as t(r text);
+select extensions.dblink_exec('s2', 'rollback');
 
 select tests.cleanup();
 -- Nothing of this file is left behind: the demo seed's checks (seed-tests)

@@ -30,9 +30,12 @@ function describedBy(id: string, error?: string) {
  */
 export function ContractForm({
   loadId,
+  publishedAt,
   carriers,
 }: {
   loadId: string;
+  /** Which publication of the load is on screen: one corrected since is another load (N10). */
+  publishedAt: string | null;
   carriers: { id: string; legal_name: string }[];
 }) {
   const c = adminOpsCopy.contract;
@@ -45,6 +48,7 @@ export function ContractForm({
       {state.error && <Notice tone="error">{state.error}</Notice>}
       {state.message && <Notice tone="success">{state.message}</Notice>}
       <input type="hidden" name="loadId" value={loadId} />
+      <input type="hidden" name="publishedAt" value={publishedAt ?? ''} />
       <Field label={c.carrier} htmlFor="contract-carrier" error={errors.carrierCompanyId}>
         <Select
           id="contract-carrier"

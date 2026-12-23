@@ -23,6 +23,7 @@ export function adminOpsErrorMessage(error: PostgrestLikeError): string {
         message.startsWith('load is no longer open')
       )
         return e.loadClosed;
+      if (message.startsWith('the load changed since')) return e.loadChanged;
       if (message.startsWith('pickup window already ended')) return e.pickupEnded;
       if (message.startsWith('offer is no longer pending')) return e.notPending;
       if (message.startsWith('incident is already resolved')) return e.incidentResolved;

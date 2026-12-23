@@ -1844,6 +1844,67 @@ export interface Database {
         };
         Relationships: [];
       };
+      load_changes: {
+        Row: {
+          carrier_price_before_cents: number | null;
+          changed_at: string;
+          changed_by: string | null;
+          changes: NonNullable<Json>;
+          client_price_before_cents: number | null;
+          id: string;
+          load_id: string;
+          load_status_before: Database['public']['Enums']['load_status'];
+          offers_closed: number;
+          price_withdrawn: boolean;
+          quote_status_before: Database['public']['Enums']['brokered_quote_status'] | null;
+          revision: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          carrier_price_before_cents?: number | null;
+          changed_at?: string;
+          changed_by?: string | null;
+          changes: NonNullable<Json>;
+          client_price_before_cents?: number | null;
+          id?: string;
+          load_id: string;
+          load_status_before: Database['public']['Enums']['load_status'];
+          offers_closed?: number;
+          price_withdrawn?: boolean;
+          quote_status_before?: Database['public']['Enums']['brokered_quote_status'] | null;
+          revision: number;
+        };
+        Update: {
+          carrier_price_before_cents?: number | null;
+          changed_at?: string;
+          changed_by?: string | null;
+          changes?: NonNullable<Json>;
+          client_price_before_cents?: number | null;
+          id?: string;
+          load_id?: string;
+          load_status_before?: Database['public']['Enums']['load_status'];
+          offers_closed?: number;
+          price_withdrawn?: boolean;
+          quote_status_before?: Database['public']['Enums']['brokered_quote_status'] | null;
+          revision?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'load_changes_load_id_fkey';
+            columns: ['load_id'];
+            isOneToOne: false;
+            referencedRelation: 'kpi_load_times';
+            referencedColumns: ['load_id'];
+          },
+          {
+            foreignKeyName: 'load_changes_load_id_fkey';
+            columns: ['load_id'];
+            isOneToOne: false;
+            referencedRelation: 'loads';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       load_client_prices: {
         Row: {
           approved_at: string | null;
@@ -1857,6 +1918,8 @@ export interface Database {
           quoted_by: string | null;
           rejected_at: string | null;
           rejection_reason: string | null;
+          reopened_at: string | null;
+          revision: number;
           shipper_company_id: string;
           status: Database['public']['Enums']['brokered_quote_status'];
           target_price_cents: number | null;
@@ -1875,6 +1938,8 @@ export interface Database {
           quoted_by?: string | null;
           rejected_at?: string | null;
           rejection_reason?: string | null;
+          reopened_at?: string | null;
+          revision?: number;
           shipper_company_id: string;
           status?: Database['public']['Enums']['brokered_quote_status'];
           target_price_cents?: number | null;
@@ -1892,6 +1957,8 @@ export interface Database {
           quoted_by?: string | null;
           rejected_at?: string | null;
           rejection_reason?: string | null;
+          reopened_at?: string | null;
+          revision?: number;
           shipper_company_id?: string;
           status?: Database['public']['Enums']['brokered_quote_status'];
           target_price_cents?: number | null;
@@ -2064,9 +2131,10 @@ export interface Database {
           updated_at: string;
           volume_m3: number | null;
           weight_kg: number;
+          log_load_correction: undefined | null;
           share_link_public_load: Json | null;
         };
-        ComputedFields: 'share_link_public_load';
+        ComputedFields: 'log_load_correction' | 'share_link_public_load';
         Insert: {
           accepted_offer_id?: string | null;
           agreed_price_cents?: number | null;
@@ -2531,6 +2599,7 @@ export interface Database {
           created_at: string;
           created_by: string | null;
           id: string;
+          load_changed_at: string | null;
           load_id: string;
           shipper_company_id: string;
           updated_at: string;
@@ -2542,6 +2611,7 @@ export interface Database {
           created_at?: string;
           created_by?: string | null;
           id?: string;
+          load_changed_at?: string | null;
           load_id: string;
           shipper_company_id: string;
           updated_at?: string;
@@ -2552,6 +2622,7 @@ export interface Database {
           created_at?: string;
           created_by?: string | null;
           id?: string;
+          load_changed_at?: string | null;
           load_id?: string;
           shipper_company_id?: string;
           updated_at?: string;
@@ -5609,7 +5680,9 @@ export interface Database {
           pickup_window_end: string;
           pickup_window_start: string;
           quote_status: Database['public']['Enums']['brokered_quote_status'];
+          reopened_at: string;
           requested_at: string;
+          revision: number;
           shipper_company_id: string;
           shipper_name: string;
           target_price_cents: number;
@@ -5634,6 +5707,7 @@ export interface Database {
           p_carrier_company_id: string;
           p_conditions?: string;
           p_load_id: string;
+          p_published_at?: string;
           p_vehicle_id?: string;
         };
         Returns: string;
@@ -5703,7 +5777,12 @@ export interface Database {
         }[];
       };
       admin_quote_brokered_load: {
-        Args: { p_carrier_price_cents: number; p_client_price_cents: number; p_load_id: string };
+        Args: {
+          p_carrier_price_cents: number;
+          p_client_price_cents: number;
+          p_load_id: string;
+          p_revision?: number;
+        };
         Returns: undefined;
       };
       admin_record_freight_payment: {
@@ -5973,7 +6052,7 @@ export interface Database {
         Returns: string;
       };
       approve_brokered_quote: {
-        Args: { p_client_price_cents: number; p_load_id: string };
+        Args: { p_client_price_cents: number; p_load_id: string; p_revision?: number };
         Returns: undefined;
       };
       archive_business_unit: { Args: { p_id: string }; Returns: undefined };
@@ -6316,7 +6395,9 @@ export interface Database {
           proposed_price_cents: number;
           published_at: string;
           quoted_at: string;
+          reopened_at: string;
           requirements_text: string;
+          revision: number;
           shipper_company_id: string;
           special_requirements: Database['public']['Enums']['special_requirement'][];
           status: Database['public']['Enums']['load_status'];
@@ -6383,6 +6464,7 @@ export interface Database {
         }[];
       };
       client_user_holds: { Args: { p_perms: string[]; p_user_id: string }; Returns: boolean };
+      close_offers_of_changed_load: { Args: { p_load_id: string; p_route: Json }; Returns: number };
       company_billing_state: {
         Args: { p_company_id?: string };
         Returns: {
@@ -6454,6 +6536,16 @@ export interface Database {
           p_owner_type: Database['public']['Enums']['document_owner_type'];
         };
         Returns: boolean;
+      };
+      correct_load: {
+        Args: {
+          p_accept_new_quote?: boolean;
+          p_load: Json;
+          p_load_id: string;
+          p_revision: number;
+          p_target_price_cents?: number;
+        };
+        Returns: string;
       };
       counter_offer: {
         Args: {
@@ -6781,7 +6873,97 @@ export interface Database {
         Args: { p_email: string; p_nonce: string };
         Returns: undefined;
       };
+      keep_unchanged_load_values: {
+        Args: {
+          p_new: Omit<
+            Database['public']['Tables']['loads']['Row'],
+            Database['public']['Tables']['loads']['ComputedFields']
+          >;
+          p_old: Omit<
+            Database['public']['Tables']['loads']['Row'],
+            Database['public']['Tables']['loads']['ComputedFields']
+          >;
+        };
+        Returns: {
+          accepted_offer_id: string | null;
+          agreed_price_cents: number | null;
+          archived_at: string | null;
+          axle_configuration: string | null;
+          body_length_ft: number | null;
+          body_type: Database['public']['Enums']['unit_type'] | null;
+          brokered: boolean;
+          cancellation_reason: string | null;
+          cancelled_at: string | null;
+          cargo_type: Database['public']['Enums']['cargo_type'];
+          carrier_company_id: string | null;
+          contracted_at: string | null;
+          created_at: string;
+          created_by: string | null;
+          delivery_window_end: string;
+          delivery_window_start: string;
+          description: string;
+          destination_address: string;
+          destination_city: string;
+          destination_lat: number;
+          destination_lng: number;
+          destination_location: unknown;
+          destination_place_id: string | null;
+          destination_state: string;
+          double_trailer: boolean | null;
+          id: string;
+          loading_minutes: number | null;
+          notes: string | null;
+          origin_address: string;
+          origin_city: string;
+          origin_lat: number;
+          origin_lng: number;
+          origin_location: unknown;
+          origin_place_id: string | null;
+          origin_state: string;
+          pickup_window_end: string;
+          pickup_window_start: string;
+          proposed_price_cents: number;
+          published_at: string | null;
+          shipper_company_id: string;
+          special_requirements: Database['public']['Enums']['special_requirement'][];
+          status: Database['public']['Enums']['load_status'];
+          truck_type: Database['public']['Enums']['truck_type'] | null;
+          unit_type: Database['public']['Enums']['unit_type'];
+          unloading_minutes: number | null;
+          updated_at: string;
+          volume_m3: number | null;
+          weight_kg: number;
+        };
+        SetofOptions: {
+          from: '*';
+          to: 'loads';
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
       load_brokered: { Args: { p_load_id: string }; Returns: boolean };
+      load_change_list: {
+        Args: {
+          p_new: Omit<
+            Database['public']['Tables']['loads']['Row'],
+            Database['public']['Tables']['loads']['ComputedFields']
+          >;
+          p_new_details: Omit<
+            Database['public']['Tables']['load_private_details']['Row'],
+            Database['public']['Tables']['load_private_details']['ComputedFields']
+          >;
+          p_old: Omit<
+            Database['public']['Tables']['loads']['Row'],
+            Database['public']['Tables']['loads']['ComputedFields']
+          >;
+          p_old_details: Omit<
+            Database['public']['Tables']['load_private_details']['Row'],
+            Database['public']['Tables']['load_private_details']['ComputedFields']
+          >;
+        };
+        Returns: Json;
+      };
+      load_changes_need_review: { Args: { p_changes: Json }; Returns: boolean };
       load_is_brokered: { Args: { p_load_id: string }; Returns: boolean };
       load_negotiation_carriers: {
         Args: { p_load_id: string };
@@ -6957,6 +7139,15 @@ export interface Database {
           isOneToOne: true;
           isSetofReturn: false;
         };
+      };
+      log_load_correction: {
+        Args: {
+          p_load: Omit<
+            Database['public']['Tables']['loads']['Row'],
+            Database['public']['Tables']['loads']['ComputedFields']
+          >;
+        };
+        Returns: undefined;
       };
       logistics_accept_offer: {
         Args: { p_offer_id: string };
@@ -7344,6 +7535,20 @@ export interface Database {
           trip_status: Database['public']['Enums']['trip_status'];
         }[];
       };
+      logistics_load_changes: {
+        Args: { p_load_id: string };
+        Returns: {
+          carrier_price_before_cents: number;
+          changed_at: string;
+          changed_by_name: string;
+          changes: Json;
+          client_price_before_cents: number;
+          id: string;
+          offers_closed: number;
+          price_withdrawn: boolean;
+          quote_status_before: Database['public']['Enums']['brokered_quote_status'];
+        }[];
+      };
       logistics_load_facts: {
         Args: { p_load_id: string };
         Returns: {
@@ -7452,8 +7657,10 @@ export interface Database {
           quote_status: Database['public']['Enums']['brokered_quote_status'];
           rejected_at: string;
           rejection_reason: string;
+          reopened_at: string;
           requested_at: string;
           responsible_id: string;
+          revision: number;
           shipper_company_id: string;
           shipper_name: string;
           target_price_cents: number;
@@ -7731,6 +7938,7 @@ export interface Database {
           p_business_unit_id?: string;
           p_conditions?: string;
           p_load_id: string;
+          p_published_at?: string;
           p_vehicle_id?: string;
         };
         Returns: string;
@@ -8065,7 +8273,12 @@ export interface Database {
       };
       registration_business_unit_names: { Args: { p_units: Json }; Returns: string[] };
       reject_brokered_quote: {
-        Args: { p_client_price_cents: number; p_load_id: string; p_reason?: string };
+        Args: {
+          p_client_price_cents: number;
+          p_load_id: string;
+          p_reason?: string;
+          p_revision?: number;
+        };
         Returns: undefined;
       };
       reject_offer: { Args: { p_offer_id: string; p_reason?: string }; Returns: undefined };
@@ -8861,7 +9074,9 @@ export interface Database {
         | 'verification_pending'
         | 'correction_requested'
         | 'coverage_confirmation_pending'
-        | 'client_admin_transferred';
+        | 'client_admin_transferred'
+        | 'brokered_load_changed'
+        | 'load_changed';
       offer_side: 'shipper' | 'carrier';
       offer_status: 'pending' | 'accepted' | 'rejected' | 'countered' | 'withdrawn' | 'expired';
       pipeline_status:
@@ -9222,6 +9437,8 @@ export const Constants = {
         'correction_requested',
         'coverage_confirmation_pending',
         'client_admin_transferred',
+        'brokered_load_changed',
+        'load_changed',
       ],
       offer_side: ['shipper', 'carrier'],
       offer_status: ['pending', 'accepted', 'rejected', 'countered', 'withdrawn', 'expired'],

@@ -379,6 +379,21 @@ export function notificationContent(type: NotificationType, data: unknown): Noti
         body: `Rechazó el precio${amount(data)} de la carga${route(data)}.${reason ? ` Motivo: ${reason}` : ''} Hay que cotizarla de nuevo.`,
       };
     }
+    // N10: the client changed a load Logística already had (the admins and
+    // Logística), and the carrier whose offer was for the load before.
+    case 'brokered_load_changed':
+      return {
+        title: 'El cliente cambió la carga',
+        body:
+          (data as Record<string, unknown> | null)?.priceWithdrawn === true
+            ? `Cambió la carga${route(data)} y el precio anterior ya no vale. Hay que cotizarla de nuevo.`
+            : `Cambió la carga${route(data)}. Revisa los datos nuevos antes de cotizarla.`,
+      };
+    case 'load_changed':
+      return {
+        title: 'La carga cambió',
+        body: `El cliente cambió la carga${route(data)} y tu oferta se cerró. Si se publica de nuevo, podrás volver a ofertar.`,
+      };
     case 'brokered_load_quoted':
       return {
         title: 'Tu carga tiene precio',

@@ -35,6 +35,13 @@ describe('load state machine', () => {
     expect(canTransition('load', 'negotiating', 'published', 'shipper')).toBe(false);
   });
 
+  it('goes back to a draft only when the client corrects it before contracting (N10)', () => {
+    expect(canTransition('load', 'published', 'draft', 'shipper')).toBe(true);
+    expect(canTransition('load', 'negotiating', 'draft', 'shipper')).toBe(true);
+    expect(canTransition('load', 'contracted', 'draft', 'shipper')).toBe(false);
+    expect(canTransition('load', 'published', 'draft', 'manager')).toBe(false);
+  });
+
   it('lets the shipper cancel only before contracting', () => {
     for (const from of ['draft', 'published', 'negotiating'] as const) {
       expect(canTransition('load', from, 'cancelled', 'shipper')).toBe(true);

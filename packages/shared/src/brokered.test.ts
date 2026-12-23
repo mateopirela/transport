@@ -108,6 +108,26 @@ describe('brokered notifications', () => {
     }
   });
 
+  it('say that the client changed the load, and whether its price fell (N10)', () => {
+    const fell = notificationContent('brokered_load_changed', { ...ROUTE, priceWithdrawn: true });
+    expect(fell.body).toBe(
+      'Cambió la carga Apodaca → Zapopan y el precio anterior ya no vale. Hay que cotizarla de nuevo.',
+    );
+    const kept = notificationContent('brokered_load_changed', { ...ROUTE, priceWithdrawn: false });
+    expect(kept.body).toBe(
+      'Cambió la carga Apodaca → Zapopan. Revisa los datos nuevos antes de cotizarla.',
+    );
+    expect(notificationWebPath('admin', ROUTE, 'brokered_load_changed')).toBe(
+      `/admin/intermediadas/${LOAD}`,
+    );
+    for (const role of ['logistics', 'logistics_employee'] as const) {
+      expect(notificationWebPath(role, ROUTE, 'brokered_load_changed')).toBe(
+        `/logistica/cargas/${LOAD}`,
+      );
+    }
+    expect(notificationContent('load_changed', ROUTE).body).toContain('tu oferta se cerró');
+  });
+
   it('tell the admins and Logística that the client accepted its price', () => {
     const data = { ...ROUTE, amountCents: 1_200_000 };
     expect(notificationContent('brokered_quote_approved', data)).toEqual({

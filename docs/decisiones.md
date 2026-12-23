@@ -315,6 +315,38 @@ Por confirmar con JP:
 3. ¿El administrador anterior debe quedar desactivado cuando recupera la plataforma, y como empleado cuando él mismo transfiere?
 4. ¿La empresa debe leer el motivo que escribe Logística?
 
+### Corregir una carga antes de contratar (N10): propuestas, pendientes de confirmar con JP
+
+JP pidió (petición df1ca502, §8) "Permitir al cliente corregir una carga mientras siga sin contratarse, con controles según su estado. Si ya aceptó la cotización, cambios importantes de peso, destino, mercancía u horarios deberán revisarse nuevamente con Logística."
+
+| Estado de la carga | Qué puede cambiar el cliente | Qué pasa con un cambio importante |
+|---|---|---|
+| Borrador | Todo | Nada: nadie la ha visto |
+| Enviada a Logística, o con el precio rechazado | Todo, también el precio objetivo | Logística recibe un aviso y cotiza con los datos nuevos |
+| Cotizada, sin aceptar | Todo, también el precio objetivo | El precio deja de valer y la carga vuelve a "Enviada a Logística" |
+| Aceptada, en búsqueda de transportista (con ofertas o sin ellas) | Todo, menos el precio | El precio deja de valer, la carga sale del mercado, las ofertas pendientes se cierran y vuelve a "Enviada a Logística" |
+| Con transportista asignado, en adelante | Nada | Lo coordina con Logística |
+
+| # | Propuesta |
+|---|---|
+| N-D26 | **Qué cambio es importante.** Ruta, fechas, tipo de carga, descripción, peso, volumen, unidad, tiempos de carga y descarga, requisitos, valor declarado y requisitos del seguro. JP nombró peso, destino, mercancía y horarios; se agregó lo demás que un transportista lee o que cambia el costo. Las casetas estimadas, el precio objetivo y las notas para el gerente no piden otro precio |
+| N-D27 | **Un precio vale para la carga con la que se dio.** Un cambio importante borra el precio al cliente y la tarifa, aunque el cliente todavía no hubiera aceptado. El cliente tiene que aceptar el nuevo. Antes de guardar, la pantalla le pregunta; si dice que no, no se guarda nada |
+| N-D28 | **Las ofertas pendientes se cierran.** Eran por otra carga. El transportista recibe un aviso y ve el motivo "El cliente cambió la carga". No se le dice qué cambió |
+| N-D29 | **Se decide otra vez a quién le llega.** Cuando la carga se publica de nuevo, la regla de N3 (N-D16 a N-D18) se aplica desde cero, también a quien ya había ofertado. Es la excepción a N-D19: si su unidad ya no cumple, deja de ver la carga |
+| N-D30 | **Quién corrige.** El administrador principal del cliente y los empleados con "Publicar cargas". Aceptar el precio nuevo sigue pidiendo "Aceptar cotizaciones". Quien no ve los precios no cambia el precio objetivo. Logística no edita la carga del cliente |
+| N-D31 | **Historial.** Queda cada cambio con su valor anterior y el nuevo, quién lo hizo, la fecha y el precio que dejó de valer. Lo lee Logística ("Ver cargas") y el administrador de la plataforma, no el cliente ni el transportista, porque trae la tarifa. El cliente ve en el historial de su equipo quién cambió la carga |
+| N-D32 | **Nadie actúa sobre una carga que cambió.** Cotizar, aceptar o rechazar el precio, corregir y ofertar llevan la versión que la persona tenía en pantalla. Si la carga cambió mientras tanto, la acción se detiene y se pide revisarla |
+| N-D33 | **Después de asignar el transportista no se edita.** JP pide que un cambio importante se autorice y se comunique a las partes. Ese flujo no está construido: por ahora se coordina con Logística |
+
+Las cargas que se publicaron directo antes de N4 se siguen editando como antes. Un cambio importante también cierra sus ofertas pendientes.
+
+Por confirmar con JP:
+
+1. ¿Un cambio en los tiempos de carga y descarga, el valor declarado o los requisitos del seguro debe pedir otro precio? Hoy sí.
+2. ¿Un precio cotizado que el cliente todavía no acepta también debe dejar de valer? Hoy sí.
+3. ¿Quien ya había ofertado debe conservar la carga corregida aunque su unidad ya no cumpla? Hoy no.
+4. Después de asignar el transportista, ¿quién autoriza un cambio (Logística, el transportista o los dos) y qué pasa con el precio acordado?
+
 ## D16 · Documentos por perfil (lista de JP)
 
 | Perfil | Datos del registro | Documentos |

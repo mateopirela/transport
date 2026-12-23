@@ -91,8 +91,13 @@ describe('shipperLoadActions', () => {
     expect(shipperLoadActions('cancelled')).toEqual({ edit: false, send: false, cancel: false });
   });
 
-  it('leaves a load already sent to Logística to it', () => {
-    expect(shipperLoadActions('draft', true)).toEqual({ edit: false, send: false, cancel: true });
+  it('lets the client correct a load already sent until it is contracted (N10)', () => {
+    for (const status of ['draft', 'published', 'negotiating'] as const) {
+      expect(shipperLoadActions(status, true)).toEqual({ edit: true, send: false, cancel: true });
+    }
+    for (const status of ['contracted', 'in_progress', 'completed', 'cancelled'] as const) {
+      expect(shipperLoadActions(status, true).edit).toBe(false);
+    }
   });
 });
 

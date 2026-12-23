@@ -29,7 +29,10 @@ export const loadsCopy = {
   form: {
     newTitle: 'Nueva carga',
     editTitle: 'Editar carga',
-    editDescription: 'Los cambios se aplican de inmediato; las ofertas en curso se conservan.',
+    editDescription: 'La carga sigue como borrador hasta que la envías a Logística.',
+    /** A load published directly before N4, with its own offers. */
+    editPublishedDescription:
+      'Si cambias la ruta, las fechas, la mercancía o la unidad, las ofertas pendientes se cierran.',
     sections: {
       route: 'Origen y destino',
       schedule: 'Fechas y horarios',

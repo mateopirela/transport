@@ -34,6 +34,7 @@ export * from './geo';
 export * from './ine-qr';
 export * from './internal-chat';
 export * from './invitation-link';
+export * from './load-corrections';
 export * from './load-unit';
 export * from './kpis';
 export * from './legal';

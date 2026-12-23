@@ -1,7 +1,7 @@
 import { brokeredCopy, loadsCopy, logisticsMarginCopy } from '@transport/shared';
 import { describe, expect, it } from 'vitest';
 
-import { loadErrorMessage } from '../loads/errors';
+import { loadErrorMessage, needsNewQuote } from '../loads/errors';
 import { brokeredAdminErrorMessage } from './errors';
 
 const e = brokeredCopy.errors;
@@ -68,9 +68,21 @@ describe('loadErrorMessage for brokered loads', () => {
     expect(loadErrorMessage({ code: '55000', message: 'there is no quote to approve' })).toBe(
       e.noQuote,
     );
-    expect(loadErrorMessage({ code: '55000', message: 'a brokered load cannot be edited' })).toBe(
-      e.notEditable,
+  });
+
+  it('tells each side the load changed under it (N10)', () => {
+    const stale = { code: '55000', message: 'the load changed since it was read' };
+    expect(loadErrorMessage(stale)).toBe(e.loadChanged);
+    expect(brokeredAdminErrorMessage(stale)).toBe(e.loadChanged);
+  });
+
+  it('asks before a change that needs another price (N10)', () => {
+    expect(needsNewQuote({ code: '55000', message: 'the change needs a new quote' })).toBe(true);
+    expect(needsNewQuote({ code: '55000', message: 'the load changed since it was read' })).toBe(
+      false,
     );
+    expect(needsNewQuote({ code: 'P0001', message: 'the change needs a new quote' })).toBe(false);
+    expect(needsNewQuote(null)).toBe(false);
   });
 });
 

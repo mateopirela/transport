@@ -13,6 +13,7 @@ describe('adminOpsErrorMessage', () => {
     ['55000', 'negotiation already has a pending offer', e.pendingExists],
     ['55000', 'cannot offer on a load in status contracted', e.loadClosed],
     ['55000', 'load is no longer open (status cancelled)', e.loadClosed],
+    ['55000', 'the load changed since it was read', e.loadChanged],
     ['55000', 'pickup window already ended', e.pickupEnded],
     ['55000', 'offer is no longer pending (status accepted)', e.notPending],
     ['55000', 'incident is already resolved', e.incidentResolved],

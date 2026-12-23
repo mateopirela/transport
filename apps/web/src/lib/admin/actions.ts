@@ -10,7 +10,7 @@ import {
 } from '@transport/shared';
 import { revalidatePath } from 'next/cache';
 
-import { formEntries, invalidForm, refillValues, type FormState } from '../forms';
+import { formEntries, invalidForm, publishedAtOf, refillValues, type FormState } from '../forms';
 import { paths } from '../routing';
 import { createClient } from '../supabase/server';
 import { adminOpsErrorMessage } from './errors';
@@ -65,6 +65,7 @@ export async function adminCreateOffer(_prev: FormState, formData: FormData): Pr
     p_amount_cents: v.amountCents,
     p_conditions: v.conditions,
     p_accept: v.accept,
+    p_published_at: publishedAtOf(formData),
   });
   if (error) return { error: adminOpsErrorMessage(error), values: refillValues(entries) };
   return done(v.accept ? adminOpsCopy.contract.contracted : adminOpsCopy.contract.created);

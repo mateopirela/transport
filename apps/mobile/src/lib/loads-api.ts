@@ -167,7 +167,7 @@ export async function emptyLegs(
 }
 
 const LOAD_COLUMNS =
-  'id, status, origin_city, origin_state, origin_lat, origin_lng, destination_city, destination_state, destination_lat, destination_lng, pickup_window_start, pickup_window_end, delivery_window_start, delivery_window_end, cargo_type, description, weight_kg, volume_m3, unit_type, special_requirements, proposed_price_cents, notes, brokered, truck_type, body_type, body_length_ft, double_trailer, axle_configuration, loading_minutes, unloading_minutes';
+  'id, status, origin_city, origin_state, origin_lat, origin_lng, destination_city, destination_state, destination_lat, destination_lng, pickup_window_start, pickup_window_end, delivery_window_start, delivery_window_end, cargo_type, description, weight_kg, volume_m3, unit_type, special_requirements, proposed_price_cents, notes, brokered, published_at, truck_type, body_type, body_length_ft, double_trailer, axle_configuration, loading_minutes, unloading_minutes';
 
 export type CarrierLoad = Pick<
   Tables<'loads'>,
@@ -202,6 +202,8 @@ export type CarrierLoad = Pick<
   | 'notes'
   // I6: published by Transport ("Publicada por Transport"); its price is the carriers' rate.
   | 'brokered'
+  // N10: which publication the carrier read; make_offer refuses another one.
+  | 'published_at'
 >;
 
 export interface LoadFilters {
@@ -377,11 +379,17 @@ export interface OfferInput {
   vehicleId?: string | undefined;
 }
 
-export async function makeOffer(client: Supabase, loadId: string, input: OfferInput) {
+/** Offers on the load as the screen showed it: one published again since is refused (N10). */
+export async function makeOffer(
+  client: Supabase,
+  load: Pick<CarrierLoad, 'id' | 'published_at'>,
+  input: OfferInput,
+) {
   ok(
     await client.rpc('make_offer', {
-      p_load_id: loadId,
+      p_load_id: load.id,
       p_amount_cents: input.amountCents,
+      ...(load.published_at ? { p_published_at: load.published_at } : {}),
       ...(input.conditions ? { p_conditions: input.conditions } : {}),
       ...(input.vehicleId ? { p_vehicle_id: input.vehicleId } : {}),
     }),

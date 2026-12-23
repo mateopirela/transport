@@ -154,7 +154,7 @@ select throws_ok(
 )
 from (values (7, 'another client'), (8, 'a carrier'), (1, 'the principal'), (2, 'an employee'), (9, 'an admin')) x (n, label);
 select ok(
-  not has_function_privilege('anon', 'public.reject_brokered_quote(uuid, bigint, text)', 'execute')
+  not has_function_privilege('anon', 'public.reject_brokered_quote(uuid, bigint, text, integer)', 'execute')
   and not has_function_privilege('anon', 'public.logistics_cancel_load(uuid, text)', 'execute')
   and not has_function_privilege('anon', 'public.logistics_loads(public.load_status[], public.brokered_quote_status[], text, uuid, boolean, text, text, date, date, uuid, integer, integer)', 'execute')
   and not has_function_privilege('anon', 'public.logistics_load_facts(uuid)', 'execute')

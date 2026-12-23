@@ -4,7 +4,12 @@ import { notFound } from 'next/navigation';
 
 import { BrokeredLoadDetail } from '@/components/brokered/brokered-load-detail';
 import { adminContext } from '@/lib/admin/queries';
-import { getAdminBrokered, getBrokeredDetails, getLoadReach } from '@/lib/brokered/queries';
+import {
+  getAdminBrokered,
+  getBrokeredDetails,
+  getLoadCorrections,
+  getLoadReach,
+} from '@/lib/brokered/queries';
 import { adminBrokeredPath, adminCompanyPath, adminLoadPath, paths } from '@/lib/routing';
 
 const c = brokeredCopy.admin;
@@ -17,10 +22,11 @@ export default async function AdminBrokeredLoadPage({
 }: PageProps<'/admin/intermediadas/[id]'>) {
   const { id } = await params;
   const supabase = await adminContext(adminBrokeredPath(id));
-  const [row, details, reach] = await Promise.all([
+  const [row, details, reach, corrections] = await Promise.all([
     getAdminBrokered(supabase, id),
     getBrokeredDetails(supabase, id),
     getLoadReach(supabase, id),
+    getLoadCorrections(supabase, id),
   ]);
   if (!row || !details) notFound();
   return (
@@ -28,6 +34,7 @@ export default async function AdminBrokeredLoadPage({
       row={row}
       details={details}
       reach={reach}
+      corrections={corrections}
       back={{ href: paths.adminBrokered, label: c.back }}
       eyebrow={adminPanelCopy.brokeredDetail.eyebrow}
       shipperHref={adminCompanyPath(row.shipper_company_id)}

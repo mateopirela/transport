@@ -101,8 +101,17 @@ describe('who of Logística hears a notice', () => {
         ([, type, perm]) => [type, perm],
       ),
     );
-    expect({ ...fromSql, ...ofFinance, [added?.[1] ?? '']: added?.[2] }).toEqual(
-      LOGISTICS_NOTICE_PERMISSION,
+    // And the load the client changed (N10).
+    const corrections = readFileSync(
+      join(__dirname, '../../../supabase/migrations/20270115000100_correct_load.sql'),
+      'utf8',
     );
+    const changed = /when ''(brokered_load_changed)'' then ''([a-z_.]+)''/.exec(corrections);
+    expect({
+      ...fromSql,
+      ...ofFinance,
+      [changed?.[1] ?? '']: changed?.[2],
+      [added?.[1] ?? '']: added?.[2],
+    }).toEqual(LOGISTICS_NOTICE_PERMISSION);
   });
 });

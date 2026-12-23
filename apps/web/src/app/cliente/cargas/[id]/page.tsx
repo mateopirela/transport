@@ -81,7 +81,9 @@ export default async function LoadDetailPage({ params }: PageProps<'/cliente/car
     quoteStatus: load.brokered_status,
     tripStatus: load.trip_status,
   });
-  const help = state in b.stageHelp ? b.stageHelp[state as keyof typeof b.stageHelp] : null;
+  // N10: a load whose price fell because the client changed it says so.
+  const helpKey = state === 'requested' && load.reopened_at !== null ? 'reopened' : state;
+  const help = helpKey in b.stageHelp ? b.stageHelp[helpKey as keyof typeof b.stageHelp] : null;
   const decisions = await getProviderDecisions(supabase, {
     shipperCompanyId: companyId,
     carrierCompanyIds: offers.map((row) => row.carrierCompanyId),
@@ -211,8 +213,16 @@ export default async function LoadDetailPage({ params }: PageProps<'/cliente/car
             )}
             {can('quotes.respond') && state === 'quoted' && load.proposed_price_cents !== null && (
               <>
-                <RejectQuoteButton loadId={load.id} priceCents={load.proposed_price_cents} />
-                <ApproveQuoteButton loadId={load.id} priceCents={load.proposed_price_cents} />
+                <RejectQuoteButton
+                  loadId={load.id}
+                  priceCents={load.proposed_price_cents}
+                  revision={load.revision ?? 1}
+                />
+                <ApproveQuoteButton
+                  loadId={load.id}
+                  priceCents={load.proposed_price_cents}
+                  revision={load.revision ?? 1}
+                />
               </>
             )}
           </>

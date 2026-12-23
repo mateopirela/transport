@@ -90,9 +90,11 @@ export function notificationHref(
   }
   if (area === 'transportista') {
     switch (type) {
+      // N10: after a change of the load, the negotiation stays readable.
       case 'offer_received':
       case 'counter_offer_received':
       case 'offer_accepted':
+      case 'load_changed':
         if (negotiationId) return carrierNegotiationPath(negotiationId);
         return loadId && carrierLoadPath(loadId);
       case 'load_match':
@@ -184,6 +186,7 @@ export function notificationHref(
       case 'coverage_confirmation_pending':
       case 'client_admin_transferred':
       case 'brokered_quote_rejected':
+      case 'brokered_load_changed':
       case 'margin_approval_requested':
       case 'margin_approval_decided':
       case 'verification_pending':
@@ -251,6 +254,8 @@ export function notificationHref(
     case 'brokered_quote_approved':
     case 'trip_confirmed_logistics':
     case 'brokered_quote_rejected':
+    case 'brokered_load_changed':
+    case 'load_changed':
     case 'margin_approval_requested':
     case 'margin_approval_decided':
     case 'verification_pending':

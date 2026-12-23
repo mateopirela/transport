@@ -187,8 +187,8 @@ select is_empty(
 );
 select ok(
   not has_function_privilege('anon', 'public.request_brokered_load(jsonb, bigint)', 'execute')
-  and not has_function_privilege('anon', 'public.approve_brokered_quote(uuid, bigint)', 'execute')
-  and not has_function_privilege('anon', 'public.admin_quote_brokered_load(uuid, bigint, bigint)', 'execute')
+  and not has_function_privilege('anon', 'public.approve_brokered_quote(uuid, bigint, integer)', 'execute')
+  and not has_function_privilege('anon', 'public.admin_quote_brokered_load(uuid, bigint, bigint, integer)', 'execute')
   and not has_function_privilege('anon', 'public.admin_brokered_loads()', 'execute')
   and not has_function_privilege('anon', 'public.client_loads()', 'execute'),
   'anon runs no brokered-load RPC'

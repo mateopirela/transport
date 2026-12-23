@@ -10,7 +10,7 @@ import {
 } from '@transport/shared';
 import { revalidatePath } from 'next/cache';
 
-import { formEntries, refillValues, type FormState } from '../forms';
+import { formEntries, publishedAtOf, refillValues, type FormState } from '../forms';
 import { paths } from '../routing';
 import { createClient } from '../supabase/server';
 import { parseCarrierOfferForm } from './offer-form';
@@ -57,6 +57,7 @@ export async function makeCarrierOffer(_prev: FormState, formData: FormData): Pr
     p_amount_cents: parsed.data.amountCents,
     p_conditions: parsed.data.conditions,
     p_vehicle_id: parsed.data.vehicleId,
+    p_published_at: publishedAtOf(formData),
   });
   if (error) return { error: offerError(error), values: refillValues(entries) };
   return done(carrierLoadsCopy.actions.sent);
@@ -86,6 +87,7 @@ export async function acceptProposedPrice(
     p_load_id: loadId,
     p_amount_cents: load.proposed_price_cents,
     p_vehicle_id: vehicleId ?? undefined,
+    p_published_at: publishedAtOf(formData),
   });
   if (error) return { error: offerError(error) };
   return done(carrierLoadsCopy.actions.sent);

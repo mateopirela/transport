@@ -34,7 +34,7 @@ Un PR por bloque, con el gate D14. 🔒 marca los que tocan permisos o dinero.
 | N7 🔒 | Evaluaciones de 1 a 5 con comentario opcional al terminar cada viaje: cliente a transportista, gerente a coordinador, coordinador a operador. Calificación del transportista para clientes y Logística, y control manual de Logística para dejar de publicarle cargas | N0 |
 | N8 🔒 | Equipo del cliente: invitación por enlace, permisos por empleado, desactivar, historial | N0 |
 | N9 🔒 | Transferir la administración de una empresa cliente a otro responsable, sin depender del correo anterior | N8 |
-| N10 🔒 | Corregir una carga antes de contratar. Después de aceptar la cotización, los cambios de peso, destino, mercancía u horario vuelven a Logística | N2, N4 |
+| N10 🔒 | Corregir una carga antes de contratar. Después de aceptar la cotización, los cambios de peso, destino, mercancía u horario vuelven a Logística. Propuestas N-D26 a N-D33 | N2, N4 |
 | M3 🔒 | Constancia comprobada contra el SAT y aprobada sola | Construida y apagada. Que el SAT responda desde la región del proyecto se prueba con el modo "Solo comprobar" ([release.md](release.md) §3.10.1) |
 | M4 | Avisos del navegador para Logística | Llaves VAPID (Mateo) |
 | N11 | Cierre: e2e del flujo completo, documentación y Novedades | todos |

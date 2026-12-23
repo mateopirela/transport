@@ -104,6 +104,8 @@ export const carrierLoadsCopy = {
     notApproved: 'Tu empresa debe estar aprobada para ofertar.',
     loadGone: 'Esta carga ya no está disponible.',
     loadClosed: 'La carga ya no recibe ofertas.',
+    /** N10: the load was corrected and published again since the screen was read. */
+    loadChanged: 'La carga cambió desde que la abriste. Revísala antes de ofertar.',
     pickupEnded: 'La ventana de recolección ya terminó.',
     pending: 'Ya tienes una oferta pendiente en esta carga.',
     notPending: 'La oferta ya fue respondida. Actualizamos la negociación.',

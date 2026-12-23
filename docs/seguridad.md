@@ -789,4 +789,5 @@ Migración `20270107000000_load_matching.sql`, suite 135 (`supabase/tests/databa
 | `carrier_load_missing_data(loads)` | los mismos | qué falta registrar y en qué unidad; la unidad solo si la puede editar. Nada de un borrador |
 | `logistics_load_reach(load)` | administrador, principal o `loads.view`, `aal2` | cuántas empresas, no cuáles |
 
+- **Empresa que dejó de estar aprobada.** Sigue abriendo los enlaces internos que creó antes, sin la opción de ofertar, como antes de N3 (`71_access_audit`). La lista y el detalle no le muestran cargas abiertas.
 - **Límite conocido.** El enlace público de una carga lo crea el cliente y lo abre quien lo tenga. No pasa por esta regla y no permite ofertar.

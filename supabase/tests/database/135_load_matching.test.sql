@@ -9,7 +9,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(106);
+select plan(111);
 
 create schema tests;
 grant usage on schema tests to authenticated, anon;
@@ -198,6 +198,10 @@ from (values
   ('{"truck_type": "torton", "unit_type": "torton", "body_length_ft": 24, "axle_configuration": null}',
    '{"kind": "rigid", "truck_type": "other", "body_length_ft": null, "axle_configuration": null}', 'yes: truck_type,length',
    'one whose kind was inferred may be a torton'),
+  ('{"truck_type": "other", "unit_type": "dry_van", "body_length_ft": 24, "axle_configuration": null}',
+   '{"kind": "rigid", "truck_type": "torton", "axle_configuration": null}', 'no', 'nor a torton the load of another kind'),
+  ('{"truck_type": "other", "unit_type": "dry_van", "body_length_ft": 24, "axle_configuration": null}',
+   '{"kind": "rigid", "truck_type": "other", "axle_configuration": null}', 'yes', 'which one answered as another kind does'),
   -- Body.
   ('{}', '{"body_type": "flatbed"}', 'no', 'another body does not'),
   ('{"truck_type": "torton", "unit_type": "torton", "body_length_ft": 24, "axle_configuration": null}',
@@ -253,6 +257,14 @@ select is(tests.fit('{"truck_type": "torton", "unit_type": "torton", "axle_confi
 select is(tests.fit('{"double_trailer": true, "axle_configuration": "T3-S2-R4", "body_length_ft": 40}',
                     '{"axle_configuration": null}', '{"tractor": true, "axle_configuration": "T3-S2-R4"}'), 'yes',
   'a full says it is one on its tractor');
+select is(tests.fit('{"double_trailer": true, "axle_configuration": null, "body_length_ft": 40}',
+                    '{"axle_configuration": null, "double_trailer": false}', '{"tractor": true, "axle_configuration": "T3-S2-R4"}'), 'no',
+  'the tractor of a full does not make one of a trailer recorded as single');
+select is(tests.fit('{"axle_configuration": null}',
+                    '{"axle_configuration": null, "double_trailer": true}', '{"tractor": true}'), 'no',
+  'nor a single tractor a single of a full');
+select is(tests.fit('{}', '{}', '{"tractor": true, "axle_configuration": "T3-S2-R4"}'), 'yes',
+  'and the trailer still counts on its own');
 select is(tests.fit('{"weight_kg": 25000}', '{"axle_configuration": null}', '{"tractor": true, "tare_kg": 17000, "max_gross_kg": 40000}'), 'yes: double_trailer,axles',
   'a trailer without axles may travel with another tractor: only what is known of it leaves it out');
 select is(tests.fit('{}', '{"kind": "rigid", "truck_type": "torton", "axle_configuration": null}', '{}'), 'yes', 'one unit of several is enough');

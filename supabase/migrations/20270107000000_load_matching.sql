@@ -107,12 +107,14 @@ as $$
     from units u
     join units t on t.company_id = u.company_id and t.kind = 'tractor'
     where u.kind = 'trailer'
+      -- One recorded with two trailers and the other with one do not travel together.
+      and (t.double_trailer = u.double_trailer) is not false
   ),
   fits as (
     select a.id as load_id, u.company_id, u.id as vehicle_id, u.tractor_id,
            array_remove(array[
              case when u.kind = 'tractor' then 'trailer' end,
-             case when u.truck_type is null and a.truck_type <> 'other' then 'truck_type' end,
+             case when u.truck_type is null then 'truck_type' end,
              case when u.kind <> 'tractor' and u.body_type is null and a.body_type is not null then 'body' end,
              case when u.kind <> 'tractor' and u.body_length_ft is null and a.body_length_ft is not null then 'length' end
            ], null) as missing_body,
@@ -126,7 +128,7 @@ as $$
     where a.truck_type is not null
       -- Each comparison with something unknown is null, which is not a conflict.
       and (a.truck_type = 'fifth_wheel') = (u.kind <> 'rigid')
-      and (a.truck_type in ('fifth_wheel', 'other') or u.truck_type = a.truck_type) is not false
+      and (a.truck_type = 'fifth_wheel' or u.truck_type = a.truck_type) is not false
       and (u.body_type = a.body_type) is not false
       and (u.body_length_ft >= a.body_length_ft) is not false
       and (a.truck_type <> 'fifth_wheel' or u.double_trailer = a.double_trailer) is not false

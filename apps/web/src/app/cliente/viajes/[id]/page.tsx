@@ -34,6 +34,7 @@ import { TripCancelForm } from '@/components/trips/trip-cancel-form';
 import { TripChecklist } from '@/components/trips/trip-checklist';
 import { TripDocumentUpload } from '@/components/trips/trip-document-upload';
 import { TripMap } from '@/components/trips/trip-map';
+import { TripRatings } from '@/components/ratings/trip-ratings';
 import { ClientTripBadge } from '@/components/client/client-state-badge';
 import { buttonVariants } from '@/components/ui/button';
 import { DetailLayout, DetailRail, RailSection } from '@/components/ui/detail-layout';
@@ -47,6 +48,7 @@ import { getChat } from '@/lib/chat/queries';
 import { tripProgress } from '@/lib/client/trip-progress';
 import { ownSiteDwells, tripEndEstimate } from '@/lib/dwell';
 import { shipperContext } from '@/lib/loads/queries';
+import { getCarrierRatings, getRatingQuestions } from '@/lib/ratings/queries';
 import { loadPath, paths, tripFileHref, tripPath } from '@/lib/routing';
 import { getViewer } from '@/lib/session';
 import { listActiveShareLinks } from '@/lib/share-links/queries';
@@ -97,7 +99,16 @@ export default async function TripPage({ params }: PageProps<'/cliente/viajes/[i
   const load = data?.trip.load;
   if (!data || !load || !viewer) notFound();
   const { trip, parties, events, incidents, evidence, documents, locations } = data;
-  const [chat, sharedDocuments, decisions, endEstimate, siteDwells, truck] = await Promise.all([
+  const [
+    chat,
+    sharedDocuments,
+    decisions,
+    endEstimate,
+    siteDwells,
+    truck,
+    carrierRatings,
+    ratingQuestions,
+  ] = await Promise.all([
     data.conversationId ? getChat(supabase, data.conversationId, companyId) : null,
     getSharedDocuments(supabase, trip.id),
     getProviderDecisions(supabase, {
@@ -108,6 +119,9 @@ export default async function TripPage({ params }: PageProps<'/cliente/viajes/[i
     tripEndEstimate(supabase, trip.id),
     ownSiteDwells(supabase, load),
     getAssignedTruck(supabase, trip.id),
+    // N7: the carrier's stars, and rating it once the trip was delivered.
+    getCarrierRatings(supabase, [trip.carrier_company_id]),
+    getRatingQuestions(supabase, trip.id),
   ]);
   const decision = decisions.get(trip.carrier_company_id) ?? null;
 
@@ -178,6 +192,7 @@ export default async function TripPage({ params }: PageProps<'/cliente/viajes/[i
             {manage && trip.status === 'delivered' && (
               <ConfirmDeliveryForm tripId={trip.id} clientEventId={randomUUID()} />
             )}
+            <TripRatings tripId={trip.id} questions={ratingQuestions} />
             <DetailRail>
               <RailSection label={tripProgressCopy.label}>
                 <Steps label={tripProgressCopy.label} steps={tripProgress(trip.status)} />
@@ -201,6 +216,7 @@ export default async function TripPage({ params }: PageProps<'/cliente/viajes/[i
         <AssignedTruckCard
           truck={truck}
           carrier={parties && { name: parties.carrierName, status: parties.carrierStatus }}
+          rating={carrierRatings.get(trip.carrier_company_id) ?? null}
           cancelled={trip.status === 'cancelled'}
         />
         {endEstimate && endEstimate.source !== 'finished' && (

@@ -22,6 +22,8 @@ export default function OperatorTabs() {
         <Tabs.Screen name="chat/[tripId]" options={{ href: null }} />
         {/* "Mis documentos" (R3): steps 4 and 5 of the operator; from the account and the invitation. */}
         <Tabs.Screen name="documents" options={{ href: null }} />
+        {/* "Mis evaluaciones" (N7): from the account. */}
+        <Tabs.Screen name="my-ratings" options={{ href: null }} />
       </Tabs>
     </TabScreens>
   );

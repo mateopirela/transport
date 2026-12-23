@@ -7,11 +7,13 @@ import {
   unitTypeLabels,
   vehicleKindLabels,
   type ProviderState,
+  type RatingSummary,
   type VerificationStatus,
 } from '@transport/shared';
 import { Check, CircleAlert } from 'lucide-react';
 import Link from 'next/link';
 
+import { RatingBadge } from '@/components/ratings/stars';
 import { ProviderBadge } from '@/components/shared-documents/provider-status';
 import { buttonVariants } from '@/components/ui/button';
 import { Money } from '@/components/ui/money';
@@ -80,12 +82,15 @@ export function OfferBoard({
   loadId,
   rows,
   providerStates = {},
+  ratings = {},
   canRespond = true,
 }: {
   loadId: string;
   rows: readonly BoardRow[];
   /** Provider status by carrier company id; missing = pending. */
   providerStates?: Readonly<Record<string, ProviderState>>;
+  /** The stars of each carrier, by company id; missing = nobody rated it (N7). */
+  ratings?: Readonly<Record<string, RatingSummary>>;
   /** False for an employee of the client without `quotes.respond` (N8). */
   canRespond?: boolean;
 }) {
@@ -98,6 +103,7 @@ export function OfferBoard({
             <div className="min-w-0 flex-1 space-y-2">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <p className="text-headline text-text">{row.carrierName}</p>
+                <RatingBadge summary={ratings[row.carrierCompanyId]} />
                 <VerificationBadge status={row.carrierStatus} />
                 <ProviderBadge state={providerStates[row.carrierCompanyId] ?? 'pending'} />
               </div>

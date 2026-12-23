@@ -269,6 +269,69 @@ export interface Database {
           },
         ];
       };
+      carrier_publishing_holds: {
+        Row: {
+          company_id: string;
+          created_at: string;
+          created_by: string | null;
+          id: string;
+          lift_reason: string | null;
+          lifted_at: string | null;
+          lifted_by: string | null;
+          reason: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          company_id: string;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          lift_reason?: string | null;
+          lifted_at?: string | null;
+          lifted_by?: string | null;
+          reason: string;
+        };
+        Update: {
+          company_id?: string;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          lift_reason?: string | null;
+          lifted_at?: string | null;
+          lifted_by?: string | null;
+          reason?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'carrier_publishing_holds_company_id_fkey';
+            columns: ['company_id'];
+            isOneToOne: false;
+            referencedRelation: 'companies';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'carrier_publishing_holds_company_id_fkey';
+            columns: ['company_id'];
+            isOneToOne: false;
+            referencedRelation: 'kpi_carrier_onboarding';
+            referencedColumns: ['company_id'];
+          },
+          {
+            foreignKeyName: 'carrier_publishing_holds_created_by_fkey';
+            columns: ['created_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'carrier_publishing_holds_lifted_by_fkey';
+            columns: ['lifted_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       carrier_road_preferences: {
         Row: {
           archived_at: string | null;
@@ -4278,6 +4341,120 @@ export interface Database {
           },
         ];
       };
+      trip_ratings: {
+        Row: {
+          carrier_company_id: string;
+          comment: string | null;
+          coordinator_id: string | null;
+          created_at: string;
+          id: string;
+          operator_id: string | null;
+          rater_id: string | null;
+          shipper_company_id: string;
+          stars: number;
+          subject: Database['public']['Enums']['rating_subject'];
+          trip_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          carrier_company_id: string;
+          comment?: string | null;
+          coordinator_id?: string | null;
+          created_at?: string;
+          id?: string;
+          operator_id?: string | null;
+          rater_id?: string | null;
+          shipper_company_id: string;
+          stars: number;
+          subject: Database['public']['Enums']['rating_subject'];
+          trip_id: string;
+        };
+        Update: {
+          carrier_company_id?: string;
+          comment?: string | null;
+          coordinator_id?: string | null;
+          created_at?: string;
+          id?: string;
+          operator_id?: string | null;
+          rater_id?: string | null;
+          shipper_company_id?: string;
+          stars?: number;
+          subject?: Database['public']['Enums']['rating_subject'];
+          trip_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'trip_ratings_carrier_company_id_fkey';
+            columns: ['carrier_company_id'];
+            isOneToOne: false;
+            referencedRelation: 'companies';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'trip_ratings_carrier_company_id_fkey';
+            columns: ['carrier_company_id'];
+            isOneToOne: false;
+            referencedRelation: 'kpi_carrier_onboarding';
+            referencedColumns: ['company_id'];
+          },
+          {
+            foreignKeyName: 'trip_ratings_coordinator_id_fkey';
+            columns: ['coordinator_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'trip_ratings_operator_id_fkey';
+            columns: ['operator_id'];
+            isOneToOne: false;
+            referencedRelation: 'operators';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'trip_ratings_rater_id_fkey';
+            columns: ['rater_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'trip_ratings_shipper_company_id_fkey';
+            columns: ['shipper_company_id'];
+            isOneToOne: false;
+            referencedRelation: 'companies';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'trip_ratings_shipper_company_id_fkey';
+            columns: ['shipper_company_id'];
+            isOneToOne: false;
+            referencedRelation: 'kpi_carrier_onboarding';
+            referencedColumns: ['company_id'];
+          },
+          {
+            foreignKeyName: 'trip_ratings_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: false;
+            referencedRelation: 'kpi_trip_metrics';
+            referencedColumns: ['previous_trip_id'];
+          },
+          {
+            foreignKeyName: 'trip_ratings_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: false;
+            referencedRelation: 'kpi_trip_metrics';
+            referencedColumns: ['trip_id'];
+          },
+          {
+            foreignKeyName: 'trip_ratings_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: false;
+            referencedRelation: 'trips';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       trip_route_deviations: {
         Row: {
           created_at: string;
@@ -5759,6 +5936,7 @@ export interface Database {
       auth_is_manager: { Args: Record<PropertyKey, never>; Returns: boolean };
       auth_managed_company_id: { Args: Record<PropertyKey, never>; Returns: string };
       auth_operator_id: { Args: Record<PropertyKey, never>; Returns: string };
+      auth_receives_loads: { Args: Record<PropertyKey, never>; Returns: boolean };
       auth_role: {
         Args: Record<PropertyKey, never>;
         Returns: Database['public']['Enums']['user_role'];
@@ -5826,6 +6004,10 @@ export interface Database {
       business_units_mark_internal: { Args: Record<PropertyKey, never>; Returns: number };
       can_operate_unit: { Args: { p_unit_id: string }; Returns: boolean };
       can_see_trip: { Args: { p_trip_id: string }; Returns: boolean };
+      cancel_cognito_operator_service: {
+        Args: { p_email: string; p_nonce: string; p_user_id: string };
+        Returns: boolean;
+      };
       cancel_load: { Args: { p_load_id: string; p_reason?: string }; Returns: undefined };
       cancel_trip:
         | { Args: { p_reason: string; p_trip_id: string }; Returns: undefined }
@@ -5880,6 +6062,15 @@ export interface Database {
       };
       carrier_owner_operator_gate: { Args: Record<PropertyKey, never>; Returns: Json };
       carrier_quick_pay_fee_bps: { Args: Record<PropertyKey, never>; Returns: number };
+      carrier_rating_summaries: {
+        Args: { p_company_ids: string[] };
+        Returns: {
+          average: number;
+          company_id: string;
+          ratings: number;
+        }[];
+      };
+      carrier_receives_loads: { Args: { p_company_id: string }; Returns: boolean };
       check_backhaul: { Args: { p_source: string; p_trip_id: string }; Returns: undefined };
       check_freight_invoice_service: {
         Args: {
@@ -6056,6 +6247,7 @@ export interface Database {
         }[];
       };
       client_user_holds: { Args: { p_perms: string[]; p_user_id: string }; Returns: boolean };
+      cognito_sync_account: { Args: { p_metadata?: Json }; Returns: undefined };
       company_billing_state: {
         Args: { p_company_id?: string };
         Returns: {
@@ -6120,6 +6312,7 @@ export interface Database {
         Returns: number;
       };
       conversation_business_unit_id: { Args: { p_conversation_id: string }; Returns: string };
+      coordinates_operator: { Args: { p_operator_id: string }; Returns: boolean };
       coordinator_runs_document_owner: {
         Args: {
           p_owner_id: string;
@@ -6627,6 +6820,18 @@ export interface Database {
         };
         Returns: undefined;
       };
+      logistics_carrier_holds: {
+        Args: { p_company_id: string };
+        Returns: {
+          created_at: string;
+          created_by_name: string;
+          id: string;
+          lift_reason: string;
+          lifted_at: string;
+          lifted_by_name: string;
+          reason: string;
+        }[];
+      };
       logistics_checks_policy: { Args: { p_document_id: string }; Returns: boolean };
       logistics_company_invitations: {
         Args: Record<PropertyKey, never>;
@@ -6817,6 +7022,11 @@ export interface Database {
           trip_id: string;
         }[];
       };
+      logistics_held_carriers: { Args: { p_company_ids: string[] }; Returns: string[] };
+      logistics_hold_carrier: {
+        Args: { p_company_id: string; p_reason: string };
+        Returns: undefined;
+      };
       logistics_home: {
         Args: Record<PropertyKey, never>;
         Returns: {
@@ -6973,6 +7183,7 @@ export interface Database {
           total_count: number;
         }[];
       };
+      logistics_manages_holds: { Args: Record<PropertyKey, never>; Returns: boolean };
       logistics_margin_approvals_inbox: {
         Args: { p_limit?: number };
         Returns: {
@@ -7041,6 +7252,10 @@ export interface Database {
       logistics_recipients: { Args: { p_perm: string }; Returns: string[] };
       logistics_reject_quick_pay: {
         Args: { p_reason: string; p_trip_id: string };
+        Returns: undefined;
+      };
+      logistics_release_carrier: {
+        Args: { p_company_id: string; p_reason?: string };
         Returns: undefined;
       };
       logistics_review_company: {
@@ -7368,6 +7583,7 @@ export interface Database {
         };
       };
       operator_license_current: { Args: { p_operator_id: string }; Returns: boolean };
+      operator_login_email_service: { Args: { p_user_id: string }; Returns: string };
       operator_missing_requirements: {
         Args: { p_operator_id: string };
         Returns: {
@@ -7395,6 +7611,7 @@ export interface Database {
           isSetofReturn: true;
         };
       };
+      operator_phone_taken_service: { Args: { p_phone: string }; Returns: boolean };
       owner_operator_id: { Args: { p_company_id: string }; Returns: string };
       owner_operator_ready: { Args: { p_company_id: string }; Returns: boolean };
       payload_cents: { Args: { p_key: string; p_payload: Json }; Returns: number };
@@ -7460,6 +7677,16 @@ export interface Database {
         Returns: number;
       };
       rate_limit_policy: { Args: { p_bucket: string }; Returns: Record<string, unknown> };
+      rate_trip: {
+        Args: {
+          p_comment?: string;
+          p_stars: number;
+          p_subject: Database['public']['Enums']['rating_subject'];
+          p_subject_id: string;
+          p_trip_id: string;
+        };
+        Returns: string;
+      };
       reactivate_client_employee: { Args: { p_user_id: string }; Returns: undefined };
       reactivate_logistics_employee: { Args: { p_user_id: string }; Returns: undefined };
       realtime_channel_allowed: { Args: { p_channel?: string }; Returns: boolean };
@@ -7501,6 +7728,18 @@ export interface Database {
         Returns: string;
       };
       record_trip_locations: { Args: { p_points: Json; p_trip_id: string }; Returns: number };
+      redeem_operator_invitation_cognito_service: {
+        Args: {
+          p_email?: string;
+          p_full_name: string;
+          p_nonce: string;
+          p_phone: string;
+          p_terms_version?: string;
+          p_token: string;
+          p_user_id: string;
+        };
+        Returns: undefined;
+      };
       redeem_operator_invitation_service: {
         Args: {
           p_email?: string;
@@ -7542,6 +7781,7 @@ export interface Database {
       remind_stale_trip_locations: { Args: { p_stale_after?: string }; Returns: number };
       remove_company_member: { Args: { p_profile_id: string }; Returns: undefined };
       rename_business_unit: { Args: { p_id: string; p_name: string }; Returns: undefined };
+      reopen_access_reset_service: { Args: { p_token: string }; Returns: boolean };
       report_incident: {
         Args: {
           p_client_event_id?: string;
@@ -7841,6 +8081,16 @@ export interface Database {
           wait_p75_minutes: number;
         }[];
       };
+      staff_rating_summaries: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          average: number;
+          ratings: number;
+          subject: Database['public']['Enums']['rating_subject'];
+          subject_id: string;
+          subject_name: string;
+        }[];
+      };
       staff_role_for_company_type: {
         Args: { p_type: Database['public']['Enums']['company_type'] };
         Returns: Database['public']['Enums']['user_role'];
@@ -7936,6 +8186,7 @@ export interface Database {
           stage: string;
         }[];
       };
+      trip_coordinator_ids: { Args: { p_trip_id: string }; Returns: string[] };
       trip_coverage_confirmed_at: { Args: { p_at?: string; p_trip_id: string }; Returns: string };
       trip_coverage_required: { Args: { p_trip_id: string }; Returns: boolean };
       trip_document_object_readable: {
@@ -8006,6 +8257,18 @@ export interface Database {
           occurred_at: string;
           record_id: string;
           source: string;
+        }[];
+      };
+      trip_rating_options: {
+        Args: { p_trip_id: string };
+        Returns: {
+          can_rate: boolean;
+          comment: string;
+          rated_at: string;
+          stars: number;
+          subject: Database['public']['Enums']['rating_subject'];
+          subject_id: string;
+          subject_name: string;
         }[];
       };
       trip_route_approximate_line: {
@@ -8304,6 +8567,7 @@ export interface Database {
       product_event_name: 'recommendations_viewed' | 'recommendation_opened' | 'offer_submitted';
       provider_status: 'approved' | 'rejected' | 'revoked';
       push_platform: 'ios' | 'android';
+      rating_subject: 'carrier' | 'coordinator' | 'operator';
       release_task_status: 'pending' | 'released';
       road_data_status: 'estimated' | 'verified';
       road_preference: 'prefer' | 'avoid';
@@ -8664,6 +8928,7 @@ export const Constants = {
       product_event_name: ['recommendations_viewed', 'recommendation_opened', 'offer_submitted'],
       provider_status: ['approved', 'rejected', 'revoked'],
       push_platform: ['ios', 'android'],
+      rating_subject: ['carrier', 'coordinator', 'operator'],
       release_task_status: ['pending', 'released'],
       road_data_status: ['estimated', 'verified'],
       road_preference: ['prefer', 'avoid'],

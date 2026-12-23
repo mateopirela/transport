@@ -71,6 +71,8 @@ export const paths = {
   carrierSubscription: '/transportista/suscripcion',
   /** Cobranza (I3): what Fulmis pays the carrier for each trip. Only the Gerente (D53). */
   carrierCollections: '/transportista/cobranza',
+  /** The stars of the coordinators and the operators (N7). */
+  carrierRatings: '/transportista/evaluaciones',
   /** Flota (D52): the coordinators of the company, for the Gerente. */
   carrierCoordinators: '/transportista/flota/coordinadores',
   inviteCarrierCoordinator: '/transportista/flota/coordinadores/invitar',

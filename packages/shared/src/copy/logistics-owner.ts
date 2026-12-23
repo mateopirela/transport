@@ -66,6 +66,7 @@ export const logisticsOwnerCopy = {
       logistics_staff: 'un empleado del equipo',
       logistics_permissions: 'los permisos de un empleado',
       directory_views: 'el Directorio',
+      carrier_publishing_holds: 'la pausa de publicación a un transportista',
     } as const,
     directoryView: {
       list: 'Consultó la lista del Directorio',

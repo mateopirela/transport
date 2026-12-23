@@ -1,4 +1,9 @@
-import { formatDate, onboardingStepsCopy, trackingCopy as copy } from '@transport/shared';
+import {
+  formatDate,
+  onboardingStepsCopy,
+  ratingsCopy,
+  trackingCopy as copy,
+} from '@transport/shared';
 import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 
@@ -18,7 +23,7 @@ export default function OperatorAccountTab() {
   );
 }
 
-/** "Mis documentos" (R3): the operator's own INE, license and selfie. */
+/** "Mis documentos" (R3): the operator's own INE, license and selfie; and their stars (N7). */
 function DocumentsSection() {
   const router = useRouter();
   return (
@@ -28,6 +33,12 @@ function DocumentsSection() {
         icon="document"
         title={onboardingStepsCopy.operator.open}
         onPress={() => router.push('/documents')}
+      />
+      <Cell
+        role="link"
+        icon="star"
+        title={ratingsCopy.operator.title}
+        onPress={() => router.push('/my-ratings')}
       />
     </Group>
   );

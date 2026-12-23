@@ -208,7 +208,7 @@ Salen de los mensajes de JP del 2026-12-21, de sus dos tablas de camiones y de s
 | N-D4 | **El cliente solo trata con Logística.** Toda carga se envía a Logística con un solo botón. Se retira la publicación directa que D39-E1 dejaba como ajuste, y el cliente ya no negocia con transportistas | Confirmada (JP) |
 | N-D5 | **Estados que ve el cliente:** Borrador, Enviada a Logística, Esperando aprobación de cotización, Buscando transportista, Transportista asignado, En viaje, Entregada y Cancelada. Los estados internos no cambian | Confirmada (JP lo recomendó en la petición 0dc53609) |
 | N-D6 | **Avisos del cliente al mínimo.** Quedan cotización recibida o modificada, transportista asignado, cambios relevantes del viaje, retrasos e incidencias, entrega completada y documentos por corregir o renovar. Sin avisos de pagos vencidos ni del navegador. Del viaje se avisa solo la asignación, la salida, el fin de la descarga y la cancelación. Del chat, solo lo que escribe Logística sobre una incidencia. Se conservan la decisión sobre la cuenta y el seguro de la carga que falta, porque sin él la unidad no sale. La regla vive en `client_notice_allowed` (N6) y aplica a la bandeja y al correo; los mensajes de chat siguen sin ir por correo | Confirmada (JP). Falta que confirme el aviso del seguro y que el chat del transportista ya no le avise |
-| N-D7 | **Evaluaciones de 1 a 5 con comentario opcional.** El cliente evalúa al transportista por viaje terminado, el gerente a sus coordinadores y el coordinador a sus operadores | Confirmada (JP). Falta saber la frecuencia de las internas y quién ve los resultados |
+| N-D7 | **Evaluaciones de 1 a 5 estrellas con comentario opcional, al terminar cada viaje.** El cliente evalúa al transportista como empresa: ven sus estrellas todos los clientes y Logística. El gerente evalúa al coordinador: las ven el gerente, que ve las de todos sus coordinadores, y ese coordinador. El coordinador evalúa al operador: las ven el gerente, el coordinador, que ve las de todos sus operadores, y cada operador solo las suyas. Logística ve la calificación general de cada transportista, y a los que salgan mal no se les publican más viajes | Confirmada (JP, 2026-12-22). N7. Lo que JP no precisó está en "Evaluaciones (N7)", abajo |
 | N-D8 | **Equipo del cliente.** El administrador principal de la empresa invita empleados por enlace y decide sus permisos. La administración se puede transferir sin depender del correo anterior | Confirmada (JP) |
 
 ### Nueva carga del cliente (N2): propuestas, pendientes de confirmar con JP
@@ -231,6 +231,22 @@ Por confirmar con JP:
 2. ¿El transportista debe ver el valor declarado o las casetas que estimó el cliente?
 3. ¿Logística debe desglosar las casetas en su cotización, o basta con su precio total?
 4. ¿Está bien que la unidad no salga mientras Logística no confirme la cobertura, también de noche y en fin de semana?
+
+### Evaluaciones (N7): propuestas, pendientes de confirmar con JP
+
+| # | Propuesta |
+|---|---|
+| N-D16 | **Dejar de publicarle a un transportista es una decisión manual.** JP no dijo qué calificación cuenta como mala, así que ninguna calificación detiene nada sola. En el Directorio, junto a las estrellas, Logística detiene o reanuda la publicación. Detener pide un motivo, y quedan en el historial la persona, la fecha y el motivo. La usan el principal y los empleados con "Aprobar, rechazar o solicitar corrección" (`directory.verify`) |
+| N-D17 | **Qué detiene la pausa.** El transportista deja de ver las cargas publicadas, de recibir sugerencias y avisos de ellas, y de ofertar en otras nuevas. Siguen igual sus viajes y las negociaciones que ya tenía abiertas, que se pueden contratar. No se le avisa que está en pausa |
+| N-D18 | **Comentarios de los clientes.** Los leen Logística (con "Directorio") y la empresa que los escribió. Los demás clientes ven el promedio y cuántas evaluaciones hay. El transportista no ve ni sus estrellas ni los comentarios, porque JP nombró solo a los clientes y a Logística |
+| N-D19 | **Una evaluación por viaje, sin corrección.** La del cliente es una por empresa y viaje, y la envía quien tenga "Atender viajes". Se puede enviar desde que el viaje queda entregado. Un viaje cancelado no se evalúa |
+| N-D20 | **Viajes sin coordinador.** Si nadie coordinó el viaje, el gerente evalúa al operador. Nadie se evalúa a sí mismo: el hombre-camión no tiene evaluaciones internas. Si coordinaron varios, el gerente elige a quién evalúa |
+
+Por confirmar con JP:
+
+1. ¿Quiere que la publicación se detenga sola? Si es así, ¿con qué promedio y desde cuántas evaluaciones?
+2. ¿Los demás clientes deben leer los comentarios, o basta con las estrellas?
+3. ¿El transportista debe ver su calificación, y saber cuando Logística detiene la publicación?
 
 ### Permisos del equipo del cliente (N8): propuesta, pendiente de confirmar con JP
 

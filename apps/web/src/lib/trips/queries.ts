@@ -270,16 +270,19 @@ export async function getCompanyTrip(supabase: Supabase, companyId: string, trip
 export async function findLoadTrip(supabase: Supabase, companyId: string, loadId: string) {
   const { data, error } = await supabase
     .from('trips')
-    .select('id, status, cancellation_reason, cancellation_reason_code')
+    .select('id, status, carrier_company_id, cancellation_reason, cancellation_reason_code')
     .eq('load_id', loadId)
     .eq('shipper_company_id', companyId)
     .maybeSingle();
   if (error) throw new Error(`Load trip query failed: ${error.message}`);
   if (!data) return null;
+  const parties = (await tripParties(supabase, [data.id])).get(data.id);
   // G5: the trip keeps the structured reason; the load only its notes.
   return {
     id: data.id,
     status: data.status,
+    carrier: parties ? { name: parties.carrierName, status: parties.carrierStatus } : null,
+    carrierCompanyId: data.carrier_company_id,
     cancellation: cancellationText(data.cancellation_reason_code, data.cancellation_reason),
   };
 }

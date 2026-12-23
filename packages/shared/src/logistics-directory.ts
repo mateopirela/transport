@@ -20,17 +20,21 @@ export const DIRECTORY_FILE_PAGE_SIZE = 25;
 export interface DirectoryFilePages {
   fleet: number;
   documents: number;
+  /** The clients' ratings of a carrier (N7). */
+  ratings: number;
 }
 
 /**
  * The pages of the file of a company from an untrusted query string: `unidades`
- * for the fleet and `documentos` for the documents. Each is at least 1 and at
+ * for the fleet, `documentos` for the documents and `evaluaciones` for the
+ * ratings. Each is at least 1 and at
  * most 1,000,000; anything else is the first page.
  */
 export function parseDirectoryFilePages(params: Record<string, Param>): DirectoryFilePages {
   return {
     fleet: parsePageParam(params.unidades),
     documents: parsePageParam(params.documentos),
+    ratings: parsePageParam(params.evaluaciones),
   };
 }
 

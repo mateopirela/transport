@@ -59,6 +59,7 @@ export * from './onboarding-steps';
 export * from './quick-pay';
 export * from './permissions';
 export * from './pipeline';
+export * from './ratings';
 export * from './roads';
 export * from './route-deviation';
 export * from './share-links';

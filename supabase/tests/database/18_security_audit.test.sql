@@ -352,6 +352,14 @@ select set_eq(
     'client_notice_visible', 'create_client_employee_invitation', 'revoke_client_employee_invitation',
     'accept_client_employee_invitation', 'set_client_employee_permissions', 'deactivate_client_employee',
     'reactivate_client_employee', 'client_team', 'client_team_history',
+    -- Evaluaciones (N7, 137_ratings): what the caller may rate in a finished trip and rating it once;
+    -- the stars of a carrier for clients and Logística; the internal averages of the caller's scope;
+    -- the two helpers of the policies answer about the caller only.
+    'trip_rating_options', 'rate_trip', 'carrier_rating_summaries', 'staff_rating_summaries',
+    'coordinates_operator',
+    -- N7: the principal or an employee with directory.verify pauses and resumes publishing to a
+    -- carrier, audited; Logística reads the pauses.
+    'logistics_hold_carrier', 'logistics_release_carrier', 'logistics_carrier_holds', 'logistics_held_carriers',
     -- Person type of a company (X4, 93_admin_taxpayer_type): admins only, audited.
     'admin_set_company_taxpayer_type',
     -- Quick pay (I4): the carrier staff read the fee and request it; the

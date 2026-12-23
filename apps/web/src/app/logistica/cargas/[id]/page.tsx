@@ -2,6 +2,7 @@ import {
   brokeredCopy,
   logisticsLoadsCopy,
   logisticsOwnerCopy,
+  ratingsCopy,
   waveWWebCopy,
 } from '@transport/shared';
 import type { Metadata } from 'next';
@@ -10,7 +11,9 @@ import { notFound } from 'next/navigation';
 import { BrokeredLoadDetail } from '@/components/brokered/brokered-load-detail';
 import { LogisticsCancelLoadForm } from '@/components/logistics/cancel-load-form';
 import { ResponsibleControl } from '@/components/logistics/responsible-control';
+import { RatingBadge } from '@/components/ratings/stars';
 import { Notice } from '@/components/ui/notice';
+import { Pill } from '@/components/ui/pill';
 import { PageSection } from '@/components/page-section';
 import { canReadLoads } from '@/lib/logistics/access';
 import { logisticsContext } from '@/lib/logistics/context';
@@ -26,6 +29,8 @@ import {
   listAssignees,
   responsibleByLoad,
 } from '@/lib/logistics/responsible';
+import { getHeldCarriers } from '@/lib/logistics/publishing-holds';
+import { getCarrierRatings } from '@/lib/ratings/queries';
 import { logisticsLoadPath, paths } from '@/lib/routing';
 
 const c = brokeredCopy.logistics;
@@ -56,6 +61,21 @@ export default async function LogisticsLoadPage({ params }: PageProps<'/logistic
     getLoadReach(supabase, id),
   ]);
   if (!details) notFound();
+  // N7: the stars of the carriers that made an offer, and which of them get no new loads.
+  const carrierIds = details.offers.map((offer) => offer.carrier_company_id);
+  const [ratings, held] = await Promise.all([
+    getCarrierRatings(supabase, carrierIds),
+    getHeldCarriers(supabase, carrierIds),
+  ]);
+  const offerMarks = Object.fromEntries(
+    details.offers.map(({ id: offerId, carrier_company_id: carrierId }) => [
+      offerId,
+      <span key={offerId} className="flex flex-wrap items-center gap-2">
+        <RatingBadge summary={ratings.get(carrierId)} />
+        {held.has(carrierId) && <Pill tone="problem">{ratingsCopy.hold.mark}</Pill>}
+      </span>,
+    ]),
+  );
   const currentId = assigned.get(id);
   const current = currentId ? (assignees?.find((a) => a.userId === currentId) ?? null) : null;
   const currentOption = current ? { userId: current.userId, name: current.name } : null;
@@ -76,6 +96,7 @@ export default async function LogisticsLoadPage({ params }: PageProps<'/logistic
         readOnly={!access.principal}
         canRespond={canRespond}
         approvals={approvals}
+        offerMarks={offerMarks}
         showMargin={access.principal || access.permissions.includes('margin.view')}
         notice={
           <>

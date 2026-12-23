@@ -59,6 +59,6 @@ export const loadMatchingCopy = {
         : `${count} la ven aunque les faltan datos a sus unidades.`,
     noneTitle: 'Esta carga no le llega a ningún transportista',
     noneBody:
-      'Ninguno tiene registrada una unidad que cumpla con lo que pidió el cliente. Puedes buscar un transportista por tu cuenta o pedirle al cliente que cambie la unidad.',
+      'Ninguno de los que reciben cargas tiene registrada una unidad que cumpla con lo que pidió el cliente. Puedes buscar un transportista por tu cuenta o pedirle al cliente que cambie la unidad.',
   },
 } as const;

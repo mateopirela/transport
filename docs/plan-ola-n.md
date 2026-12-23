@@ -31,7 +31,7 @@ Un PR por bloque, con el gate D14. 🔒 marca los que tocan permisos o dinero.
 | N4 🔒 | Quitar la publicación directa y la negociación entre cliente y transportista. Un solo botón "Enviar carga a Logística". Los ocho estados que pidió JP, con "Transportista asignado" en lugar de "Contratada" | N0 |
 | N5 | Ficha del camión asignado para el cliente (tipo, tamaño, placas, empresa, operador, cámara, GPS) y leyenda "Ruta sugerida por Logística" para gerente, coordinador y operador | N1 |
 | N6 | Cliente: documento vencido como "Vencido" con botón para subir otro, y avisos reducidos a los seis que listó | N0 |
-| N7 🔒 | Evaluaciones de 1 a 5 con comentario opcional: cliente a transportista por viaje terminado, gerente a coordinador, coordinador a operador | N0 |
+| N7 🔒 | Evaluaciones de 1 a 5 con comentario opcional al terminar cada viaje: cliente a transportista, gerente a coordinador, coordinador a operador. Calificación del transportista para clientes y Logística, y control manual de Logística para dejar de publicarle cargas | N0 |
 | N8 🔒 | Equipo del cliente: invitación por enlace, permisos por empleado, desactivar, historial | N0 |
 | N9 🔒 | Transferir la administración de una empresa cliente a otro responsable, sin depender del correo anterior | N8 |
 | N10 🔒 | Corregir una carga antes de contratar. Después de aceptar la cotización, los cambios de peso, destino, mercancía u horario vuelven a Logística | N2, N4 |
@@ -57,8 +57,8 @@ Orden: N0. Después N1, N4, N6, N7 y N8 en paralelo, coordinando las fechas de l
 ## 5. Falta que conteste JP
 
 1. Cancelar un viaje que ya va en tránsito: hoy no se puede, se abre una incidencia. ¿Lo dejamos así?
-2. Evaluaciones de gerente a coordinador y de coordinador a operador: ¿por viaje o cada cierto tiempo? ¿El evaluado ve su calificación?
-3. ¿Los demás clientes ven el promedio del transportista, o solo Logística?
+2. Contestada el 2026-12-22 (N-D7): las evaluaciones internas son por viaje, y el coordinador y el operador ven las suyas.
+3. Contestada el 2026-12-22 (N-D7): los clientes y Logística ven las estrellas del transportista. Quedan tres dudas en "Evaluaciones (N7)" de [decisiones.md](decisiones.md).
 4. M-D1: ¿registra él los cobros y pagos hechos desde Finanzas?
 5. ¿"Cuenta con cámara" y "cuenta con GPS" es lo que declara el transportista, o Logística lo comprueba?
 6. Nueva carga (N2): las cuatro preguntas de "Nueva carga del cliente" en [decisiones.md](decisiones.md).

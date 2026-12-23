@@ -9,7 +9,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(111);
+select plan(120);
 
 create schema tests;
 grant usage on schema tests to authenticated, anon;
@@ -418,6 +418,23 @@ select is(tests.reach(1, 202), null, 'a load that is not of Logística is not co
 select throws_ok(format('select tests.reach(%s, 201)', n), '42501', null, label || ' does not')
 from (values (3, 'an employee without keys'), (6, 'the client'), (10, 'a carrier')) x (n, label);
 select throws_ok($$ select tests.reach(1, 201, 'aal1') $$, '42501', null, 'nor the principal without the second factor');
+
+-- ---------------------------------------------------------------------------
+-- The pause of Logística (N7) is part of the rule
+-- ---------------------------------------------------------------------------
+update public.loads set truck_type = null, body_type = null, body_length_ft = null, double_trailer = null, axle_configuration = null
+where id = tests.cid(202);
+select ok(tests.sees(12, 203), 'C reads the load that reaches it');
+select ok(tests.sees(12, 202), 'and one that asks nothing of the unit');
+select is(tests.open_link(12, 'c'), tests.cid(203)::text, 'and opens its link');
+insert into public.carrier_publishing_holds (company_id, reason, created_by) values
+  (tests.cid(10), 'Prueba N3', tests.id(1)), (tests.cid(12), 'Prueba N3', tests.id(1));
+select ok(not tests.sees(12, 203), 'paused, it no longer reads it');
+select ok(not tests.sees(12, 202), 'nor the one that asks nothing');
+select throws_ok($$ select tests.offer(12, 203, 112) $$, '42501', 'load not found', 'nor offers on it');
+select throws_ok($$ select tests.open_link(12, 'c') $$, '42501', null, 'nor opens its link');
+select ok(tests.sees(10, 201), 'A, paused too, keeps the load it negotiates');
+select is(tests.reach(1, 200), '0|0', 'and Logística no longer counts them');
 
 select * from finish();
 rollback;

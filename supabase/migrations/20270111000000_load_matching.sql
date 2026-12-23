@@ -7,7 +7,8 @@
 --     match_pairs (suggestions, return loads, and the load_match and
 --     backhaul_suggestions notices, with their push and email), the internal
 --     share links and the count Logística sees. What else decides whether a
---     company receives loads goes there, in the companies it starts from.
+--     company receives loads goes there, in the companies it starts from: the
+--     pause of Logística (N7, carrier_receives_loads) is there.
 --   * A unit is left out only when something KNOWN of it conflicts with what
 --     the client asked. What is not recorded is returned in `missing`: the
 --     company still sees the load, with a notice to complete the unit.
@@ -70,12 +71,13 @@ as $$
     where case when p_load_id is null then l.status in ('published', 'negotiating') and l.archived_at is null
                else l.id = p_load_id end
   ),
-  -- The companies that receive loads.
+  -- The companies that receive loads: approved and not paused by Logística (N7).
   carriers as (
     select c.id
     from public.companies c
     where c.type = 'carrier' and c.status = 'approved' and c.archived_at is null
       and (p_company_id is null or c.id = p_company_id)
+      and public.carrier_receives_loads(c.id)
   ),
   units as (
     select v.id, v.company_id, v.kind, v.body_type, v.body_length_ft, v.double_trailer, v.capacity_kg, v.capacity_m3,
@@ -193,8 +195,8 @@ $$;
 revoke all on function public.auth_reached_load_ids() from public, anon;
 grant execute on function public.auth_reached_load_ids() to authenticated;
 
--- Same as G1a.2 (20261026020100_business_unit_policies.sql), except an open
--- load is read by the carriers it reaches and not by every approved one.
+-- Same as N7 (20270109000000_ratings.sql), except an open load is read by the
+-- carriers it reaches, which leaves out the paused ones.
 alter policy loads_select on public.loads
 using (
   shipper_company_id = (select public.auth_shipper_company_id())
@@ -239,6 +241,9 @@ using (
   )
 );
 
+-- The rule answers it now: nothing else asked.
+drop function public.auth_receives_loads();
+
 -- Of the open loads given that reach the caller's company, those it sees only
 -- because its units lack data: what is missing of the unit closest to taking
 -- it, and that unit when the caller may edit it.
@@ -274,41 +279,33 @@ grant execute on function public.carrier_load_missing_data(uuid[]) to authentica
 -- 3. Offers and internal links
 -- ---------------------------------------------------------------------------
 -- Before the lock and again under it. The same error as a load that does not
--- exist. A company that already negotiates the load goes on.
+-- exist. A company that already negotiates the load goes on. The rule takes the
+-- place of the pause N7 asked for in the same points: it includes it.
 select pg_temp.patch_function(
   'public.make_offer(uuid, bigint, text, uuid, uuid)',
-  $f$        l.status in ('published', 'negotiating')
-        or exists ($f$,
-  $t$        (l.status in ('published', 'negotiating') and public.load_reaches_company(l.id, v_carrier_id))
-        or exists ($t$, 1);
+  'public.carrier_receives_loads(v_carrier_id))
+        or exists (',
+  'public.load_reaches_company(l.id, v_carrier_id))
+        or exists (', 1);
 select pg_temp.patch_function(
   'public.make_offer(uuid, bigint, text, uuid, uuid)',
-  $f$  if v_load.pickup_window_end <= clock_timestamp() then$f$,
-  $t$  if v_negotiation.id is null and not public.load_reaches_company(v_load.id, v_carrier_id) then
-    raise exception 'load not found' using errcode = '42501';
-  end if;
-  if v_load.pickup_window_end <= clock_timestamp() then$t$, 1);
+  'if v_negotiation.id is null and not public.carrier_receives_loads(v_carrier_id) then',
+  'if v_negotiation.id is null and not public.load_reaches_company(v_load.id, v_carrier_id) then', 1);
 
 select pg_temp.patch_function(
   'public.create_share_link(public.share_link_kind, uuid, uuid, integer)',
-  $f$             l.status in ('published', 'negotiating')
-             or exists ($f$,
-  $t$             (l.status in ('published', 'negotiating') and public.load_reaches_company(l.id, v_company_id))
-             or exists ($t$, 1);
+  'public.carrier_receives_loads(v_company_id)',
+  'public.load_reaches_company(l.id, v_company_id)', 1);
 
 -- A link the company made while the load reached it stops opening when it no
 -- longer does, unless the company negotiates it. A company that is no longer
--- approved still opens its own links, without the way to offer (71_access_audit).
+-- approved still opens its own links, without the way to offer (71_access_audit),
+-- unless it is paused (N7).
 select pg_temp.patch_function(
   'public.open_internal_share(text)',
-  $f$    and (l.carrier_company_id is null or l.carrier_company_id = v_link.company_id);$f$,
-  $t$    and (l.carrier_company_id is null or l.carrier_company_id = v_link.company_id)
-    and (
-      not public.is_company_approved()
-      or public.load_reaches_company(l.id, v_link.company_id)
-      or exists (select 1 from public.negotiations n
-                 where n.load_id = l.id and n.carrier_company_id = v_link.company_id)
-    );$t$, 1);
+  'or public.carrier_receives_loads(v_link.company_id)',
+  'or public.load_reaches_company(l.id, v_link.company_id)
+      or (not public.is_company_approved() and public.carrier_receives_loads(v_link.company_id))', 1);
 
 -- ---------------------------------------------------------------------------
 -- 4. Suggestions, return loads and notices: match_pairs

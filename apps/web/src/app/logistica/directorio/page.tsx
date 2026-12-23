@@ -4,6 +4,7 @@ import {
   directoryAttention,
   directoryCompliance,
   logisticsDirectoryCopy,
+  ratingsCopy,
   parseDirectoryFilters,
   uiCopy,
   verificationStatusLabels,
@@ -24,11 +25,14 @@ import { Search } from '@/components/ui/search';
 import { Segmented } from '@/components/ui/segmented';
 import { Select } from '@/components/ui/select';
 import { Table, TableCell, TableRow } from '@/components/ui/table';
+import { RatingBadge } from '@/components/ratings/stars';
 import { DirectoryNav } from '@/components/logistics/directory-nav';
 import { StatusBadge } from '@/components/verification';
 import { canInviteToDirectory, canVerifyDirectory, canViewDirectory } from '@/lib/logistics/access';
 import { logisticsContext } from '@/lib/logistics/context';
 import { listDirectory } from '@/lib/logistics/directory';
+import { getHeldCarriers } from '@/lib/logistics/publishing-holds';
+import { getCarrierRatings } from '@/lib/ratings/queries';
 import { withParams } from '@/lib/pagination';
 import { logisticsDirectoryCompanyPath, paths } from '@/lib/routing';
 
@@ -64,6 +68,14 @@ export default async function LogisticsDirectoryPage({
     (value) => ({ ok: true as const, ...value }),
     () => ({ ok: false as const }),
   );
+  // N7: the stars of the carriers of this page and which of them get no new loads.
+  const carrierIds = result.ok
+    ? result.rows.filter((row) => row.type === 'carrier').map((row) => row.id)
+    : [];
+  const [ratings, held] = await Promise.all([
+    getCarrierRatings(supabase, carrierIds),
+    getHeldCarriers(supabase, carrierIds),
+  ]);
   const filtered = Boolean(filters.kind ?? filters.status ?? filters.search) || filters.expiredOnly;
 
   return (
@@ -199,8 +211,14 @@ export default async function LogisticsDirectoryPage({
                       <span className="block text-footnote font-normal text-text-dim">
                         {companyTypeLabels[row.type]} · {row.rfc}
                       </span>
-                      {attention.length > 0 && (
+                      {row.type === 'carrier' && (
+                        <span className="block">
+                          <RatingBadge summary={ratings.get(row.id)} />
+                        </span>
+                      )}
+                      {(attention.length > 0 || held.has(row.id)) && (
                         <span className="mt-1 flex flex-wrap gap-1.5">
+                          {held.has(row.id) && <Pill tone="problem">{ratingsCopy.hold.mark}</Pill>}
                           {attention.map((reason) => (
                             <Pill
                               key={reason}

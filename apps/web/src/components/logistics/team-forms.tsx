@@ -1,11 +1,15 @@
 'use client';
 
 import {
+  canOpenLogisticsTab,
   centsToPesosInput,
+  effectiveLogisticsPermissions,
   formatDateTime,
   LOGISTICS_TABS,
   logisticsCopy,
   permissionsOfTab,
+  toggleLogisticsPermission,
+  toggleLogisticsTab,
   type LogisticsPermission,
 } from '@transport/shared';
 import { useActionState, useId, useState } from 'react';
@@ -17,6 +21,8 @@ import { Field, fieldHelpId } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Notice } from '@/components/ui/notice';
 import type { FormState } from '@/lib/forms';
+import { submitWithoutReset } from '@/lib/submit-without-reset';
+import { useHydrated } from '@/lib/use-hydrated';
 import {
   issueEmployeeInvitationAction,
   revokeEmployeeInvitationAction,
@@ -130,9 +136,11 @@ export function RevokeInvitationForm({ invitationId }: { invitationId: string })
 }
 
 /**
- * The permissions of an employee as chips, grouped by tab. Controlled: React
- * resets uncontrolled inputs after a submit, which would lose what was ticked
- * if the save failed.
+ * What an employee sees and does (M1b): a switch per tab and, under the ones
+ * that are on, what they may do there. The switch is not stored: it is on when
+ * the ticked permissions open the tab, and it gives or takes them. Controlled:
+ * React resets uncontrolled inputs after a submit, which would lose what was
+ * ticked if the save failed.
  */
 export function PermissionsForm({
   userId,
@@ -144,61 +152,84 @@ export function PermissionsForm({
   disabled: boolean;
 }) {
   const [state, action, pending] = useActionState<FormState, FormData>(savePermissionsAction, {});
-  const [checked, setChecked] = useState<readonly string[]>(held);
+  const [checked, setChecked] = useState<readonly string[]>(() =>
+    effectiveLogisticsPermissions(held),
+  );
+  const hydrated = useHydrated();
   const m = c.member;
   return (
-    <form action={action} className="space-y-6" noValidate>
+    <form action={action} onSubmit={submitWithoutReset(action)} className="space-y-6" noValidate>
       <input type="hidden" name="userId" value={userId} />
       {state.error && <Notice tone="error">{state.error}</Notice>}
       {state.message && <Notice tone="success">{state.message}</Notice>}
-      <div className="space-y-5">
+      {checked.map((perm) => (
+        <input key={perm} type="hidden" name="permissions" value={perm} />
+      ))}
+      <div className="divide-y divide-separator border-y">
         {LOGISTICS_TABS.map((tab) => {
           const perms: LogisticsPermission[] = permissionsOfTab(tab);
           if (perms.length === 0) return null;
+          const on = canOpenLogisticsTab(tab, { principal: false, permissions: checked });
           return (
-            <fieldset key={tab} className="space-y-2" disabled={disabled}>
-              <legend className="mb-2 text-label text-text-dim">{logisticsCopy.tabs[tab]}</legend>
-              <div className="flex flex-wrap gap-2">
-                {perms.map((perm) => (
-                  <label
-                    key={perm}
-                    className={checkboxChip}
-                    title={logisticsCopy.permissions[perm].description}
-                  >
-                    <input
-                      type="checkbox"
-                      name="permissions"
-                      value={perm}
-                      className="size-4 accent-accent"
-                      checked={checked.includes(perm)}
-                      onChange={(event) =>
-                        setChecked(
-                          event.target.checked
-                            ? [...checked, perm]
-                            : checked.filter((value) => value !== perm),
-                        )
-                      }
-                    />
-                    {logisticsCopy.permissions[perm].label}
-                  </label>
-                ))}
+            <fieldset key={tab} className="space-y-3 py-4" disabled={disabled || !hydrated}>
+              <legend className="sr-only">{logisticsCopy.tabs[tab]}</legend>
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <label className="flex cursor-pointer items-center gap-2.5 text-subhead font-semibold text-text">
+                  <input
+                    type="checkbox"
+                    className="size-4 accent-accent"
+                    checked={on}
+                    aria-label={m.tabSwitch(logisticsCopy.tabs[tab])}
+                    onChange={(event) =>
+                      setChecked(toggleLogisticsTab(checked, tab, event.target.checked))
+                    }
+                  />
+                  {logisticsCopy.tabs[tab]}
+                </label>
+                {!on && <span className="text-footnote text-text-dim">{m.tabOff}</span>}
               </div>
-              <ul className="space-y-0.5 text-footnote text-text-dim">
-                {perms.map((perm) => (
-                  <li key={perm}>
-                    <span className="font-semibold text-text">
-                      {logisticsCopy.permissions[perm].label}
-                    </span>
-                    : {logisticsCopy.permissions[perm].description}
-                  </li>
-                ))}
-              </ul>
+              {on && (
+                <>
+                  <div className="flex flex-wrap gap-2 sm:pl-6">
+                    {perms.map((perm) => (
+                      <label key={perm} className={checkboxChip}>
+                        <input
+                          type="checkbox"
+                          className="size-4 accent-accent"
+                          checked={checked.includes(perm)}
+                          onChange={(event) =>
+                            setChecked(
+                              toggleLogisticsPermission(checked, perm, event.target.checked),
+                            )
+                          }
+                        />
+                        {logisticsCopy.permissions[perm].label}
+                      </label>
+                    ))}
+                  </div>
+                  <ul className="space-y-0.5 text-footnote text-text-dim sm:pl-6">
+                    {perms.map((perm) => (
+                      <li key={perm}>
+                        <span className="font-semibold text-text">
+                          {logisticsCopy.permissions[perm].label}
+                        </span>
+                        : {logisticsCopy.permissions[perm].description}
+                      </li>
+                    ))}
+                  </ul>
+                  {tab === 'finance' && checked.includes('finance.authorize') && (
+                    <Notice tone="pending" className="sm:ml-6">
+                      {logisticsCopy.authorizeWarning}
+                    </Notice>
+                  )}
+                </>
+              )}
             </fieldset>
           );
         })}
       </div>
       <p className="text-footnote text-text-dim">{logisticsCopy.principalOnly}</p>
-      <Button type="submit" variant="primary" loading={pending} disabled={disabled}>
+      <Button type="submit" variant="primary" loading={pending} disabled={disabled || !hydrated}>
         {pending ? m.permissionsPending : m.permissionsSubmit}
       </Button>
     </form>

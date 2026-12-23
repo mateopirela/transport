@@ -7,9 +7,6 @@ import {
   freightCopy,
   isPaymentTermsDays,
   isValidCommissionBps,
-  isValidSpeiReference,
-  normalizeSpeiReference,
-  parsePesosToCents,
   uuidField,
 } from '@transport/shared';
 import { revalidatePath } from 'next/cache';
@@ -17,6 +14,7 @@ import { revalidatePath } from 'next/cache';
 import type { FormState } from '../forms';
 import { adminCompanyPath, paths } from '../routing';
 import { createClient } from '../supabase/server';
+import { readFreightPaymentForm } from './payment-form';
 
 // Admin actions of the freight ledger (I3). Each one is an RPC that checks the
 // admin and validates its values in Postgres (…_freight_ledger.sql); the
@@ -24,12 +22,12 @@ import { createClient } from '../supabase/server';
 
 const notConfigured: FormState = { error: authErrors.notConfigured };
 const a = freightCopy.admin;
-const DATE = /^\d{4}-\d{2}-\d{2}$/u;
 
 function refreshLedger() {
   revalidatePath(paths.adminFreight);
   revalidatePath(paths.carrierCollections);
   revalidatePath(paths.shipperPortfolio);
+  revalidatePath(paths.logisticsFinance);
 }
 
 /** Records a SPEI payment of a trip (from the client, or to the carrier). */
@@ -37,30 +35,12 @@ export async function recordFreightPaymentAction(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  const tripId = uuidField.safeParse(formData.get('tripId'));
-  const direction = formData.get('direction');
-  const amountCents = parsePesosToCents(String(formData.get('amount') ?? ''));
-  const paidOn = String(formData.get('paidOn') ?? '');
-  const reference = normalizeSpeiReference(String(formData.get('speiReference') ?? ''));
-  const note = String(formData.get('note') ?? '').trim();
-  if (!tripId.success || (direction !== 'client_to_fulmis' && direction !== 'fulmis_to_carrier')) {
-    return { error: a.errors.invalid };
-  }
-  if (!amountCents) return { error: a.errors.amount };
-  if (!DATE.test(paidOn)) return { error: a.errors.date };
-  if (!isValidSpeiReference(reference)) return { error: a.errors.reference };
-  if (note.length > 500) return { error: a.errors.note };
+  const form = readFreightPaymentForm(formData);
+  if (form.error !== undefined) return { error: form.error };
 
   const supabase = await createClient();
   if (!supabase) return notConfigured;
-  const { error } = await supabase.rpc('admin_record_freight_payment', {
-    p_trip_id: tripId.data,
-    p_direction: direction,
-    p_amount_cents: amountCents,
-    p_paid_on: paidOn,
-    p_spei_reference: reference,
-    ...(note ? { p_note: note } : {}),
-  });
+  const { error } = await supabase.rpc('admin_record_freight_payment', form.args);
   if (error) return { error: freightAdminErrorText(error) };
   refreshLedger();
   return { message: a.saved };

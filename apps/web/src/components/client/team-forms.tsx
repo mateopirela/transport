@@ -11,7 +11,7 @@ import {
   type ClientAccess,
   type ClientPermission,
 } from '@transport/shared';
-import { startTransition, useActionState, useId, useState, type FormEvent } from 'react';
+import { useActionState, useId, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { ConfirmSubmit } from '@/components/ui/confirm-submit';
@@ -26,22 +26,10 @@ import {
   type ClientInvitationState,
 } from '@/lib/client/team-actions';
 import type { FormState } from '@/lib/forms';
+import { submitWithoutReset } from '@/lib/submit-without-reset';
 import { useHydrated } from '@/lib/use-hydrated';
 
 const c = clientTeamCopy;
-
-/**
- * Sends the form without the reset React does after a form action: the reset
- * puts the checkboxes back to what they were on load, controlled or not, and
- * the next save would then send the old set of permissions.
- */
-function submitWithoutReset(action: (data: FormData) => void) {
-  return (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    startTransition(() => action(data));
-  };
-}
 
 /**
  * The permissions, grouped as the bar is. Ticking one ticks the one it needs

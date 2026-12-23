@@ -4,15 +4,15 @@ import { toCents, toPaymentInboxRow, type PaymentInboxRow } from '@transport/sha
 
 import type { Supabase } from '../viewer';
 
-// Reads of "Pagos por autorizar" (M1). Both functions answer only the principal
-// of Logística (L10); anyone else gets 42501 and the page never gets here (it
-// answers 404 first). Nothing here computes money that Postgres computes.
+// Reads of "Pagos por autorizar" (M1). Both functions answer the principal
+// of Logística and who sees Finanzas (M1b); anyone else gets 42501 and the page
+// never gets here. Nothing here computes money that Postgres computes.
 
 /** The most rows one API response holds (it caps a stored function's result at 1,000). */
 const PAGE = 1000;
 
 /**
- * What waits for the principal's decision and what is authorized and still to
+ * What waits for a decision and what is authorized and still to
  * be sent. Postgres lists the requests first, in a fixed order, and a long list
  * is read range by range until it is whole: neither the page nor the count of
  * Inicio ever stops at the first thousand.

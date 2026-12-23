@@ -13,6 +13,7 @@ export const LOGISTICS_ACTIVITY_CATEGORIES = [
   'team',
   'directory',
   'operation',
+  'finance',
   'other',
 ] as const;
 export type LogisticsActivityCategory = (typeof LOGISTICS_ACTIVITY_CATEGORIES)[number];
@@ -82,6 +83,11 @@ export const LOGISTICS_ACTIVITY_SUBJECTS = [
   'logistics_permissions',
   'directory_views',
   'carrier_publishing_holds',
+  'freight_payments',
+  'freight_ledgers',
+  'finance_expenses',
+  'finance_fixed_costs',
+  'finance_budgets',
 ] as const;
 export type LogisticsActivitySubject = (typeof LOGISTICS_ACTIVITY_SUBJECTS)[number];
 

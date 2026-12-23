@@ -488,6 +488,11 @@ verify_jwt = false
 [functions.import-sat-lists]
 verify_jwt = false
 
+# M3 (M-D3): pg_cron calls it through pg_net with the same header, only while
+# verification.csf_check is on and a constancia waits. Fails closed too.
+[functions.check-csf]
+verify_jwt = false
+
 # W1 (D15-E4): the optional "Send SMS Hook" of Supabase Auth, which signs the
 # request (Standard Webhooks) instead of sending a user JWT. Without its
 # secrets it answers 503 and sends nothing.

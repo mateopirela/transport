@@ -2,9 +2,12 @@ import 'server-only';
 
 import {
   APP_PLATFORMS,
+  CSF_CHECK_SETTING,
+  csfCheckMode,
   parseAppRequirements,
   type AppPlatform,
   type AppRequirements,
+  type CsfCheckMode,
   PHONE_VERIFICATION_SETTING,
   uuidField,
 } from '@transport/shared';
@@ -32,6 +35,17 @@ export async function loadPhoneVerificationSetting(supabase: Supabase): Promise<
     .maybeSingle();
   if (error) throw new Error(`Phone setting query failed: ${error.message}`);
   return data?.value === true;
+}
+
+/** What is done with each new constancia (verification.csf_check; M3, M-D3). */
+export async function loadCsfCheckSetting(supabase: Supabase): Promise<CsfCheckMode> {
+  const { data, error } = await supabase
+    .from('platform_settings')
+    .select('value')
+    .eq('key', CSF_CHECK_SETTING)
+    .maybeSingle();
+  if (error) throw new Error(`Constancia setting query failed: ${error.message}`);
+  return csfCheckMode(data?.value);
 }
 
 /** Rows per page of the supervision lists. */

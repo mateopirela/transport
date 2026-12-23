@@ -5,7 +5,7 @@ Guía corta para quien revisa documentos en Admin → Verificación. Salió de u
 - INE, "Conoce tu credencial para votar": https://www.ine.mx/conoce-tu-credencial-para-votar/
 - SAT, Anexo 1 de la RMF 2026, primera modificación (DOF 17-07-2026), apartado B.1 "Constancia de Situación Fiscal", página 18: https://sat.gob.mx/minisitio/NormatividadRMFyRGCE/documentos2026/rmf/anexos/Primera-Modificacion-Anexo-1-DOF-17072026.pdf
 
-La revisión sigue siendo manual (D10-E1). El panel muestra "Señales de autenticidad" junto a cada INE y cada constancia pendiente: revisa la forma y la coherencia de los datos que copias del archivo. No consulta al INE ni al SAT y no aprueba ni rechaza nada. Un documento falso bien hecho puede pasar todas las señales; uno con una señal roja casi siempre merece pedir otro.
+La revisión es manual (D10-E1), con una excepción que se prende aparte: la constancia que el servidor comprueba con el SAT puede aprobarse sola (M3, M-D3; [release.md](../release.md) §3.10.1). El panel muestra "Señales de autenticidad" junto a cada INE y cada constancia pendiente: revisa la forma y la coherencia de los datos que copias del archivo. No consulta al INE ni al SAT y no aprueba ni rechaza nada. Un documento falso bien hecho puede pasar todas las señales; uno con una señal roja casi siempre merece pedir otro.
 
 ## INE
 

@@ -260,6 +260,7 @@ Logística no está en la tabla: solo cotiza y negocia las cargas que envían lo
 | Ver Cobranza: lo que Fulmis debe y pagó, subir el CFDI a Fulmis y pedir pago rápido (D53) | — | ✅ | — | — | 👁 (en "Flete") |
 | Ver la ruta asignada del viaje (D31-E1) | — | ✅ | 🔸 | ✅ (su viaje; la confirma antes de salir) | ✅ |
 | Evaluar al terminar un viaje (N7) | ✅ al transportista | ✅ al coordinador (al operador si nadie coordinó) | 🔸 al operador | — | — |
+| Constancia aprobada sola al coincidir con el SAT (M3, apagada) | 👁 aviso al subirla | 👁 aviso al subirla | — | — | ✅ el interruptor; Logística la puede regresar a revisión |
 | Ver evaluaciones (N7) | 👁 estrellas de los transportistas | 👁 coordinadores y operadores | 🔸 las suyas y las de sus operadores | 👁 las suyas | — |
 
 ## 7. Glosario

@@ -140,6 +140,8 @@ export const NOT_PORTED: Readonly<Record<string, string>> = {
     'Stripe is inactive (D24-E2). Porting it means bundling the Stripe SDK and opening a URL nobody calls.',
   'stripe-webhook':
     'Stripe is inactive (D24-E2). A public webhook URL with no traffic is attack surface; it is ported with the subscription when Stripe returns.',
+  'check-csf':
+    'M3 came after the move to AWS was shelved. pg_cron calls it with pg_net and Vault, which Aurora does not have, so there it would never run.',
   'send-sms':
     'Its only caller is the Send SMS Hook of Supabase Auth. Cognito (AWS7) sends its SMS directly through End User Messaging, so on AWS nothing would call it.',
 };

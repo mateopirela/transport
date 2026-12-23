@@ -140,6 +140,28 @@ describe('parseVerificationQueue', () => {
     expect(result('whatever')).toBe('unknown');
   });
 
+  it('puts a constancia the SAT does not back first, then the unchecked ones, then the rest', () => {
+    const states = ['passed', 'partial', 'unreadable', 'unreachable', 'checking', 'mismatch'];
+    const queue = parseVerificationQueue({
+      documents: [
+        ...states.map((state, i) =>
+          doc({
+            id: `${ID.slice(0, -1)}${i}`,
+            submitted_at: `2026-12-0${i + 1}T10:00:00Z`,
+            source_check: { state, reasons: [] },
+          }),
+        ),
+        // Without a check (the switch is off) there is no signal.
+        doc({ id: ID2, submitted_at: '2026-12-09T10:00:00Z', source_check: null }),
+      ],
+      companies: [],
+    });
+    const csf = queue?.documents.map((d) => d.checks.find((c) => c.code === 'csf')?.result);
+    expect(csf).toEqual(['fail', 'unknown', 'unknown', 'unknown', 'unknown', 'pass', undefined]);
+    // The mismatch arrived last of all the checked ones.
+    expect(queue?.documents[0]?.id).toBe(`${ID.slice(0, -1)}5`);
+  });
+
   it('has the QR check only for an INE or a constancia, and unknown while nobody scanned it', () => {
     const qr = (over: Record<string, unknown>) =>
       parseVerificationQueue({ documents: [doc(over)], companies: [] })?.documents[0]?.checks.find(

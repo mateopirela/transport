@@ -6,6 +6,9 @@ import {
   APP_VERSION_SETTING_KEYS,
   appVersionSettingsCopy,
   authErrors,
+  CSF_CHECK_MODES,
+  CSF_CHECK_SETTING,
+  csfCheckCopy,
   FULMIS_SETTING_KEYS,
   freightInvoicesCopy,
   normalizeFulmisSetting,
@@ -105,6 +108,14 @@ export async function setPhoneVerificationAction(
   const state = await setSetting(PHONE_VERIFICATION_SETTING, on === 'true', c.errors.generic);
   const { onDone, offDone } = waveWWebCopy.phoneSetting;
   return state.error ? state : { message: on === 'true' ? onDone : offDone };
+}
+
+/** What is done with each new constancia: nothing, check it, or check it and approve it (M3). */
+export async function setCsfCheckAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const mode = CSF_CHECK_MODES.find((known) => known === formData.get('mode'));
+  if (!mode) return { error: c.errors.generic };
+  const state = await setSetting(CSF_CHECK_SETTING, mode, c.errors.generic);
+  return state.error ? state : { message: csfCheckCopy.setting.done };
 }
 
 /** One of Fulmis' fiscal data (I5), normalized as Postgres saves it, or with "Quitar", none. */

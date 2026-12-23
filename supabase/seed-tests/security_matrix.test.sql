@@ -165,6 +165,10 @@ insert into public.verification_reviews (subject, company_id, document_id, requi
 select 'document', d.company_id, d.id, 'Fixture de la matriz', 'pending_review', 'correction_requested', 'Ajeno',
        '5eed0001-0000-4000-8000-000000000015', 'logistics'
 from public.documents d order by d.id limit 1;
+-- ...and one check of a constancia (M3), for the admin only.
+insert into public.document_source_checks (document_id, state, reasons, rfc, legal_name)
+select d.id, 'mismatch', '{sat_not_found}', c.rfc, c.legal_name
+from public.documents d join public.companies c on c.id = d.company_id order by d.id limit 1;
 -- Finanzas de Logística (L10): one expense, one fixed cost and one budget.
 insert into public.finance_expenses (id, spent_on, amount_cents, kind, description)
 values ('f2400000-0000-4000-8000-000000000005', current_date - 1, 100, 'fuel', 'Fixture de la matriz');
@@ -386,6 +390,8 @@ insert into tests.ownership values
   -- L9: the history of the reviews of documents and companies: Logística (the
   -- principal, or an employee with directory.verify) and the admin only.
   ('public.verification_reviews', 'false'),
+  -- M3: the checks of the constancias: the admin, and Logística through its RPCs.
+  ('public.document_source_checks', 'false'),
   -- Freight invoices (I5): each side only its own direction of its trips.
   ('public.freight_invoices', $$
      exists (select 1 from public.trips x where x.id = t.trip_id
@@ -1101,6 +1107,9 @@ insert into tests.rpc_calls values
   ('logistics_verification_company_documents', $$ (select public.logistics_verification_company_documents(tests.val('carrier_company'), 10, 0) is not null) $$),
   ('logistics_review_document', $$ public.logistics_review_document(tests.val('pending_document'), 'approve', null,
        now() + interval '1 year') $$),
+  -- What was approved on its own, and its revert (M3, 139_csf_check): same key.
+  ('logistics_automatic_approvals', $$ (select public.logistics_automatic_approvals(10, 0) is not null) $$),
+  ('logistics_revert_automatic_approval', $$ public.logistics_revert_automatic_approval(tests.val('document'), 'Ajeno') $$),
   ('logistics_review_company', $$ public.logistics_review_company(tests.val('carrier_company'), 'approve') $$),
   ('logistics_document_file', $$ public.logistics_document_file(tests.val('document')) $$),
   ('create_logistics_company_invitation', $$ (select count(*) from public.create_logistics_company_invitation('client_company', 'Ajena', 24)) $$),
@@ -1309,6 +1318,7 @@ select results_eq(
             ('logistics_verification_queue_documents'), ('logistics_verification_queue_companies'),
             ('logistics_verification_queue'), ('logistics_verification_company'),
             ('logistics_verification_company_documents'), ('logistics_review_document'),
+            ('logistics_automatic_approvals'), ('logistics_revert_automatic_approval'),
             ('logistics_review_company'), ('logistics_document_file'), ('create_logistics_company_invitation'),
             ('revoke_logistics_company_invitation'), ('logistics_company_invitations'),
             ('revoke_logistics_employee_invitation'), ('set_logistics_employee_limits'),
@@ -1372,6 +1382,7 @@ select is_empty(
        -- L9: this employee holds neither directory.verify nor directory.invite.
        'logistics_verification_queue', 'logistics_verification_company', 'logistics_review_document',
        'logistics_verification_company_documents', 'logistics_verification_queue_documents', 'logistics_verification_queue_companies',
+       'logistics_automatic_approvals', 'logistics_revert_automatic_approval',
        'logistics_review_company', 'logistics_document_file', 'create_logistics_company_invitation',
        'revoke_logistics_company_invitation', 'logistics_company_invitations',
        -- N7: nor the pauses of a carrier without the Directorio.
@@ -1560,6 +1571,8 @@ insert into tests.employee_probes (name, kind, call, needs, principal) values
   ('logistics_verification_queue_documents', 'rpc', 'select public.logistics_verification_queue_documents(10, 0)',
    '{directory.verify}', true),
   ('logistics_verification_queue_companies', 'rpc', 'select public.logistics_verification_queue_companies(10, 0)',
+   '{directory.verify}', true),
+  ('logistics_automatic_approvals', 'rpc', 'select public.logistics_automatic_approvals(10, 0)',
    '{directory.verify}', true),
   ('verification_reviews (rows)', 'rows', 'select count(*) from public.verification_reviews', '{directory.verify}', true),
   ('logistics_company_invitations', 'rpc', 'select count(*) from public.logistics_company_invitations()',

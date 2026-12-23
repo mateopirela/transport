@@ -10,6 +10,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
 import { CompanyAddressForm } from '@/components/company-address-form';
+import { CsfCheckNotice } from '@/components/csf-check-notice';
 import { DocumentUpload } from '@/components/document-upload';
 import { PendingIneQr } from '@/components/ine-qr-reader';
 import { PageSection } from '@/components/page-section';
@@ -64,17 +65,20 @@ export default async function ShipperCompanyPage() {
             return null;
           }
           return (
-            <DocumentUpload
-              companyId={companyId}
-              ownerType="company"
-              ownerId={companyId}
-              requirementId={requirement.id}
-              requirementCode={requirement.code}
-              requiresExpiry={requirement.requires_expiry}
-              replacing={state !== 'missing'}
-              renewing={state === 'expired' || isRenewalDue({ document, state })}
-              registerAction={registerShipperDocument}
-            />
+            <div className="space-y-3">
+              <CsfCheckNotice requirementCode={requirement.code} />
+              <DocumentUpload
+                companyId={companyId}
+                ownerType="company"
+                ownerId={companyId}
+                requirementId={requirement.id}
+                requirementCode={requirement.code}
+                requiresExpiry={requirement.requires_expiry}
+                replacing={state !== 'missing'}
+                renewing={state === 'expired' || isRenewalDue({ document, state })}
+                registerAction={registerShipperDocument}
+              />
+            </div>
           );
         }}
       />

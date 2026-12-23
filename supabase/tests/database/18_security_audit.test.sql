@@ -349,6 +349,10 @@ select set_eq(
     'client_notice_visible', 'create_client_employee_invitation', 'revoke_client_employee_invitation',
     'accept_client_employee_invitation', 'set_client_employee_permissions', 'deactivate_client_employee',
     'reactivate_client_employee', 'client_team', 'client_team_history',
+    -- N9 (136_transfer_admin): the main administrator, password typed again; the principal of
+    -- Logística or the admin, second factor, with a reason.
+    'transfer_client_administration', 'client_administration', 'create_client_recovery_invitation',
+    'recover_client_administration',
     -- Person type of a company (X4, 93_admin_taxpayer_type): admins only, audited.
     'admin_set_company_taxpayer_type',
     -- Quick pay (I4): the carrier staff read the fee and request it; the

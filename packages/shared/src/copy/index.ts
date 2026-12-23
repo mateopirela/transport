@@ -20,6 +20,7 @@ export * from './catalogs';
 export * from './cognito-email';
 export * from './app-version';
 export * from './dwell';
+export * from './client-admin-transfer';
 export * from './client-load-state';
 export * from './client-trips';
 export * from './client-team';

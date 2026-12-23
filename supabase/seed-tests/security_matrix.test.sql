@@ -975,6 +975,15 @@ insert into tests.rpc_calls values
   ('deactivate_client_employee', $$ public.deactivate_client_employee(tests.val('client_employee')) $$),
   ('reactivate_client_employee', $$ public.reactivate_client_employee(tests.val('client_employee')) $$),
   ('client_pays_trip', $$ public.client_pays_trip(tests.val('trip')) $$),
+  -- N9 (136_transfer_admin): the main administrator alone, inside their company; the platform's, never a client's.
+  ('transfer_client_administration', $$ public.transfer_client_administration(tests.val('client_employee')) $$),
+  ('client_administration', $$ (select count(*) from public.client_administration(
+       (select company_id from public.client_members where user_id = tests.val('client_employee')))) $$),
+  ('create_client_recovery_invitation', $$ (select count(*) from public.create_client_recovery_invitation(
+       (select company_id from public.client_members where user_id = tests.val('client_employee')), 'Ajena')) $$),
+  ('recover_client_administration', $$ public.recover_client_administration(
+       (select company_id from public.client_members where user_id = tests.val('client_employee')),
+       tests.val('client_employee'), null, 'Motivo de la matriz', true, true) $$),
   -- Responsable e historial (L3, 100_logistics_owner_audit): the principal (or an employee with the key)
   -- assigns and lists; only the principal reads an employee's history.
   ('assign_load_responsible', $$ public.assign_load_responsible('5eed0005-0000-4000-8000-000000000026',
@@ -1232,7 +1241,8 @@ select results_eq(
             ('logistics_review_company'), ('logistics_document_file'), ('create_logistics_company_invitation'),
             ('revoke_logistics_company_invitation'), ('logistics_company_invitations'),
             ('revoke_logistics_employee_invitation'), ('set_logistics_employee_limits'),
-            ('set_logistics_employee_permissions') ) v(n) order by 1 $$,
+            ('set_logistics_employee_permissions'), ('client_administration'),
+            ('create_client_recovery_invitation'), ('recover_client_administration') ) v(n) order by 1 $$,
   'RPCs: logistics reaches the brokered load of the seed and, as the principal, the team (and Finanzas) (nothing else answers it)'
 );
 

@@ -35,6 +35,7 @@ import { DocumentSignals } from '@/components/admin/document-signals';
 import { IdentityCompare, type IdentityDocument } from '@/components/admin/identity-compare';
 import { SatListingAlerts, SatListings } from '@/components/admin/sat-listings';
 import { TaxpayerTypeForm } from '@/components/admin/taxpayer-type-form';
+import { ClientAdministrationPanel } from '@/components/client/administration-panel';
 import { CompanyCommissionForm, CompanyTermsForm } from '@/components/freight/admin-freight-forms';
 import { BackLink, PageSection, textLink } from '@/components/page-section';
 import { ValueRow } from '@/components/ui/cell';
@@ -363,6 +364,13 @@ export default async function AdminCompanyPage({ params }: PageProps<'/admin/emp
             </ul>
           </ValueRow>
         </Group>
+
+        {company.type === 'shipper' && !company.archived_at && (
+          <ClientAdministrationPanel
+            supabase={supabase}
+            company={{ id: company.id, legalName: company.legal_name }}
+          />
+        )}
 
         <SatListings rows={satLists.data} />
 

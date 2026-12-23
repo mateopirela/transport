@@ -6,13 +6,13 @@ import {
   CLIENT_PERMISSIONS,
   clientPermissionsOfGroup,
   clientTeamCopy,
-  formatDateTime,
   toggleClientPermission,
   type ClientAccess,
   type ClientPermission,
 } from '@transport/shared';
 import { startTransition, useActionState, useId, useState, type FormEvent } from 'react';
 
+import { InvitationLink } from '@/components/client/invitation-link';
 import { Button } from '@/components/ui/button';
 import { ConfirmSubmit } from '@/components/ui/confirm-submit';
 import { Field, fieldHelpId } from '@/components/ui/field';
@@ -152,21 +152,8 @@ export function InviteEmployeeForm({
     setShown(state.link);
     if (state.link) setChecked([]);
   }
-  const [copied, setCopied] = useState<string | null>(null);
   const t = c.invite;
   const nameError = state.fieldErrors?.inviteeName;
-
-  async function copy(link: string) {
-    await navigator.clipboard.writeText(link).then(
-      () => setCopied(link),
-      () => setCopied(null),
-    );
-  }
-
-  async function share(link: string) {
-    if (typeof navigator.share !== 'function') return copy(link);
-    await navigator.share({ text: t.shareMessage(companyName, link) }).catch(() => undefined);
-  }
 
   return (
     <form action={action} onSubmit={submitWithoutReset(action)} className="space-y-5" noValidate>
@@ -188,45 +175,7 @@ export function InviteEmployeeForm({
       </div>
       {state.error && <Notice tone="error">{state.error}</Notice>}
       {state.link && state.expiresAt && (
-        <div className="space-y-3 border bg-surface-high px-4 py-4">
-          <Field
-            label={t.linkLabel}
-            htmlFor={`${id}-link`}
-            hint={`${t.validUntil(formatDateTime(state.expiresAt))}. ${t.onlyOnce}`}
-          >
-            <Input
-              id={`${id}-link`}
-              readOnly
-              value={state.link}
-              data-testid="client-invitation-link"
-              aria-describedby={fieldHelpId(`${id}-link`)}
-              onFocus={(event) => event.currentTarget.select()}
-            />
-          </Field>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => void copy(state.link ?? '')}
-            >
-              {t.copy}
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => void share(state.link ?? '')}
-            >
-              {t.share}
-            </Button>
-            {copied === state.link && (
-              <span className="text-footnote text-text" role="status">
-                {t.copied}
-              </span>
-            )}
-          </div>
-        </div>
+        <InvitationLink link={state.link} expiresAt={state.expiresAt} companyName={companyName} />
       )}
       <Button
         type="submit"

@@ -140,7 +140,8 @@ select set_eq(
      where public.client_notice_allowed(t, '{}'::jsonb) $$,
   $$ values ('brokered_load_quoted'), ('offer_received'), ('counter_offer_received'), ('brokered_load_contracted'),
             ('offer_accepted'), ('incident_reported'), ('document_rejected'), ('correction_requested'),
-            ('document_expiring'), ('cargo_insurance_missing'), ('company_approved'), ('company_rejected') $$,
+            ('document_expiring'), ('cargo_insurance_missing'), ('company_approved'), ('company_rejected'),
+            ('client_admin_transferred') $$,
   'of every type there is, only the ones of N-D6 and the decision on the account');
 select set_eq(
   $$ select e::text from unnest(enum_range(null::public.trip_event_type)) e
@@ -174,7 +175,7 @@ begin
   return v;
 end;
 $$;
-select is(tests.all_types(1), 12, 'a client keeps the twelve allowed types');
+select is(tests.all_types(1), 13, 'a client keeps the thirteen allowed types');
 select is(tests.all_types(n), array_length(enum_range(null::public.notification_type), 1), who || ' is told of every type, as before')
 from (values (3, 'a Gerente'), (4, 'Logística'), (5, 'an admin'), (7, 'an operator')) x (n, who);
 delete from public.notifications where user_id::text like 'a1310000-%';

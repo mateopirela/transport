@@ -5,7 +5,7 @@ import {
   clientAdminTransferErrorText,
   PLATFORM_TEAM,
 } from './copy/client-admin-transfer';
-import { clientTeamErrorText } from './copy/client-team';
+import { clientTeamErrorText, clientTeamEventText } from './copy/client-team';
 import { notificationWebPath } from './copy/notification-email';
 import { notificationContent } from './copy/notifications';
 import {
@@ -95,5 +95,20 @@ describe('the notice of the transfer', () => {
     expect(path('received')).toBe('/cliente/equipo');
     expect(path('handed_over')).toBeNull();
     expect(path('removed')).toBeNull();
+  });
+});
+
+describe('the history of the team', () => {
+  it('says who moved the administration, and that the platform did', () => {
+    const names = { actor: 'Ana', subject: 'Julia' };
+    expect(clientTeamEventText('admin_transferred', names)).toBe(
+      'Ana transfirió la administración a Julia',
+    );
+    expect(clientTeamEventText('admin_recovered', names)).toBe(
+      `${PLATFORM_TEAM} (Ana) nombró administrador principal a Julia`,
+    );
+    expect(clientTeamEventText('recovery_invited', names)).toBe(
+      `${PLATFORM_TEAM} (Ana) invitó a Julia`,
+    );
   });
 });

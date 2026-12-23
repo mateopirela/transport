@@ -330,3 +330,14 @@ describe('the transversal notices of Logística (L13)', () => {
     expect(notificationHref('quick_pay_requested', { tripId: LOAD }, 'transportista')).toBeNull();
   });
 });
+
+describe('the transfer of the administration of a client (N9)', () => {
+  it('opens Equipo only for who received it', () => {
+    const href = (outcome?: string) => notificationHref('client_admin_transferred', { outcome });
+    expect(href('received')).toBe('/cliente/equipo');
+    expect(href('handed_over')).toBeNull();
+    expect(href('removed')).toBeNull();
+    expect(href()).toBeNull();
+    expect(notificationHref('client_admin_transferred', null)).toBeNull();
+  });
+});

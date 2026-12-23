@@ -753,8 +753,13 @@ Migración `20270112000000_csf_check.sql`, Edge Function `check-csf`, suite 139 
 | --- | --- |
 | Quien sube el documento manda la URL de otra constancia | La URL que mandó no se usa. El servidor lee el QR del archivo guardado |
 | El QR del archivo apunta a otro sitio (SSRF) | Del QR solo se toman el idCIF y el RFC, con formato estricto, y la dirección se arma de nuevo con el servidor y la ruta fijos del validador. Las redirecciones se siguen a mano, 3 como máximo, solo por `https` dentro de `sat.gob.mx` y sin otro puerto ni credenciales |
-| Un archivo hecho para agotar la función | 5 MB, 3 páginas, 9 millones de pixeles por imagen y 20 s; un PNG o un PDF que se infla más de eso se corta. Un archivo que la tumba se intenta 3 veces y se queda en la cola |
-| Un QR verdadero pegado en una constancia alterada | Se compara el RFC, el nombre y el idCIF impresos con lo que contesta el SAT. Una foto o un escaneo no trae texto que leer: queda "Coincide en parte" y la revisa una persona |
+| Un archivo hecho para agotar la función | 5 MB, 4 páginas leídas (20 como máximo), 9 millones de pixeles por imagen y 20 s; un PNG o un PDF que se infla más de eso se corta. Un archivo que la tumba se intenta 3 veces y se queda en la cola |
+| Un QR verdadero pegado en una constancia alterada | Se compara el RFC, el nombre, el régimen de capital y el idCIF impresos con lo que contesta el SAT. Una foto o un escaneo no trae texto que leer: queda "Coincide en parte" y la revisa una persona |
+| El texto que lee el servidor no es el que se ve en la página | `visible.ts` recorre lo que dibuja la página. Con texto invisible, transparente, del color del fondo, diminuto, fuera de la página o tapado, con una nota encima, otro QR o más de 4 páginas, el resultado es "Coincide en parte" y no se aprueba |
+| Volver a subir el archivo que una persona rechazó o regresó | `csf_needs_person`: después de un rechazo, una corrección pedida o una reversión, las siguientes constancias de esa empresa las aprueba una persona, hasta que alguien apruebe una |
+| La empresa cambia su RFC o su nombre después de la aprobación | Mientras la empresa no esté aprobada, el trigger `companies_undo_automatic_approval` regresa la constancia a revisión y se comprueba con los datos nuevos |
+| Un nombre registrado con letras de otro alfabeto o caracteres que no se ven | No coincide con ningún contribuyente |
+| Una constancia vieja | Se lee la fecha de emisión. Sin fecha, con una futura o de más de 3 meses, no se aprueba |
 | Una constancia real de otra empresa | El RFC del QR, el del SAT y el impreso deben ser el de la empresa registrada |
 | La empresa cambia su RFC o su nombre mientras se comprueba | La comprobación guarda los que usó y `finish_csf_check_service` los compara otra vez con el documento bloqueado |
 | Dos ejecuciones a la vez, o una atrasada | Cada reclamo tiene su token; con uno viejo no se escribe nada |
@@ -765,7 +770,7 @@ Migración `20270112000000_csf_check.sql`, Edge Function `check-csf`, suite 139 
 - **Revertir.** `logistics_revert_automatic_approval` pide ser el principal o tener `directory.verify`, con `aal2`, y un motivo. El documento vuelve a la cola, el que había reemplazado vuelve a contar y no se comprueba de nuevo.
 - **Quién lo ve.** `document_source_checks` no tiene escritura directa. El admin lee sus columnas menos el token; Logística, solo por sus RPC. Las empresas no ven el resultado.
 - **Qué sale de la plataforma.** El idCIF y el RFC del QR, hacia el SAT, en la misma dirección que abre un teléfono. La bitácora de la función no escribe RFC, nombres ni direcciones.
-- **Riesgo conocido.** Quien altere el texto de un PDF conservando RFC, nombre e idCIF (por ejemplo, el domicilio) pasa: el domicilio no se compara. El validador del SAT no pide sesión, así que la garantía es la de esa página.
+- **Riesgo conocido.** Quien altere el texto de un PDF conservando RFC, nombre e idCIF (por ejemplo, el domicilio) pasa: el domicilio no se compara. El filtro del texto oculto no ve una letra cuyo dibujo no corresponde a su código, ni un nombre trazado como dibujo junto al texto verdadero. El validador del SAT no pide sesión, así que la garantía es la de esa página. Una constancia verdadera prueba que el RFC existe y está activo; no prueba que quien la subió represente a esa empresa. Eso lo decide quien aprueba la empresa.
 
 ## Equipo del cliente (N8, N-D8)
 

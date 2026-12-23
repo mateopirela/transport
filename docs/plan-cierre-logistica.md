@@ -95,6 +95,7 @@ Este documento, M-D1 a M-D3 en `decisiones.md` y el enlace en `plan-v1.md`. Solo
 - La aprobación de la empresa sigue siendo manual.
 - Hecho: función `check-csf`, migración `20270112000000_csf_check.sql`, suite 139. El interruptor es `verification.csf_check` y se publica apagado (`off`, `check`, `approve`). Cómo prenderlo: [release.md](release.md) §3.10.1. Reglas y amenazas: [seguridad.md](seguridad.md), "Constancia comprobada con el SAT".
 - Prueba previa (2026-12-22): la página del validador contesta desde la imagen oficial de Edge Functions en una máquina local (`200` en 0.6 s, sin datos de nadie). No contesta a Node, que rechaza la llave de su certificado, así que la consulta no puede salir de Vercel. Desde la región del proyecto (`us-east-1`) no está probado: se sabrá con el modo `check`, que no aprueba nada.
+- Además de lo que pide el alcance, no se aprueba sola una constancia de más de 3 meses, una cuyo texto puede no ser el que se ve, ni la siguiente a una que una persona rechazó o regresó.
 - Falta: el aviso en la app (la web lo muestra) y revisar el texto con JP.
 
 #### M4 · Push web

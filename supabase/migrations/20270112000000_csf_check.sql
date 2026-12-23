@@ -13,7 +13,11 @@
 --     conditions that live here also hold, on the locked rows: the document is
 --     still pending, the RFC and the name of the company are the ones checked,
 --     the requirement allows it (auto_review_eligible), the check digit of the
---     RFC is right, the RFC is on no list of the SAT and the switch says so.
+--     RFC is right, the RFC is on no list of the SAT, no person has turned down
+--     a constancia of the company since the last one a person approved, and the
+--     switch says so.
+--   * companies_undo_automatic_approval: a company that is not approved yet and
+--     changes its RFC or name loses its automatic approval: it is checked again.
 --   * logistics_revert_automatic_approval: whoever verifies sends it back to
 --     the manual queue, with a reason. It is never checked again.
 --   * logistics_automatic_approvals: what was approved on its own.
@@ -47,7 +51,8 @@ create table public.document_source_checks (
   reasons text[] not null default '{}'
     constraint document_source_checks_reasons_check check (reasons <@ array[
       'file_unsupported', 'file_too_large', 'file_unreadable', 'qr_not_found', 'qr_not_validator',
-      'qr_ambiguous', 'printed_unreadable', 'qr_rfc_mismatch', 'sat_not_found', 'sat_rfc_mismatch',
+      'qr_ambiguous', 'printed_unreadable', 'printed_doubtful', 'issue_date_unread', 'issued_long_ago',
+      'needs_person', 'qr_rfc_mismatch', 'sat_not_found', 'sat_rfc_mismatch',
       'sat_name_mismatch', 'sat_not_active', 'printed_rfc_mismatch', 'printed_name_mismatch',
       'printed_idcif_mismatch', 'sat_unreachable', 'sat_unexpected', 'rfc_check_digit', 'sat_listed',
       'sat_lists_unknown', 'not_eligible', 'approval_off', 'expired']),
@@ -194,6 +199,91 @@ $$;
 
 revoke all on function public.document_source_check_json(uuid) from public, anon, authenticated, service_role;
 
+-- Whether a person rejected, reverted or asked to correct a constancia of this
+-- company and nobody has approved one since. Sending the same file again must
+-- not undo that decision, so the next ones wait for a person. By company and
+-- not by document: the history outlives the documents.
+create function public.csf_needs_person(p_document_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with reviews as (
+    select v.previous_status, v.status, v.created_at
+    from public.documents d
+    join public.document_requirements r on r.id = d.requirement_id
+    join public.verification_reviews v on v.company_id = d.company_id
+      and v.subject = 'document' and v.source = 'manual'
+      and (v.requirement_name = r.name
+           or v.document_id in (select o.id from public.documents o
+                                where o.company_id = d.company_id and o.requirement_id = d.requirement_id))
+    where d.id = p_document_id
+  )
+  select exists (
+    select 1 from reviews n
+    where (n.status in ('rejected', 'correction_requested')
+           or (n.previous_status = 'approved' and n.status = 'pending_review'))
+      and not exists (select 1 from reviews a where a.status = 'approved' and a.created_at > n.created_at)
+  );
+$$;
+
+revoke all on function public.csf_needs_person(uuid) from public, anon, authenticated, service_role;
+
+-- An automatic approval is of the RFC and the name that were compared. While
+-- the company is not approved its people may still change them, so the approval
+-- does not outlive the change; the next check compares the new ones. In an
+-- approved company only the staff changes them.
+create function public.companies_undo_automatic_approval()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_document public.documents%rowtype;
+begin
+  for v_document in
+    select d.*
+    from public.documents d
+    join public.document_source_checks k on k.document_id = d.id
+    where d.company_id = new.id
+      and d.status = 'approved' and d.archived_at is null and d.review_source = 'automatic'
+      and k.approved_at is not null and k.reverted_at is null
+    for update of d
+  loop
+    update public.documents d
+    set status = 'pending_review', reviewed_by = null, reviewed_at = null, review_source = 'manual'
+    where d.id = v_document.id;
+
+    -- `automatic`: nobody decided it, so it does not count for csf_needs_person.
+    insert into public.verification_reviews (
+      subject, company_id, document_id, requirement_name, previous_status, status, notes, source
+    )
+    values (
+      'document', v_document.company_id, v_document.id,
+      (select r.name from public.document_requirements r where r.id = v_document.requirement_id),
+      'approved', 'pending_review', 'La empresa cambió su RFC o su razón social después de la aprobación automática.',
+      'automatic'
+    );
+    insert into public.audit_log (actor_id, action, table_name, record_id, company_id, old_data, new_data)
+    values ((select auth.uid()), 'update', 'documents', v_document.id, v_document.company_id,
+            jsonb_build_object('status', 'approved', 'review_source', 'automatic'),
+            jsonb_build_object('status', 'pending_review', 'source_check', 'sat_csf', 'cause', 'company_changed'));
+  end loop;
+  return null;
+end;
+$$;
+
+revoke all on function public.companies_undo_automatic_approval() from public, anon, authenticated, service_role;
+
+create trigger companies_undo_automatic_approval
+after update of rfc, legal_name on public.companies
+for each row
+when (new.status <> 'approved' and (old.rfc, old.legal_name) is distinct from (new.rfc, new.legal_name))
+execute function public.companies_undo_automatic_approval();
+
 -- ---------------------------------------------------------------------------
 -- RPC (service_role): the next constancia to check, or null. The answer has
 -- the only token that finish_csf_check_service takes for it.
@@ -335,7 +425,8 @@ begin
       case when not public.rfc_is_own_with_check_digit(v_company.rfc) then 'rfc_check_digit' end,
       case when v_sat = 'listed' then 'sat_listed' when v_sat <> 'clear' then 'sat_lists_unknown' end,
       case when v_document.expires_at <= now() or (v_requirement.requires_expiry and v_document.expires_at is null)
-           then 'expired' end
+           then 'expired' end,
+      case when public.csf_needs_person(v_document.id) then 'needs_person' end
     ], null);
     v_approve := cardinality(v_reasons) = 0
       and v_document.status = 'pending_review'

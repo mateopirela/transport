@@ -27,6 +27,7 @@ export interface Dependencies {
   env: (name: string) => string | undefined;
   fetch: FetchLike;
   log?: Logger;
+  now?: () => Date;
   /** Reads the file; replaced in the tests that are not about files. */
   read?: (bytes: Uint8Array, kind: FileKind) => Promise<FileContent>;
 }
@@ -99,6 +100,10 @@ async function download(
   return bytes;
 }
 
+/** `YYYY-MM-DD` in Mexico City. */
+const dayInMexico = (now: Date) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(now);
+
 interface Finding extends CsfVerdict {
   query?: CsfValidatorQuery;
 }
@@ -149,7 +154,11 @@ async function inspect(
     log.warn('the SAT did not answer', { documentId: claim.document_id, detail });
     return { state: 'unreachable', reasons: ['sat_unreachable'], query };
   }
-  return { ...compareCsf({ company, query, sat, printed: readPrintedCsf(content.text) }), query };
+  const printed = readPrintedCsf(content.text);
+  // Another QR next to the validator's may be the one a person scans.
+  const doubtful = content.doubtful || content.qrs.some((qr) => !csfValidatorQuery(qr));
+  const today = dayInMexico(deps.now?.() ?? new Date());
+  return { ...compareCsf({ company, query, sat, printed, doubtful, today }), query };
 }
 
 export async function handleCheckCsf(request: Request, deps: Dependencies): Promise<Response> {

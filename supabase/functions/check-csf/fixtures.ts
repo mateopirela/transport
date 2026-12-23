@@ -40,9 +40,9 @@ export const SAT_NOT_FOUND =
 
 /** The lines a constancia prints. */
 export const printedLines = (
-  over: Partial<{ rfc: string; idCif: string; name: string }> = {},
+  over: Partial<{ rfc: string; idCif: string; name: string; issued: string }> = {},
 ): string[] => {
-  const v = { ...MORAL, ...over };
+  const v = { ...MORAL, issued: '05 DE ENERO DE 2027', ...over };
   return [
     'CÉDULA DE IDENTIFICACIÓN FISCAL',
     v.rfc,
@@ -51,6 +51,7 @@ export const printedLines = (
     `idCIF: ${v.idCif}`,
     'VALIDA TU INFORMACIÓN FISCAL',
     'CONSTANCIA DE SITUACIÓN FISCAL',
+    `Lugar y Fecha de Emisión: MONTERREY , NUEVO LEON A ${v.issued}`,
     'Datos de Identificación del Contribuyente:',
     `RFC: ${v.rfc}`,
     `Denominación/Razón Social: ${v.name}`,
@@ -85,21 +86,36 @@ export function qrPixels(text: string, scale = 1): Gray {
 
 const latin1 = (text: string) => Uint8Array.from(text, (char) => char.charCodeAt(0) & 0xff);
 
-/** A PDF of one page with lines of text and gray images. */
+/** The day of the tests, within 3 months of the date of printedLines. */
+export const TODAY = new Date('2027-01-10T18:00:00Z');
+
+/**
+ * A PDF with lines of text and gray images on its first page. `before` and
+ * `after` are drawn under and over the text; `pages` adds the same page again.
+ */
 export function pdfFile(
   lines: readonly string[],
   images: readonly Gray[],
+  extra: Partial<{ before: string; after: string; pages: number; page: string }> = {},
 ): Uint8Array<ArrayBuffer> {
   const escape = (line: string) => line.replace(/[\\()]/gu, '\\$&');
   const content =
+    `${extra.before ?? ''}\n` +
     lines.map((line, i) => `BT /F 9 Tf 40 ${760 - i * 14} Td (${escape(line)}) Tj ET`).join('\n') +
-    images.map((_, i) => `\nq 90 0 0 90 ${40 + i * 120} 60 cm /I${i} Do Q`).join('');
+    images.map((_, i) => `\nq 90 0 0 90 ${40 + i * 120} 60 cm /I${i} Do Q`).join('') +
+    `\n${extra.after ?? ''}`;
   const names = images.map((_, i) => `/I${i} ${6 + i} 0 R`).join('');
+  const kids = Array.from({ length: extra.pages ?? 1 }, (_, i) => (i === 0 ? 3 : 100 + i));
   const head =
     '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n' +
-    '2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n' +
-    '3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R' +
-    `/Resources<</Font<</F 5 0 R>>/XObject<<${names}>>>>>>endobj\n` +
+    `2 0 obj<</Type/Pages/Kids[${kids.map((id) => `${id} 0 R`).join(' ')}]/Count ${kids.length}>>endobj\n` +
+    kids
+      .map(
+        (id) =>
+          `${id} 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R${extra.page ?? ''}` +
+          `/Resources<</ExtGState<</Faint<</ca 0.05>>>>/Font<</F 5 0 R>>/XObject<<${names}>>>>>>endobj\n`,
+      )
+      .join('') +
     `4 0 obj<</Length ${content.length}>>stream\n${content}\nendstream endobj\n` +
     '5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>endobj\n';
   const parts: Uint8Array[] = [latin1(head)];

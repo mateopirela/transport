@@ -9,11 +9,12 @@
 //     worker); the claim in Postgres then counts as an attempt, and after the
 //     second one the file is left to the reviewers (claim_csf_check_service).
 import decodeQR from 'npm:qr@0.7.2/decode.js';
-import { extractImages, getDocumentProxy } from 'npm:unpdf@3.1.0';
+import { extractImages, getDocumentProxy, getResolvedPDFJS } from 'npm:unpdf@3.1.0';
+import { mayHideText, type OperatorList } from './visible.ts';
 
 export const MAX_FILE_BYTES = 5 * 1024 * 1024;
 /** The constancia has 2 to 4 pages; the QR and the data are on the first. */
-export const MAX_PAGES = 3;
+export const MAX_PAGES = 4;
 const MAX_DOCUMENT_PAGES = 20;
 const MAX_IMAGES_PER_PAGE = 20;
 /** Pixels of one image: a letter page scanned at 300 dpi (8.4 MP). */
@@ -23,6 +24,8 @@ const DEADLINE_MS = 20_000;
 /** Milliseconds the QR decoder may spend on one image. */
 const QR_TIME_MS = 300;
 const MAX_QRS = 10;
+/** Points: a smaller QR on the page is not one to scan. */
+const MIN_QR_SIDE = 30;
 
 export type FileKind = 'pdf' | 'jpeg' | 'png';
 
@@ -31,6 +34,8 @@ export interface FileContent {
   qrs: string[];
   /** The text of a PDF; empty when it is an image or a scan. */
   text: string;
+  /** What a person sees may not be what was read: hidden text, notes, more pages (visible.ts). */
+  doubtful: boolean;
 }
 
 const startsWith = (bytes: Uint8Array, signature: readonly number[]) =>
@@ -237,6 +242,8 @@ async function readPdf(bytes: Uint8Array, deadline: number): Promise<FileContent
     if (pdf.numPages > MAX_DOCUMENT_PAGES) throw new Error('too many pages');
     const qrs = new Set<string>();
     let text = '';
+    let doubtful = pdf.numPages > MAX_PAGES;
+    const { OPS } = await getResolvedPDFJS();
     for (let number = 1; number <= Math.min(pdf.numPages, MAX_PAGES); number++) {
       if (Date.now() > deadline) throw new Error('deadline');
       const page = await pdf.getPage(number);
@@ -246,15 +253,25 @@ async function readPdf(bytes: Uint8Array, deadline: number): Promise<FileContent
         text += item.hasEOL ? `${item.str}\n` : item.str;
       }
       text += '\n';
+      const [x0 = 0, y0 = 0, x1 = 0, y1 = 0] = page.view;
+      if (!doubtful) {
+        const notes = await page.getAnnotations();
+        doubtful =
+          notes.some((note: { subtype?: string }) => note.subtype !== 'Link') ||
+          mayHideText((await page.getOperatorList()) as OperatorList, OPS, [x0, y0, x1, y1]);
+      }
       const images = await extractImages(pdf, number);
       for (const image of images.slice(0, MAX_IMAGES_PER_PAGE)) {
         if (Date.now() > deadline) throw new Error('deadline');
         const qr = readQr(image);
         if (qr && qrs.size < MAX_QRS) qrs.add(qr);
+        const { x, y, width, height } = image.bounds;
+        const onPage = x >= x0 && y >= y0 && x + width <= x1 && y + height <= y1;
+        if (qr && (!onPage || Math.min(width, height) < MIN_QR_SIDE)) doubtful = true;
       }
       page.cleanup();
     }
-    return { qrs: [...qrs], text: text.slice(0, MAX_TEXT_CHARS) };
+    return { qrs: [...qrs], text: text.slice(0, MAX_TEXT_CHARS), doubtful };
   } finally {
     await pdf.loadingTask.destroy();
   }
@@ -271,10 +288,10 @@ export async function readFile(
   if (kind === 'jpeg') {
     const pdf = jpegAsPdf(bytes);
     if (!pdf) throw new Error('unsupported jpeg');
-    return { qrs: (await readPdf(pdf, deadline)).qrs, text: '' };
+    return { qrs: (await readPdf(pdf, deadline)).qrs, text: '', doubtful: false };
   }
   const pixels = await pngPixels(bytes);
   if (!pixels) throw new Error('unsupported png');
   const qr = readQr(pixels);
-  return { qrs: qr ? [qr] : [], text: '' };
+  return { qrs: qr ? [qr] : [], text: '', doubtful: false };
 }

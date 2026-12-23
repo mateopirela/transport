@@ -29,6 +29,12 @@ export const csfCheckCopy = {
       qr_ambiguous: 'El archivo trae más de un QR de constancia.',
       printed_unreadable:
         'El SAT confirma los datos del QR, pero el archivo es una imagen y no se pudo leer lo que trae impreso. Compáralo tú.',
+      printed_doubtful:
+        'El archivo trae algo que puede tapar o contradecir lo que se leyó: texto oculto, imágenes encima, notas, otro QR o páginas de más. Ábrelo y compáralo tú.',
+      issue_date_unread: 'No se encontró la fecha de emisión.',
+      issued_long_ago: 'Se emitió hace más de 3 meses, o con una fecha que todavía no llega.',
+      needs_person:
+        'Alguien del equipo rechazó, regresó a revisión o pidió corregir la anterior. Esta la aprueba una persona.',
       qr_rfc_mismatch: 'El QR es de otro RFC.',
       sat_not_found: 'El SAT no tiene una constancia con ese QR.',
       sat_rfc_mismatch: 'El SAT muestra otro RFC.',

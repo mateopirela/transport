@@ -83,6 +83,9 @@ describe('isTaxpayerName', () => {
     'Fletes Inventados del Ñandú 2 SA de CV',
     'SA de CV',
     '',
+    // Cyrillic letters, and one that is not seen: a person reads another name.
+    'ЖЖ Fletes Inventados del Ñandú SA de CV',
+    'Fletes Inventados del Ñandú\u200b SA de CV',
   ])('refuses %j', (name) => {
     expect(isTaxpayerName(name, moral)).toBe(false);
   });
@@ -168,6 +171,8 @@ const TEXT = `CÉDULA DE IDENTIFICACIÓN FISCAL
 ${RFC}
 idCIF: ${ID_CIF}
 CONSTANCIA DE SITUACIÓN FISCAL
+Lugar y Fecha de Emisión
+MONTERREY , NUEVO LEON A 05 DE ENERO DE 2027
 RFC: ${RFC}
 Denominación/Razón Social: FLETES INVENTADOS
 Régimen Capital: SA DE CV
@@ -179,9 +184,19 @@ describe('readPrintedCsf', () => {
     expect(readPrintedCsf(TEXT)).toEqual({
       rfcs: [RFC],
       idCifs: [ID_CIF],
+      issuedOn: '2027-01-05',
+      regime: 'SA DE CV',
       moral: 'FLETES INVENTADOS',
       fisica: null,
     });
+  });
+
+  it('has a date of issue only when it is one real date', () => {
+    const issued = (text: string) => readPrintedCsf(`${TEXT}\n${text}`)?.issuedOn;
+    expect(issued('Fecha inicio de operaciones: 01 DE ENERO DE 2001')).toBe('2027-01-05');
+    expect(issued('A 06 DE ENERO DE 2027')).toBeNull();
+    expect(readPrintedCsf(TEXT.replace('05 DE', '45 DE'))?.issuedOn).toBeNull();
+    expect(readPrintedCsf(TEXT.replace('Emisión', ''))?.issuedOn).toBeNull();
   });
 
   it('reads a person, and a text without its spaces', () => {
@@ -189,6 +204,8 @@ describe('readPrintedCsf', () => {
     expect(readPrintedCsf(text)).toEqual({
       rfcs: ['PEIN800101ABA'],
       idCifs: [ID_CIF],
+      issuedOn: null,
+      regime: null,
       moral: null,
       fisica: { given: 'MARÍA', paternal: 'PRUEBA', maternal: 'EJEMPLO' },
     });
@@ -213,10 +230,12 @@ describe('compareCsf', () => {
   const printed: PrintedCsf = {
     rfcs: [RFC],
     idCifs: [ID_CIF],
+    issuedOn: '2027-01-05',
+    regime: 'SOCIEDAD ANONIMA DE CAPITAL VARIABLE',
     moral: 'FLETES INVENTADOS',
     fisica: null,
   };
-  const base = { company, query, sat, printed };
+  const base = { company, query, sat, printed, doubtful: false, today: '2027-01-10' };
 
   it('passes only when the QR, the SAT, the file and the company agree', () => {
     expect(compareCsf(base)).toEqual({ state: 'passed', reasons: [] });
@@ -234,6 +253,27 @@ describe('compareCsf', () => {
     ['printed_name_mismatch', { printed: { ...printed, moral: 'OTRA' } }],
   ])('%s', (reason, over) => {
     expect(compareCsf({ ...base, ...over })).toEqual({ state: 'mismatch', reasons: [reason] });
+  });
+
+  it.each([
+    ['printed_doubtful', { doubtful: true }],
+    ['issue_date_unread', { printed: { ...printed, issuedOn: null } }],
+    ['issued_long_ago', { today: '2027-04-06' }],
+    ['issued_long_ago', { today: '2027-01-04' }],
+  ])('leaves %s to a person', (reason, over) => {
+    expect(compareCsf({ ...base, ...over })).toEqual({ state: 'partial', reasons: [reason] });
+  });
+
+  it('takes one of exactly three months', () => {
+    expect(compareCsf({ ...base, today: '2027-04-05' }).state).toBe('passed');
+  });
+
+  it('refuses another printed regime, or letters that are not Latin', () => {
+    for (const over of [{ regime: 'SOCIEDAD CIVIL' }, { moral: 'ЖЖ FLETES INVENTADOS' }]) {
+      expect(compareCsf({ ...base, printed: { ...printed, ...over } }).reasons).toEqual([
+        'printed_name_mismatch',
+      ]);
+    }
   });
 
   it('a file without readable text is only a part, and an unknown page nothing', () => {

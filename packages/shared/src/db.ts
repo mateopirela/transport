@@ -1140,6 +1140,7 @@ export interface Database {
           state: string;
           token: string | null;
         };
+        ComputedFields: never;
         Insert: {
           approved_at?: string | null;
           attempts?: number;

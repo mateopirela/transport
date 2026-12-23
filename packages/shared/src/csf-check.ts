@@ -10,7 +10,7 @@
 // of the QR, on a fixed host and path, and never the one the QR holds.
 import { csfQrPayload, normalizeCsfQrUrl, SAT_QR_VALIDATOR_HOST } from './csf-qr';
 
-/** How a check stands. `partial`: the SAT agrees, but the file's text could not be read. */
+/** How a check stands. `partial`: the SAT agrees, but the file leaves something for a person. */
 export const CSF_CHECK_STATES = [
   'checking',
   'passed',
@@ -31,6 +31,10 @@ export const CSF_CHECK_REASONS = [
   'qr_not_validator',
   'qr_ambiguous',
   'printed_unreadable',
+  'printed_doubtful',
+  'issue_date_unread',
+  'issued_long_ago',
+  'needs_person',
   // What does not agree
   'qr_rfc_mismatch',
   'sat_not_found',
@@ -159,6 +163,10 @@ function splitRegime(value: string): { base: string; regime: string | null } {
   return { base: name, regime: null };
 }
 
+/** Whether every character of a name counts when it is compared: plainName drops the rest. */
+const isLatin = (name: string) =>
+  /^[A-Za-z\d\u0300-\u036f\s.,;:'’´`"&()/_-]*$/u.test(name.normalize('NFD'));
+
 export type TaxpayerName =
   | { kind: 'moral'; name: string; regime: string | null }
   | { kind: 'fisica'; given: string; paternal: string; maternal: string };
@@ -166,9 +174,12 @@ export type TaxpayerName =
 /**
  * Whether the name a company registered is the taxpayer's. Accents, dots,
  * case and the capital regime written in full or in initials do not matter; a
- * different regime does. A person may put the surnames first.
+ * different regime does. A person may put the surnames first. A name with a
+ * letter that is not Latin, or that is not seen, is nobody's: compared without
+ * it, it would pass while a person reads something else.
  */
 export function isTaxpayerName(registered: string, taxpayer: TaxpayerName): boolean {
+  if (!isLatin(registered)) return false;
   if (taxpayer.kind === 'fisica') {
     const { given, paternal, maternal } = taxpayer;
     const surnames = `${paternal} ${maternal}`;
@@ -321,6 +332,9 @@ export interface PrintedCsf {
   rfcs: string[];
   /** Every idCIF. */
   idCifs: string[];
+  /** The day it was issued, `YYYY-MM-DD`; null when there is none, or more than one. */
+  issuedOn: string | null;
+  regime: string | null;
   /** The names, without spaces: some PDFs lose them. */
   moral: string | null;
   fisica: { given: string; paternal: string; maternal: string } | null;
@@ -332,6 +346,43 @@ const MAX_TEXT = 100_000;
 /** Labels of the constancia (Anexo 1 de la RMF, B.1). A value ends where the next label starts. */
 const LABEL =
   /(RFC\s?:|CURP\s?:|Nombre\s?\(s\)\s?:|Primer\s?Apellido\s?:|Segundo\s?Apellido\s?:|Denominaci[oó]n\s?\/\s?Raz[oó]n\s?Social\s?:|R[eé]gimen\s?Capital\s?:|Nombre\s?Comercial\s?:|Fecha\s?(?:de\s?)?inicio\s?de\s?operaciones\s?:|Estatus\s?en\s?el\s?padr[oó]n\s?:|Fecha\s?de\s?[uú]ltimo\s?cambio\s?de\s?estado\s?:|Datos\s?del\s?domicilio|id\s?CIF\s?:)/iu;
+
+const MONTHS = [
+  'ENERO',
+  'FEBRERO',
+  'MARZO',
+  'ABRIL',
+  'MAYO',
+  'JUNIO',
+  'JULIO',
+  'AGOSTO',
+  'SEPTIEMBRE',
+  'OCTUBRE',
+  'NOVIEMBRE',
+  'DICIEMBRE',
+];
+
+/** "Lugar y Fecha de Emisión: MONTERREY, NUEVO LEON A 05 DE ENERO DE 2027". Other dates have no "A". */
+function issuedOn(flat: string): string | null {
+  if (!flat.includes('FECHADEEMISION')) return null;
+  const pattern = new RegExp(`A(\\d{1,2})DE(${MONTHS.join('|')})DE(\\d{4})`, 'gu');
+  const days = new Set(
+    [...flat.matchAll(pattern)].map(
+      ([, day = '', month = '', year = '']) =>
+        `${year}-${String(MONTHS.indexOf(month) + 1).padStart(2, '0')}-${day.padStart(2, '0')}`,
+    ),
+  );
+  const [day = ''] = days;
+  const real = !Number.isNaN(Date.parse(`${day}T00:00:00Z`));
+  return days.size === 1 && real ? day : null;
+}
+
+/** The requirement asks for one of the last 3 months. A date to come is not one. */
+function isRecent(day: string, today: string): boolean {
+  const oldest = new Date(`${today}T00:00:00Z`);
+  oldest.setUTCMonth(oldest.getUTCMonth() - 3);
+  return day <= today && day >= oldest.toISOString().slice(0, 10);
+}
 
 /** What a constancia prints in its text, or null when it has no text like one. */
 export function readPrintedCsf(text: string): PrintedCsf | null {
@@ -360,6 +411,8 @@ export function readPrintedCsf(text: string): PrintedCsf | null {
   return {
     rfcs,
     idCifs,
+    issuedOn: issuedOn(flat),
+    regime: first('REGIMENCAPITAL') || null,
     moral,
     fisica: given
       ? { given, paternal: first('PRIMERAPELLIDO'), maternal: first('SEGUNDOAPELLIDO') }
@@ -369,11 +422,18 @@ export function readPrintedCsf(text: string): PrintedCsf | null {
 
 function printsName(printed: PrintedCsf, name: TaxpayerName): boolean {
   if (name.kind === 'moral') {
-    return printed.moral !== null && compact(printed.moral) === compact(name.name);
+    const short = (regime: string) => splitRegime(regime).regime ?? plainName(regime);
+    return (
+      printed.moral !== null &&
+      isLatin(printed.moral) &&
+      compact(printed.moral) === compact(name.name) &&
+      (!printed.regime || !name.regime || short(printed.regime) === short(name.regime))
+    );
   }
   const { fisica } = printed;
   return (
     fisica !== null &&
+    isLatin(`${fisica.given}${fisica.paternal}${fisica.maternal}`) &&
     compact(fisica.given) === compact(name.given) &&
     compact(fisica.paternal) === compact(name.paternal) &&
     compact(fisica.maternal) === compact(name.maternal)
@@ -392,15 +452,20 @@ export interface CsfVerdict {
 /**
  * Whether the constancia, the SAT and the company agree. `passed` needs all of
  * it: the SAT knows the QR, its RFC, name and situation are the company's, and
- * the file prints that same RFC, idCIF and name.
+ * the file prints that same RFC, idCIF and name, was issued in the last 3
+ * months and has nothing that may hide what it says.
  */
 export function compareCsf(input: {
   company: { rfc: string; legalName: string };
   query: Pick<CsfValidatorQuery, 'rfc' | 'idCif'>;
   sat: SatValidatorAnswer;
   printed: PrintedCsf | null;
+  /** What a person sees may not be what was read. */
+  doubtful: boolean;
+  /** `YYYY-MM-DD`. */
+  today: string;
 }): CsfVerdict {
-  const { company, query, sat, printed } = input;
+  const { company, query, sat, printed, doubtful, today } = input;
   if (query.rfc !== company.rfc) return { state: 'mismatch', reasons: ['qr_rfc_mismatch'] };
   if (sat.kind === 'unexpected') return { state: 'unreachable', reasons: ['sat_unexpected'] };
   if (sat.kind === 'not_found') return { state: 'mismatch', reasons: ['sat_not_found'] };
@@ -416,7 +481,10 @@ export function compareCsf(input: {
   }
   if (reasons.length > 0) return { state: 'mismatch', reasons };
   if (!printed) return { state: 'partial', reasons: ['printed_unreadable'] };
-  return { state: 'passed', reasons: [] };
+  if (doubtful) reasons.push('printed_doubtful');
+  if (!printed.issuedOn) reasons.push('issue_date_unread');
+  else if (!isRecent(printed.issuedOn, today)) reasons.push('issued_long_ago');
+  return { state: reasons.length > 0 ? 'partial' : 'passed', reasons };
 }
 
 // ---------------------------------------------------------------------------

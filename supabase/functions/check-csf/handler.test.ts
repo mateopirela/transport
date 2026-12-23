@@ -13,6 +13,7 @@ import {
   qrPixels,
   SAT_NOT_FOUND,
   satPage,
+  TODAY,
   validatorUrl,
 } from './fixtures.ts';
 import { handleCheckCsf, type Dependencies } from './handler.ts';
@@ -67,6 +68,7 @@ function setup(
   };
   const deps: Dependencies = {
     env: (name) => env[name],
+    now: () => TODAY,
     log: createLogger({ service: 'test', sink: (_level, line) => lines.push(line) }),
     fetch: async (url, init) => {
       const fn = /\/rest\/v1\/rpc\/(\w+)$/u.exec(url)?.[1];
@@ -184,6 +186,21 @@ Deno.test('what the file prints must agree too', async () => {
   for (const [over, reason] of cases) {
     const { state, reasons } = await outcome({ file: pdfFile(printedLines(over), qr) });
     assert.deepEqual({ state, reasons }, { state: 'mismatch', reasons: [reason] });
+  }
+});
+
+Deno.test('what may not be what a person sees is left to a person', async () => {
+  const qr = qrPixels(validatorUrl(), 3);
+  const cases: [Uint8Array<ArrayBuffer>, string][] = [
+    [pdfFile(printedLines(), [qr], { before: 'BT 3 Tr ET' }), 'printed_doubtful'],
+    [pdfFile(printedLines(), [qr, qrPixels('https://evil.test/', 3)]), 'printed_doubtful'],
+    [pdfFile(printedLines({ issued: '09 DE OCTUBRE DE 2026' }), [qr]), 'issued_long_ago'],
+    [pdfFile(printedLines({ issued: '11 DE ENERO DE 2027' }), [qr]), 'issued_long_ago'],
+    [pdfFile(printedLines({ issued: '40 DE ENERO DE 2027' }), [qr]), 'issue_date_unread'],
+  ];
+  for (const [file, reason] of cases) {
+    const { state, reasons } = await outcome({ file });
+    assert.deepEqual({ state, reasons }, { state: 'partial', reasons: [reason] });
   }
 });
 

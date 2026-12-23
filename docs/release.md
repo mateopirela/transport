@@ -219,6 +219,8 @@ select state, reasons, attempts, count(*) from public.document_source_checks gro
 
 `passed`, `partial` o `mismatch` quieren decir que el SAT contestó. Si todas salen `unreachable` con `sat_unreachable`, no atiende desde esa región: déjalo en "Solo comprobar" o apágalo. `sat_unexpected` es que cambió su página y hay que ajustar `parseSatValidator`.
 
+Si casi todas salen `partial` con `printed_doubtful` o `issue_date_unread`, el PDF del SAT trae algo que el lector no espera (se probó con archivos inventados, no con constancias reales): hay que ajustar `visible.ts` o `readPrintedCsf`. Mientras tanto no se aprueba nada solo.
+
 4. Si las respuestas cuadran con lo que ve quien revisa, elige "Comprobar y aprobar". Las constancias pendientes que ya habían pasado se vuelven a comprobar y se aprueban solas.
 
 Las aprobadas solas salen en la cola de verificación, en "Aprobadas solas". "Regresar a revisión", en el documento, deshace una. Para apagar todo, elige "Apagado": se deja de consultar al SAT y lo ya aprobado se queda como está. Una comprobación que iba a medias termina, pero ya no aprueba.

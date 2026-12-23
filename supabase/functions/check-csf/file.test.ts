@@ -27,11 +27,14 @@ Deno.test('a PDF gives its QR, one pixel per module and without margin, and its 
   const pdf = pdfFile(printedLines(), [qrPixels(validatorUrl())]);
   const before = pdf.slice();
   const content = await readFile(pdf, 'pdf');
+  assert.equal(content.doubtful, false);
   assert.deepEqual(content.qrs, [validatorUrl()]);
   assert.deepEqual(pdf, before, 'the bytes of the caller are not taken');
   assert.deepEqual(readPrintedCsf(content.text), {
     rfcs: [MORAL.rfc],
     idCifs: [MORAL.idCif],
+    issuedOn: '2027-01-05',
+    regime: MORAL.regime,
     moral: MORAL.name,
     fisica: null,
   });
@@ -46,11 +49,19 @@ Deno.test('every QR of the page is read, without repeats', async () => {
 
 Deno.test('a PNG gives its QR and no text', async () => {
   const png = await pngFile(qrPixels(validatorUrl(), 5));
-  assert.deepEqual(await readFile(png, 'png'), { qrs: [validatorUrl()], text: '' });
+  assert.deepEqual(await readFile(png, 'png'), {
+    qrs: [validatorUrl()],
+    text: '',
+    doubtful: false,
+  });
 });
 
 Deno.test('a JPEG gives its QR and no text', async () => {
-  assert.deepEqual(await readFile(QR_JPEG, 'jpeg'), { qrs: [validatorUrl()], text: '' });
+  assert.deepEqual(await readFile(QR_JPEG, 'jpeg'), {
+    qrs: [validatorUrl()],
+    text: '',
+    doubtful: false,
+  });
 });
 
 Deno.test('a PNG that inflates to more or less than its header says is refused', async () => {
@@ -76,4 +87,53 @@ Deno.test('what is not what it says fails without hanging', async () => {
 
 Deno.test('a PDF past its deadline stops', async () => {
   await assert.rejects(readFile(pdfFile(printedLines(), []), 'pdf', -1), /deadline/u);
+});
+
+const white = '1 1 1 rg';
+const CASES: [string, NonNullable<Parameters<typeof pdfFile>[2]>][] = [
+  ['invisible text', { before: 'BT 3 Tr ET' }],
+  ['white text on white', { before: white }],
+  ['almost white text', { before: '0.9 0.9 0.9 rg' }],
+  ['transparent text', { before: '/Faint gs' }],
+  ['black text on a black band', { before: '0 0 400 800 re f' }],
+  ['text of one point', { before: '0.1 0 0 0.1 0 0 cm' }],
+  ['text outside the page', { before: '1 0 0 1 2000 0 cm' }],
+  ['text outside its clip', { before: '0 0 10 10 re W n' }],
+  ['a shape over the text', { after: `${white} 30 500 400 280 re f` }],
+  ['a translucent shape over the text', { after: '30 500 400 280 re b' }],
+  ['a thick line over the text', { after: `300 w 40 600 m 400 600 l S` }],
+  ['an image over the text', { after: 'q 500 0 0 300 30 480 cm /I0 Do Q' }],
+  ['a shape over the QR', { after: `${white} 30 50 120 120 re f` }],
+  ['a layer that can be off', { before: '/OC /Hidden BDC', after: 'EMC' }],
+  [
+    'a note over the page',
+    {
+      page: '/Annots[<</Type/Annot/Subtype/FreeText/Rect[30 500 400 780]/Contents(x)/DA(/F 9 Tf)>>]',
+    },
+  ],
+  ['more pages than are read', { pages: 5 }],
+];
+for (const [name, extra] of CASES) {
+  Deno.test(`doubtful: ${name}`, async () => {
+    const pdf = pdfFile(printedLines(), [qrPixels(validatorUrl(), 3)], extra);
+    assert.equal((await readFile(pdf, 'pdf')).doubtful, true);
+  });
+}
+
+Deno.test('doubtful: a QR outside the page or too small to scan', async () => {
+  for (const at of ['1 0 0 1 900 0', '0.1 0 0 0.1 0 0']) {
+    const pdf = pdfFile([], [qrPixels(validatorUrl(), 3)], { before: `${at} cm` });
+    const { qrs, doubtful } = await readFile(pdf, 'pdf');
+    assert.deepEqual([qrs, doubtful], [[validatorUrl()], true]);
+  }
+});
+
+Deno.test('the usual drawing of a form is not doubtful', async () => {
+  const pdf = pdfFile(printedLines(), [qrPixels(validatorUrl(), 3)], {
+    before: 'q 0.85 0.85 0.85 rg 30 500 400 280 re f Q',
+    after: '0.5 w 30 500 400 280 re S 30 640 m 430 640 l S',
+    page: '/Annots[<</Type/Annot/Subtype/Link/Rect[30 500 400 780]/A<</S/URI/URI(https://sat.gob.mx)>>>>]',
+    pages: 3,
+  });
+  assert.equal((await readFile(pdf, 'pdf')).doubtful, false);
 });

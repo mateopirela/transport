@@ -7,13 +7,15 @@
 --   * an automatic approval leaves its row in verification_reviews and in
 --     audit_log, and replaces the previous constancia;
 --   * whoever verifies reverts it, with a reason, and it is never checked again;
+--   * after a person turns one down, the next ones wait for a person;
+--   * a company that changes its name loses its automatic approval;
 --   * nothing else is approved: other documents, or the company.
 -- The RFCs and names are invented. The same roles against every table and RPC:
 -- supabase/seed-tests/security_matrix.
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(79);
+select plan(89);
 
 create schema tests;
 grant usage on schema tests to authenticated, anon, service_role;
@@ -150,7 +152,8 @@ select ok(
     select 1 from unnest(array['anon', 'authenticated']) r,
       unnest(array['public.claim_csf_check_service()', 'public.finish_csf_check_service(uuid, uuid, text, text[], text)',
                    'public.invoke_csf_checks()', 'public.csf_checks_waiting(text)', 'public.csf_check_mode()',
-                   'public.document_source_check_json(uuid)', 'public.rfc_is_own_with_check_digit(text)']) f
+                   'public.document_source_check_json(uuid)', 'public.csf_needs_person(uuid)',
+                   'public.companies_undo_automatic_approval()', 'public.rfc_is_own_with_check_digit(text)']) f
     where has_function_privilege(r, f, 'execute')),
   'no session claims, finishes or runs the helpers');
 select ok(not has_function_privilege('anon', 'public.logistics_revert_automatic_approval(uuid, text)', 'execute')
@@ -326,6 +329,35 @@ select is(
      and record_id = tests.did(12) and new_data ->> 'status' = 'pending_review'), 1, 'and audit_log, once');
 select is(tests.claim(), null, 'a reverted document is never checked again');
 select throws_ok($$ select tests.revert(2, 12) $$, '55000', null, 'nor reverted twice');
+
+-- The same file sent again does not undo what a person decided.
+update public.documents set archived_at = now() where id = tests.did(12);
+select is(tests.pass(13, 1), 'recorded', 'after a revert the next constancia is not approved');
+select is(tests.reasons(13), 'passed:needs_person', 'and it says so');
+update public.documents set archived_at = now() where id = tests.did(13);
+select is(tests.pass(14, 2) || ' ' || tests.reasons(14), 'recorded passed:needs_person', 'nor after a rejection');
+-- Later than the revert (the whole suite is one transaction).
+insert into public.verification_reviews (subject, company_id, document_id, requirement_name, previous_status, status, source, created_at)
+select 'document', tests.cid(1), tests.did(13), r.name, 'pending_review', 'approved', 'manual', now() + interval '1 minute'
+from public.document_requirements r where r.code = 'tax_status_certificate';
+select is(tests.pass(15, 1), 'approved', 'a person approved one since: it is approved on its own again');
+
+-- The name changes after the approval and before the company is approved.
+select tests.run(4, format('update public.companies set legal_name = legal_name where id = %L returning ''x''', tests.cid(1)));
+select is(tests.status(15), 'approved automatic', 'saving the same name changes nothing');
+select tests.run(4, format('update public.companies set legal_name = ''Marca Ajena'' where id = %L returning ''x''', tests.cid(1)));
+select is(tests.status(15), 'pending_review manual', 'another name: the approval is undone');
+select is(
+  (select count(*)::int from public.verification_reviews where document_id = tests.did(15)
+     and status = 'pending_review' and source = 'automatic' and reviewer_id is null), 1, 'the history has it');
+select is(
+  (select count(*)::int from public.audit_log where record_id = tests.did(15) and actor_id = tests.id(4)
+     and new_data ->> 'cause' = 'company_changed'), 1, 'and audit_log, with who changed it');
+delete from claims;
+insert into claims values (15, tests.claim());
+select is((select c ->> 'legal_name' from claims), 'Marca Ajena', 'and it is compared with the new name');
+select is(tests.finish((select c from claims), 'mismatch', '{sat_name_mismatch}') || ' ' || tests.status(15),
+  'recorded pending_review manual', 'which the SAT does not know');
 
 -- The list (the whole suite is one transaction: one of the two is made older)
 update public.document_source_checks set approved_at = now() - interval '1 hour' where document_id = tests.did(1);

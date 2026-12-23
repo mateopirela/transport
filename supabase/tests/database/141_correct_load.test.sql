@@ -14,7 +14,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(133);
+select plan(136);
 
 create schema tests;
 grant usage on schema tests to authenticated, anon;
@@ -413,10 +413,12 @@ $$;
 select is(array[tests.opens('internal'), tests.opens('public')], array['negotiating', 'negotiating'], 'its links open');
 select is(tests.state('p'), 'negotiating/approved/1200000/1080000/1/open', 'accepted, published and with two offers');
 
-select is(tests.correct(1, 'p', '{"tollsCents": 70000}', false, 1), 'saved', 'the tolls change nothing of it');
+select is(tests.correct(1, 'p', '{"tollsCents": 1170000}', false, 1), 'saved',
+  'the tolls, over the old target and under the price, change nothing of it');
 select is(tests.state('p'), 'negotiating/approved/1200000/1080000/2/open', 'the price and the offers stand');
 select is((select target_price_cents from public.load_client_prices where load_id = tests.val('p')), 1150000::bigint,
   'and an accepted price has no target to change');
+select throws_ok($$ select tests.correct(1, 'p', '{"tollsCents": 1200000}') $$, '22023', null, 'the tolls fit in the accepted price');
 select throws_ok($$ select tests.correct(1, 'p', '{"weightKg": 20000}') $$, '55000', 'the change needs a new quote',
   'the weight asks first');
 select is((select count(*)::int from public.offers where load_id = tests.val('p') and status = 'pending'), 2, 'and closes no offer');
@@ -470,6 +472,12 @@ select throws_ok($$ select tests.run(10, 'select public.make_offer(tests.val(''p
 select throws_ok(
   $$ select tests.run(10, format('select public.make_offer(%L, 1100000, null, null, null, %L)', tests.val('p'), now() - interval '1 day')) $$,
   '55000', 'the load changed since it was read', 'nor one that read the load before');
+select throws_ok($$ select tests.run(7, format('select public.admin_create_offer(%L, %L, 1100000)', tests.val('p'), tests.cid(10))) $$,
+  '55000', 'the load changed since it was read', 'nor does the admin in the name of a carrier');
+select throws_ok(
+  $$ select tests.run(7, format('select public.admin_create_offer(%L, %L, 1100000, null, null, true, %L)', tests.val('p'),
+       tests.cid(10), now() - interval '1 day')) $$,
+  '55000', 'the load changed since it was read', 'nor contracts it with a screen from before');
 select lives_ok($$ select tests.offer('pa2', 10, 'p', 1340000, tests.cid(110)) $$, 'one that read this one does');
 select is((select load_changed_at from public.negotiations where load_id = tests.val('p') and carrier_company_id = tests.cid(10)),
   null, 'and negotiates it again');

@@ -413,8 +413,11 @@ begin
       get stacked diagnostics v_constraint = constraint_name;
       raise exception 'invalid load: % violated', v_constraint using errcode = '22023';
   end;
+  -- Under an accepted price the target says nothing: the tolls are checked
+  -- against that price below.
   perform public.save_load_private_details(
-    v_old.id, v_payload, case when v_sees_prices then coalesce(v_target, 0) else 0 end);
+    v_old.id, v_payload,
+    case when v_sees_prices and v_quote.status <> 'approved' then coalesce(v_target, 0) else 0 end);
 
   -- Read again: a number is compared as its column keeps it.
   select * into v_new from public.loads where id = v_old.id;
@@ -596,10 +599,25 @@ select pg_temp.recreate_function(
     'do update set updated_at = now(), load_changed_at = null'
   ]);
 
-select pg_temp.patch_function(
+-- The same for an offer the admin writes in the name of a carrier.
+select pg_temp.recreate_function(
   'public.admin_create_offer(uuid, uuid, bigint, text, uuid, boolean)',
-  'do update set updated_at = now()',
-  'do update set updated_at = now(), load_changed_at = null', 1);
+  array[
+    'p_accept boolean DEFAULT false)',
+    '  perform public.assert_pickup_open(v_load.id);',
+    'do update set updated_at = now()'
+  ],
+  array[
+    'p_accept boolean DEFAULT false, p_published_at timestamp with time zone DEFAULT NULL::timestamp with time zone)',
+    '  if (p_published_at is not null and p_published_at is distinct from v_load.published_at)
+     or (p_published_at is null and exists (
+       select 1 from public.load_client_prices p where p.load_id = v_load.id and p.reopened_at is not null
+     )) then
+    raise exception ''the load changed since it was read'' using errcode = ''55000'';
+  end if;
+  perform public.assert_pickup_open(v_load.id);',
+    'do update set updated_at = now(), load_changed_at = null'
+  ]);
 
 -- ---------------------------------------------------------------------------
 -- 6. A negotiation of the load before opens nothing

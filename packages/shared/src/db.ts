@@ -5637,6 +5637,7 @@ export interface Database {
           p_carrier_company_id: string;
           p_conditions?: string;
           p_load_id: string;
+          p_published_at?: string;
           p_vehicle_id?: string;
         };
         Returns: string;

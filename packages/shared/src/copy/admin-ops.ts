@@ -123,6 +123,8 @@ export const adminOpsCopy = {
     pendingExists:
       'Ese transportista ya tiene una oferta pendiente en esta carga. Acéptala desde la lista de ofertas.',
     loadClosed: 'La carga ya no está abierta.',
+    /** N10: the client corrected it and it was published again since the screen was read. */
+    loadChanged: 'La carga cambió desde que la abriste. Revísala antes de contratar.',
     pickupEnded: 'La ventana de recolección ya terminó.',
     /** G5: the offer's unit is pending release. */
     unitPendingRelease:

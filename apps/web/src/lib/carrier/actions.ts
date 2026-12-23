@@ -10,7 +10,7 @@ import {
 } from '@transport/shared';
 import { revalidatePath } from 'next/cache';
 
-import { formEntries, refillValues, type FormState } from '../forms';
+import { formEntries, publishedAtOf, refillValues, type FormState } from '../forms';
 import { paths } from '../routing';
 import { createClient } from '../supabase/server';
 import { parseCarrierOfferForm } from './offer-form';
@@ -25,16 +25,6 @@ const notConfigured: FormState = { error: authErrors.notConfigured };
 function uuidOf(formData: FormData, name: string): string | null {
   const parsed = uuidField.safeParse(formData.get(name));
   return parsed.success ? parsed.data : null;
-}
-
-/**
- * The publication the carrier read (N10), for make_offer to refuse a load that
- * was corrected and published again meanwhile. As text: a Date would lose the
- * microseconds it is compared with.
- */
-function publishedAtOf(formData: FormData): string | undefined {
-  const value = formData.get('publishedAt');
-  return typeof value === 'string' && !Number.isNaN(Date.parse(value)) ? value : undefined;
 }
 
 /** Spanish message for an error of a negotiation RPC (fixed English messages). */

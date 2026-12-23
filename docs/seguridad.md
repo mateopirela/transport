@@ -785,12 +785,12 @@ Migraciones `20270115000000_load_changed_kind.sql` y `20270115000100_correct_loa
 | `logistics_load_changes(load)` | el principal de Logística, un empleado con `loads.view` o un admin | el historial, con el precio al cliente y la tarifa que se retiraron |
 
 - **El precio no pasa a otro trabajo.** La base compara la fila guardada con la nueva y decide qué cambio es importante; el cliente no lo declara. Con un precio cotizado o aceptado borra los dos precios, regresa la carga a `draft` y rechaza las ofertas pendientes en la misma transacción. Sin `accept_new_quote` responde `55000` y no guarda nada.
-- **Carreras.** `load_client_prices.revision` sube con cada corrección. `admin_quote_brokered_load`, `approve_brokered_quote` y `correct_load` reciben la revisión que la persona leyó y rechazan otra (`55000`). `make_offer` recibe `published_at`. Todas bloquean primero la carga: si la oferta se acepta antes, la corrección falla porque la carga ya está contratada; si la corrección entra antes, la oferta ya está cerrada.
+- **Carreras.** `load_client_prices.revision` sube con cada corrección. `admin_quote_brokered_load`, `approve_brokered_quote` y `correct_load` reciben la revisión que la persona leyó y rechazan otra (`55000`). `make_offer` y `admin_create_offer` reciben `published_at`. Todas bloquean primero la carga: si la oferta se acepta antes, la corrección falla porque la carga ya está contratada; si la corrección entra antes, la oferta ya está cerrada.
 - **Quien no manda la versión** (una app sin actualizar) solo puede actuar sobre una carga que nunca se corrigió.
 - **El que ya negociaba no conserva el acceso.** `negotiations.load_changed_at` marca la negociación de la carga anterior: deja de abrir la carga, sus sugerencias y sus enlaces hasta que la regla de N3 la vuelva a incluir y la empresa oferte otra vez. Los enlaces compartidos no abren una carga en `draft`.
 - **Historial.** `load_changes` no da permisos a ningún rol de la API, porque guarda los precios de los dos lados. El aviso al transportista no dice qué cambió ni montos, y el de Logística no lleva precios.
 - **Límite de uso.** 20 correcciones por minuto y persona.
-- **Límites conocidos.** `update_load` sigue abierta para las cargas publicadas directo antes de N4; cierra las ofertas pendientes con un cambio importante, pero `make_offer` no detecta una pantalla vieja en ellas.
+- **Límites conocidos.** `update_load` sigue abierta para las cargas publicadas directo antes de N4; cierra las ofertas pendientes con un cambio importante, pero `make_offer` no detecta una pantalla vieja en ellas, y un cambio en su nota pública no se registra. Un empleado que no ve los precios puede guardar casetas estimadas mayores que el precio: la base no se lo dice, para no revelarlo, y Logística las ve en el historial.
 
 ## Evaluaciones y pausa de publicación (N7, N-D7 y N-D21 a N-D25)
 

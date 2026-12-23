@@ -42,3 +42,13 @@ export function invalidForm(error: z.ZodError, entries: Record<string, string>):
   }
   return { error: formError, fieldErrors, values: refillValues(entries) };
 }
+
+/**
+ * The publication on screen (N10), for the offer RPCs to refuse a load that
+ * was corrected and published again meanwhile. As text: a Date would lose the
+ * microseconds it is compared with.
+ */
+export function publishedAtOf(formData: FormData): string | undefined {
+  const value = formData.get('publishedAt');
+  return typeof value === 'string' && !Number.isNaN(Date.parse(value)) ? value : undefined;
+}

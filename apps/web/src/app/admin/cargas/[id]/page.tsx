@@ -73,7 +73,7 @@ export default async function AdminLoadPage({ params }: PageProps<'/admin/cargas
       </RailSection>
       <RailSection label={adminOpsCopy.contract.title}>
         {open ? (
-          <ContractForm loadId={load.id} carriers={carriers} />
+          <ContractForm loadId={load.id} publishedAt={load.published_at} carriers={carriers} />
         ) : (
           <Notice tone="info">{adminOpsCopy.contract.closed}</Notice>
         )}

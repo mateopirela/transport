@@ -504,8 +504,9 @@ select is(
 );
 select enum_has_labels('public', 'document_review_source', array['manual', 'automatic'], 'manual or automatic');
 select is(
-  (select count(*)::int from public.documents where review_source <> 'manual'), 0,
-  'every document so far is a manual review (no RPC writes automatic yet)'
+  -- The seed marks one constancia of the demo as automatic (M3): 5eed0002-….
+  (select count(*)::int from public.documents where review_source <> 'manual' and owner_id::text not like '5eed%'), 0,
+  'every document sent through the RPCs is a manual review'
 );
 select is(
   (select string_agg(code, ',') from public.document_requirements where auto_review_eligible), 'tax_status_certificate',

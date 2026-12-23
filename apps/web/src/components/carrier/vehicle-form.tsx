@@ -96,10 +96,6 @@ export function VehicleForm({
   // Controlled: React resets uncontrolled inputs after every submit, so a
   // failed save would silently put back the saved features.
   const [checked, setChecked] = useState<readonly string[]>(features);
-  const [equipment, setEquipment] = useState({
-    hasCamera: values.hasCamera === 'yes',
-    hasGps: values.hasGps === 'yes',
-  });
   const choice = truckChoice(truck);
   const tractor = choice?.kind === 'tractor';
   const fifthWheel = choice?.truckType === 'fifth_wheel';
@@ -297,10 +293,9 @@ export function VehicleForm({
                   type="checkbox"
                   name={name}
                   value="yes"
-                  checked={equipment[name]}
-                  onChange={(event) =>
-                    setEquipment((now) => ({ ...now, [name]: event.target.checked }))
-                  }
+                  // Uncontrolled: the reset after a submit goes back to this
+                  // default, which by then holds what was sent.
+                  defaultChecked={values[name] === 'yes'}
                   className="size-4 accent-accent"
                 />
                 {label}

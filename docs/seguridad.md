@@ -877,7 +877,7 @@ Migración `20270111000000_load_matching.sql`, suite 135 (`supabase/tests/databa
 
 - **Empresa que dejó de estar aprobada.** Sigue abriendo los enlaces internos que creó antes, sin la opción de ofertar, como antes de N3 (`71_access_audit`). La lista y el detalle no le muestran cargas abiertas.
 - **Con qué unidad se oferta (N11, N-D34).** Migración `20270116000000_offer_unit_rule.sql`, suite 142. La comparación por unidad quedó en `load_unit_fits`, interna, y la leen `load_unit_matches` y `unit_may_take_load`. `make_offer` y `counter_offer` rechazan (`22023`) una unidad propia con un dato que contradice la carga, después de bloquear la fila de la unidad. Un dato que falta no la excluye. `carrier_offer_units(load)` da al gerente y al coordinador sus unidades que pueden ofertar; de una carga que no les llega no devuelve nada.
-- **No cubre la asignación.** Después de contratar, el transportista puede asignar otra unidad sin que se compare con la carga.
+- **Qué no cubre.** Una oferta puede ir sin unidad, y después de contratar el transportista puede asignar cualquiera de las suyas sin que se compare con la carga. El administrador de la plataforma sí puede nombrar en `admin_create_offer` una unidad que no cumple: es la contratación manual.
 - **Límite conocido.** El enlace público de una carga lo crea el cliente y lo abre quien lo tenga. No pasa por esta regla y no permite ofertar.
 
 ## Avisos en el navegador de Logística (M4, M-D2, N-D6)

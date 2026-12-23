@@ -90,7 +90,7 @@ export const carrierLoadsCopy = {
     conditions: 'Condiciones (opcional)',
     unit: 'Unidad que propones',
     /** N11: some units of the fleet are left out of the list. */
-    unitsThatFit: 'No se muestran las que no cumplen con lo que pide la carga.',
+    unitsThatFit: 'No se muestran los que no cumplen con lo que pide la carga.',
     submit: 'Enviar oferta',
     sent: 'Oferta enviada.',
     accepted: 'Contrataste la carga. El viaje quedó creado.',

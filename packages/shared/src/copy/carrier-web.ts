@@ -102,6 +102,7 @@ export const carrierWebCopy = {
     weight: (kg: string) => `${kg} kg`,
     open: 'Ver',
     empty: 'No hay cargas con estos filtros.',
+    emptyAll: 'No hay cargas publicadas para tus unidades.',
     results: (count: number) => (count === 1 ? '1 carga' : `${count} cargas`),
     negotiating: 'En negociación',
   },

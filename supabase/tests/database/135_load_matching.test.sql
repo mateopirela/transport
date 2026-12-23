@@ -328,7 +328,8 @@ select is(tests.missing(12, 202), null, 'nor a load without requirements');
 create function tests.suggested(p_n integer, p_vehicle integer)
 returns text
 language sql
-as $$ select tests.run(p_n, format('select string_agg(right(load_id::text, 3), '','' order by load_id) from public.match_candidates(%L)', tests.cid(p_vehicle))) $$;
+as $$ select tests.run(p_n, format('select string_agg(right(load_id::text, 3), '','' order by load_id) from public.match_candidates(%L)
+  where load_id in (%L, %L)', tests.cid(p_vehicle), tests.cid(201), tests.cid(202))) $$;
 select is(tests.suggested(10, 110), '201,202', 'the unit that fits is suggested both loads');
 select is(tests.suggested(11, 111), null, 'the torton none: the old load is matched by its unit_type');
 select is(tests.suggested(12, 112), '201,202', 'the unit without data, both');

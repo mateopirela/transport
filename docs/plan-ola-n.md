@@ -27,7 +27,7 @@ Un PR por bloque, con el gate D14. 🔒 marca los que tocan permisos o dinero.
 | N0 | Este plan, las decisiones de JP en `decisiones.md` y el estado de M3 y M4 en los planes que las citan (`plan-v1.md` y `plan-cierre-logistica.md`) | |
 | N1 | Registro de camión: tipo de camión, tipo de unidad, tamaño en pies, capacidad en toneladas, sencillo o full, ejes del tractocamión y del remolque, año, cámara y GPS. Catálogo de configuraciones con sus límites. Web y app | N0 |
 | N2 🔒 | Nueva carga del cliente: unidad, tamaño y ejes con opciones dependientes, requisitos escritos, "Notas para el gerente del transportista" (solo Logística y el gerente), precio opcional sin IVA, tiempos de carga y descarga, casetas opcionales desglosadas, valor declarado y seguro. Logística confirma la cobertura antes de salir. Propuestas N-D9 a N-D15 | N1 |
-| N3 🔒 | Compatibilidad: una carga publicada solo llega a empresas con una unidad que cumpla tipo, tamaño, ejes, capacidad y peso | N1, N2 |
+| N3 🔒 | Compatibilidad: una carga publicada solo llega a empresas con una unidad que cumpla tipo, tamaño, ejes, capacidad y peso. Lo que falta registrar no excluye: avisa. Propuestas N-D16 a N-D20 | N1, N2 |
 | N4 🔒 | Quitar la publicación directa y la negociación entre cliente y transportista. Un solo botón "Enviar carga a Logística". Los ocho estados que pidió JP, con "Transportista asignado" en lugar de "Contratada" | N0 |
 | N5 | Ficha del camión asignado para el cliente (tipo, tamaño, placas, empresa, operador, cámara, GPS) y leyenda "Ruta sugerida por Logística" para gerente, coordinador y operador | N1 |
 | N6 | Cliente: documento vencido como "Vencido" con botón para subir otro, y avisos reducidos a los seis que listó | N0 |

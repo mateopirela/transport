@@ -7,6 +7,7 @@ import {
   dwellCopy,
   formatDateTime,
   cardRoad,
+  loadMatchingCopy,
   matchingCopy,
   roadsCopy,
   unitTypeLabels,
@@ -143,9 +144,18 @@ const kg = new Intl.NumberFormat(APP_LOCALE, { maximumFractionDigits: 0 });
 /**
  * A load of the search or of a negotiation, as a row of a group: the route
  * and its freight, the pickup, the unit and the weight; a negotiation's
- * `state` on its pill, in the tone that says whose turn it is.
+ * `state` on its pill, in the tone that says whose turn it is; `incomplete`
+ * when the carrier's unit lacks data the load asks for (N3).
  */
-export function LoadCell({ load, state }: { load: CarrierLoad; state?: CarrierNegotiationState }) {
+export function LoadCell({
+  load,
+  state,
+  incomplete = false,
+}: {
+  load: CarrierLoad;
+  state?: CarrierNegotiationState;
+  incomplete?: boolean;
+}) {
   const open = useOpenLoad();
   const pills: { label: string; tone: PillTone }[] = [
     ...(state
@@ -157,6 +167,7 @@ export function LoadCell({ load, state }: { load: CarrierLoad; state?: CarrierNe
         ]
       : []),
     ...(load.brokered ? [{ label: brokeredCopy.badge, tone: 'inactive' as const }] : []),
+    ...(incomplete ? [{ label: loadMatchingCopy.carrier.tag, tone: 'pending' as const }] : []),
   ];
   return (
     <Cell role="link" onPress={() => open(load.id)}>

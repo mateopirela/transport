@@ -773,3 +773,20 @@ Migraciones `20270105000000_coverage_confirmation_kind.sql` y `20270105000100_cl
 - **Dinero.** Los importes son enteros en centavos con tope y se validan en el servidor. Las casetas van dentro del precio y no se suman en ningún cálculo.
 - **Avisos.** `coverage_confirmation_pending` va al principal y a quien tiene `trips.coverage`, con la ruta y el viaje. No cita montos, requisitos ni notas.
 - **Apagar la confirmación:** `trip_document_requirements.blocks_departure = false` para `cargo_insurance` (también deja de exigir la póliza).
+
+## A qué transportistas les llega una carga (N3, N-D16 a N-D20)
+
+Migración `20270107000000_load_matching.sql`, suite 135 (`supabase/tests/database/135_load_matching.test.sql`), la 18 y la matriz.
+
+- **Una sola regla.** `load_unit_matches(load, company)` dice qué unidades de qué empresas aprobadas pueden llevar una carga. Es interna: ningún rol de la API la puede llamar. Lo que decida además si una empresa recibe cargas va en su CTE `carriers`.
+- **Dónde se aplica.** En la rama de cargas abiertas de `loads_select` (lista, detalle, mapa y ruta), `make_offer` (antes y después del candado), `match_pairs` (sugerencias, cargas de regreso y sus avisos, con push y correo), `create_share_link` y `open_internal_share`. La web y la app no filtran nada.
+- **Quién la conserva.** Las ramas de negociación propia y de viaje de `loads_select` no cambian, y `make_offer` deja seguir a quien ya negocia.
+- **Respuesta de una carga que no le llega:** la misma que la de una que no existe.
+
+| Función | Quién | Qué devuelve |
+| --- | --- | --- |
+| `auth_reached_load_ids()` | gerente y coordinador, de su empresa aprobada | los identificadores de las cargas abiertas que le llegan |
+| `carrier_load_missing_data(loads)` | los mismos | qué falta registrar y en qué unidad; la unidad solo si la puede editar. Nada de un borrador |
+| `logistics_load_reach(load)` | administrador, principal o `loads.view`, `aal2` | cuántas empresas, no cuáles |
+
+- **Límite conocido.** El enlace público de una carga lo crea el cliente y lo abre quien lo tenga. No pasa por esta regla y no permite ofertar.

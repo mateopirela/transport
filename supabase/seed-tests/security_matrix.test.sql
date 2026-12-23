@@ -911,6 +911,11 @@ insert into tests.rpc_calls values
   ('trip_load_details', $$ (select count(*) from public.trip_load_details(tests.val('trip'))) $$),
   ('logistics_trip_coverage', $$ (select count(*) from public.logistics_trip_coverage(tests.val('trip'))) $$),
   ('confirm_trip_coverage', $$ public.confirm_trip_coverage(tests.val('trip'), gen_random_uuid()) $$),
+  -- Which carriers a load reaches (N3, 135_load_matching): load 01 is contracted and load 26 brokered.
+  ('auth_reached_load_ids', $$ '5eed0005-0000-4000-8000-000000000001' = any (public.auth_reached_load_ids()) $$),
+  ('carrier_load_missing_data', $$ (select count(*) from public.carrier_load_missing_data(
+       array['5eed0005-0000-4000-8000-000000000001', '5eed0005-0000-4000-8000-000000000026']::uuid[])) $$),
+  ('logistics_load_reach', $$ (select count(*) from public.logistics_load_reach('5eed0005-0000-4000-8000-000000000026')) $$),
   ('trip_document_readable', $$ public.trip_document_readable(tests.val('trip'), 'carta_porte', null) $$),
   ('trip_document_object_readable', $$ public.trip_document_object_readable(
        tests.val('trip') || '/a2400000-0000-4000-8000-000000000003.pdf', null) $$),
@@ -1222,7 +1227,7 @@ select results_eq(
             ('logistics_reject_quick_pay'), ('logistics_quick_pay_exposure'),
             ('create_logistics_employee_invitation'), ('deactivate_logistics_employee'), ('load_is_brokered'),
             ('logistics_assignees'), ('logistics_available_trucks'), ('logistics_cancel_load'),
-            ('logistics_decide_margin_approval'), ('logistics_load_facts'), ('logistics_margin_approvals_inbox'),
+            ('logistics_decide_margin_approval'), ('logistics_load_facts'), ('logistics_load_reach'), ('logistics_margin_approvals_inbox'),
             ('logistics_home'), ('logistics_loads'), ('logistics_team'), ('logistics_directory_company'),
             ('logistics_directory_list'), ('logistics_directory_company_summary'),
             ('logistics_directory_company_vehicles'), ('logistics_directory_company_documents'),
@@ -1422,6 +1427,8 @@ insert into tests.employee_probes (name, kind, call, needs, principal) values
   ('logistics_loads', 'rpc', 'select count(*) from public.logistics_loads()', '{loads.view}', true),
   ('logistics_load_facts', 'rpc',
    $$ select count(*) from public.logistics_load_facts('5eed0005-0000-4000-8000-000000000026') $$, '{loads.view}', true),
+  ('logistics_load_reach', 'rpc',
+   $$ select count(*) from public.logistics_load_reach('5eed0005-0000-4000-8000-000000000026') $$, '{loads.view}', true),
   ('logistics_load_offers', 'rpc',
    $$ select count(*) from public.logistics_load_offers('5eed0005-0000-4000-8000-000000000026') $$, '{loads.view}', true),
   ('logistics_available_trucks', 'rpc', 'select count(*) from public.logistics_available_trucks()', '{loads.view}', true),

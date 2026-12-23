@@ -16,6 +16,7 @@ import {
 import type { Metadata } from 'next';
 import { CarrierLoadBadges } from '@/components/carrier/brokered-badge';
 import { LoadDetails, loadRoute } from '@/components/carrier/load-details';
+import { MissingUnitDataNotice } from '@/components/carrier/missing-unit-data';
 import { CarrierNegotiationPanel } from '@/components/carrier/negotiation-panel';
 import { RECOMMENDED_UNIT_PARAM } from '@/components/carrier/recommendation-card';
 import { AssignedRouteSection } from '@/components/carrier/assigned-route';
@@ -40,6 +41,7 @@ import {
   getCarrierLoad,
   getLoadNegotiation,
   listCarrierUnits,
+  missingLoadData,
 } from '@/lib/carrier/loads';
 import { loadRoadContext } from '@/lib/carrier/roads';
 import { findCarrierTripRoute } from '@/lib/carrier/trips';
@@ -96,7 +98,7 @@ export default async function CarrierLoadPage({
   // proposed by default; an availability estimate just informs the distance.
   const defaultUnit = legs.find((leg) => leg.source === 'matching')?.vehicleId ?? null;
   const labels = new Map(carrierUnits.map((u) => [u.id, unitLabel(u)]));
-  const [chat, trip, roadContext, pickupDwell] = await Promise.all([
+  const [chat, trip, roadContext, pickupDwell, incomplete] = await Promise.all([
     negotiation?.conversationId
       ? getChat(supabase, negotiation.conversationId, companyId)
       : Promise.resolve(null),
@@ -106,12 +108,14 @@ export default async function CarrierLoadPage({
     loadRoadContext(supabase),
     // H5: the typical waiting and loading time at its pickup, at that hour.
     loadPickupDwell(supabase, load),
+    missingLoadData(supabase, [load.id]),
   ]);
   // H4, X13: the suggested road, for the kind of unit the load asks for (its axles
   // pick the toll class), the same the map's road is drawn for.
   const roadAxles = loadAxleCount(load.unit_type);
   const road = suggestLoadRoad(roadContext, load, roadAxles);
   const tripId = trip?.tripId ?? null;
+  const missing = incomplete.get(load.id);
   // D31-E1: one route on the map and in the list. Before the trip is
   // assigned, what the catalog would assign today; after, the route stored
   // with the trip (what its operator confirms), whatever the catalog or the
@@ -164,6 +168,7 @@ export default async function CarrierLoadPage({
           />
         }
       >
+        {missing && <MissingUnitDataNotice data={missing} />}
         <PageSection title={c.route}>
           {routeSource === 'catalog' && load.status !== 'cancelled' ? (
             // X13: no trip to follow yet, so the road is the load's own.

@@ -2,6 +2,11 @@
 // form of the main administrator, the one of Logística and the admin, and the
 // notice both people get.
 
+import { PLATFORM_NAME } from './brokered';
+
+/** Logística or the admin: the company reads one name for both. */
+export const PLATFORM_TEAM = `El equipo de ${PLATFORM_NAME}`;
+
 export const clientAdminTransferCopy = {
   /** /cliente/equipo/[id], for the main administrator. */
   transfer: {
@@ -57,13 +62,13 @@ export const clientAdminTransferCopy = {
     },
   },
   /** Next to a link of the platform in the client's pending list. */
-  platformInvitation: 'La envió Logística',
+  platformInvitation: `La envió el equipo de ${PLATFORM_NAME}`,
   notice: {
     received: {
       title: 'Eres el administrador principal',
       body: (company: string, person: string | null, byPlatform: boolean) =>
         byPlatform
-          ? `Logística te dio la administración de ${company}. Revisa en Equipo quién tiene acceso.`
+          ? `${PLATFORM_TEAM} te dio la administración de ${company}. Revisa en Equipo quién tiene acceso.`
           : `${person ?? 'El administrador anterior'} te transfirió la administración de ${company}.`,
     },
     handedOver: {
@@ -74,7 +79,7 @@ export const clientAdminTransferCopy = {
     removed: {
       title: 'Ya no administras la cuenta',
       body: (company: string, person: string | null) =>
-        `Logística pasó la administración de ${company} a ${person ?? 'otra persona'} y desactivó tu acceso. Si es un error, escribe a Logística de inmediato.`,
+        `${PLATFORM_TEAM} pasó la administración de ${company} a ${person ?? 'otra persona'} y desactivó tu acceso. Si es un error, escribe a Logística de inmediato.`,
     },
   },
   errors: {
@@ -89,7 +94,7 @@ export const clientAdminTransferCopy = {
     changed: 'El administrador principal cambió mientras tenías esta pantalla abierta. Revísala.',
     reason: 'Escribe el motivo, con al menos 10 caracteres.',
     unverified: 'Marca las dos comprobaciones para continuar.',
-    platform: 'Logística invitó a esta persona. Por ahora no puedes cambiar su acceso.',
+    platform: `${PLATFORM_TEAM} invitó a esta persona. Por ahora no puedes cambiar su acceso.`,
     notAllowed: 'No tienes permiso para cambiar al administrador de esta empresa.',
     notFound: 'Esa persona no está en la empresa.',
     generic: 'No pudimos hacer el cambio. Inténtalo de nuevo.',

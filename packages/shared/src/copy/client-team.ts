@@ -5,7 +5,7 @@ import type {
   ClientPermissionGroup,
   ClientTeamEvent,
 } from '../client-permissions';
-import { clientAdminTransferCopy } from './client-admin-transfer';
+import { clientAdminTransferCopy, PLATFORM_TEAM } from './client-admin-transfer';
 
 export const clientTeamCopy = {
   nav: 'Equipo',
@@ -221,8 +221,8 @@ const EVENT_TEXT: Record<ClientTeamEvent, (actor: string, subject: string) => st
   reactivated: (actor, subject) => `${actor} reactivó a ${subject}`,
   admin_transferred: (actor, subject) => `${actor} transfirió la administración a ${subject}`,
   admin_recovered: (actor, subject) =>
-    `Logística (${actor}) nombró administrador principal a ${subject}`,
-  recovery_invited: (actor, subject) => `Logística (${actor}) invitó a ${subject}`,
+    `${PLATFORM_TEAM} (${actor}) nombró administrador principal a ${subject}`,
+  recovery_invited: (actor, subject) => `${PLATFORM_TEAM} (${actor}) invitó a ${subject}`,
   load_sent: (actor, route) => `${actor} envió la carga ${route} a Logística`,
   quote_approved: (actor, route) => `${actor} aceptó la cotización de ${route}`,
   quote_rejected: (actor, route) => `${actor} rechazó la cotización de ${route}`,

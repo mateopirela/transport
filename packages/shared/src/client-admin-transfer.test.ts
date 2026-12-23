@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   clientAdminTransferCopy,
   clientAdminTransferErrorText,
+  PLATFORM_TEAM,
 } from './copy/client-admin-transfer';
 import { clientTeamErrorText } from './copy/client-team';
 import { notificationWebPath } from './copy/notification-email';
@@ -83,7 +84,7 @@ describe('the notice of the transfer', () => {
     expect(content(data('received')).body).toBe(
       n.received.body('Aceros del Norte', 'Julia Ibarra', false),
     );
-    expect(content(data('received', true)).body).toContain('Logística');
+    expect(content(data('received', true)).body).toContain(PLATFORM_TEAM);
     expect(content(data('handed_over')).title).toBe(n.handedOver.title);
     expect(content(data('removed', true)).body).toContain('desactivó tu acceso');
   });

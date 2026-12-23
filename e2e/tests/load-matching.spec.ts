@@ -23,6 +23,10 @@ async function shot(page: Page, name: string): Promise<void> {
   if (!shotsDir) return;
   mkdirSync(shotsDir, { recursive: true });
   await page.screenshot({ path: join(shotsDir, `${name}.png`), fullPage: true });
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: join(shotsDir, `${name}-390.png`) });
+  if (size) await page.setViewportSize(size);
 }
 
 test('a load reaches the carriers whose unit may take it, and Logística knows how many', async ({
@@ -73,10 +77,13 @@ test('a load reaches the carriers whose unit may take it, and Logística knows h
     const desk = await browser.newPage();
     await signInOnWeb(desk, 'logistica');
     await desk.goto(`/logistica/cargas/${rabon}`);
+    // Visible, not only in the page: what streams in is hidden until it is complete.
+    await expect(desk.getByTestId('load-reach')).toBeVisible();
     await expect(desk.getByTestId('load-reach')).toContainText(/1 de \d+ transportistas/u);
     await expect(desk.getByTestId('load-reach')).toContainText(l.incomplete(1));
     await shot(desk, 'logistics-reach');
     await desk.goto(`/logistica/cargas/${nobody}`);
+    await expect(desk.getByTestId('load-reaches-none')).toBeVisible();
     await expect(desk.getByTestId('load-reaches-none')).toContainText(l.noneTitle);
     await shot(desk, 'logistics-none');
     await desk.close();

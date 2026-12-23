@@ -1,5 +1,12 @@
+import { createHash } from 'node:crypto';
+
 import { createClient } from '@supabase/supabase-js';
-import { TERMS_VERSION, type Database, type LogisticsPermission } from '@transport/shared';
+import {
+  TERMS_VERSION,
+  type ClientPermission,
+  type Database,
+  type LogisticsPermission,
+} from '@transport/shared';
 
 import { signInAsStaff, type Client } from './actors';
 import { supabaseSettings } from './env';
@@ -121,4 +128,51 @@ export function lettersFor(run: number, seed: string): string {
   return `${seed} ${String(run)
     .slice(-6)
     .replace(/\d/gu, (d) => 'abcdefghij'[Number(d)] ?? 'x')}`;
+}
+
+/**
+ * An employee of a client company (N8): its administrator issues the link, the
+ * employee signs up with it, confirms the email with its code and joins the
+ * company with the permissions of the link. The screens of this are in
+ * client-team.spec.ts.
+ */
+export async function createClientEmployee(
+  administrator: Client,
+  input: { fullName: string; email: string; password: string; permissions: ClientPermission[] },
+): Promise<Client> {
+  const invitation = await administrator.rpc('create_client_employee_invitation', {
+    p_invitee_name: input.fullName,
+    p_perms: input.permissions,
+  });
+  const token = invitation.data?.[0]?.token;
+  if (invitation.error || !token) {
+    throw new Error(`Invitation failed: ${invitation.error?.message ?? 'no token'}`);
+  }
+  const { url, anonKey } = supabaseSettings();
+  const client = createClient<Database>(url, anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const signUp = await client.auth.signUp({
+    email: input.email,
+    password: input.password,
+    options: {
+      data: {
+        role: 'shipper',
+        full_name: input.fullName,
+        terms_version: TERMS_VERSION,
+        client_invitation: createHash('sha256').update(token).digest('hex'),
+      },
+    },
+  });
+  if (signUp.error) throw new Error(`Sign-up failed: ${signUp.error.message}`);
+  const mail = await waitForEmailCode(input.email, SUBJECT_CONFIRM);
+  const verified = await client.auth.verifyOtp({
+    email: input.email,
+    token: mail.code,
+    type: 'email',
+  });
+  if (verified.error) throw new Error(`Confirmation failed: ${verified.error.message}`);
+  const joined = await client.rpc('accept_client_employee_invitation', { p_token: token });
+  if (joined.error) throw new Error(`Joining the company failed: ${joined.error.message}`);
+  return client;
 }

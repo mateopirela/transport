@@ -44,6 +44,7 @@ Enlaces de invitación demo de TRN (G2, token fijo, **solo local** y de un solo 
 ## Qué hay
 
 - **6 empresas aprobadas** (3 clientes y 3 transportistas) con todos sus documentos aprobados, salvo la póliza de la plataforma de Fletes Tapatíos, que espera revisión: esa unidad no está lista para matching hasta que el admin la apruebe.
+- **Constancia aprobada sola (M3):** la de Empaques Plásticos Regios viene con aprobación automática y una comprobación inventada, para probar en el Directorio cómo Logística la regresa a revisión. El interruptor sigue apagado: ninguna constancia nueva se aprueba sola.
 - **Seguro de la mercancía (I1, D35-E1):** Aceros del Norte y Empaques Plásticos Regios tienen su póliza anual aprobada (vence en un año), así que sus viajes salen. **Alimentos de Occidente (Luis) no tiene**: un viaje suyo no puede salir hasta que suba la póliza del viaje o su póliza anual en "Empresa" y el admin la apruebe.
 - **Términos aceptados (I1):** todos los usuarios demo aceptaron la versión vigente (`TERMS_VERSION` de `packages/shared/src/copy/legal.ts`). Si sube la versión, actualiza la seed o cada cuenta verá "Términos y condiciones" al entrar.
 - **8 unidades** (tractocamiones, cajas secas, refrigerada, plataforma, tortons y rabón) y **7 operadores** (Iván Garza, solo con teléfono), con disponibilidad en Monterrey, Saltillo y Guadalajara, y rutas habituales MTY ↔ GDL.
@@ -84,6 +85,16 @@ El recorrido que pidió JP, con las cuentas de la seed (todas con `Demo1234`; Lo
 8. **Equipo y permisos.** En `/logistica/equipo` el principal invita a un empleado (la seed no trae ninguno): el enlace se abre en otra ventana, la persona se registra con un correo cualquiera, **confirma con el correo que llega a Mailpit** (`http://127.0.0.1:54324`, o el puerto de Mailpit de tu stack), toca "Unirme al equipo" y configura su app autenticadora en `/segundo-factor` (en local sirve la clave manual que muestra la pantalla). Con sus permisos en blanco no abre nada; el principal le da, por ejemplo, Cargas y Viajes y la persona ve solo esas pestañas, y el margen aparece únicamente si se le da "Ver el margen". Desactivarlo le quita el acceso al instante.
 
 Las pruebas automáticas hacen lo mismo con cuatro empleados (`e2e/tests/logistics-demo.spec.ts`).
+
+### Flujo completo con un empleado del cliente (N11)
+
+`e2e/tests/full-journey.spec.ts` lo recorre entero. A mano, con las mismas cuentas:
+
+1. **El empleado envía.** Sofía invita a una persona en `/cliente/equipo` con "Publicar cargas", "Aceptar cotizaciones", "Atender viajes" y los permisos que esas piden. Esa persona envía una carga refrigerada de 53 pies.
+2. **Cotización y corrección.** Logística la cotiza. El empleado cambia el peso: el precio deja de valer, Logística cotiza otra vez y el empleado acepta.
+3. **A quién le llega.** Héctor la ve porque tiene `RF53-01`, y en el formulario de la oferta solo aparece esa unidad. Carmen y José no la ven.
+4. **Cobertura.** Héctor asigna `RF53-01` y a Raúl. La salida no se puede registrar hasta que Logística confirma la cobertura en el detalle del viaje.
+5. **Cierre.** Con la entrega registrada, el empleado evalúa al transportista, Jorge al coordinador y Héctor al operador. Logística registra el cobro y el pago en `/logistica/finanzas`, "Cobros y pagos".
 
 ### Ruta de camión (W5)
 

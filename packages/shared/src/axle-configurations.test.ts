@@ -158,6 +158,18 @@ describe('the form', () => {
     });
   });
 
+  it('declares camera and GPS as ticked or not, and only a save turns blank into no', () => {
+    // Reading a unit that never answered keeps it blank; the form it sends says no.
+    const texts = truckFormTexts({ ...row, has_camera: null, has_gps: true });
+    expect(texts).toMatchObject({ hasCamera: '', hasGps: 'yes' });
+    expect(truckSchemaInput(texts)).toMatchObject({ hasCamera: false, hasGps: true });
+    // A browser does not send a checkbox left unticked.
+    expect(truckSchemaInput({ truck: 'torton' })).toMatchObject({
+      hasCamera: false,
+      hasGps: false,
+    });
+  });
+
   it('reads tons as kilograms', () => {
     expect(tonsToKg(30.5)).toBe(30_500);
     expect(tonsToKg(undefined)).toBeUndefined();

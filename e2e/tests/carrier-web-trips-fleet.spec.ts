@@ -164,13 +164,13 @@ test('the carrier staff assign, document and cancel trips and run the fleet on t
     await form.getByLabel(fleetCopy.units.lengthOtherLabel).fill('24');
     // Over the gross weight of its axles: refused, and every choice stays.
     await form.getByLabel(fleetCopy.units.capacityTonsLabel).fill('28');
-    await form.getByLabel(fleetCopy.units.cameraLabel).selectOption('yes');
-    await form.getByLabel(fleetCopy.units.gpsLabel).selectOption('no');
+    await form.getByLabel(fleetCopy.units.cameraLabel).check();
     await form.getByRole('button', { name: fleetCopy.units.save }).click();
     const refused = { gross: '27.5', tare: '11', load: '16.5', typicalTare: true };
     await expect(form.getByText(validationMessages.capacityOverGross(refused))).toBeVisible();
     await expect(form.getByLabel(fleetCopy.units.axlesLabel)).toHaveValue('C3-10');
-    await expect(form.getByLabel(fleetCopy.units.gpsLabel)).toHaveValue('no');
+    await expect(form.getByLabel(fleetCopy.units.cameraLabel)).toBeChecked();
+    await expect(form.getByLabel(fleetCopy.units.gpsLabel)).not.toBeChecked();
     await form.getByLabel(fleetCopy.units.capacityTonsLabel).fill('12');
     await form.getByRole('button', { name: fleetCopy.units.save }).click();
     await expect(jorge).toHaveURL(/\/transportista\/flota\/unidades\/[0-9a-f-]{36}/u);
@@ -195,7 +195,8 @@ test('the carrier staff assign, document and cancel trips and run the fleet on t
     );
     await expect(form.getByLabel(fleetCopy.units.axlesLabel)).toHaveValue('C3-10');
     await expect(form.getByLabel(fleetCopy.units.capacityTonsLabel)).toHaveValue('12');
-    await expect(form.getByLabel(fleetCopy.units.cameraLabel)).toHaveValue('yes');
+    await expect(form.getByLabel(fleetCopy.units.cameraLabel)).toBeChecked();
+    await expect(form.getByLabel(fleetCopy.units.gpsLabel)).not.toBeChecked();
   });
 
   await test.step('the new unit cannot travel nor take the trip without its documents (R4)', async () => {

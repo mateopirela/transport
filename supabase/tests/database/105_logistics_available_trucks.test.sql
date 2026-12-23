@@ -96,18 +96,20 @@ where v.id::text like 'e1060000%'
 -- 5 tanker, Saltillo (available but the unit is archived) · 6 dry van of a company not approved
 -- The seed has units of its own: only these stay available.
 update public.vehicle_availability set archived_at = now() where archived_at is null;
+-- On the hour: a row carries available_from, and the seconds and microseconds of now() may
+-- spell a year or a coordinate the test below looks for.
 insert into public.vehicle_availability (company_id, vehicle_id, available_from, location, city, state, archived_at) values
-  ('c1060000-0000-4000-8000-000000000001', 'e1060000-0000-4000-8000-000000000001', now() + interval '1 day',
+  ('c1060000-0000-4000-8000-000000000001', 'e1060000-0000-4000-8000-000000000001', date_trunc('hour', now()) + interval '1 day',
    extensions.st_setsrid(extensions.st_makepoint(-100.3161, 25.6866), 4326)::extensions.geography, 'Monterrey', 'Nuevo León', null),
-  ('c1060000-0000-4000-8000-000000000001', 'e1060000-0000-4000-8000-000000000002', now() + interval '2 days',
+  ('c1060000-0000-4000-8000-000000000001', 'e1060000-0000-4000-8000-000000000002', date_trunc('hour', now()) + interval '2 days',
    extensions.st_setsrid(extensions.st_makepoint(-103.3496, 20.6597), 4326)::extensions.geography, 'Guadalajara', 'Jalisco', null),
-  ('c1060000-0000-4000-8000-000000000001', 'e1060000-0000-4000-8000-000000000003', now() + interval '1 day',
+  ('c1060000-0000-4000-8000-000000000001', 'e1060000-0000-4000-8000-000000000003', date_trunc('hour', now()) + interval '1 day',
    extensions.st_setsrid(extensions.st_makepoint(-100.3161, 25.6866), 4326)::extensions.geography, 'Monterrey', 'Nuevo León', now()),
-  ('c1060000-0000-4000-8000-000000000001', 'e1060000-0000-4000-8000-000000000004', now() + interval '3 days',
+  ('c1060000-0000-4000-8000-000000000001', 'e1060000-0000-4000-8000-000000000004', date_trunc('hour', now()) + interval '3 days',
    extensions.st_setsrid(extensions.st_makepoint(-100.3161, 25.6866), 4326)::extensions.geography, '100%_Real', 'Nuevo León', null),
-  ('c1060000-0000-4000-8000-000000000001', 'e1060000-0000-4000-8000-000000000005', now() + interval '1 day',
+  ('c1060000-0000-4000-8000-000000000001', 'e1060000-0000-4000-8000-000000000005', date_trunc('hour', now()) + interval '1 day',
    extensions.st_setsrid(extensions.st_makepoint(-101.0, 25.4), 4326)::extensions.geography, 'Saltillo', 'Coahuila', null),
-  ('c1060000-0000-4000-8000-000000000002', 'e1060000-0000-4000-8000-000000000006', now() + interval '1 day',
+  ('c1060000-0000-4000-8000-000000000002', 'e1060000-0000-4000-8000-000000000006', date_trunc('hour', now()) + interval '1 day',
    extensions.st_setsrid(extensions.st_makepoint(-100.3161, 25.6866), 4326)::extensions.geography, 'Monterrey', 'Nuevo León', null);
 update public.vehicles set archived_at = now() where id = 'e1060000-0000-4000-8000-000000000005';
 -- Archiving the unit ends its availability in the app; here the row stays active to prove the join also filters.

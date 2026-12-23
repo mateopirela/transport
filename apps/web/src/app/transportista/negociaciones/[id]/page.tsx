@@ -19,7 +19,7 @@ import { buttonVariants } from '@/components/ui/button';
 import { DetailLayout } from '@/components/ui/detail-layout';
 import { PageHeader } from '@/components/ui/page-header';
 import { carrierContext } from '@/lib/carrier/context';
-import { getCarrierNegotiation, listCarrierUnits } from '@/lib/carrier/loads';
+import { getCarrierNegotiation, listCarrierUnits, offerUnitIds } from '@/lib/carrier/loads';
 import { findCarrierTripId } from '@/lib/carrier/trips';
 import { getChat } from '@/lib/chat/queries';
 import { carrierLoadPath, carrierNegotiationPath, carrierTripPath, paths } from '@/lib/routing';
@@ -41,13 +41,14 @@ export default async function CarrierNegotiationPage({
   const negotiation = await getCarrierNegotiation(supabase, companyId, id);
   if (!negotiation) notFound();
   const { load } = negotiation;
-  const [carrierUnits, chat, tripId] = await Promise.all([
+  const [carrierUnits, chat, tripId, offerUnits] = await Promise.all([
     listCarrierUnits(supabase, companyId, [negotiation.businessUnitId]),
     negotiation.conversationId
       ? getChat(supabase, negotiation.conversationId, companyId)
       : Promise.resolve(null),
     // The company's trip of a won negotiation (G10b); RLS hides anyone else's.
     findCarrierTripId(supabase, companyId, negotiation.loadId),
+    offerUnitIds(supabase, negotiation.loadId),
   ]);
   const small = buttonVariants({ variant: 'secondary', size: 'sm' });
 
@@ -77,6 +78,7 @@ export default async function CarrierNegotiationPage({
               id: u.id,
               label: unitLabel(u),
               businessUnitId: u.business_unit_id,
+              fits: offerUnits.has(u.id),
             }))}
             needsUnit={units.operable.length > 1}
             defaultVehicleId={null}

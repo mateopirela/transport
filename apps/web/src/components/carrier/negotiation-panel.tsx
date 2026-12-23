@@ -46,6 +46,8 @@ export interface PanelUnit {
   id: string;
   label: string;
   businessUnitId: string;
+  /** Nothing recorded of it conflicts with the load (carrier_offer_units, N11). */
+  fits: boolean;
 }
 
 /** Pesos for the amount field, e.g. 3_850_000 cents → "38500". */
@@ -102,9 +104,14 @@ export function CarrierNegotiationPanel({
   const state = carrierNegotiationState(chain, load?.status ?? 'contracted');
   const unitById = new Map(units.map((u) => [u.id, u]));
   // With a negotiation under way, only its business unit's units apply (make_offer, counter_offer).
-  const options = negotiationBusinessUnitId
+  const inScope = negotiationBusinessUnitId
     ? units.filter((u) => u.businessUnitId === negotiationBusinessUnitId)
     : units;
+  const options = inScope.filter((u) => u.fits);
+  const unitHint =
+    options.length < inScope.length
+      ? `${c.unitHint} ${carrierLoadsCopy.actions.unitsThatFit}`
+      : c.unitHint;
   const defaultUnit = options.some((u) => u.id === defaultVehicleId) ? defaultVehicleId : null;
   const askUnit = needsUnit && !negotiationBusinessUnitId && defaultUnit === null;
   const sideLabel = (offer: NegotiationOffer) =>
@@ -145,6 +152,7 @@ export function CarrierNegotiationPanel({
               hidden={{ loadId: load.id, publishedAt: load.publishedAt }}
               defaultAmount={centsToPesosInput(latest?.amount_cents ?? load.proposedPriceCents)}
               options={options}
+              unitHint={unitHint}
               defaultUnit={defaultUnit}
             />
           </RailActions>
@@ -171,6 +179,7 @@ export function CarrierNegotiationPanel({
               hidden={{ offerId: latest.id }}
               defaultAmount={centsToPesosInput(latest.amount_cents)}
               options={options}
+              unitHint={unitHint}
               defaultUnit={defaultUnit}
             />
             <RejectDialog offerId={latest.id} />
@@ -314,6 +323,7 @@ function OfferDialog({
   hidden,
   defaultAmount,
   options,
+  unitHint,
   defaultUnit,
 }: {
   action: Action;
@@ -323,6 +333,7 @@ function OfferDialog({
   hidden: Record<string, string | null>;
   defaultAmount: string;
   options: readonly PanelUnit[];
+  unitHint: string;
   defaultUnit: string | null;
 }) {
   const [state, action, pending] = useActionState(serverAction, {});
@@ -361,7 +372,7 @@ function OfferDialog({
           className="min-h-20"
         />
       </Field>
-      <Field label={c.unitField} htmlFor={id('unit')} error={errors.vehicleId} hint={c.unitHint}>
+      <Field label={c.unitField} htmlFor={id('unit')} error={errors.vehicleId} hint={unitHint}>
         <Select
           id={id('unit')}
           name="vehicleId"

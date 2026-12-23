@@ -204,10 +204,14 @@ export interface TruckFormTexts {
   bodyLength: string;
   bodyLengthOther: string;
   capacityTons: string;
-  /** `yes`, `no` or blank, as hasCamera and hasGps. */
+  /** `yes`, `no` or blank. */
   doubleTrailer: string;
   axleConfiguration: string;
   axleCount: string;
+  /**
+   * Checkboxes: `yes` is ticked. A unit that never answered is blank and one
+   * without it is `no`; both show unticked, and saving the form declares `no`.
+   */
   hasCamera: string;
   hasGps: string;
 }
@@ -239,8 +243,9 @@ export function truckSchemaInput(texts: Partial<TruckFormTexts>) {
     doubleTrailer: choice?.kind === 'rigid' ? false : answer(texts.doubleTrailer),
     axleConfiguration: texts.axleConfiguration || undefined,
     axleCount: other ? parseNumberInput(texts.axleCount) : undefined,
-    hasCamera: answer(texts.hasCamera),
-    hasGps: answer(texts.hasGps),
+    // A checkbox: not ticked is the answer "no", and only a save gets here.
+    hasCamera: texts.hasCamera === 'yes',
+    hasGps: texts.hasGps === 'yes',
   };
 }
 

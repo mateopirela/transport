@@ -239,6 +239,11 @@ export interface MissingLoadData {
   vehicleId: string | null;
 }
 
+/** The units the caller may name in an offer on this load (N11): none that is known not to match. */
+export async function offerUnitIds(client: Supabase, loadId: string): Promise<ReadonlySet<string>> {
+  return new Set(check(await client.rpc('carrier_offer_units', { p_load_id: loadId })));
+}
+
 /**
  * Of these loads, the open ones the company sees although its units lack data
  * the load asks for (carrier_load_missing_data, N3), by load.

@@ -1,5 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
-import { CSF_CHECK_SETTING, csfCheckCopy, type CsfCheckMode } from '@transport/shared';
+import {
+  CSF_CHECK_SETTING,
+  csfCheckCopy,
+  logisticsVerificationCopy,
+  verificationStatusLabels,
+  type CsfCheckMode,
+} from '@transport/shared';
 
 import { signInAs, signInAsStaff } from '../support/actors';
 import { confirmDialog, signInOnWeb } from '../support/web';
@@ -58,6 +64,49 @@ test('the switch ships off, and the notice and the queue follow it', async ({ br
   });
 
   await logisticsContext.close();
+});
+
+test('Logística sends back a constancia that was approved on its own', async ({ page }) => {
+  // The seed's constancia of Empaques Plásticos reads as approved on its own:
+  // approving one here would need the SAT (see above).
+  const row = page.locator('#solas').getByRole('row').filter({ hasText: 'Empaques Plásticos' });
+  await signInOnWeb(page, 'logistica');
+
+  await test.step('the queue lists it apart from what waits', async () => {
+    await page.goto('/logistica/directorio/verificacion');
+    await expect(page.getByRole('heading', { name: c.approvals.title })).toBeVisible();
+    await expect(row).toContainText(c.approvals.inForce);
+  });
+
+  const document = page
+    .getByRole('listitem')
+    .filter({ has: page.getByTestId('csf-check') })
+    .filter({ hasText: 'Constancia de situación fiscal' });
+
+  await test.step('its file says who approved it, and going back needs a reason', async () => {
+    await row.getByRole('link', { name: new RegExp(c.approvals.open, 'u') }).click();
+    await expect(document.getByTestId('csf-check')).toContainText(c.check.states.passed);
+    await document.getByLabel(c.revert.reason).fill('El domicilio impreso no se lee.');
+    await document.getByRole('button', { name: c.revert.submit }).click();
+    await confirmDialog(page, c.revert.submit);
+    await expect(document.getByText(/No se vuelve a aprobar sola/u)).toBeVisible();
+    await page.goto('/logistica/directorio/verificacion');
+    await expect(row).toContainText(c.approvals.reverted);
+  });
+
+  await test.step('a person approves it, as any other document', async () => {
+    const v = logisticsVerificationCopy;
+    await page
+      .locator('#documentos')
+      .getByRole('row')
+      .filter({ hasText: 'Empaques Plásticos' })
+      .getByRole('link', { name: new RegExp(v.queue.review, 'u') })
+      .click();
+    await document.getByRole('button', { name: v.decisions.approve, exact: true }).click();
+    await confirmDialog(page, v.decisions.confirm.approveDocument.confirm);
+    await expect(document.getByText(verificationStatusLabels.approved)).toBeVisible();
+    await expect(document.getByRole('button', { name: c.revert.submit })).toHaveCount(0);
+  });
 });
 
 test('only the admin changes the switch, and only to a mode it knows', async () => {

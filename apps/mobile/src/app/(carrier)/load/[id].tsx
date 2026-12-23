@@ -43,6 +43,7 @@ import {
   listCarrierUnits,
   loadWithNegotiation,
   missingLoadData,
+  offerUnitIds,
   watchLoadOffers,
   type CarrierUnit,
   type EmptyLeg,
@@ -75,7 +76,7 @@ export default function LoadDetail() {
       ]);
       // Compatible units nearest first; the unit it was recommended for leads.
       const l = negotiation?.load;
-      const [legs, pickupDwell, hiddenChatId, incomplete] = await Promise.all([
+      const [legs, pickupDwell, hiddenChatId, incomplete, offerUnits] = await Promise.all([
         negotiation ? emptyLegs(client, id, units) : Promise.resolve([]),
         // H5: the typical waiting and loading time at its pickup, at that hour.
         l ? loadPickupDwell(client, l) : Promise.resolve(null),
@@ -83,11 +84,13 @@ export default function LoadDetail() {
         // notification of a message opens here).
         negotiation ? Promise.resolve(null) : hiddenLoadConversationId(client, companyId, id),
         missingLoadData(client, l ? [l.id] : []),
+        l ? offerUnitIds(client, l.id) : Promise.resolve(new Set<string>()),
       ]);
       legs.sort((a, b) => Number(b.vehicleId === vehicleId) - Number(a.vehicleId === vehicleId));
       return {
         negotiation,
         units,
+        offerUnits,
         legs,
         roads,
         tripRoad,
@@ -136,6 +139,7 @@ export default function LoadDetail() {
         carrier={carrier}
         negotiation={state.data.negotiation}
         units={state.data.units}
+        offerUnits={state.data.offerUnits}
         legs={state.data.legs}
         roads={state.data.roads}
         tripRoad={state.data.tripRoad}
@@ -182,6 +186,7 @@ function LoadBody({
   carrier,
   negotiation,
   units,
+  offerUnits,
   legs,
   roads,
   tripRoad,
@@ -193,6 +198,7 @@ function LoadBody({
   carrier: CarrierContext;
   negotiation: LoadNegotiation;
   units: readonly CarrierUnit[];
+  offerUnits: ReadonlySet<string>;
   legs: readonly EmptyLeg[];
   roads: RoadContext;
   tripRoad: LoadTripRoad;
@@ -209,6 +215,7 @@ function LoadBody({
     client: carrier.client,
     data: negotiation,
     units,
+    offerUnits,
     defaultVehicleId: best?.vehicleId,
     offerSource,
     onChanged: reload,

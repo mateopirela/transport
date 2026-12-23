@@ -35,6 +35,7 @@ import {
   type BottomBar,
   Button,
   FieldCell,
+  Footnote,
   Group,
   GroupLabel,
   Notice,
@@ -77,6 +78,7 @@ export function useNegotiation({
   client,
   data,
   units,
+  offerUnits,
   defaultVehicleId,
   offerSource,
   onChanged,
@@ -84,6 +86,8 @@ export function useNegotiation({
   client: Supabase;
   data: LoadNegotiation;
   units: readonly CarrierUnit[];
+  /** The ones that may be offered on this load (carrier_offer_units, N11). */
+  offerUnits: ReadonlySet<string>;
   defaultVehicleId: string | undefined;
   /** How the carrier reached the load: from a recommendation or the search (B25). */
   offerSource: 'recommendation' | 'search';
@@ -181,7 +185,9 @@ export function useNegotiation({
     );
   }
 
-  const unitOptions = units.map((u) => ({ value: u.id, label: unitLabel(u) }));
+  const unitOptions = units
+    .filter((u) => offerUnits.has(u.id))
+    .map((u) => ({ value: u.id, label: unitLabel(u) }));
   const unitById = new Map(units.map((u) => [u.id, u]));
   const negotiable = state === 'open' || state === 'reopen';
 
@@ -237,6 +243,9 @@ export function useNegotiation({
             />
           ) : null}
         </Group>
+      ) : null}
+      {form && unitOptions.length < units.length ? (
+        <Footnote>{copy.actions.unitsThatFit}</Footnote>
       ) : null}
 
       {!form && negotiable ? (

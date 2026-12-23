@@ -1,6 +1,6 @@
 # Plan del perfil Logística (ola L)
 
-Sale de las solicitudes de JP del 2026-12-18 (su audio y las cinco solicitudes que mandó desde `/logistica` por `/solicitudes`). JP quiere que Logística sea "la cabeza de la aplicación": que él y su equipo controlen desde ahí lo que pasa, con **siete pestañas y ninguna más**: Inicio, Cargas, Viajes, Directorio, Finanzas, Equipo y Notificaciones. Las decisiones están en [decisiones.md](decisiones.md), "Enmiendas del 2026-12-18" (L-D1 a L-D8). **Todas son propuestas pendientes de confirmar con JP en la reunión del 19-dic**: los bloques que dependen de una decisión sin confirmar no se construyen hasta que se confirme (§0.4).
+Sale de las solicitudes de JP del 2026-12-18 (su audio y las cinco solicitudes que mandó desde `/logistica` por `/solicitudes`). JP quiere que Logística sea "la cabeza de la aplicación": que él y su equipo controlen desde ahí lo que pasa, con **siete pestañas y ninguna más**: Inicio, Cargas, Viajes, Directorio, Finanzas, Equipo y Notificaciones. Las decisiones están en [decisiones.md](decisiones.md), "Enmiendas del 2026-12-18" (L-D1 a L-D8). **Nacieron como propuestas; el estado de cada una está en su fila y lo que falta por confirmar, en [preguntas-jp.md](preguntas-jp.md)**: los bloques que dependen de una decisión sin confirmar no se construyen hasta que se confirme (§0.4).
 
 Lo que esta ola no dejó como JP lo pidió (pantalla para autorizar pagos, push, validación automática y los topes del Directorio) se cierra en [plan-cierre-logistica.md](plan-cierre-logistica.md) (ola M).
 
@@ -299,23 +299,25 @@ Cada bloque lista alcance, fuera de alcance, pruebas y dependencias. P8 no es de
 
 ## 3. Avisos de Logística: lo que funciona tras la ola (respuesta a JP)
 
-Logística recibe avisos en la app (`/logistica/notificaciones`) y por correo. No tiene push (L-D6: tampoco en esta ola). Cada persona recibe y ve solo los avisos de lo que puede ver: el principal, todos; un empleado, los de los permisos que tiene hoy (si se le quita un permiso, deja de verlos y de recibirlos por correo; si se le desactiva, no recibe ninguno). La tabla de ruteo vive en Postgres (`logistics_notice_perm`, L13) y se espeja en `packages/shared/src/logistics-notices.ts`.
+Logística recibe avisos en la app (`/logistica/notificaciones`) y por correo. El tercer canal, los avisos del navegador (M4, M-D2), está construido y apagado hasta que existan las llaves VAPID ([release.md](release.md) §3.13); cuando se prenda llevará los mismos avisos de esta tabla a quien lo active en su dispositivo. Cada persona recibe y ve solo los avisos de lo que puede ver: el principal, todos; un empleado, los de los permisos que tiene hoy (si se le quita un permiso, deja de verlos y de recibirlos por correo; si se le desactiva, no recibe ninguno). La tabla de ruteo vive en Postgres (`logistics_notice_perm`, L13) y se espeja en `packages/shared/src/logistics-notices.ts`.
 
 | Evento | Aviso | Principal | Empleado con el permiso | Bloque |
 |---|---|---|---|---|
 | Cliente envía carga | `brokered_load_requested` | Sí | `loads.view` | W2, L13 |
 | Cliente acepta cotización | `brokered_quote_approved` | Sí | `loads.view` | W2, L13 |
 | Cliente rechaza cotización | `brokered_quote_rejected` | Sí | `loads.view` | L4 |
+| Cliente cambia una carga que ya envió | `brokered_load_changed` | Sí | `loads.view` | N10 |
 | Transportista oferta o contraoferta | `offer_received` y `counter_offer_received` | Sí | `loads.view` | W2, L13 |
 | Viaje confirmado | `trip_confirmed_logistics` | Sí | `trips.view` | L7 |
+| Cobertura del seguro por confirmar | `coverage_confirmation_pending` | Sí | `trips.coverage` | N2 |
 | Retraso, robo, accidente, incidencia | `incident_reported` | Sí | `trips.view` | L7 |
 | Aprobación de margen por decidir | `margin_approval_requested` | Sí | No (no se delega) | L5 |
 | Respuesta a su solicitud de margen | `margin_approval_decided` | No aplica | El empleado que la pidió | L5 |
 | Verificación pendiente | `verification_pending` | Sí | `directory.verify` | L9 |
 | Corrección solicitada | `correction_requested` | Es de la empresa, no de Logística | | L9 |
 | Documento por vencer | `document_expiring` (con la empresa) | Sí | `directory.view` | L13 |
-| Pago vencido | `freight_overdue` | Sí | No (Finanzas no se delega) | L13 |
-| Transportista pide pago rápido | `quick_pay_requested` | Sí | No (Finanzas no se delega) | M1 |
+| Pago vencido | `freight_overdue` | Sí | `finance.view` | L13, M1b |
+| Transportista pide pago rápido | `quick_pay_requested` | Sí | `finance.authorize`, con `finance.view` | M1, M1b |
 
 Los avisos se crean una vez por persona al ocurrir el evento; el documento por vencer avisa a 30 y a 7 días, y el pago vencido, el día después de la fecha de pago (cron diario).
 

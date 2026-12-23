@@ -6259,6 +6259,7 @@ export interface Database {
           vehicle_id: string;
         }[];
       };
+      carrier_offer_units: { Args: { p_load_id: string }; Returns: string[] };
       carrier_owner_operator_gate: { Args: Record<PropertyKey, never>; Returns: Json };
       carrier_quick_pay_fee_bps: { Args: Record<PropertyKey, never>; Returns: number };
       carrier_rating_summaries: {
@@ -7017,6 +7018,17 @@ export interface Database {
         }[];
       };
       load_route_truck: { Args: { p_load_id: string }; Returns: Json };
+      load_unit_fits: {
+        Args: { p_company_id: string; p_load_id: string; p_receiving: boolean };
+        Returns: {
+          company_id: string;
+          load_id: string;
+          missing_axles: string[];
+          missing_body: string[];
+          tractor_id: string;
+          vehicle_id: string;
+        }[];
+      };
       load_unit_matches: {
         Args: { p_company_id?: string; p_load_id?: string };
         Returns: {
@@ -8869,6 +8881,10 @@ export interface Database {
           revoked_reason: Database['public']['Enums']['document_share_revoke_reason'];
           share_id: string;
         }[];
+      };
+      unit_may_take_load: {
+        Args: { p_company_id: string; p_load_id: string; p_vehicle_id: string };
+        Returns: boolean;
       };
       unregister_push_token: { Args: { p_token: string }; Returns: undefined };
       unregister_web_push_subscription: {

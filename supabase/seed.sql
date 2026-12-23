@@ -368,6 +368,26 @@ cross join lateral (
 -- its trips need the policy of each trip before leaving (D35-E1).
 where not (r.code = 'cargo_insurance_policy' and o.owner_id = '5eed0002-0000-4000-8000-000000000002');
 
+-- M3 (M-D3): the constancia of Empaques Plásticos (Sofía) reads as approved on
+-- its own, so that Logística has one to see and to send back to review. The
+-- switch stays off and nothing asked the SAT: the address of the QR is made up.
+with approved as (
+  update public.documents d
+  set review_source = 'automatic', reviewed_by = null
+  from public.document_requirements r
+  where r.id = d.requirement_id and r.code = 'tax_status_certificate'
+    and d.owner_id = '5eed0002-0000-4000-8000-000000000003'
+  returning d.id, d.company_id, d.reviewed_at
+)
+insert into public.document_source_checks (
+  document_id, state, rfc, legal_name, qr_url, claimed_at, checked_at, approved_at
+)
+select a.id, 'passed', c.rfc, c.legal_name,
+       'https://siat.sat.gob.mx/app/qr/faces/pages/mobile/validadorqr.jsf?D1=10&D2=1&D3=00000000000_' || c.rfc,
+       a.reviewed_at, a.reviewed_at, a.reviewed_at
+from approved a
+join public.companies c on c.id = a.company_id;
+
 -- ---------------------------------------------------------------------------
 -- Availability of the units with a body (the unit of the trip in unloading
 -- gets its availability from the trip, below).

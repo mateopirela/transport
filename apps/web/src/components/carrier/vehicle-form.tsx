@@ -21,7 +21,7 @@ import { useActionState, useId, useState } from 'react';
 
 import { Field } from '@/components/auth-forms';
 import { Choice } from '@/components/choice';
-import { CheckboxList } from '@/components/carrier/checkbox-list';
+import { checkboxChip, CheckboxList } from '@/components/carrier/checkbox-list';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/field';
 import { Notice } from '@/components/ui/notice';
@@ -32,6 +32,12 @@ import type { FormState } from '@/lib/forms';
 
 const c = fleetCopy.units;
 const w = carrierWebCopy.fleet;
+
+/** What the carrier declares of the unit: ticked or not. */
+const EQUIPMENT = [
+  { name: 'hasCamera', label: c.cameraLabel },
+  { name: 'hasGps', label: c.gpsLabel },
+] as const;
 
 /**
  * The real dimensions (X6): the field of the form, its error in the schema
@@ -90,6 +96,10 @@ export function VehicleForm({
   // Controlled: React resets uncontrolled inputs after every submit, so a
   // failed save would silently put back the saved features.
   const [checked, setChecked] = useState<readonly string[]>(features);
+  const [equipment, setEquipment] = useState({
+    hasCamera: values.hasCamera === 'yes',
+    hasGps: values.hasGps === 'yes',
+  });
   const choice = truckChoice(truck);
   const tractor = choice?.kind === 'tractor';
   const fifthWheel = choice?.truckType === 'fifth_wheel';
@@ -278,21 +288,29 @@ export function VehicleForm({
             </div>
           </>
         )}
-        {(['hasCamera', 'hasGps'] as const).map((name) => (
-          <Choice
-            key={name}
-            id={`${id}-${name}`}
-            submission={state}
-            name={name}
-            label={name === 'hasCamera' ? c.cameraLabel : c.gpsLabel}
-            error={errors[name]}
-            defaultValue={values[name] ?? ''}
-          >
-            <option value="" disabled />
-            <option value="yes">{c.yes}</option>
-            <option value="no">{c.no}</option>
-          </Choice>
-        ))}
+        <fieldset className="sm:col-span-2" aria-describedby={`${id}-equipment-hint`}>
+          <legend className="mb-2 text-label text-text-dim">{c.equipmentLabel}</legend>
+          <div className="flex flex-wrap gap-2">
+            {EQUIPMENT.map(({ name, label }) => (
+              <label key={name} className={checkboxChip}>
+                <input
+                  type="checkbox"
+                  name={name}
+                  value="yes"
+                  checked={equipment[name]}
+                  onChange={(event) =>
+                    setEquipment((now) => ({ ...now, [name]: event.target.checked }))
+                  }
+                  className="size-4 accent-accent"
+                />
+                {label}
+              </label>
+            ))}
+          </div>
+          <p id={`${id}-equipment-hint`} className="mt-1.5 text-footnote text-text-dim">
+            {c.equipmentHint}
+          </p>
+        </fieldset>
       </div>
       <fieldset className="space-y-4" aria-describedby={`${id}-measures-hint`}>
         <legend className="text-label text-text-dim">{c.measures.title}</legend>

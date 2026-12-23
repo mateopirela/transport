@@ -34,7 +34,7 @@ export const freightCopy = {
   /** A collection or payment recorded by mistake (O1): /admin/flete and Finanzas. */
   reversal: {
     open: 'Anular registro',
-    help: 'Úsalo si el monto, la fecha, la clave o el viaje están mal. Después registra el correcto.',
+    help: 'Úsalo si el monto, la fecha, la clave o el viaje están mal. Después registra el correcto. Si el viaje está cancelado, solo se puede anular.',
     reason: 'Motivo',
     reasonHelp: 'Queda en el historial. No lo ven el cliente ni el transportista.',
     submit: 'Anular',
@@ -44,12 +44,12 @@ export const freightCopy = {
     },
     confirmBody: {
       client_to_fulmis: (amount: string, reference: string) =>
-        `El cobro de ${amount} con la clave ${reference} deja de contar y el cliente vuelve a deber ese monto. Si ya registraste un pago al transportista de este viaje, ese pago no cambia. No se puede deshacer.`,
+        `El cobro de ${amount} con la clave ${reference} deja de contar. Si el viaje sigue activo, el cliente vuelve a deber ese monto. Si ya registraste un pago al transportista de este viaje, ese pago no cambia. No se puede deshacer.`,
       fulmis_to_carrier: (amount: string, reference: string) =>
-        `El pago de ${amount} con la clave ${reference} deja de contar y se le vuelve a deber ese monto al transportista, que recibe un aviso. No se puede deshacer.`,
+        `El pago de ${amount} con la clave ${reference} deja de contar y el transportista recibe un aviso. Si el viaje sigue activo, se le vuelve a deber ese monto. No se puede deshacer.`,
     },
     confirm: 'Sí, anular',
-    done: 'Listo: quedó anulado. Ya puedes registrar el correcto.',
+    done: 'Listo: quedó anulado. Si el viaje sigue activo, ya puedes registrar el correcto.',
     pill: 'Anulado',
     line: (date: string, person: string | null, reason: string) =>
       `Anulado el ${date}${person ? ` por ${person}` : ''}. Motivo: ${reason}`,

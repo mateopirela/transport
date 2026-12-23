@@ -6,8 +6,8 @@ export const checkboxChip =
 
 /**
  * Several options to tick (features of a unit, unit types of a route) as a
- * row of chips under a `label`. Controlled: React resets uncontrolled inputs
- * after every submit, so a failed save would lose what was ticked.
+ * row of chips under a `label`. Being controlled does not save it from the
+ * reset React does after a form action: its form sends with `submitWithoutReset`.
  */
 export function CheckboxList({
   legend,

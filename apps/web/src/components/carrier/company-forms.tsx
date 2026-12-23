@@ -22,6 +22,7 @@ import {
   setCoordinatorUnitsAction,
 } from '@/lib/carrier/company-actions';
 import type { FormState } from '@/lib/forms';
+import { submitWithoutReset } from '@/lib/submit-without-reset';
 
 const c = managerCompanyCopy;
 
@@ -165,7 +166,7 @@ export function CoordinatorUnitsForm({
       tone="accent"
       open={Boolean(state.error)}
     >
-      <form action={action} className="space-y-3" noValidate>
+      <form action={action} onSubmit={submitWithoutReset(action)} className="space-y-3" noValidate>
         <input type="hidden" name="profileId" value={profileId} />
         <fieldset className="space-y-2">
           <legend className="sr-only">{c.coordinators.unitsLabel}</legend>

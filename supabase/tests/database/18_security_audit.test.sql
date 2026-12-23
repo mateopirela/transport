@@ -352,6 +352,10 @@ select set_eq(
     'client_notice_visible', 'create_client_employee_invitation', 'revoke_client_employee_invitation',
     'accept_client_employee_invitation', 'set_client_employee_permissions', 'deactivate_client_employee',
     'reactivate_client_employee', 'client_team', 'client_team_history',
+    -- N9 (136_transfer_admin): the main administrator, password typed again; the principal of
+    -- Logística or the admin, second factor, with a reason.
+    'transfer_client_administration', 'client_administration', 'create_client_recovery_invitation',
+    'recover_client_administration',
     -- Evaluaciones (N7, 137_ratings): what the caller may rate in a finished trip and rating it once;
     -- the stars of a carrier for clients and Logística; the internal averages of the caller's scope;
     -- the two helpers of the policies answer about the caller only.

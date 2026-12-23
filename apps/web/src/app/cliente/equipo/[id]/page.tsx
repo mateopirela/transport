@@ -1,6 +1,7 @@
 import {
   canChangeClientMember,
   CLIENT_PERMISSIONS,
+  clientAdminTransferCopy,
   clientTeamCopy,
   formatDate,
   uuidField,
@@ -8,6 +9,7 @@ import {
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
+import { TransferAdministrationForm } from '@/components/client/admin-transfer-forms';
 import { AccessForm, PermissionsForm } from '@/components/client/team-forms';
 import { BackLink } from '@/components/page-section';
 import { Notice } from '@/components/ui/notice';
@@ -20,6 +22,7 @@ import { paths, shipperTeamMemberPath } from '@/lib/routing';
 
 const c = clientTeamCopy;
 const m = c.member;
+const t = clientAdminTransferCopy;
 
 export const metadata: Metadata = { title: c.title };
 
@@ -65,6 +68,7 @@ export default async function ClientTeamMemberPage({ params }: PageProps<'/clien
       {notice && (
         <Notice tone="info" className="mb-6">
           {notice}
+          {member.principal && member.userId === viewer.userId && ` ${t.selfHint}`}
         </Notice>
       )}
       <div className="space-y-6">
@@ -93,6 +97,16 @@ export default async function ClientTeamMemberPage({ params }: PageProps<'/clien
             {changeable && <AccessForm userId={member.userId} name={name} active={member.active} />}
           </div>
         </Panel>
+        {viewer.client.principal && !member.principal && (
+          <Panel title={t.transfer.title}>
+            <div className="max-w-2xl space-y-4 p-5">
+              <p className="text-subhead text-text-dim">
+                {member.active ? t.transfer.description(name) : t.transfer.inactive}
+              </p>
+              {member.active && <TransferAdministrationForm userId={member.userId} name={name} />}
+            </div>
+          </Panel>
+        )}
       </div>
     </>
   );

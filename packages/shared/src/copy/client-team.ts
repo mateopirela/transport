@@ -5,6 +5,7 @@ import type {
   ClientPermissionGroup,
   ClientTeamEvent,
 } from '../client-permissions';
+import { clientAdminTransferCopy, PLATFORM_TEAM } from './client-admin-transfer';
 
 export const clientTeamCopy = {
   nav: 'Equipo',
@@ -109,7 +110,7 @@ export const clientTeamCopy = {
     joined: (date: string) => `En el equipo desde el ${date}`,
     deactivatedOn: (date: string) => `Desactivado el ${date}`,
     principalNotice:
-      'Es el administrador principal: puede hacer todo y nadie puede quitarle el acceso.',
+      'Es el administrador principal: puede hacer todo y nadie de la empresa puede quitarle el acceso.',
     selfNotice: 'Es tu cuenta. Otra persona que administre el equipo puede cambiar tus permisos.',
     managerNotice:
       'Esta persona administra empleados. Solo el administrador principal puede cambiar su acceso.',
@@ -135,6 +136,7 @@ export const clientTeamCopy = {
     added: (labels: string) => `Agregó: ${labels}`,
     removed: (labels: string) => `Quitó: ${labels}`,
     given: (labels: string) => `Permisos: ${labels}`,
+    reason: (reason: string) => `Motivo: ${reason}`,
   },
   /** (auth)/invitacion/[token] for the link of an employee. */
   landing: {
@@ -193,6 +195,7 @@ export function clientTeamErrorText(
   if (text.includes('client_member_self')) return e.self;
   if (text.includes('client_member_principal')) return e.principal;
   if (text.includes('client_member_manager')) return e.manager;
+  if (text.includes('client_member_platform')) return clientAdminTransferCopy.errors.platform;
   if (text.includes('client_employee_inactive')) return e.inactive;
   if (text.includes('employee not found') || text.includes('invitation not found')) {
     return e.notFound;
@@ -216,6 +219,10 @@ const EVENT_TEXT: Record<ClientTeamEvent, (actor: string, subject: string) => st
   permissions_changed: (actor, subject) => `${actor} cambió los permisos de ${subject}`,
   deactivated: (actor, subject) => `${actor} desactivó a ${subject}`,
   reactivated: (actor, subject) => `${actor} reactivó a ${subject}`,
+  admin_transferred: (actor, subject) => `${actor} transfirió la administración a ${subject}`,
+  admin_recovered: (actor, subject) =>
+    `${PLATFORM_TEAM} (${actor}) nombró administrador principal a ${subject}`,
+  recovery_invited: (actor, subject) => `${PLATFORM_TEAM} (${actor}) invitó a ${subject}`,
   load_sent: (actor, route) => `${actor} envió la carga ${route} a Logística`,
   quote_approved: (actor, route) => `${actor} aceptó la cotización de ${route}`,
   quote_rejected: (actor, route) => `${actor} rechazó la cotización de ${route}`,

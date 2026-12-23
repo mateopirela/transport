@@ -224,6 +224,12 @@ as $$
           and public.can_operate_unit(n.business_unit_id)
       )
     )
+    -- The business unit that negotiates the load goes on with it, also after a
+    -- correction (N10): make_offer and counter_offer refuse the others.
+    and not exists (
+      select 1 from public.negotiations n
+      where n.load_id = l.id and n.carrier_company_id = me.id and n.business_unit_id <> v.business_unit_id
+    )
     and public.unit_may_take_load(l.id, me.id, v.id);
 $$;
 

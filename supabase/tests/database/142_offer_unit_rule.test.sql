@@ -9,7 +9,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(39);
+select plan(42);
 
 create schema tests;
 grant usage on schema tests to authenticated, anon;
@@ -208,6 +208,13 @@ values (tests.cid(201), tests.cid(6), 1500000, 'approved', now(), now());
 select lives_ok($$ select tests.counter(1, 201, 10) $$, 'Logística counters');
 select throws_ok($$ select tests.counter(10, 201, 10, 111) $$, '22023', 'vehicle does not match the load', 'the carrier cannot answer with a unit that does not fit');
 select is((select side::text from public.offers where id = tests.pending(201, 10)), 'shipper', 'and the counteroffer still waits');
+
+-- A truck that fits, of another business unit of the same company: the one that negotiates goes on with the load.
+select tests.new_unit(tests.cid(116), tests.cid(10));
+update public.vehicles set business_unit_id = tests.cid(99) where id = tests.cid(116);
+select is(tests.units(10, 203), '110,112,113,116', 'without a negotiation, the manager may name one of any business unit');
+select is(tests.units(10, 201), '110,112,113', 'with one, only those of the business unit that negotiates');
+select throws_ok($$ select tests.counter(10, 201, 10, 116) $$, null, null, 'which are the ones the counteroffer accepts');
 
 -- A pause in the middle of the negotiation does not turn its units into ones that do not fit.
 insert into public.carrier_publishing_holds (company_id, reason, created_by) values (tests.cid(10), 'Prueba N11', tests.id(1));

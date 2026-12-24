@@ -91,7 +91,13 @@ export function CreateBusinessUnitForm() {
           {c.businessUnits.nameLabel}
         </Label>
         {/* React resets the form after the action; an error refills the name. */}
-        <Input id={`${id}-name`} name="name" maxLength={80} defaultValue={state.values?.name} />
+        <Input
+          id={`${id}-name`}
+          name="name"
+          maxLength={80}
+          defaultValue={state.values?.name}
+          placeholder={c.businessUnits.namePlaceholder}
+        />
       </div>
       <Button type="submit" variant="secondary" loading={pending}>
         {c.businessUnits.create}
@@ -119,7 +125,13 @@ export function RenameBusinessUnitForm({ unit }: { unit: BusinessUnitOption }) {
           <Label htmlFor={`${id}-name`} className="sr-only">
             {c.businessUnits.nameLabel}
           </Label>
-          <Input id={`${id}-name`} name="name" defaultValue={unit.name} maxLength={80} />
+          <Input
+            id={`${id}-name`}
+            name="name"
+            defaultValue={unit.name}
+            maxLength={80}
+            placeholder={c.businessUnits.namePlaceholder}
+          />
         </div>
         <Button type="submit" variant="secondary" size="sm" loading={pending}>
           {c.businessUnits.save}

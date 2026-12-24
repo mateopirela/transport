@@ -27,6 +27,11 @@ export const managerCompanyCopy = {
     description:
       'Cada camión y operador pertenece a una unidad de negocio. Los coordinadores operan solo las suyas.',
     nameLabel: 'Nombre',
+    /** Example shown in the empty name input (first row). */
+    namePlaceholder: 'U.O 1 pago por viaje',
+    /** Example for later rows: "U.O 2 pago por viaje". */
+    namePlaceholderNumbered: (position: number) => `U.O ${position} pago por viaje`,
+    detailPlaceholder: 'Ej. Rutas Monterrey ↔ Guadalajara, pago al cierre del viaje',
     create: 'Crear unidad de negocio',
     created: 'Unidad de negocio creada.',
     rename: 'Renombrar',
@@ -43,6 +48,17 @@ export const managerCompanyCopy = {
         operators === 1 ? 'operador' : 'operadores'
       } · ${coordinators} ${coordinators === 1 ? 'coordinador' : 'coordinadores'}`,
     viewTrips: 'Ver viajes',
+  },
+  /** Example values for the free-text fields of the company forms. */
+  placeholders: {
+    legalName: 'Ej. Transportes del Norte S.A. de C.V.',
+    tradeName: 'Ej. Transportes del Norte',
+    contactName: 'Ej. Juan Pérez García',
+    comments: 'Ej. Atendemos cargas refrigeradas y contamos con seguro de carga',
+    street: 'Ej. Av. Constitución 1234',
+    neighborhood: 'Ej. Centro',
+    city: 'Ej. Monterrey',
+    reference: 'Ej. Entre calle Zaragoza y calle Juárez, portón azul',
   },
   /**
    * Flota (T1, D52): the trucks, the operators and the coordinators of the

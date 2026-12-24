@@ -67,7 +67,7 @@ export function BusinessUnitsField({ state }: { state: FormState }) {
                   aria-label={c.nameLabel(index + 1)}
                   aria-invalid={error ? true : undefined}
                   aria-describedby={error ? `${inputId}-error` : undefined}
-                  placeholder={index === 0 ? c.placeholder : undefined}
+                  placeholder={c.placeholder}
                   maxLength={BUSINESS_UNIT_NAME_MAX}
                   autoComplete="off"
                 />

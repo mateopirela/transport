@@ -22,6 +22,7 @@ import {
   RevokeInvitationForm,
 } from '@/components/carrier/company-forms';
 import { InvitationLinkForm } from '@/components/carrier/invitation-link-form';
+import { OperatorTruckAssignForm } from '@/components/carrier/operator-truck-assign-form';
 import { CompanyAddressForm } from '@/components/company-address-form';
 import { SectionAnchors } from '@/components/carrier/section-anchors';
 import { PageSection } from '@/components/page-section';
@@ -32,6 +33,7 @@ import { Table, TableCell, TableRow } from '@/components/ui/table';
 import { groupRow } from '@/components/ui/variants';
 import { companyFlashMessage, loadCompanyAddress, loadManagerCompany } from '@/lib/carrier/company';
 import { carrierContext } from '@/lib/carrier/context';
+import { loadOperatorTruckAssignments } from '@/lib/carrier/fleet';
 import { FLEET_FLASH_PARAM } from '@/lib/carrier/fleet-forms';
 import { carrierOperatorPath, carrierUnitPath, paths } from '@/lib/routing';
 import { fiscalPartsOf } from '@/lib/verification/fiscal';
@@ -99,10 +101,16 @@ export default async function CarrierCompanyPage({
       </>
     );
   }
-  const [company, address] = await Promise.all([
+  const [company, address, truckAssignments] = await Promise.all([
     loadManagerCompany(supabase, companyId),
     loadCompanyAddress(supabase, companyId),
+    loadOperatorTruckAssignments(supabase, companyId),
   ]);
+  // The company's active vehicles, as the options of the assign-truck dialog.
+  const truckOptions = company.vehicles.map((v) => ({
+    id: v.id,
+    label: v.fleet_number ? `${v.plate} · ${v.fleet_number}` : v.plate,
+  }));
   const companyName = viewer.company?.legalName ?? '';
   // D19-E1: only the units the company registered are named or offered.
   const units = visibleBusinessUnits(company.units);
@@ -314,6 +322,14 @@ export default async function CarrierCompanyPage({
                           </p>
                         </div>
                         <div className="space-y-1">
+                          <OperatorTruckAssignForm
+                            operatorId={operator.id}
+                            operatorName={operator.full_name}
+                            vehicles={truckOptions}
+                            currentVehicleId={
+                              truckAssignments.byOperator[operator.id]?.vehicleId ?? null
+                            }
+                          />
                           <MoveForm
                             kind="operator"
                             id={operator.id}

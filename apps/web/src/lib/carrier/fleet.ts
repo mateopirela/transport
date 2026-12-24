@@ -255,6 +255,60 @@ export async function getCarrierOperator(
 }
 
 // ---------------------------------------------------------------------------
+// Operator ↔ truck assignment (vehicles.current_operator_id)
+// ---------------------------------------------------------------------------
+
+export type AssignableVehicle = Pick<
+  Tables<'vehicles'>,
+  'id' | 'plate' | 'fleet_number' | 'unit_type' | 'business_unit_id' | 'current_operator_id'
+>;
+
+export interface OperatorTruck {
+  vehicleId: string;
+  plate: string | null;
+  fleetNumber: string | null;
+}
+
+export interface OperatorTruckAssignments {
+  /** Active units of the company the viewer can see (RLS), oldest first. */
+  vehicles: AssignableVehicle[];
+  /** Operator id → the unit currently assigned to them. */
+  byOperator: Record<string, OperatorTruck>;
+}
+
+/**
+ * The carrier's active units and which operator drives each one. RLS limits a
+ * Coordinador to the units of their business units. If several units point to
+ * the same operator, the oldest one is shown. Paged past the 1,000-row cap of PostgREST.
+ */
+export async function loadOperatorTruckAssignments(
+  supabase: Supabase,
+  companyId: string,
+): Promise<OperatorTruckAssignments> {
+  const vehicles = await selectAll<AssignableVehicle>((from, to) =>
+    supabase
+      .from('vehicles')
+      .select('id, plate, fleet_number, unit_type, business_unit_id, current_operator_id')
+      .eq('company_id', companyId)
+      .is('archived_at', null)
+      .order('created_at')
+      .order('id')
+      .range(from, to),
+  );
+  const byOperator: Record<string, OperatorTruck> = {};
+  for (const vehicle of vehicles) {
+    const operatorId = vehicle.current_operator_id;
+    if (!operatorId || byOperator[operatorId]) continue;
+    byOperator[operatorId] = {
+      vehicleId: vehicle.id,
+      plate: vehicle.plate ?? null,
+      fleetNumber: vehicle.fleet_number ?? null,
+    };
+  }
+  return { vehicles, byOperator };
+}
+
+// ---------------------------------------------------------------------------
 // Usual routes (a company matter: the Gerente and every Coordinador, G1a)
 // ---------------------------------------------------------------------------
 

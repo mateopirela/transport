@@ -11,6 +11,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 
 import { nextStep } from '../lib/next-step';
 import type { TripLoad } from '../lib/trip-api';
+import { InTransitBar } from './in-transit-bar';
 import { NextStepBlock } from './operator-trip';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -131,5 +132,61 @@ describe('NextStepBlock', () => {
     const root = await render(block('loading', true));
     const primary = buttons(root)[0] as ReactTestInstance;
     expect(primary.props.accessibilityState).toMatchObject({ disabled: true });
+  });
+});
+
+describe('in-transit mode', () => {
+  it('runs the existing step handler (no parallel path) from the in-transit primary', async () => {
+    const onStep = vi.fn();
+    const root = await render(
+      <NextStepBlock
+        load={load}
+        step={nextStep('in_transit')}
+        busy={false}
+        disabled={false}
+        onStep={onStep}
+        fallback={{ label: 'Actualizar', onPress: () => undefined }}
+        onReport={() => undefined}
+      />,
+    );
+    const primary = buttons(root)[0] as ReactTestInstance;
+    await act(async () => {
+      primary.props.onPress();
+    });
+    expect(onStep).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the in-transit shortcuts and wires each one to its handler', async () => {
+    const onDocuments = vi.fn();
+    const onChat = vi.fn();
+    const onAssistant = vi.fn();
+    const onFinish = vi.fn();
+    const root = await render(
+      <InTransitBar
+        onDocuments={onDocuments}
+        onChat={onChat}
+        onAssistant={onAssistant}
+        onFinish={onFinish}
+      />,
+    );
+    const shortcuts = buttons(root);
+    expect(shortcuts).toHaveLength(4);
+    await act(async () => {
+      for (const shortcut of shortcuts) shortcut.props.onPress();
+    });
+    expect(onDocuments).toHaveBeenCalledTimes(1);
+    expect(onChat).toHaveBeenCalledTimes(1);
+    expect(onAssistant).toHaveBeenCalledTimes(1);
+    expect(onFinish).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not render the in-transit shortcuts inside the plain next-step block', async () => {
+    for (const status of TRIP_STATUSES) {
+      const root = await render(block(status));
+      // Only step, report and directions actions: never the four in-transit shortcuts.
+      expect(buttons(root).length, status).toBeLessThanOrEqual(3);
+      act(() => renderer?.unmount());
+      renderer = undefined;
+    }
   });
 });

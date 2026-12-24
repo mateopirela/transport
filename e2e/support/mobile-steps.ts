@@ -11,6 +11,29 @@ export interface MobileStep {
   needs?: string;
 }
 
+/**
+ * Steps for the operator assistant flow (.maestro/28-operator-assistant.yaml).
+ * The seed leaves a trip in transit for the e2e operator and the assistant
+ * provider is mocked, so the flow needs no provider key. `transitStep` is the
+ * name of the existing step that leaves the trip in transit; the seed needs
+ * it, and the flow needs the seed.
+ */
+export const ASSISTANT_SEED_STEP = 'assistant-seed';
+export const ASSISTANT_FLOW_STEP = 'operator-assistant';
+
+/** Env vars the script sets so the assistant edge function uses the mocked provider. */
+export const ASSISTANT_MOCK_ENV: Readonly<Record<string, string>> = {
+  OPERATOR_ASSISTANT_MOCK: '1',
+  EXPO_PUBLIC_OPERATOR_ASSISTANT: '1',
+};
+
+export function assistantSteps(transitStep: string): MobileStep[] {
+  return [
+    { name: ASSISTANT_SEED_STEP, needs: transitStep },
+    { name: ASSISTANT_FLOW_STEP, needs: ASSISTANT_SEED_STEP },
+  ];
+}
+
 export interface StepSelection {
   /** Start at this step and run everything after it (--from). */
   from?: string | undefined;

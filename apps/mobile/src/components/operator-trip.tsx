@@ -13,6 +13,7 @@ import { Linking, StyleSheet, Text, View } from 'react-native';
 import type { NextStep, TripStop } from '../lib/next-step';
 import type { OperatorTrip, TripLoad } from '../lib/trip-api';
 import { lookOf, spacing, useTheme, type Look } from '../theme';
+import { InTransitBar } from './in-transit-bar';
 import { Sheet, type SheetHandle } from './sheet';
 import { IncidentForm } from './trip-forms';
 import {
@@ -188,6 +189,38 @@ export function NextStepBlock({
         ) : null}
       </View>
     </BrandBlock>
+  );
+}
+
+/**
+ * The in-transit shortcuts (documents, coordinator chat, assistant, finish
+ * trip). They show only while the trip is in transit; each handler reuses the
+ * screen's existing section or RPC, so nothing is duplicated here.
+ */
+export function InTransitActions({
+  inTransit,
+  busy = false,
+  onDocuments,
+  onChat,
+  onAssistant,
+  onFinish,
+}: {
+  inTransit: boolean;
+  busy?: boolean;
+  onDocuments: () => void;
+  onChat: () => void;
+  onAssistant?: (() => void) | undefined;
+  onFinish: () => void;
+}) {
+  if (!inTransit) return null;
+  return (
+    <InTransitBar
+      busy={busy}
+      onDocuments={onDocuments}
+      onChat={onChat}
+      onAssistant={onAssistant}
+      onFinish={onFinish}
+    />
   );
 }
 

@@ -1,0 +1,72 @@
+# Flow 28: operator in transit uses the assistant (ETA by text suggestion, delay notice confirmed, message verified in coordinator chat).
+# Prerequisites (seeded by e2e/support/mobile-steps.ts):
+#   - an operator with a trip assigned and in transit
+#   - the assistant edge function pointed at a mocked provider (no real keys)
+#   - EXPO_PUBLIC_OPERATOR_ASSISTANT_ENABLED=true in the dev build
+appId: ${APP_ID}
+name: Operador en tránsito usa el asistente
+tags:
+  - operator
+  - assistant
+env:
+  E2E_OPERATOR_EMAIL: ${E2E_OPERATOR_EMAIL}
+  E2E_OPERATOR_PASSWORD: ${E2E_OPERATOR_PASSWORD}
+---
+- launchApp:
+    clearState: true
+    permissions:
+      microphone: allow
+      notifications: allow
+
+# Sign in as the seeded operator
+- extendedWaitUntil:
+    visible: "Correo electrónico"
+    timeout: 20000
+- tapOn: "Correo electrónico"
+- inputText: ${E2E_OPERATOR_EMAIL}
+- tapOn: "Contraseña"
+- inputText: ${E2E_OPERATOR_PASSWORD}
+- hideKeyboard
+- tapOn: "Iniciar sesión"
+
+# The trip is in transit: the in-transit bar must be visible
+- extendedWaitUntil:
+    visible: "En tránsito"
+    timeout: 20000
+- assertVisible: "Documentos"
+- assertVisible: "Coordinador"
+- assertVisible: "Asistente"
+- assertVisible: "Finalizar viaje"
+
+# Open the assistant from the in-transit bar
+- tapOn: "Asistente"
+- extendedWaitUntil:
+    visible: "¿Cuánto falta para llegar?"
+    timeout: 10000
+
+# Ask for the ETA through a text suggestion (mocked provider)
+- tapOn: "¿Cuánto falta para llegar?"
+- extendedWaitUntil:
+    visible: ".*(falta|faltan|llegada).*"
+    timeout: 20000
+
+# Ask to notify the coordinator of a delay: a confirmation card must appear first
+- tapOn: "Avisar al coordinador que vas 30 min tarde"
+- extendedWaitUntil:
+    visible: "Confirmar"
+    timeout: 20000
+- assertVisible: "Cancelar"
+
+# Nothing is sent until the operator confirms
+- tapOn: "Confirmar"
+- extendedWaitUntil:
+    visible: ".*(Enviado|Aviso enviado).*"
+    timeout: 15000
+
+# Verify the message arrived in the coordinator chat (existing chat panel)
+- back
+- tapOn: "Coordinador"
+- extendedWaitUntil:
+    visible: ".*30 min.*"
+    timeout: 15000
+- assertVisible: ".*30 min.*"

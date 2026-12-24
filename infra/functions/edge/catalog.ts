@@ -106,6 +106,18 @@ export const EDGE_FUNCTIONS: readonly EdgeFunctionSpec[] = [
       'GOOGLE_ROUTES_API_KEY',
     ],
   },
+  // Operator assistant (in-transit trip). Authenticates the operator, runs the
+  // read tools against existing RPCs and returns write tools as proposed
+  // actions. Without ASSISTANT_API_KEY it answers 503 (degradation code). The
+  // 30 s timeout matches what CloudFront waits for an LLM round trip.
+  {
+    name: 'operator-assistant',
+    kind: 'url',
+    checksCaller: true,
+    timeoutSeconds: 30,
+    memoryMb: 256,
+    secretNames: ['ASSISTANT_PROVIDER', 'ASSISTANT_API_KEY', 'ASSISTANT_MODEL'],
+  },
   // Uploads of a CFDI (XML and PDF): multipart on Supabase Storage, presigned
   // PUTs straight to S3 with STORAGE_BACKEND=aws (AWS14).
   {

@@ -59,6 +59,7 @@ export * from './negotiation';
 export * from './notification-email';
 export * from './notifications';
 export * from './onboarding-steps';
+export * from './operator-assistant';
 export * from './quick-pay';
 export * from './permissions';
 export * from './pipeline';

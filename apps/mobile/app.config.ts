@@ -63,6 +63,28 @@ const googleMapsKeys = usesGoogleMaps
     }
   : { ios: undefined, android: undefined };
 
+// Operator voice assistant (docs/plan-asistente-operador.md, phase 2). The
+// microphone is used only in the foreground, while the operator talks to the
+// assistant; nothing is recorded in the background. The iOS usage string is
+// Spanish. Adding the permission and the audio/quick-action plugins needs a new
+// dev build (the JS bundle alone is not enough).
+const microphonePermissionCopy =
+  'Transport usa el micrófono para que le hables al asistente durante tu viaje. Solo escucha mientras mantienes presionado el botón.';
+
+// Home Screen quick action (iOS Quick Action / Android App Shortcut) that opens
+// the operator's in-transit trip. iOS actions are static and declared here;
+// Android shortcuts are published at runtime by the same module. The `href` is
+// resolved by expo-router when the app is opened from the action.
+const inTransitQuickActions = [
+  {
+    id: 'in-transit-trip',
+    title: 'Viaje en curso',
+    subtitle: 'Documentos, chat y asistente',
+    icon: 'symbol:shippingbox',
+    params: { href: '/' },
+  },
+];
+
 // withIosSceneLifecycle wraps the whole config (ExpoConfig's `plugins` only
 // types module names, not plugin functions).
 export default ({ config }: ConfigContext): ExpoConfig =>
@@ -98,6 +120,8 @@ export default ({ config }: ConfigContext): ExpoConfig =>
       },
       // Session tokens live in the Keychain/Keystore; never back them up.
       allowBackup: false,
+      // The assistant records the operator's voice in the foreground only.
+      permissions: ['android.permission.RECORD_AUDIO'],
       ...(siteHost
         ? {
             intentFilters: [
@@ -150,6 +174,17 @@ export default ({ config }: ConfigContext): ExpoConfig =>
       ],
       // Local queue of GPS points (B22).
       'expo-sqlite',
+      // Voice assistant (push-to-talk): iOS microphone usage string (Spanish)
+      // and Android RECORD_AUDIO. No background recording mode is enabled.
+      [
+        'expo-audio',
+        {
+          microphonePermission: microphonePermissionCopy,
+          recordAudioAndroid: true,
+        },
+      ],
+      // Home Screen quick action that opens the trip in transit.
+      ['expo-quick-actions', { iosActions: inTransitQuickActions }],
       [
         'expo-splash-screen',
         {

@@ -1,7 +1,7 @@
 # Cobranza (I3, D34-E1): Jorge, the Gerente, opens "Más → Cobranza". The
 # totals come first ("Por cobrar", "Retenido": the seed has a trip whose
 # client is late) and then each trip; the Escobedo → Saltillo trip of the seed
-# ($10,000 at 3 %) shows the freight, the commission, $9,700 net and "Por
+# ($10,000 at 3 %) shows the freight, the commission, $9,700 subtotal and "Por
 # cobrar". The client's terms and payments are never shown. Read-only: any
 # seed where nobody recorded a payment of that trip.
 appId: ${APP_ID}

@@ -65,7 +65,7 @@ test('each side sees its own amounts and the admin reconciles the SPEI payments'
   });
 
   const jorge = await browser.newPage();
-  await test.step('Jorge sees the freight, 3 % and $9,700 net', async () => {
+  await test.step('Jorge sees the freight, 3 % and $9,700 subtotal', async () => {
     await signInOnWeb(jorge, 'jorge');
     await jorge.goto('/transportista/cobranza');
     const row = jorge.getByTestId(`collections-row-${trip}`);

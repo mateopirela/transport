@@ -64,7 +64,7 @@ export const freightCopy = {
   collections: {
     title: 'Cobranza',
     description:
-      'Lo que Fulmis te paga por cada viaje: el flete menos la comisión, al vencer el plazo del cliente y una vez que el cliente pagó.',
+      'Lo que Fulmis te paga por cada viaje: el flete menos la comisión (subtotal, el IVA se agrega en la factura), al vencer el plazo del cliente y una vez que el cliente pagó.',
     receivable: 'Por cobrar',
     onHold: 'Retenido',
     paidThisMonth: 'Pagado este mes',
@@ -72,7 +72,7 @@ export const freightCopy = {
     freight: 'Flete',
     commission: (percent: string) => `Comisión (${percent})`,
     commissionShort: 'Comisión',
-    net: 'Neto',
+    net: 'Subtotal',
     dueOn: 'Fecha de pago',
     status: 'Estado',
     paid: 'Pagado',

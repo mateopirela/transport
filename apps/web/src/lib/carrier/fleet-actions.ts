@@ -31,7 +31,12 @@ import { createClient } from '../supabase/server';
 import { onboardingErrorMessage } from '../verification/errors';
 import { documentQrOf, saveDocumentQr } from '../verification/ine-qr';
 import { SAVED_CITY_ID } from './availability';
-import { FLEET_FLASH_PARAM, operatorSchemaInput, vehicleSchemaInput } from './fleet-forms';
+import {
+  FLEET_FLASH_PARAM,
+  operatorSchemaInput,
+  parseOperatorTruckAssignment,
+  vehicleSchemaInput,
+} from './fleet-forms';
 
 // Server actions of the carrier's fleet screens (G10b; B18 on the app).
 // Availability changes only through its RPCs (set_vehicle_availability,
@@ -321,6 +326,67 @@ export async function archiveCarrierOperator(
   if (!data) return { error: c.operators.notFound };
   revalidatePath(paths.carrier, 'layout');
   redirect(withParams(paths.carrierOperators, {}, { [FLEET_FLASH_PARAM]: 'baja' }));
+}
+
+/**
+ * Sets (or clears, with an empty vehicleId) the truck of an operator, which is
+ * `vehicles.current_operator_id`. RLS limits the writes to the viewer's
+ * business units, and the operator and the truck must be of the same company.
+ */
+export async function assignOperatorTruck(_prev: FormState, formData: FormData): Promise<FormState> {
+  const parsed = parseOperatorTruckAssignment(formEntries(formData));
+  if (!parsed.ok) {
+    return { error: parsed.error === 'invalid_operator' ? c.operators.notFound : c.units.notFound };
+  }
+  const { operatorId, vehicleId } = parsed;
+  const supabase = await createClient();
+  if (!supabase) return notConfigured;
+
+  const { data: operator, error: operatorError } = await supabase
+    .from('operators')
+    .select('id, company_id')
+    .eq('id', operatorId)
+    .is('archived_at', null)
+    .maybeSingle();
+  if (operatorError) return { error: fleetError(operatorError) };
+  if (!operator) return { error: c.operators.notFound };
+
+  if (vehicleId) {
+    const { data: vehicle, error: vehicleError } = await supabase
+      .from('vehicles')
+      .select('id')
+      .eq('id', vehicleId)
+      .eq('company_id', operator.company_id)
+      .is('archived_at', null)
+      .maybeSingle();
+    if (vehicleError) return { error: fleetError(vehicleError) };
+    if (!vehicle) return { error: c.units.notFound };
+  }
+
+  // One truck per operator: free the one they had, then take the new one.
+  const { error: clearError } = await supabase
+    .from('vehicles')
+    .update({ current_operator_id: null })
+    .eq('company_id', operator.company_id)
+    .eq('current_operator_id', operatorId);
+  if (clearError) return { error: fleetError(clearError) };
+
+  if (vehicleId) {
+    const { data, error } = await supabase
+      .from('vehicles')
+      .update({ current_operator_id: operatorId })
+      .eq('id', vehicleId)
+      .eq('company_id', operator.company_id)
+      .is('archived_at', null)
+      .select('id')
+      .maybeSingle();
+    if (error) return { error: fleetError(error) };
+    if (!data) return { error: c.units.notFound };
+  }
+  revalidatePath(paths.carrierCompany);
+  return done(
+    vehicleId ? fleetCopy.operators.assignTruck.saved : fleetCopy.operators.assignTruck.unassigned,
+  );
 }
 
 // ---------------------------------------------------------------------------

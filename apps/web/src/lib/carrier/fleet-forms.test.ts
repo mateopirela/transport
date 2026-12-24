@@ -5,6 +5,7 @@ import {
   operatorFormValues,
   operatorSchemaInput,
   parseFleetFlash,
+  parseOperatorTruckAssignment,
   parseNumberInput,
   vehicleFormValues,
   vehicleSchemaInput,
@@ -200,5 +201,44 @@ describe('parseFleetFlash', () => {
     expect(parseFleetFlash('')).toBeNull();
     expect(parseFleetFlash('ALTA')).toBeNull();
     expect(parseFleetFlash('<script>')).toBeNull();
+  });
+});
+
+describe('parseOperatorTruckAssignment', () => {
+  const operatorId = '3f2b8c1e-5a47-4d0e-9b6a-1c2d3e4f5a6b';
+  const vehicleId = '9d8c7b6a-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
+
+  it('accepts an operator and a vehicle', () => {
+    expect(parseOperatorTruckAssignment({ operatorId, vehicleId })).toEqual({
+      ok: true,
+      operatorId,
+      vehicleId,
+    });
+  });
+
+  it('treats an empty or missing vehicle as unassign', () => {
+    expect(parseOperatorTruckAssignment({ operatorId, vehicleId: '' })).toEqual({
+      ok: true,
+      operatorId,
+      vehicleId: null,
+    });
+    expect(parseOperatorTruckAssignment({ operatorId })).toEqual({
+      ok: true,
+      operatorId,
+      vehicleId: null,
+    });
+  });
+
+  it('rejects a missing or invalid operator id', () => {
+    expect(parseOperatorTruckAssignment({ vehicleId }).ok).toBe(false);
+    expect(parseOperatorTruckAssignment({ operatorId: '', vehicleId }).ok).toBe(false);
+    expect(parseOperatorTruckAssignment({ operatorId: 'not-a-uuid', vehicleId }).ok).toBe(false);
+  });
+
+  it('rejects an invalid vehicle id', () => {
+    expect(parseOperatorTruckAssignment({ operatorId, vehicleId: 'not-a-uuid' }).ok).toBe(false);
+    expect(parseOperatorTruckAssignment({ operatorId, vehicleId: "1'; drop table" }).ok).toBe(
+      false,
+    );
   });
 });

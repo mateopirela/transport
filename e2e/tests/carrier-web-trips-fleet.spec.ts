@@ -297,6 +297,28 @@ test('the carrier staff assign, document and cancel trips and run the fleet on t
     await expect(jorge.getByText(TEST_PLATE)).toHaveCount(0);
   });
 
+  await test.step('Jorge assigns a truck to an operator from the company page', async () => {
+    await jorge.goto('/transportista/empresa');
+    const row = jorge.locator('li, tr').filter({ hasText: 'Pedro López' }).first();
+    await expect(row).toBeVisible();
+    const trigger = row.getByRole('button', { name: /^(Asignar|Cambiar) camión$/u });
+    await waitForHydration(trigger);
+    await trigger.click();
+    const dialog = jorge.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await selectByText(dialog.locator('select'), 'CS53-01');
+    await dialog.getByRole('button', { name: /asignar|guardar|confirmar/iu }).last().click();
+    await expect(dialog).toHaveCount(0);
+    await expect(
+      jorge.locator('li, tr').filter({ hasText: 'Pedro López' }).first(),
+    ).toContainText('CS53-01');
+    // The assignment survives a reload and the button now offers to change it.
+    await jorge.reload();
+    const reloaded = jorge.locator('li, tr').filter({ hasText: 'Pedro López' }).first();
+    await expect(reloaded).toContainText('CS53-01');
+    await expect(reloaded.getByRole('button', { name: 'Cambiar camión' })).toBeVisible();
+  });
+
   await test.step('Andrea cancels the trip with a reason', async () => {
     await andrea.goto(`/transportista/viajes/${tripId}`);
     // G5: a reason from the list; "Otro" with the text as its notes.

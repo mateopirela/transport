@@ -143,6 +143,25 @@ export const fleetCopy = {
     invited: (date: string) => `Invitación vigente hasta el ${date}`,
     notInvited: 'Sin invitación',
     documentsTitle: 'Documentos del operador',
+    /** Assigning a truck to an operator from the company page. */
+    assignTruck: {
+      assignButton: 'Asignar camión',
+      changeButton: 'Cambiar camión',
+      dialogTitle: 'Asignar camión',
+      dialogDescription: (operatorName: string) =>
+        `Elige el camión que usará ${operatorName}. Puedes cambiarlo cuando quieras.`,
+      selectLabel: 'Camión',
+      selectPlaceholder: 'Elige un camión',
+      noTruck: 'Sin camión',
+      noVehicles: 'Aún no tienes unidades activas para asignar.',
+      currentTruck: (plate: string) => `Camión asignado: ${plate}`,
+      noTruckAssigned: 'Sin camión asignado',
+      confirm: 'Guardar',
+      cancel: 'Cancelar',
+      saving: 'Guardando…',
+      saved: 'Camión asignado.',
+      unassigned: 'Se quitó el camión asignado.',
+    },
   },
   invitation: {
     title: 'Invitación',
@@ -190,6 +209,12 @@ export const fleetErrorCopy = {
   managerOnly: 'Solo el Gerente puede hacer este cambio.',
   /** fleet_default_business_unit (G1a): several business units, none chosen. */
   businessUnitRequired: 'Elige la unidad de negocio.',
+  /** Operator-truck assignment errors. */
+  assignTruckInvalidOperator: 'No encontramos al operador. Recarga la página e inténtalo de nuevo.',
+  assignTruckInvalidVehicle: 'El camión elegido no es válido. Elige otro e inténtalo de nuevo.',
+  assignTruckDifferentCompany: 'El operador y el camión deben ser de la misma empresa.',
+  assignTruckNotAllowed: 'No tienes permiso para asignar camiones a los operadores.',
+  assignTruckFailed: 'No pudimos asignar el camión. Inténtalo de nuevo.',
 } as const;
 
 export type FleetErrorKey = keyof typeof fleetErrorCopy;

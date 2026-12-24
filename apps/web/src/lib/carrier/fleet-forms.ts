@@ -102,3 +102,24 @@ export function operatorSchemaInput(entries: Entries) {
     licenseExpiresOn: entries.licenseExpiresOn,
   };
 }
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export type AssignTruckInput =
+  | { ok: true; operatorId: string; vehicleId: string | null }
+  | { ok: false; error: 'invalid_operator' | 'invalid_vehicle' };
+
+/**
+ * Parses the assign-truck form entries. A blank `vehicleId` means unassign
+ * (`vehicleId: null`); anything else must be a valid uuid, as the operator id.
+ */
+export function parseOperatorTruckAssignment(entries: Entries): AssignTruckInput {
+  const operatorId = (entries.operatorId ?? '').trim();
+  if (!UUID_PATTERN.test(operatorId)) return { ok: false, error: 'invalid_operator' };
+
+  const vehicleId = (entries.vehicleId ?? '').trim();
+  if (vehicleId === '') return { ok: true, operatorId, vehicleId: null };
+  if (!UUID_PATTERN.test(vehicleId)) return { ok: false, error: 'invalid_vehicle' };
+
+  return { ok: true, operatorId, vehicleId };
+}

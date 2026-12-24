@@ -29,6 +29,54 @@ export async function fetchPaymentInbox(supabase: Supabase): Promise<PaymentInbo
   }
 }
 
+/** One money movement in a history. Positive amounts raise the balance, negative ones lower it. */
+export interface PaymentMovement {
+  id: string;
+  /** ISO 8601 timestamp of when the movement happened. */
+  occurredAt: string;
+  /** Signed integer cents. */
+  amountCents: number;
+}
+
+export interface PaymentHistoryRow extends PaymentMovement {
+  /** Running balance in cents after this movement is applied. */
+  balanceCents: number;
+}
+
+export interface PaymentHistoryRange {
+  /** Inclusive lower bound, ISO date or timestamp. */
+  from?: string;
+  /** Inclusive upper bound, ISO date or timestamp. */
+  to?: string;
+}
+
+/**
+ * Orders movements by date (ties by id, so the result is stable) and attaches the
+ * running balance. The balance always starts from the first movement of the whole
+ * list; a date range only narrows which rows are returned, so the balance of a
+ * row never depends on the filter. Pure integer-cents arithmetic: no rounding.
+ */
+export function buildPaymentHistory(
+  movements: readonly PaymentMovement[],
+  range: PaymentHistoryRange = {},
+): PaymentHistoryRow[] {
+  const sorted = [...movements].sort((a, b) => {
+    const byDate = Date.parse(a.occurredAt) - Date.parse(b.occurredAt);
+    return byDate !== 0 ? byDate : a.id.localeCompare(b.id);
+  });
+  const from = range.from === undefined ? Number.NEGATIVE_INFINITY : Date.parse(range.from);
+  const to = range.to === undefined ? Number.POSITIVE_INFINITY : Date.parse(range.to);
+
+  const rows: PaymentHistoryRow[] = [];
+  let balanceCents = 0;
+  for (const movement of sorted) {
+    balanceCents += movement.amountCents;
+    const at = Date.parse(movement.occurredAt);
+    if (at >= from && at <= to) rows.push({ ...movement, balanceCents });
+  }
+  return rows;
+}
+
 export interface QuickPayExposure {
   exposureCents: number;
   /** Null: no limit. */

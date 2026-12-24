@@ -14,5 +14,9 @@ export async function logisticsContext(pathname: string, tabs: readonly Logistic
   const { viewer, access } = await requireLogisticsTab(pathname, tabs);
   const supabase = await createClient();
   if (!supabase) notFound();
-  return { supabase, viewer, access };
+  // The effective permissions and the owner flag are resolved once in
+  // `requireLogisticsTab` (from the database, `has_logistics_permission`), so
+  // screens only reflect what RLS and the RPCs already enforce.
+  const { permissions, isOwner } = access;
+  return { supabase, viewer, access, permissions, isOwner };
 }

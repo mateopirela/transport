@@ -36,6 +36,39 @@ export async function listTeam(supabase: Supabase): Promise<TeamMember[]> {
   }));
 }
 
+/**
+ * The granular permission keys granted to one employee (logistics_employee_permissions).
+ * RLS lets the principal read every row and an employee read only their own.
+ */
+export async function getEmployeePermissions(
+  supabase: Supabase,
+  userId: string,
+): Promise<string[]> {
+  const { data, error } = await supabase
+    .from('logistics_employee_permissions')
+    .select('permission_key')
+    .eq('user_id', userId)
+    .order('permission_key', { ascending: true });
+  if (error) throw new Error(`logistics_employee_permissions failed: ${error.message}`);
+  return data.map((row) => row.permission_key);
+}
+
+/** The granted permission keys of the whole team, by employee id (one query, for the team list). */
+export async function listTeamPermissions(supabase: Supabase): Promise<Map<string, string[]>> {
+  const { data, error } = await supabase
+    .from('logistics_employee_permissions')
+    .select('user_id, permission_key')
+    .order('permission_key', { ascending: true });
+  if (error) throw new Error(`logistics_employee_permissions failed: ${error.message}`);
+  const byEmployee = new Map<string, string[]>();
+  for (const row of data) {
+    const keys = byEmployee.get(row.user_id);
+    if (keys) keys.push(row.permission_key);
+    else byEmployee.set(row.user_id, [row.permission_key]);
+  }
+  return byEmployee;
+}
+
 export interface PendingEmployeeInvitation {
   id: string;
   inviteeName: string | null;

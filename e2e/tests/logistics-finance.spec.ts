@@ -119,6 +119,31 @@ test('the principal records a cost, sets a budget, reads the reports and downloa
     expect(bytes.includes(Buffer.from('xl/workbook.xml'))).toBe(true);
   });
 
+  await test.step('the same report downloads as CSV (UTF-8 with BOM) and as XLSX by format', async () => {
+    const csv = await page.request.get(`${FINANCE}/exportar?format=csv`);
+    expect(csv.status()).toBe(200);
+    expect(csv.headers()['content-type'] ?? '').toContain('text/csv');
+    expect(csv.headers()['content-disposition'] ?? '').toMatch(
+      /filename="?finanzas-\d{4}(?:-\d{2})?\.csv"?/u,
+    );
+    const csvBytes = await csv.body();
+    // UTF-8 BOM so Google Sheets and Excel read the accents right.
+    expect([...csvBytes.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    const text = csvBytes.toString('utf8');
+    expect(text.split(/\r?\n/u).filter((line) => line.length > 0).length).toBeGreaterThan(1);
+    // The recorded cost has no formula-leading prefix left unescaped.
+    for (const line of text.split(/\r?\n/u)) {
+      for (const cell of line.split(',')) {
+        expect(cell).not.toMatch(/^[=+@]/u);
+      }
+    }
+
+    const xlsx = await page.request.get(`${FINANCE}/exportar?format=xlsx`);
+    expect(xlsx.status()).toBe(200);
+    expect(xlsx.headers()['content-disposition'] ?? '').toMatch(/\.xlsx/u);
+    expect((await xlsx.body()).subarray(0, 2).toString('latin1')).toBe('PK');
+  });
+
   await test.step('the budget and the cost are removed', async () => {
     await page.getByRole('link', { name: c.views.budget }).click();
     await page.getByLabel(c.kinds.fuel, { exact: true }).fill('');
@@ -140,4 +165,6 @@ test('a client does not get into Finanzas', async ({ page }) => {
   await expect(page).not.toHaveURL(/\/logistica/u);
   const response = await page.request.get(`${FINANCE}/exportar`, { maxRedirects: 0 });
   expect(response.status()).not.toBe(200);
+  const csv = await page.request.get(`${FINANCE}/exportar?format=csv`, { maxRedirects: 0 });
+  expect(csv.status()).not.toBe(200);
 });

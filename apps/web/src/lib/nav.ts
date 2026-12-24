@@ -19,6 +19,30 @@ export interface NavItem {
   match?: string;
 }
 
+/** Platform-administration sections that live under /logistica for the owner. */
+export const LOGISTICS_ADMIN_NAV = [
+  { href: '/logistica/ajustes', permission: 'settings' },
+  { href: '/logistica/incidencias', permission: 'incidents' },
+  { href: '/logistica/carreteras', permission: 'roads' },
+  { href: '/logistica/auditoria', permission: 'audit' },
+] as const;
+
+/**
+ * The general-administration sections of the Logistics menu that the person
+ * may see: all of them for the Logistics owner, otherwise only those whose
+ * permission key is granted. Returns `[]` when nothing applies. This only
+ * shapes the menu; access is enforced by the database.
+ */
+export function logisticsAdminNavItems(access: {
+  isOwner: boolean;
+  permissions?: ReadonlySet<string> | readonly string[];
+}): NavItem[] {
+  const granted = new Set<string>(access.permissions ?? []);
+  return LOGISTICS_ADMIN_NAV.filter((item) => access.isOwner || granted.has(item.permission)).map(
+    (item) => ({ href: item.href }),
+  );
+}
+
 function isUnder(pathname: string, base: string): boolean {
   return pathname === base || pathname.startsWith(`${base}/`);
 }

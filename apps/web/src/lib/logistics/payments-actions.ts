@@ -20,6 +20,26 @@ import { createClient } from '../supabase/server';
 
 const c = logisticsPaymentsCopy;
 
+/** Function permission that lets an employee register and decide on payments. */
+const REGISTER_PAYMENTS_PERMISSION = 'finance_register';
+
+/**
+ * Checks in Postgres (has_logistics_permission) that the caller holds the
+ * "register collections/payments" permission. The RPCs enforce it as well; this
+ * check lets the form answer with a clear message before calling them. Any
+ * failure counts as denied.
+ */
+async function canRegisterPayments(
+  supabase: NonNullable<Awaited<ReturnType<typeof createClient>>>,
+): Promise<boolean> {
+  const { data, error } = await supabase.rpc('has_logistics_permission', {
+    p_key: REGISTER_PAYMENTS_PERMISSION,
+  });
+  return !error && data === true;
+}
+
+const DENIED_FAILURE = { code: '42501', message: 'forbidden', details: null };
+
 /** The reason a rejection carries (the RPC refuses more). */
 const REASON_MAX = 500;
 
@@ -43,6 +63,9 @@ export async function approvePaymentAction(
   if (!tripId.success) return { error: c.errors.generic };
   const supabase = await createClient();
   if (!supabase) return { error: authErrors.notConfigured };
+  if (!(await canRegisterPayments(supabase))) {
+    return { error: logisticsPaymentErrorText(DENIED_FAILURE) };
+  }
   const { error } = await supabase.rpc('logistics_approve_quick_pay', {
     p_trip_id: tripId.data,
     p_confirm_over_limit: formData.get('confirmOverLimit') === 'on',
@@ -71,6 +94,9 @@ export async function rejectPaymentAction(
   if (reason === '' || reason.length > REASON_MAX) return { error: c.errors.reason };
   const supabase = await createClient();
   if (!supabase) return { error: authErrors.notConfigured };
+  if (!(await canRegisterPayments(supabase))) {
+    return { error: logisticsPaymentErrorText(DENIED_FAILURE) };
+  }
   const { error } = await supabase.rpc('logistics_reject_quick_pay', {
     p_trip_id: tripId.data,
     p_reason: reason,

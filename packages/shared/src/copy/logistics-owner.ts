@@ -98,4 +98,58 @@ export const logisticsOwnerCopy = {
       generic: 'No pudimos cargar la actividad. Inténtalo de nuevo.',
     },
   },
+  admin: {
+    sectionTitle: 'Administración general',
+    sectionDescription:
+      'Como responsable de Logística administras la plataforma desde aquí, sin necesidad de una sesión de administrador.',
+    ownerOnly: 'Solo el responsable de Logística puede entrar a esta sección.',
+    backToLogistics: 'Volver a Logística',
+    settings: {
+      nav: 'Ajustes',
+      title: 'Ajustes de la plataforma',
+      description:
+        'Soporte, verificación de teléfono, constancia fiscal y otros ajustes generales de la plataforma.',
+    },
+    incidents: {
+      nav: 'Incidencias',
+      title: 'Incidencias de la plataforma',
+      description: 'Revisa y da seguimiento a las incidencias reportadas en cualquier viaje.',
+    },
+    roads: {
+      nav: 'Carreteras',
+      title: 'Carreteras',
+      description: 'Administra las carreteras y tramos que usa la plataforma.',
+    },
+    audit: {
+      nav: 'Auditoría',
+      title: 'Auditoría de la plataforma',
+      description:
+        'Registro de los cambios administrativos: quién los hizo, qué cambió y cuándo.',
+    },
+    errors: {
+      notAllowed: 'No tienes permiso para administrar esta sección.',
+      generic: 'No pudimos completar la operación. Inténtalo de nuevo.',
+    },
+  },
+  permissions: {
+    title: 'Permisos del empleado',
+    description:
+      'Elige a qué pestañas y funciones de Logística puede entrar esta persona. Los cambios surten efecto de inmediato.',
+    ownerHasAll: 'El responsable de Logística siempre tiene todos los permisos.',
+    templatesTitle: 'Plantillas rápidas',
+    templatesHint: 'Aplica una plantilla y ajusta las casillas que necesites antes de guardar.',
+    clear: 'Quitar todos',
+    save: 'Guardar permisos',
+    saved: 'Guardamos los permisos del empleado.',
+    selectedCount: (count: number) =>
+      count === 1 ? '1 permiso concedido' : `${count} permisos concedidos`,
+    impliedHint: 'Registrar o exportar incluye ver.',
+    errors: {
+      notAllowed: 'Solo el responsable de Logística puede cambiar permisos.',
+      selfGrant: 'No puedes cambiar tus propios permisos.',
+      employeeNotFound: 'No encontramos a ese empleado en tu equipo.',
+      invalidKey: 'Alguno de los permisos elegidos no es válido.',
+      generic: 'No pudimos guardar los permisos. Inténtalo de nuevo.',
+    },
+  },
 } as const;

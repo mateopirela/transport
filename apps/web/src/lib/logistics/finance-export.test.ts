@@ -2,7 +2,13 @@ import { strFromU8, unzipSync } from 'fflate';
 import { resolveFinancePeriod } from '@transport/shared';
 import { describe, expect, it } from 'vitest';
 
-import { financeSheets, reasonLabel, type FinanceReportData } from './finance-export';
+import {
+  csvCell,
+  financeSheets,
+  reasonLabel,
+  sheetToCsv,
+  type FinanceReportData,
+} from './finance-export';
 import { buildXlsx } from './xlsx';
 
 const period = resolveFinancePeriod({ anio: '2026', mes: '12' }, '2026-12-20');
@@ -152,6 +158,122 @@ describe('financeSheets', () => {
   it('narrows the title to the client when one is chosen', () => {
     const narrowed = financeSheets({ ...data, client: 'Cliente A' });
     expect(JSON.stringify(narrowed[0]?.rows)).toContain('Cliente A');
+  });
+});
+
+/** Minimal RFC 4180 parser, enough to read back what the serializer writes. */
+function parseCsv(text: string): string[][] {
+  const records: string[][] = [];
+  let record: string[] = [];
+  let field = '';
+  let quoted = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const char = text[i];
+    if (quoted) {
+      if (char === '"' && text[i + 1] === '"') {
+        field += '"';
+        i += 1;
+      } else if (char === '"') {
+        quoted = false;
+      } else {
+        field += char;
+      }
+    } else if (char === '"') {
+      quoted = true;
+    } else if (char === ',') {
+      record.push(field);
+      field = '';
+    } else if (char === '\r' && text[i + 1] === '\n') {
+      record.push(field);
+      records.push(record);
+      record = [];
+      field = '';
+      i += 1;
+    } else if (char === '\n') {
+      record.push(field);
+      records.push(record);
+      record = [];
+      field = '';
+    } else {
+      field += char;
+    }
+  }
+  if (field !== '' || record.length > 0) {
+    record.push(field);
+    records.push(record);
+  }
+  return records;
+}
+
+describe('csvCell', () => {
+  it('leaves plain text alone', () => {
+    expect(csvCell('Monterrey')).toBe('Monterrey');
+  });
+
+  it('quotes commas, doubles quotes and keeps line breaks inside the quotes', () => {
+    expect(csvCell('Pérez, S.A.')).toBe('"Pérez, S.A."');
+    expect(csvCell('Dijo "hola"')).toBe('"Dijo ""hola"""');
+    expect(csvCell('línea 1\nlínea 2')).toBe('"línea 1\nlínea 2"');
+  });
+
+  it.each(['=SUM(A1)', '+52 81 1234', '-10', '@cmd', '\t=1+1'])(
+    'neutralizes the formula prefix in %j',
+    (value) => {
+      const out = csvCell(value);
+      const unquoted = out.startsWith('"') ? out.slice(1) : out;
+      expect(unquoted.startsWith("'")).toBe(true);
+    },
+  );
+
+  it('keeps accents intact', () => {
+    expect(csvCell('Guadalajara – Diésel ñ')).toBe('Guadalajara – Diésel ñ');
+  });
+});
+
+describe('sheetToCsv', () => {
+  const sheets = financeSheets(data);
+
+  it('starts with a UTF-8 BOM so Sheets and Excel read the accents', () => {
+    for (const sheet of sheets) {
+      expect(sheetToCsv(sheet).startsWith('\uFEFF')).toBe(true);
+    }
+  });
+
+  it('writes accents as they are', () => {
+    const csv = sheetToCsv(sheets[4]!);
+    expect(csv).toContain('Diésel');
+    expect(sheetToCsv(sheets[0]!)).toContain('diciembre de 2026');
+  });
+
+  it('has the same rows and columns as the sheet in the XLSX', () => {
+    for (const sheet of sheets) {
+      const parsed = parseCsv(sheetToCsv(sheet).replace(/^\uFEFF/, ''));
+      expect(parsed.length).toBe(sheet.rows.length);
+      sheet.rows.forEach((row, index) => {
+        expect(parsed[index]?.length).toBe(row.length);
+      });
+    }
+  });
+
+  it('does not let a text value start a formula', () => {
+    const hostile = financeSheets({
+      ...data,
+      expenses: [
+        {
+          id: 'e2',
+          spentOn: '2026-12-06',
+          amountCents: 100,
+          kind: 'fuel',
+          description: '=HYPERLINK("http://evil.test","x")',
+          tripId: null,
+          paidOn: null,
+        },
+      ],
+    });
+    const parsed = parseCsv(sheetToCsv(hostile[4]!).replace(/^\uFEFF/, ''));
+    const cells = parsed.flat();
+    expect(cells.some((cell) => cell.startsWith('='))).toBe(false);
+    expect(cells.some((cell) => cell.startsWith("'=HYPERLINK"))).toBe(true);
   });
 });
 

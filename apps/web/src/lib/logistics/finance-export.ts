@@ -298,3 +298,51 @@ export function reasonLabel(reason: string): string {
     (reason === '' ? c.reports.deliveries.noReason : reason)
   );
 }
+
+/** Makes Excel/Sheets read a UTF-8 file with accents correctly. */
+export const CSV_BOM = '\uFEFF';
+
+const CSV_LINE_BREAK = '\r\n';
+
+/**
+ * Text that a spreadsheet would run as a formula gets a leading apostrophe.
+ * Only text cells go through this: real numbers (negative margins) are left as they are.
+ */
+function neutralizeFormula(text: string): string {
+  return /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+}
+
+/** The plain value a cell holds, whatever styling the XLSX layer wrapped around it. */
+function cellValue(cell: unknown): string {
+  if (cell === null || cell === undefined) return '';
+  if (typeof cell === 'string') return neutralizeFormula(cell);
+  if (typeof cell === 'number') return Number.isFinite(cell) ? String(cell) : '';
+  if (typeof cell === 'boolean') return cell ? 'TRUE' : 'FALSE';
+  if (cell instanceof Date) return Number.isNaN(cell.getTime()) ? '' : cell.toISOString();
+  if (typeof cell === 'object' && 'value' in cell) {
+    return cellValue((cell as { value: unknown }).value);
+  }
+  return '';
+}
+
+/** One CSV field: quoted when it holds a comma, a quote or a line break; quotes doubled. */
+export function csvField(cell: unknown): string {
+  const text = cellValue(cell);
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+/** Rows of cells as CSV text (no BOM). */
+export function csvRows(rows: readonly (readonly unknown[])[]): string {
+  return rows.map((row) => row.map(csvField).join(',')).join(CSV_LINE_BREAK);
+}
+
+/**
+ * The whole report as one CSV: each sheet of the workbook is a section with its name on the
+ * first line, separated by a blank line. UTF-8 with BOM, CRLF line breaks.
+ */
+export function financeCsv(data: FinanceReportData): string {
+  const sections = financeSheets(data).map((sheet) =>
+    csvRows([[sheet.name], ...(sheet.rows as readonly (readonly unknown[])[])]),
+  );
+  return CSV_BOM + sections.join(CSV_LINE_BREAK + CSV_LINE_BREAK) + CSV_LINE_BREAK;
+}

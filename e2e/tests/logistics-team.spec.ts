@@ -164,6 +164,49 @@ test('the principal invites an employee, gives permissions and deactivates them'
     await expect(newbie).toHaveURL(/\/logistica\/viajes$/u);
   });
 
+  await test.step('routes and handlers that were not granted answer denied', async () => {
+    // Finance export is a route handler: without the key it must not serve the file.
+    for (const format of ['csv', 'xlsx']) {
+      const response = await newbie.request.get(`/logistica/finanzas/exportar?format=${format}`, {
+        maxRedirects: 0,
+      });
+      expect(response.status()).not.toBe(200);
+      expect(response.headers()['content-type'] ?? '').not.toMatch(/csv|spreadsheetml/u);
+    }
+    // The admin sections moved to Logística are for the owner only.
+    for (const path of [
+      '/logistica/ajustes',
+      '/logistica/incidencias',
+      '/logistica/carreteras',
+      '/logistica/auditoria',
+    ]) {
+      await newbie.goto(path);
+      await expect(newbie).not.toHaveURL(new RegExp(`${path}$`, 'u'));
+    }
+  });
+
+  await test.step('revoking a permission takes effect right away', async () => {
+    await page.goto('/logistica/equipo');
+    await page.getByRole('link', { name: employee.fullName }).first().click();
+    await expect(page.getByRole('heading', { name: employee.fullName, level: 1 })).toBeVisible();
+    await page
+      .getByLabel(team.member.tabSwitch(logisticsCopy.tabs.trips), { exact: true })
+      .uncheck();
+    await page.getByRole('button', { name: team.member.permissionsSubmit }).click();
+    await expect(page.getByText(team.member.permissionsSaved)).toBeVisible();
+
+    // No reload of the session is needed: the next request already lacks the key.
+    await newbie.goto('/logistica/viajes');
+    await expect(newbie).toHaveURL(/\/logistica$/u);
+    await expect(newbie.getByRole('link', { name: new RegExp(`^${t.trips}`, 'u') })).toHaveCount(
+      0,
+    );
+    // What was not revoked stays.
+    await expect(
+      newbie.getByRole('link', { name: new RegExp(`^${t.home}`, 'u') }).first(),
+    ).toBeVisible();
+  });
+
   await test.step('the principal deactivates them and they lose the access', async () => {
     await page.goto('/logistica/equipo');
     await page.getByRole('link', { name: employee.fullName }).first().click();

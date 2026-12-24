@@ -76,14 +76,18 @@ export async function revokeEmployeeInvitationAction(
   return { message: c.pending.revoked };
 }
 
-/** set_logistics_employee_permissions: the full set the form holds, replacing the old one. */
+/**
+ * set_logistics_employee_permissions: the full set the form holds, replacing the old one.
+ * The keys are validated against the shared catalog by the schema (unknown keys are
+ * rejected); Postgres still decides who may grant what.
+ */
 export async function savePermissionsAction(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
   const parsed = logisticsEmployeePermissionsSchema.safeParse({
     userId: formData.get('userId'),
-    permissions: formData.getAll('permissions'),
+    permissions: [...new Set(formData.getAll('permissions'))],
   });
   if (!parsed.success) return { error: logisticsCopy.errors.generic };
   const supabase = await createClient();

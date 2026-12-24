@@ -22,16 +22,23 @@ function idOf(formData: FormData, name: string): string | null {
   return parsed.success ? parsed.data : null;
 }
 
+// Logistics owner (JP) runs these same operations from /logistica.
+const logisticsOwnerPath = '/logistica';
+
 function done(message: string): FormState {
-  // Loads, trips, incidents and the dashboard all change.
+  // Loads, trips, incidents and the dashboard all change, in the admin area
+  // and in the Logistics area where the owner can run the same operations.
   revalidatePath(paths.admin, 'layout');
+  revalidatePath(logisticsOwnerPath, 'layout');
   return { message };
 }
 
 /**
  * Manual contract: an offer in the name of a carrier, optionally accepted at
- * once in the name of the shipper. admin_create_offer checks the admin, the
- * load, both companies and the amount again; everything lands in audit_log.
+ * once in the name of the shipper. admin_create_offer checks the caller (admin
+ * or Logistics owner), the load, both companies and the amount again;
+ * everything lands in audit_log. The authorization lives in the RPC, so the
+ * existing second-factor checks apply unchanged to both callers.
  */
 export async function adminCreateOffer(_prev: FormState, formData: FormData): Promise<FormState> {
   const loadId = idOf(formData, 'loadId');

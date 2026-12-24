@@ -31,8 +31,10 @@ import { revalidatePath } from 'next/cache';
 import type { FormState } from '../forms';
 import { createClient } from '../supabase/server';
 
-// Server actions of /admin/ajustes (I2): the support number and hours; and
-// (I5) Fulmis' fiscal data. admin_set_platform_setting checks the admin and
+// Server actions of /admin/ajustes and /logistica/ajustes (I2): the support
+// number and hours; and (I5) Fulmis' fiscal data. The guard lives in the
+// database: admin_set_platform_setting accepts the admin and the Logistics
+// owner (…_logistics_owner_admin.sql), refuses everybody else (42501) and
 // validates each value again (…_pilot_support.sql, …_freight_invoices.sql);
 // every change is audited. T5: the thresholds of the route deviation.
 
@@ -56,6 +58,9 @@ async function setSetting(
   }
   // "Ayuda" is in the account menu of every signed-in screen.
   revalidatePath('/', 'layout');
+  // Both screens that edit the settings (admin and the Logistics owner).
+  revalidatePath('/admin/ajustes');
+  revalidatePath('/logistica/ajustes');
   return { message: c.saved };
 }
 

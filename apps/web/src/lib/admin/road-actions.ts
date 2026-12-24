@@ -16,8 +16,14 @@ import { paths } from '../routing';
 import { createClient } from '../supabase/server';
 import { roadAdminErrorMessage } from './road-errors';
 
-// Server actions of /admin/carreteras (H4, D31). The admin RPCs check the
-// admin, validate again and leave every change in audit_log.
+// Server actions of /admin/carreteras and /logistica/carreteras (H4, D31). The
+// guard lives in the admin RPCs, which accept the platform admin and the
+// Logistics owner (JP) and no other profile. They validate again and leave
+// every change in audit_log, so these actions only forward the call and
+// refresh both pages.
+
+// Logistics-side road catalog page, where the owner manages the same data.
+const logisticsRoadsPath = '/logistica/carreteras';
 
 const c = roadsCopy.admin.form;
 const notConfigured: FormState = { error: authErrors.notConfigured };
@@ -25,6 +31,7 @@ const notConfigured: FormState = { error: authErrors.notConfigured };
 function done(): FormState {
   // The catalog feeds the admin page and every suggested route.
   revalidatePath(paths.adminRoads);
+  revalidatePath(logisticsRoadsPath);
   revalidatePath(paths.carrier, 'layout');
   return { message: c.saved };
 }

@@ -99,6 +99,37 @@ export async function requireSoonTab(pathname: string, tab: LogisticsTab): Promi
   return viewer;
 }
 
+/**
+ * Whether the account holds one permission: the principal always, an active
+ * employee only with the key. Mirrors has_logistics_permission in Postgres,
+ * which is what actually protects the data; this only shapes what is drawn.
+ */
+export function hasLogisticsPermission(
+  access: Pick<LogisticsAccess, 'principal' | 'permissions'> & { active?: boolean },
+  permission: LogisticsPermission,
+): boolean {
+  if (access.active === false) return false;
+  return access.principal || access.permissions.includes(permission);
+}
+
+/**
+ * Function-level guard for server actions and pages: the account must be
+ * Logística's (second factor included) and hold at least one of `permissions`
+ * (the principal holds all). Otherwise the page is not found; Postgres still
+ * rejects the call on its own.
+ */
+export async function requireLogisticsPermission(
+  pathname: string,
+  permissions: readonly LogisticsPermission[],
+): Promise<{ viewer: ViewerDetails; access: LogisticsAccess }> {
+  const viewer = await requireAccess(pathname);
+  const access = await getLogisticsAccess(viewer);
+  if (!permissions.some((permission) => hasLogisticsPermission(access, permission))) {
+    notFound();
+  }
+  return { viewer, access };
+}
+
 /** Whether the account reads the loads: the principal, or an employee with `loads.view` (L4). */
 export function canReadLoads(access: Pick<LogisticsAccess, 'principal' | 'permissions'>): boolean {
   return access.principal || access.permissions.includes('loads.view');

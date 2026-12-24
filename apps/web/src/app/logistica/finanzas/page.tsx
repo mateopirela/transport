@@ -68,6 +68,7 @@ export default async function LogisticsFinancePage({
   const trips = filterTripsByClient(allTrips, client ?? null);
 
   const exportQuery = new URLSearchParams({
+    format: 'xlsx',
     anio: String(period.year),
     mes: period.month === null ? 'todo' : String(period.month),
   });

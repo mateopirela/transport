@@ -48,7 +48,7 @@ export default async function LogisticsTeamMemberPage({
       )}
       <div className="space-y-6">
         <Panel title={m.permissionsTitle}>
-          <div className="space-y-4 p-5">
+          <div className="space-y-4 p-5" data-testid="member-permissions">
             <p className="text-subhead text-text-dim">{m.permissionsDescription}</p>
             {/* Keyed by the access only: deactivating or reactivating clears the set in the database, so the form remounts empty; a save keeps its own confirmation. */}
             <PermissionsForm

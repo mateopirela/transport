@@ -51,3 +51,34 @@ test('the history of a person who is not an employee is not found', async ({ pag
   await page.goto('/logistica/equipo/not-a-uuid/actividad');
   await expect(page.getByText('This page could not be found.')).toBeVisible();
 });
+
+// Platform administration moves into Logística: the principal opens settings,
+// incidents, roads and the audit trail from /logistica, with no admin session.
+const ownerAdminSections = [
+  { name: 'settings', path: '/logistica/ajustes' },
+  { name: 'incidents', path: '/logistica/incidencias' },
+  { name: 'roads', path: '/logistica/carreteras' },
+  { name: 'audit', path: '/logistica/auditoria' },
+] as const;
+
+for (const section of ownerAdminSections) {
+  test(`the principal opens ${section.name} from Logística without an admin session`, async ({
+    page,
+  }) => {
+    await signInOnWeb(page, 'logistica');
+    await page.goto(section.path);
+
+    // It stays under /logistica: no redirect to the admin area or to sign-in.
+    await expect(page).toHaveURL(new RegExp(`${section.path}$`, 'u'));
+    await expect(page.getByText('This page could not be found.')).toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  });
+}
+
+test('the admin area is not what serves the principal’s administration', async ({ page }) => {
+  await signInOnWeb(page, 'logistica');
+  await page.goto('/logistica/ajustes');
+  await expect(page).not.toHaveURL(/\/admin(\/|$)/u);
+  await page.goto('/logistica/auditoria');
+  await expect(page).not.toHaveURL(/\/admin(\/|$)/u);
+});

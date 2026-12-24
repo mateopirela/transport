@@ -27,14 +27,14 @@ export const quickPayCopy = {
   title: 'Pago rápido',
   /** Cobranza (carrier). */
   carrier: {
-    help: 'Cobra antes del plazo del cliente. Fulmis te paga el neto menos la tarifa de pago rápido, una vez que el administrador lo apruebe.',
+    help: 'Cobra antes del plazo del cliente. Fulmis te paga el subtotal menos la tarifa de pago rápido, una vez que el administrador lo apruebe.',
     request: 'Pedir pago rápido',
     fee: (percent: string) => `Tarifa de pago rápido (${percent})`,
     receive: 'Recibes',
     confirm: 'Confirmar pago rápido',
     confirmTitle: '¿Pedir pago rápido?',
     confirmBody: (net: string, fee: string, quickNet: string) =>
-      `De tu neto de ${net}, Fulmis descuenta ${fee} y te paga ${quickNet} cuando el administrador lo apruebe.`,
+      `De tu subtotal de ${net}, Fulmis descuenta ${fee} y te paga ${quickNet} cuando el administrador lo apruebe.`,
     cancel: 'Cancelar',
     submitting: 'Enviando…',
     requested: (quickNet: string) =>

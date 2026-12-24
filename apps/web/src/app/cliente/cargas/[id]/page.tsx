@@ -10,6 +10,7 @@ import {
   loadUnitFacts,
   offersCopy,
   specialRequirementLabels,
+  urgentQuoteCopy,
   waveWWebCopy,
 } from '@transport/shared';
 import { ChevronLeft } from 'lucide-react';
@@ -40,6 +41,7 @@ import { Empty } from '@/components/ui/empty';
 import { Group } from '@/components/ui/group';
 import { Money } from '@/components/ui/money';
 import { PageHeader } from '@/components/ui/page-header';
+import { requestUrgentQuoteAction } from '@/lib/client/urgent-quote-actions';
 import { ownSiteDwells } from '@/lib/dwell';
 import { getCompanyLoad, serverRoadFactor, shipperContext } from '@/lib/loads/queries';
 import { shipperLoadActions } from '@/lib/loads/status';
@@ -92,6 +94,10 @@ export default async function LoadDetailPage({ params }: PageProps<'/cliente/car
     [...decisions].map(([carrierId, decision]) => [carrierId, decision.status]),
   );
   const actions = shipperLoadActions(load.status, load.brokered);
+  // Item 7: the client can ask Logística to quote urgently while the load waits
+  // for a quote; once asked, the button gives way to the requested state.
+  const urgentRequested = load.urgent_quote_requested_at !== null;
+  const urgentEligible = can('loads.send') && state === 'requested';
   // accept_offer creates the trip together with the acceptance (B06).
   const trip = load.accepted_offer_id ? await findLoadTrip(supabase, companyId, load.id) : null;
   const tripId = trip?.id ?? null;
@@ -249,6 +255,26 @@ export default async function LoadDetailPage({ params }: PageProps<'/cliente/car
                 {range(load.delivery_window_start, load.delivery_window_end)}
               </p>
             </RailSection>
+            {urgentEligible && (
+              <RailSection label={urgentQuoteCopy.title}>
+                {urgentRequested ? (
+                  <p className="text-subhead text-text-dim" data-testid="urgent-quote-requested">
+                    {urgentQuoteCopy.requested}
+                  </p>
+                ) : (
+                  <form action={requestUrgentQuoteAction.bind(null, load.id)} className="grid gap-2">
+                    <p className="text-subhead text-text-dim">{urgentQuoteCopy.description}</p>
+                    <button
+                      type="submit"
+                      className={buttonVariants({ variant: 'secondary' })}
+                      data-testid="urgent-quote-button"
+                    >
+                      {urgentQuoteCopy.button}
+                    </button>
+                  </form>
+                )}
+              </RailSection>
+            )}
             {can('loads.send') && actions.cancel && (
               <RailSection>
                 <RailActions>

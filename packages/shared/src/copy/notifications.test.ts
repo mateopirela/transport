@@ -330,4 +330,34 @@ describe('notification content', () => {
       'Nota',
     );
   });
+
+  it('tells the carrier a load was offered to it, with the route', () => {
+    const content = notificationContent('load_offered', ROUTE);
+    expect(content.title.trim()).not.toBe('');
+    expect(content.body).toContain('Monterrey → Guadalajara');
+    expect(content.body).not.toContain('undefined');
+    // Without data the text still reads.
+    for (const data of [{}, null, 'x']) {
+      const bare = notificationContent('load_offered', data);
+      expect(bare.title.trim()).not.toBe('');
+      expect(bare.body.trim()).not.toBe('');
+      expect(bare.body).not.toContain('undefined');
+    }
+    // The push reads the same as the inbox.
+    expect(pushNotificationContent('load_offered', ROUTE)).toEqual(content);
+  });
+
+  it('tells logistics of an urgent quote request, with the route', () => {
+    const content = notificationContent('urgent_quote_requested', ROUTE);
+    expect(content.title.trim()).not.toBe('');
+    expect(content.body).toContain('Monterrey → Guadalajara');
+    expect(content.body).not.toContain('undefined');
+    for (const data of [{}, null, 'x']) {
+      const bare = notificationContent('urgent_quote_requested', data);
+      expect(bare.title.trim()).not.toBe('');
+      expect(bare.body.trim()).not.toBe('');
+      expect(bare.body).not.toContain('undefined');
+    }
+    expect(pushNotificationContent('urgent_quote_requested', ROUTE)).toEqual(content);
+  });
 });

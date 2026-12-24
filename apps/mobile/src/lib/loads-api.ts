@@ -257,6 +257,36 @@ export async function missingLoadData(
   return new Map(rows.map((r) => [r.load_id, { missing: r.missing, vehicleId: r.vehicle_id }]));
 }
 
+/**
+ * Of these loads, the ones Transport logistics offered directly to the
+ * carrier's company ("Te la ofrecieron"). RLS on load_carrier_offers shows a
+ * carrier only its own rows, and the company filter makes that explicit.
+ * Used by the list (sorted first) and the detail, aligned with the web.
+ */
+export async function offeredByLogisticsLoadIds(
+  client: Supabase,
+  companyId: string,
+  loadIds: readonly string[],
+): Promise<ReadonlySet<string>> {
+  if (loadIds.length === 0) return new Set();
+  const rows = check(
+    await client
+      .from('load_carrier_offers')
+      .select('load_id')
+      .eq('carrier_company_id', companyId)
+      .in('load_id', [...loadIds]),
+  );
+  return new Set(rows.map((r) => r.load_id));
+}
+
+/** Loads offered by logistics first; the order within each group is kept. */
+export function offeredFirst<T extends { id: string }>(
+  loads: readonly T[],
+  offered: ReadonlySet<string>,
+): T[] {
+  return [...loads.filter((l) => offered.has(l.id)), ...loads.filter((l) => !offered.has(l.id))];
+}
+
 export interface CarrierNegotiationSummary {
   negotiationId: string;
   /** Null when the load was contracted with another carrier. */

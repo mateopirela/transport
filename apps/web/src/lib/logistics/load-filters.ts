@@ -22,7 +22,12 @@ export interface LogisticsLoadFilters {
   /** Pickup date range, as `YYYY-MM-DD` (inclusive). */
   from: string | null;
   to: string | null;
+  /** Only the loads whose client asked for an urgent quote (independent of the 48h filter). */
+  urgent: boolean;
 }
+
+/** The URL value that switches the urgent quote filter on. */
+export const URGENT_FILTER_VALUE = '1';
 
 type Params = Record<string, string | string[] | undefined>;
 
@@ -64,7 +69,45 @@ export function parseLogisticsLoadFilters(params: Params): LogisticsLoadFilters 
     destination: text(params.destino),
     from: lo,
     to: hi,
+    urgent: first(params.urgente)?.trim() === URGENT_FILTER_VALUE,
   };
+}
+
+/** What the ordering needs of a load: when its client asked for an urgent quote, if they did. */
+export interface UrgentQuoteSortable {
+  urgent_quote_requested_at: string | null;
+}
+
+/**
+ * Orders the loads that asked for an urgent quote first, the oldest request first (it has waited
+ * longest). The rest keep their relative order (the sort is stable), so any other ordering the
+ * list already has, such as the 48h one, is left as it was.
+ */
+export function sortUrgentQuoteFirst<T extends UrgentQuoteSortable>(loads: readonly T[]): T[] {
+  return loads
+    .map((load, index) => ({ load, index }))
+    .sort((a, b) => {
+      const at = a.load.urgent_quote_requested_at;
+      const bt = b.load.urgent_quote_requested_at;
+      if (at !== null && bt === null) return -1;
+      if (at === null && bt !== null) return 1;
+      if (at !== null && bt !== null) {
+        const diff = new Date(at).getTime() - new Date(bt).getTime();
+        if (diff !== 0 && !Number.isNaN(diff)) return diff;
+      }
+      return a.index - b.index;
+    })
+    .map((entry) => entry.load);
+}
+
+/** Keeps only the loads with an urgent quote request when the filter is on. */
+export function filterUrgentQuote<T extends UrgentQuoteSortable>(
+  loads: readonly T[],
+  filters: Pick<LogisticsLoadFilters, 'urgent'>,
+): T[] {
+  return filters.urgent
+    ? loads.filter((load) => load.urgent_quote_requested_at !== null)
+    : [...loads];
 }
 
 /** The filters as URL parameters (what is not set is left out). */
@@ -77,6 +120,7 @@ export function logisticsLoadFilterParams(filters: LogisticsLoadFilters): Record
     ['destino', filters.destination],
     ['desde', filters.from],
     ['hasta', filters.to],
+    ['urgente', filters.urgent ? URGENT_FILTER_VALUE : null],
   ];
   return Object.fromEntries(
     entries.filter((entry): entry is [string, string] => entry[1] !== null),

@@ -106,6 +106,15 @@ test('the arrival at the delivery suggests the return loads to the staff of the 
     await expect(section.getByRole('listitem').filter({ hasText: RETURN_ROUTE })).toBeVisible();
   });
 
+  await test.step('the "Regrésate cargado" entry on the trip shows compatible loads near where the truck will be empty', async () => {
+    await page.goto(`/transportista/viajes/${tripId}`);
+    await expect(page.getByText(/Regrésate cargado/u).first()).toBeVisible({ timeout: 60_000 });
+    const section = page.locator('section#regreso');
+    await expect(section.getByText(/^Cargas compatibles cerca de Guadalajara/u)).toBeVisible();
+    // The return load leaves from the Guadalajara area, where RF53-01 ends up empty.
+    await expect(section.getByRole('listitem').filter({ hasText: RETURN_ROUTE })).toBeVisible();
+  });
+
   await test.step('Raúl finishes the unloading: RF53-01 is free again', async () => {
     const started = await raul.rpc('record_trip_event', {
       p_trip_id: tripId,

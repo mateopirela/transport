@@ -363,12 +363,32 @@ export type CarrierLoad = Pick<
 /** Rows per page of the load search and the negotiations list. */
 export const CARRIER_PAGE_SIZE = 25;
 
+/**
+ * Of these loads, the ones logistics offered directly to the viewer's company
+ * and that it has not answered yet (load_carrier_offers, "Te la ofrecieron").
+ * RLS only shows the company its own offers. Accepting or negotiating goes
+ * through the usual negotiation RPCs (actions.ts).
+ */
+export async function offeredByLogisticsIds(
+  supabase: Supabase,
+  loadIds: readonly string[],
+): Promise<ReadonlySet<string>> {
+  if (loadIds.length === 0) return new Set();
+  const { data, error } = await supabase
+    .from('load_carrier_offers')
+    .select('load_id')
+    .in('load_id', [...loadIds])
+    .eq('status', 'pending');
+  if (error) throw new Error(`Logistics offers query failed: ${error.message}`);
+  return new Set(data.map((o) => o.load_id));
+}
+
 /** Open loads (published or negotiating) with a pickup still ahead, soonest pickup first. */
 export async function searchLoads(
   supabase: Supabase,
   filters: LoadSearchFilters,
   page: number,
-): Promise<{ rows: CarrierLoad[]; total: number }> {
+): Promise<{ rows: CarrierLoad[]; total: number; offeredIds: ReadonlySet<string> }> {
   const from = (page - 1) * CARRIER_PAGE_SIZE;
   let query = supabase
     .from('loads')
@@ -390,7 +410,16 @@ export async function searchLoads(
     .order('id')
     .range(from, from + CARRIER_PAGE_SIZE - 1);
   if (error) throw new Error(`Loads query failed: ${error.message}`);
-  return { rows: data, total: count ?? data.length };
+  const offeredIds = await offeredByLogisticsIds(
+    supabase,
+    data.map((l) => l.id),
+  );
+  // Offered by logistics first within the page; the rest keep the pickup order
+  // (Array.prototype.sort is stable).
+  const rows = [...data].sort(
+    (a, b) => Number(offeredIds.has(b.id)) - Number(offeredIds.has(a.id)),
+  );
+  return { rows, total: count ?? data.length, offeredIds };
 }
 
 /** The units the caller may name in an offer on this load (N11): none that is known not to match. */

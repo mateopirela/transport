@@ -23,12 +23,23 @@ export const HOME_URGENT_LIMIT = 5;
 const toCount = (value: number | string | null): number | null =>
   value === null ? null : Number(value);
 
+/**
+ * The counts of the board plus the pending urgent quotes, kept apart from
+ * `urgentLoads` (the brokered loads without a carrier within 48 hours): a load
+ * can be in one, the other or both.
+ */
+export interface LogisticsHomeAttentionCounts extends LogisticsHomeCounts {
+  /** Urgent quotes requested by a client that logistics has not answered; null if not readable. */
+  urgentQuotes: number | null;
+}
+
 /** The counts of the board; null in each one the account may not read. */
-export async function loadHomeCounts(supabase: Supabase): Promise<LogisticsHomeCounts> {
+export async function loadHomeCounts(supabase: Supabase): Promise<LogisticsHomeAttentionCounts> {
   const { data, error } = await supabase.rpc('logistics_home');
   if (error) throw new Error(`Logistics home query failed: ${error.message}`);
   const row = data[0];
   return {
+    urgentQuotes: toCount(row?.urgent_quotes ?? null),
     toQuote: toCount(row?.to_quote ?? null),
     quotesWaiting: toCount(row?.quotes_waiting ?? null),
     pendingOffers: toCount(row?.pending_offers ?? null),

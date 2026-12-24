@@ -1,7 +1,6 @@
 import {
   backhaulCopy,
   canCancelTrip,
-  canSendTripLink,
   cargoTypeLabels,
   carrierTripsCopy,
   dwellCopy,
@@ -10,6 +9,8 @@ import {
   internalChatCopy,
   isTripActive,
   mapPointUrl,
+  needsAssignment,
+  shouldOfferOperatorLink,
   supportCopy,
   tripChatTab,
   isRouteAvailable,
@@ -192,6 +193,13 @@ function TripBody({
     onAssigned: reload,
   });
   const action = cancelled ? null : assignment.action;
+  const tripAssignmentState = {
+    status: trip.status,
+    vehicleId: trip.vehicleId,
+    operatorId: trip.operatorId,
+  };
+  // Accepted without a truck and operator yet: the next step goes first on the screen.
+  const awaitingAssignment = !cancelled && needsAssignment(tripAssignmentState);
   // T5: a route still drawn approximately is asked by road once; then redrawn.
   const redraw = useCallback(() => void reload(), [reload]);
   // Without a corridor its road is drawn before leaving or not at all (X8).
@@ -228,6 +236,12 @@ function TripBody({
             )}
           />
         )}
+        {awaitingAssignment ? (
+          <>
+            <Notice tone="warning">{carrierTripsCopy.assign.prompt}</Notice>
+            {assignment.section}
+          </>
+        ) : null}
         {trip.status === 'delivered' ? <Notice tone="done">{copy.delivered}</Notice> : null}
         {detail.ratings.map((question) => (
           <RatingSection
@@ -307,7 +321,7 @@ function TripBody({
 
         <ClientDetailsSection details={detail.clientDetails} />
 
-        {cancelled ? null : assignment.section}
+        {cancelled || awaitingAssignment ? null : assignment.section}
         {trip.unitName && trip.operatorName ? (
           <Group>
             <TextCell icon="person">
@@ -333,10 +347,10 @@ function TripBody({
           />
         ) : null}
 
-        {/* H2: the hombre-camión alone would send it to himself (D13-E1). */}
-        {trip.operatorName &&
-        !hidesInternalChat({ isOwnerOperator, staffCount: detail.staffCount }) &&
-        canSendTripLink({ status: trip.status, operatorId: trip.operatorId }) ? (
+        {/* H2: the hombre-camión alone would send it to himself (D13-E1). The link is only
+            an alternative for a driver without an assignment or without an account. */}
+        {!hidesInternalChat({ isOwnerOperator, staffCount: detail.staffCount }) &&
+        shouldOfferOperatorLink(tripAssignmentState) ? (
           <TripLinkSection
             client={carrier.client}
             tripId={trip.id}

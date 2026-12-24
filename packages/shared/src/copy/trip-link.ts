@@ -9,8 +9,18 @@ export const tripLinkCopy = {
     `Hola ${operatorName}, tienes un viaje asignado: ${route}. Ábrelo en la app: ${url}`,
   send: {
     title: 'Enviar viaje al operador',
+    /** Secondary option: collapsed toggle for trips without an assigned operator. */
+    alternativeToggle: '¿Tu operador no tiene cuenta o aún no lo asignas? Comparte un enlace',
+    /** Explains who the link is for. */
+    alternativeHelp:
+      'Usa el enlace solo si el operador aún no está asignado en la plataforma o no tiene cuenta en la app. Si ya asignaste un operador con cuenta, él ve el viaje directamente en su app.',
+    /** Short note shown when an operator is already assigned directly. */
+    assignedNote: 'El operador asignado ya ve este viaje en su app. No necesitas enviarle un enlace.',
     description: (operatorName: string) =>
       `Mándale a ${operatorName} un enlace que abre este viaje en su app. Solo funciona con su sesión y deja de servir si cambias de operador, al cerrar o cancelar el viaje, o a los 30 días.`,
+    /** Description when the trip has no operator assigned. */
+    descriptionNoOperator:
+      'Comparte este viaje con un operador que no tiene cuenta o que aún no está asignado. El enlace deja de servir al cerrar o cancelar el viaje, o a los 30 días.',
     /** App: opens the share sheet. */
     share: 'Enviar viaje al operador',
     preparing: 'Preparando enlace…',

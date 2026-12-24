@@ -100,7 +100,9 @@ export function TripAssignForm({
       }}
     >
       <div className="space-y-1">
-        <p className="text-subhead text-text-dim">{assigned ? app.reassignHelp : app.help}</p>
+        <p className={assigned ? 'text-subhead text-text-dim' : 'text-headline text-text'}>
+          {assigned ? app.reassignHelp : app.help}
+        </p>
         <p className="text-footnote text-text-dim">
           {isManager ? hints.managerHint : hints.coordinatorHint}
         </p>

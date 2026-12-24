@@ -15,7 +15,9 @@ import {
   loadedLegProgress,
   locationFreshness,
   mapPointUrl,
+  needsAssignment,
   operatorLicenseCurrent,
+  shouldOfferOperatorLink,
   projectToBox,
   tripDocumentFileIssue,
   tripDocumentStoragePath,
@@ -445,5 +447,74 @@ describe('carrierTripErrorText', () => {
   it('leaves unknown messages to the caller', () => {
     expect(carrierTripErrorText('')).toBeNull();
     expect(carrierTripErrorText('something else')).toBeNull();
+  });
+});
+
+describe('operator link and assignment prompt', () => {
+  const trip = (
+    over: Partial<{
+      status: (typeof TRIP_STATUSES)[number];
+      vehicleId: string | null;
+      operatorId: string | null;
+      operatorHasAccount: boolean;
+    }> = {},
+  ) => ({
+    status: 'pending_assignment' as (typeof TRIP_STATUSES)[number],
+    vehicleId: null as string | null,
+    operatorId: null as string | null,
+    operatorHasAccount: false,
+    ...over,
+  });
+
+  it('does not offer the link when an operator with an account was assigned directly', () => {
+    const assigned = trip({
+      status: 'assigned',
+      vehicleId: 'u1',
+      operatorId: 'o1',
+      operatorHasAccount: true,
+    });
+    expect(shouldOfferOperatorLink(assigned)).toBe(false);
+    expect(needsAssignment(assigned)).toBe(false);
+  });
+
+  it('offers the link and asks for an assignment when nothing is assigned', () => {
+    const empty = trip();
+    expect(shouldOfferOperatorLink(empty)).toBe(true);
+    expect(needsAssignment(empty)).toBe(true);
+  });
+
+  it('keeps asking for an assignment when only a truck is assigned', () => {
+    const onlyTruck = trip({ vehicleId: 'u1' });
+    expect(needsAssignment(onlyTruck)).toBe(true);
+    expect(shouldOfferOperatorLink(onlyTruck)).toBe(true);
+  });
+
+  it('offers the link when the assigned operator has no app account', () => {
+    const noAccount = trip({
+      status: 'assigned',
+      vehicleId: 'u1',
+      operatorId: 'o1',
+      operatorHasAccount: false,
+    });
+    expect(shouldOfferOperatorLink(noAccount)).toBe(true);
+    expect(needsAssignment(noAccount)).toBe(false);
+  });
+
+  it('treats the owner-operator (assigned, with account) like any assigned operator', () => {
+    const owner = trip({
+      status: 'assigned',
+      vehicleId: 'u1',
+      operatorId: 'owner-op',
+      operatorHasAccount: true,
+    });
+    expect(shouldOfferOperatorLink(owner)).toBe(false);
+    expect(needsAssignment(owner)).toBe(false);
+  });
+
+  it('offers neither the link nor the prompt once the trip is closed or cancelled', () => {
+    for (const status of ['closed', 'cancelled'] as const) {
+      expect(shouldOfferOperatorLink(trip({ status }))).toBe(false);
+      expect(needsAssignment(trip({ status }))).toBe(false);
+    }
   });
 });

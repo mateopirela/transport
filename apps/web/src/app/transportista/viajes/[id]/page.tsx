@@ -3,7 +3,6 @@ import {
   backhaulCopy,
   canAddTripDocuments,
   canCancelTrip,
-  canSendTripLink,
   cancelLeavesUnitPending,
   cancellationText,
   carrierTripsCopy,
@@ -19,10 +18,12 @@ import {
   incidentStatusLabels,
   isRouteAvailable,
   isTruckRoute,
+  needsAssignment,
   openRouteDeviation,
   roadsCopy,
   ROUTE_DEVIATIONS_SECTION_ID,
   routeDeviationCopy,
+  shouldOfferOperatorLink,
   tripChatTab,
   tripDocumentKindLabels,
   tripEventTypeLabels,
@@ -157,11 +158,16 @@ export default async function CarrierTripPage({
   const { trip, load, events, incidents, evidence, documents, locations } = data;
   const chatTab = data.internalConversationId ? requestedTab : 'shipper';
   const chatId = chatTab === 'internal' ? data.internalConversationId : data.conversationId;
-  // H2: "Enviar viaje al operador", while the operator has the trip in hand.
-  const sendsLink =
-    data.operatorName !== null &&
-    !data.soloOwnerOperator &&
-    canSendTripLink({ status: trip.status, operatorId: trip.operator_id });
+  const assignmentState = {
+    status: trip.status,
+    operatorId: trip.operator_id,
+    vehicleId: trip.vehicle_id,
+  };
+  // After acceptance the coordinator picks the truck and the operator first.
+  const asksAssignment = needsAssignment(assignmentState);
+  // H2: the trip link is a secondary option, for a driver without an assignment
+  // or without an account; it is not offered when an operator was assigned directly.
+  const sendsLink = !data.soloOwnerOperator && shouldOfferOperatorLink(assignmentState);
   const [chat, sharedDocuments, decision, endEstimate, tripLink, backhaul, deviations, questions] =
     await Promise.all([
       chatId ? getChat(supabase, chatId, companyId) : null,
@@ -227,9 +233,23 @@ export default async function CarrierTripPage({
     { id: SECTION.chat, label: c.detail.chat },
   ];
 
+  const assignForm =
+    trip.status !== 'cancelled' ? (
+      <TripAssignForm
+        tripId={trip.id}
+        status={trip.status}
+        loadUnitType={load.unit_type}
+        loadRequirements={load.special_requirements}
+        current={{ vehicleId: trip.vehicle_id, operatorId: trip.operator_id }}
+        options={data.assignment}
+        isManager={isManager}
+      />
+    ) : null;
+
   // The rail (§1.5): the state, the agreed price and the assignment, whose
   // button is the primary until the operator departs; then the trip link and
-  // the cancellation.
+  // the cancellation. While the trip still needs its assignment, the form is
+  // shown at the top of the page instead.
   const rail = (
     <div className="space-y-6">
       <DetailRail>
@@ -247,26 +267,16 @@ export default async function CarrierTripPage({
               {carrierTripsCopy.assign.current(data.unitName, data.operatorName)}
             </p>
           )}
-          {trip.status !== 'cancelled' && (
-            <TripAssignForm
-              tripId={trip.id}
-              status={trip.status}
-              loadUnitType={load.unit_type}
-              loadRequirements={load.special_requirements}
-              current={{ vehicleId: trip.vehicle_id, operatorId: trip.operator_id }}
-              options={data.assignment}
-              isManager={isManager}
-            />
-          )}
+          {!asksAssignment && assignForm}
         </RailSection>
       </DetailRail>
 
       <TripRatings tripId={trip.id} questions={questions} />
 
-      {sendsLink && data.operatorName && (
+      {sendsLink && (
         <TripLinkPanel
           tripId={trip.id}
-          operatorName={data.operatorName}
+          operatorName={data.operatorName ?? ''}
           operatorPhone={data.operatorPhone}
           route={loadRoute(load)}
           active={tripLink}
@@ -309,6 +319,11 @@ export default async function CarrierTripPage({
         <Notice tone="info" className="mb-8">
           {d.delivered}
         </Notice>
+      )}
+      {asksAssignment && assignForm && (
+        <div className="mb-8">
+          <PageSection title={c.detail.assignment}>{assignForm}</PageSection>
+        </div>
       )}
       {offRoute && <RouteDeviationNotice deviation={offRoute} className="mb-8" />}
       {/* Without a corridor its road is drawn before leaving or not at all (X8). */}

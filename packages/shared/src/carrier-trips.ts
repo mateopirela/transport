@@ -47,6 +47,38 @@ export function canCancelTrip(status: TripStatus): boolean {
   );
 }
 
+/** The part of a trip the carrier screens read to decide on assignment and the operator link. */
+export interface AssignmentStateTrip {
+  status: TripStatus;
+  vehicleId: string | null;
+  operatorId: string | null;
+  /**
+   * The operator assigned directly has an app account (accepted the invitation).
+   * Ignored when no operator is assigned; assumed true when omitted.
+   */
+  operatorHasAccount?: boolean;
+}
+
+/**
+ * The trip was accepted but still lacks a truck or an operator: the carrier's
+ * next step is to assign both (assign_trip).
+ */
+export function needsAssignment(trip: AssignmentStateTrip): boolean {
+  return trip.status === 'pending_assignment' && (!trip.vehicleId || !trip.operatorId);
+}
+
+/**
+ * Whether to offer the link to share the trip with a driver: only while the
+ * trip is open and no operator who can use the app was assigned directly. With
+ * a direct assignment the link is redundant.
+ */
+export function shouldOfferOperatorLink(trip: AssignmentStateTrip): boolean {
+  const open = canAssignTrip(trip.status) || isTripActive(trip.status);
+  if (!open) return false;
+  if (!trip.operatorId) return true;
+  return trip.operatorHasAccount === false;
+}
+
 export interface GroupableTrip {
   status: TripStatus;
   /** Start of the pickup window. */

@@ -3,8 +3,11 @@
 # takes him to his trip. A link that was replaced (revoked) only says it is no
 # longer available.
 # Before (scripts/e2e-mobile.mjs, step trip-links-for-pedro): Andrea issues
-# the link of Pedro's trip twice and passes TRIP_TOKEN (live) and
-# REVOKED_TOKEN (the first one). A development build only runs once its
+# the link of Pedro's trip twice through the link RPC (not through the carrier
+# UI, which only offers the link when no operator is assigned directly) and
+# passes TRIP_TOKEN (live) and REVOKED_TOKEN (the first one). This flow only
+# covers the operator side, so it does not depend on the carrier screen
+# showing the link. A development build only runs once its
 # bundle is loaded, so the app starts signed out on the sign-in screen and
 # then the link arrives, as a cold start of a release build would see it.
 appId: ${APP_ID}

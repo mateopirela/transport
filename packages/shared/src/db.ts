@@ -4465,6 +4465,86 @@ export interface Database {
         };
         Relationships: [];
       };
+      trip_expenses: {
+        Row: {
+          amount_cents: number;
+          carrier_company_id: string;
+          category: string;
+          created_at: string;
+          created_by: string | null;
+          id: string;
+          note: string | null;
+          trip_id: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          amount_cents: number;
+          carrier_company_id: string;
+          category: string;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          note?: string | null;
+          trip_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          amount_cents?: number;
+          carrier_company_id?: string;
+          category?: string;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          note?: string | null;
+          trip_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'trip_expenses_carrier_company_id_fkey';
+            columns: ['carrier_company_id'];
+            isOneToOne: false;
+            referencedRelation: 'companies';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'trip_expenses_carrier_company_id_fkey';
+            columns: ['carrier_company_id'];
+            isOneToOne: false;
+            referencedRelation: 'kpi_carrier_onboarding';
+            referencedColumns: ['company_id'];
+          },
+          {
+            foreignKeyName: 'trip_expenses_created_by_fkey';
+            columns: ['created_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'trip_expenses_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: false;
+            referencedRelation: 'kpi_trip_metrics';
+            referencedColumns: ['previous_trip_id'];
+          },
+          {
+            foreignKeyName: 'trip_expenses_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: false;
+            referencedRelation: 'kpi_trip_metrics';
+            referencedColumns: ['trip_id'];
+          },
+          {
+            foreignKeyName: 'trip_expenses_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: false;
+            referencedRelation: 'trips';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       trip_locations: {
         Row: {
           accuracy_m: number | null;
@@ -4876,6 +4956,130 @@ export interface Database {
           },
           {
             foreignKeyName: 'trip_routes_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: true;
+            referencedRelation: 'trips';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      trip_settlement_lines: {
+        Row: {
+          amount_cents: number;
+          created_at: string;
+          id: string;
+          kind: string;
+          label: string;
+          settlement_id: string;
+          sort_order: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          amount_cents: number;
+          created_at?: string;
+          id?: string;
+          kind: string;
+          label: string;
+          settlement_id: string;
+          sort_order?: number;
+        };
+        Update: {
+          amount_cents?: number;
+          created_at?: string;
+          id?: string;
+          kind?: string;
+          label?: string;
+          settlement_id?: string;
+          sort_order?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'trip_settlement_lines_settlement_id_fkey';
+            columns: ['settlement_id'];
+            isOneToOne: false;
+            referencedRelation: 'trip_settlements';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      trip_settlements: {
+        Row: {
+          carrier_company_id: string;
+          created_at: string;
+          expenses_cents: number;
+          id: string;
+          income_cents: number;
+          issued_at: string | null;
+          issued_by: string | null;
+          operator_pay_cents: number;
+          paid_at: string | null;
+          paid_by: string | null;
+          status: string;
+          trip_id: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          carrier_company_id: string;
+          created_at?: string;
+          expenses_cents?: number;
+          id?: string;
+          income_cents?: number;
+          issued_at?: string | null;
+          issued_by?: string | null;
+          operator_pay_cents?: number;
+          paid_at?: string | null;
+          paid_by?: string | null;
+          status?: string;
+          trip_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          carrier_company_id?: string;
+          created_at?: string;
+          expenses_cents?: number;
+          id?: string;
+          income_cents?: number;
+          issued_at?: string | null;
+          issued_by?: string | null;
+          operator_pay_cents?: number;
+          paid_at?: string | null;
+          paid_by?: string | null;
+          status?: string;
+          trip_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'trip_settlements_carrier_company_id_fkey';
+            columns: ['carrier_company_id'];
+            isOneToOne: false;
+            referencedRelation: 'companies';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'trip_settlements_carrier_company_id_fkey';
+            columns: ['carrier_company_id'];
+            isOneToOne: false;
+            referencedRelation: 'kpi_carrier_onboarding';
+            referencedColumns: ['company_id'];
+          },
+          {
+            foreignKeyName: 'trip_settlements_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: true;
+            referencedRelation: 'kpi_trip_metrics';
+            referencedColumns: ['previous_trip_id'];
+          },
+          {
+            foreignKeyName: 'trip_settlements_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: true;
+            referencedRelation: 'kpi_trip_metrics';
+            referencedColumns: ['trip_id'];
+          },
+          {
+            foreignKeyName: 'trip_settlements_trip_id_fkey';
             columns: ['trip_id'];
             isOneToOne: true;
             referencedRelation: 'trips';
@@ -6253,6 +6457,7 @@ export interface Database {
         };
         Returns: Json;
       };
+      carrier_company_rating_summary: { Args: Record<PropertyKey, never>; Returns: Json };
       carrier_freight_ledger: {
         Args: Record<PropertyKey, never>;
         Returns: {
@@ -6304,6 +6509,19 @@ export interface Database {
         }[];
       };
       carrier_receives_loads: { Args: { p_company_id: string }; Returns: boolean };
+      carrier_trip_profit_summary: {
+        Args: { p_from: string; p_to: string };
+        Returns: {
+          delivered_at: string;
+          destination_city: string;
+          expenses_cents: number;
+          income_cents: number;
+          origin_city: string;
+          profit_cents: number;
+          settlement_status: string;
+          trip_id: string;
+        }[];
+      };
       check_backhaul: { Args: { p_source: string; p_trip_id: string }; Returns: undefined };
       check_freight_invoice_service: {
         Args: {
@@ -6687,6 +6905,7 @@ export interface Database {
       deactivate_client_employee: { Args: { p_user_id: string }; Returns: undefined };
       deactivate_logistics_employee: { Args: { p_user_id: string }; Returns: undefined };
       delete_push_tokens: { Args: { p_tokens: string[] }; Returns: number };
+      delete_trip_expense: { Args: { p_id: string }; Returns: undefined };
       delete_web_push_subscriptions: { Args: { p_ids: string[] }; Returns: number };
       device_time_ahead: { Args: { p_at: string }; Returns: boolean };
       discard_orphan_operator_service: {
@@ -6907,6 +7126,7 @@ export interface Database {
         Args: { p_email: string; p_nonce: string };
         Returns: undefined;
       };
+      issue_trip_settlement: { Args: { p_trip_id: string }; Returns: undefined };
       keep_unchanged_load_values: {
         Args: {
           p_new: Omit<
@@ -7996,6 +8216,7 @@ export interface Database {
         Returns: undefined;
       };
       mark_notifications_read: { Args: { p_ids?: string[] }; Returns: number };
+      mark_trip_settlement_paid: { Args: { p_trip_id: string }; Returns: undefined };
       match_candidates: {
         Args: {
           p_availability_id?: string;
@@ -8168,6 +8389,16 @@ export interface Database {
           isOneToOne: false;
           isSetofReturn: true;
         };
+      };
+      operator_trip_settlement: {
+        Args: { p_trip_id: string };
+        Returns: {
+          issued_at: string;
+          lines: Json;
+          operator_pay_cents: number;
+          paid_at: string;
+          status: string;
+        }[];
       };
       owner_operator_id: { Args: { p_company_id: string }; Returns: string };
       owner_operator_ready: { Args: { p_company_id: string }; Returns: boolean };
@@ -8474,6 +8705,10 @@ export interface Database {
       save_load_private_details: {
         Args: { p_load_id: string; p_payload: Json; p_price_cents: number };
         Returns: undefined;
+      };
+      save_trip_settlement_draft: {
+        Args: { p_income_cents?: number; p_lines: Json; p_trip_id: string };
+        Returns: string;
       };
       send_message: {
         Args: {
@@ -8932,6 +9167,16 @@ export interface Database {
         Returns: undefined;
       };
       update_load: { Args: { p_load: Json; p_load_id: string }; Returns: undefined };
+      upsert_trip_expense: {
+        Args: {
+          p_amount_cents: number;
+          p_category: string;
+          p_id?: string;
+          p_note?: string;
+          p_trip_id: string;
+        };
+        Returns: string;
+      };
       vehicle_committed_elsewhere: {
         Args: { p_trip_id: string; p_vehicle_id: string };
         Returns: boolean;

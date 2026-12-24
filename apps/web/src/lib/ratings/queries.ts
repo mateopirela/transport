@@ -135,3 +135,81 @@ export async function listStaffRatings(supabase: Supabase): Promise<StaffRating[
         ],
   );
 }
+
+/** A comment a client left about the viewer's company. */
+export interface CompanyRatingComment {
+  id: string;
+  stars: number;
+  comment: string;
+  createdAt: string;
+}
+
+/** What clients think of the viewer's company (not the internal ratings). */
+export interface CompanyRatingSummary {
+  /** Null while no client has rated the company. */
+  summary: RatingSummary | null;
+  /** How many ratings each star count (1 to 5) has received. */
+  distribution: Record<1 | 2 | 3 | 4 | 5, number>;
+  /** The most recent comments, newest first. */
+  comments: CompanyRatingComment[];
+}
+
+const STAR_VALUES = [1, 2, 3, 4, 5] as const;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function toCount(value: unknown): number {
+  const n = typeof value === 'number' ? value : Number(value);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+
+function parseCompanyRatingSummary(data: unknown): CompanyRatingSummary {
+  const root = isRecord(data) ? data : {};
+  const ratings = toCount(root.ratings);
+  const average = typeof root.average === 'number' ? root.average : null;
+
+  const rawDistribution = isRecord(root.distribution) ? root.distribution : {};
+  const distribution = {
+    1: toCount(rawDistribution['1']),
+    2: toCount(rawDistribution['2']),
+    3: toCount(rawDistribution['3']),
+    4: toCount(rawDistribution['4']),
+    5: toCount(rawDistribution['5']),
+  } satisfies Record<(typeof STAR_VALUES)[number], number>;
+
+  const comments = (Array.isArray(root.recent) ? root.recent : []).flatMap(
+    (item: unknown): CompanyRatingComment[] => {
+      if (!isRecord(item)) return [];
+      const { id, stars, comment, created_at: createdAt } = item;
+      if (
+        typeof id !== 'string' ||
+        typeof stars !== 'number' ||
+        typeof comment !== 'string' ||
+        comment.trim() === '' ||
+        typeof createdAt !== 'string'
+      ) {
+        return [];
+      }
+      return [{ id, stars, comment, createdAt }];
+    },
+  );
+
+  return {
+    summary: ratings > 0 ? parseRatingSummary(average, ratings) : null,
+    distribution,
+    comments,
+  };
+}
+
+/**
+ * The ratings clients gave the viewer's company: average, count, distribution
+ * and recent comments (carrier_company_rating_summary). Apart from the internal
+ * evaluations of the staff; Postgres limits it to the company's manager.
+ */
+export async function getCompanyRatingSummary(supabase: Supabase): Promise<CompanyRatingSummary> {
+  const { data, error } = await supabase.rpc('carrier_company_rating_summary');
+  if (error) throw new Error(`carrier_company_rating_summary failed: ${error.message}`);
+  return parseCompanyRatingSummary(data);
+}

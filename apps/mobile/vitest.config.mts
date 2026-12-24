@@ -36,6 +36,7 @@ export default defineConfig({
             { find: /^@gorhom\/bottom-sheet$/, replacement: stub('bottom-sheet.tsx') },
             { find: /^react-native-maps$/, replacement: stub('maps.tsx') },
             { find: /^expo-constants$/, replacement: stub('constants.ts') },
+            { find: /^expo-audio$/, replacement: stub('audio.ts') },
             { find: /^@expo-google-fonts\/geist(?:-mono)?\/.*$/, replacement: stub('font.ts') },
           ],
         },

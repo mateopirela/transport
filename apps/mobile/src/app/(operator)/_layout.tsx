@@ -24,6 +24,8 @@ export default function OperatorTabs() {
         <Tabs.Screen name="documents" options={{ href: null }} />
         {/* "Mis evaluaciones" (N7): from the account. */}
         <Tabs.Screen name="my-ratings" options={{ href: null }} />
+        {/* Operator assistant (in-transit mode): opened from the in-transit bar on the trip; not a tab. */}
+        <Tabs.Screen name="assistant" options={{ href: null }} />
       </Tabs>
     </TabScreens>
   );

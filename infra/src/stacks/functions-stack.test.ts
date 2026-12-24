@@ -106,6 +106,7 @@ describe('FunctionsStack', () => {
     }
     expect(checked.sort()).toEqual([
       'issue-client-cfdi',
+      'operator-assistant',
       'shared-document-url',
       'trip-route-path',
       'validate-carrier-cfdi',
@@ -246,6 +247,59 @@ describe('FunctionsStack', () => {
       'issue-client-cfdi',
       'validate-carrier-cfdi',
     ]);
+  });
+
+  it('registers operator-assistant as a URL function that checks its caller, with no files or account access', () => {
+    for (const { template } of [staging, production]) {
+      const spec = EDGE_FUNCTIONS.find((candidate) => candidate.name === 'operator-assistant');
+      expect(spec).toBeDefined();
+      expect(spec?.kind).toBe('url');
+      expect(spec?.files).toBeUndefined();
+
+      const functions = template.findResources('AWS::Lambda::Function');
+      const entry = Object.entries(functions).find(([, fn]) =>
+        JSON.stringify(fn).includes('Edge Function operator-assistant on Lambda'),
+      );
+      expect(entry).toBeDefined();
+      const fn = entry?.[1] as Resource;
+      // URL functions carry no fixed name (only the cron ones do).
+      expect(fn.Properties.FunctionName).toBeUndefined();
+      expect(fn.Properties.Runtime).toBe('nodejs26.x');
+      expect(fn.Properties.Architectures).toEqual(['arm64']);
+      expect(fn.Properties.VpcConfig).toBeUndefined();
+
+      // Env vars: references only (secret ARNs, pool and client ids), never a provider key value.
+      const { Variables } = fn.Properties.Environment as { Variables: Record<string, unknown> };
+      expect(Variables.FILES_BUCKET).toBeUndefined();
+      expect(Variables.COGNITO_USER_POOL_ID).toBeDefined();
+      expect(Variables.COGNITO_CLIENT_IDS).toBeDefined();
+      expect(JSON.stringify(Variables.FUNCTION_SECRET_ARNS)).toContain('Ref');
+      for (const key of Object.keys(Variables)) {
+        expect(key).not.toMatch(/API_KEY|PROVIDER_KEY|SECRET_VALUE/u);
+      }
+      expect(Variables.DATA_URL_PARAMETER).toBe('/transport/api/url');
+
+      // Permissions: no S3 and no Cognito admin actions on its role.
+      const roleId = (fn.Properties.Role as { 'Fn::GetAtt': [string, string] })['Fn::GetAtt'][0];
+      const statements = resources(template, 'AWS::IAM::Policy')
+        .filter((policy) => JSON.stringify(policy.Properties.Roles).includes(`"${roleId}"`))
+        .flatMap(
+          (policy) => (policy.Properties.PolicyDocument as { Statement: Statement[] }).Statement,
+        );
+      expect(statements.length).toBeGreaterThan(0);
+      for (const statement of statements) {
+        for (const action of actionsOf(statement)) {
+          expect(action.startsWith('s3:')).toBe(false);
+          expect(action.startsWith('cognito-idp:')).toBe(false);
+        }
+        expect(statement.Resource).not.toBe('*');
+      }
+
+      // Its URL is published like the other browser-facing functions.
+      const names = resources(template, 'AWS::SSM::Parameter').map((p) => p.Properties.Name);
+      expect(names).toContain('/transport/functions/operator-assistant/url');
+      expect(Object.keys(staging.stack.urls)).toContain('operator-assistant');
+    }
   });
 
   it('signs service tokens with the signing key only, RS256 only, from tagged roles (AWS13)', () => {

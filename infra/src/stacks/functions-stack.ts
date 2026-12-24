@@ -127,6 +127,12 @@ export interface FunctionsStackProps extends StackProps {
  *   them with empty placeholders; until Mateo fills them in, every function
  *   answers `not_configured` (infra/functions/edge/README.md).
  *
+ * - operator-assistant (voice/text assistant for operators in transit) needs
+ *   no special wiring: it is a catalog entry like the others. Its provider
+ *   key is a secret name in the catalog (never a value), stored in its own
+ *   secret, so the phone never sees it. While that secret is empty the
+ *   function answers 503 with a degradation code.
+ *
  * Production users stay on the Supabase Edge Functions until the cutover
  * (D60): nothing calls these URLs, and Aurora has no data yet.
  */

@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { Bell, Building2, LayoutDashboard, Package, Truck, Users, Wallet } from 'lucide-react';
 
 import { AppShell, type ShellNavGroup } from '@/components/app-shell';
+import { AssistantPanel } from '@/components/logistics/assistant-panel';
 import { NotificationBadge } from '@/components/notifications/notification-badge';
 import { Empty } from '@/components/ui/empty';
 import { getLogisticsAccess } from '@/lib/logistics/access';
@@ -65,7 +66,10 @@ export default async function LogisticsLayout({ children }: { children: React.Re
           description={access.active ? copy.description : copy.inactiveDescription}
         />
       ) : (
-        children
+        <>
+          {children}
+          <AssistantPanel />
+        </>
       )}
     </AppShell>
   );

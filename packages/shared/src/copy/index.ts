@@ -41,6 +41,7 @@ export * from './load-corrections';
 export * from './load-unit';
 export * from './loads';
 export * from './logistics';
+export * from './logistics-assistant';
 export * from './logistics-finance';
 export * from './logistics-home';
 export * from './logistics-loads';

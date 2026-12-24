@@ -68,6 +68,8 @@ export const carrierTripsCopy = {
     status: 'Estado',
     route: 'Ruta',
     agreedPrice: 'Precio acordado',
+    /** Helper text beside the agreed price: how tolls relate to it. */
+    agreedPriceTollsNote: 'El precio acordado ya incluye las casetas del trayecto.',
     pickupWindow: 'Ventana de recolección',
     deliveryWindow: 'Ventana de entrega',
     window: (from: string, to: string) => `${from} – ${to}`,

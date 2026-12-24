@@ -42,6 +42,8 @@ export function TripLinkPanel({
 }) {
   const [state, action, pending] = useActionState(createTripOperatorLink, {});
   const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
+  // Secondary alternative: collapsed unless a live link already exists.
+  const [expanded, setExpanded] = useState(active !== null);
   // The URL of the link this panel created, only while it is still the live
   // one: replaced (here, in the app or by another coordinator) or revoked, it
   // is never offered again.
@@ -58,6 +60,20 @@ export function TripLinkPanel({
       // Clipboard refused (insecure context): the link stays selectable below.
       setCopiedUrl(null);
     }
+  }
+
+  if (!expanded && !url) {
+    return (
+      <Button
+        type="button"
+        variant="secondary"
+        size="sm"
+        aria-expanded={false}
+        onClick={() => setExpanded(true)}
+      >
+        {c.alternative}
+      </Button>
+    );
   }
 
   return (

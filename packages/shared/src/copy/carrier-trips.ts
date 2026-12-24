@@ -86,6 +86,13 @@ export const carrierTripsCopy = {
     chatUnavailable: 'El chat de este viaje no está disponible.',
   },
   assign: {
+    /** Prompt shown right after the trip is accepted, while nothing is assigned yet. */
+    prompt: {
+      title: 'Asigna unidad y operador',
+      body: 'El viaje ya fue aceptado. El siguiente paso es elegir la unidad y el operador que lo harán.',
+      action: 'Asignar unidad y operador',
+      badge: 'Falta asignar',
+    },
     title: 'Asignación',
     help: 'Elige la unidad y el operador. El operador recibe una notificación al asignar.',
     reassignHelp: 'Puedes cambiar la unidad o el operador hasta que el operador salga.',

@@ -194,7 +194,7 @@ export function useTripAssignment({
       label: assigned ? copy.resubmit : copy.submit,
       onPress: confirm,
       loading: saving,
-      disabled: blockers.length > 0 || unchanged,
+      disabled: !unit || !operator || blockers.length > 0 || unchanged,
     },
   };
 }

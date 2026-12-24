@@ -1,4 +1,4 @@
-import { tripLinkCopy, tripLinkMessage } from '@transport/shared';
+import { shouldOfferOperatorLink, tripLinkCopy, tripLinkMessage } from '@transport/shared';
 import { useState } from 'react';
 import { Share } from 'react-native';
 
@@ -14,15 +14,21 @@ const copy = tripLinkCopy.send;
  * operator, so it goes by WhatsApp, SMS or whatever they use. The link only
  * opens with the operator's session, and stops working when the operator
  * changes, the trip ends or after 30 days.
+ *
+ * It is a secondary option: it only renders when `shouldOfferOperatorLink`
+ * says so (no operator assigned directly, or one without an app account, and
+ * the trip is still open).
  */
 export function TripLinkSection({
   client,
   tripId,
+  trip,
   operatorName,
   route,
 }: {
   client: Supabase;
   tripId: string;
+  trip: Parameters<typeof shouldOfferOperatorLink>[0];
   operatorName: string;
   route: string;
 }) {
@@ -42,6 +48,8 @@ export function TripLinkSection({
       setSending(false);
     }
   }
+
+  if (!shouldOfferOperatorLink(trip)) return null;
 
   return (
     <>

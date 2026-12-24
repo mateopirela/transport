@@ -29,6 +29,7 @@ export function CompanyAddressForm({
         pending={c.saving}
         submitVariant="secondary"
       >
+        {/* Example placeholders for the address text inputs are set in CompanyAddressField. */}
         {(state) => <CompanyAddressField state={state} fiscal={fiscal} />}
       </ActionForm>
     </div>

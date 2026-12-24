@@ -355,3 +355,29 @@ describe('the transfer of the administration of a client (N9)', () => {
     expect(notificationHref('client_admin_transferred', null)).toBeNull();
   });
 });
+
+describe('the carrier selection and the urgent quote', () => {
+  it('sends the carrier staff to the load that Logística offered them', () => {
+    expect(notificationHref('load_offered', { loadId: LOAD }, 'transportista')).toBe(
+      `/transportista/cargas/${LOAD}`,
+    );
+    expect(notificationHref('load_offered', { loadId: '../admin' }, 'transportista')).toBeNull();
+    expect(notificationHref('load_offered', {}, 'transportista')).toBeNull();
+    expect(notificationHref('load_offered', null, 'transportista')).toBeNull();
+    // Not a screen of the client.
+    expect(notificationHref('load_offered', { loadId: LOAD })).toBeNull();
+  });
+
+  it('sends Logística to the load with the urgent quote request', () => {
+    expect(notificationHref('urgent_quote_requested', { loadId: LOAD }, 'logistica')).toBe(
+      `/logistica/cargas/${LOAD}`,
+    );
+    expect(notificationHref('urgent_quote_requested', { loadId: 'x' }, 'logistica')).toBeNull();
+    expect(notificationHref('urgent_quote_requested', null, 'logistica')).toBeNull();
+    // Not a screen of the client or of the carrier.
+    expect(notificationHref('urgent_quote_requested', { loadId: LOAD })).toBeNull();
+    expect(
+      notificationHref('urgent_quote_requested', { loadId: LOAD }, 'transportista'),
+    ).toBeNull();
+  });
+});

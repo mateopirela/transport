@@ -533,5 +533,19 @@ export function notificationContent(type: NotificationType, data: unknown): Noti
         body: `No hemos recibido la ubicación del viaje${route(data)} ${since}. Abre la app para reanudar el seguimiento.`,
       };
     }
+    // Logística offered a load directly to the carrier: it can accept it or
+    // negotiate the price with Logística.
+    case 'load_offered':
+      return {
+        title: 'Te ofrecieron una carga',
+        body: `Logística te ofreció la carga${route(data)}. Ábrela para aceptarla o negociar el precio.`,
+      };
+    // A client asked for an urgent quote (Logística, priority). It never
+    // carries what the client wrote.
+    case 'urgent_quote_requested':
+      return {
+        title: 'Cotización urgente',
+        body: `Un cliente pidió cotización urgente de la carga${route(data)}. Atiéndela primero.`,
+      };
   }
 }

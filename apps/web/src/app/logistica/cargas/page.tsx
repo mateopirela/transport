@@ -37,6 +37,26 @@ const c = logisticsLoadsCopy;
 export const metadata: Metadata = { title: c.title };
 
 /**
+ * Urgent-quote requests go first, oldest request first (the client waiting the
+ * longest). The rest keeps the order the RPC gave, so the 48h filter and the
+ * stage filters are unaffected. `Array.prototype.sort` is stable.
+ */
+function urgentFirst<T extends { urgentQuoteRequestedAt?: string | null }>(rows: T[]): T[] {
+  const time = (row: T) =>
+    row.urgentQuoteRequestedAt ? Date.parse(row.urgentQuoteRequestedAt) : Number.NaN;
+  return [...rows].sort((a, b) => {
+    const ta = time(a);
+    const tb = time(b);
+    const ua = !Number.isNaN(ta);
+    const ub = !Number.isNaN(tb);
+    if (ua && ub) return ta - tb;
+    if (ua) return -1;
+    if (ub) return 1;
+    return 0;
+  });
+}
+
+/**
  * Cargas (L4): the loads the clients sent, with their filters (stage, client,
  * person in charge, origin, destination and pickup date). The principal and an
  * employee with `loads.view` read them through the RPC of Logística; each load
@@ -92,12 +112,13 @@ export default async function LogisticsLoadsPage({ searchParams }: PageProps<'/l
   }
   const filters = parseLogisticsLoadFilters(params);
   const page = parsePage(params.p);
-  const [{ rows, total }, assignees, approvals] = await Promise.all([
+  const [{ rows: listed, total }, assignees, approvals] = await Promise.all([
     listLogisticsLoads(supabase, filters, page),
     listAssignees(supabase),
     // The requests of margin are the principal's (L5): the RPC refuses anyone else.
     access.principal ? listMarginApprovals(supabase) : Promise.resolve([]),
   ]);
+  const rows = urgentFirst(listed);
   const current = logisticsLoadFilterParams(filters);
   const people = (assignees ?? []).map((a) => ({
     userId: a.userId,

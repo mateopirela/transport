@@ -9,6 +9,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
 import { BrokeredLoadDetail } from '@/components/brokered/brokered-load-detail';
+import { CarrierSelection } from '@/components/logistics/carrier-selection';
 import { LogisticsCancelLoadForm } from '@/components/logistics/cancel-load-form';
 import { ResponsibleControl } from '@/components/logistics/responsible-control';
 import { RatingBadge } from '@/components/ratings/stars';
@@ -18,6 +19,7 @@ import { PageSection } from '@/components/page-section';
 import { canReadLoads } from '@/lib/logistics/access';
 import { logisticsContext } from '@/lib/logistics/context';
 import { getLoadCorrections, getLoadReach } from '@/lib/brokered/queries';
+import { getCarrierSelection } from '@/lib/logistics/carrier-selection';
 import { getLoadMarginApprovals } from '@/lib/logistics/margin';
 import {
   getLogisticsLoad,
@@ -52,7 +54,7 @@ export default async function LogisticsLoadPage({ params }: PageProps<'/logistic
   if (!canReadLoads(access)) notFound();
   const row = await getLogisticsLoad(supabase, id);
   if (!row) notFound();
-  const [details, assignees, assigned, canAssign, approvals, reach, corrections] =
+  const [details, assignees, assigned, canAssign, approvals, reach, corrections, selection] =
     await Promise.all([
       getLogisticsLoadDetails(supabase, id),
       listAssignees(supabase),
@@ -61,6 +63,7 @@ export default async function LogisticsLoadPage({ params }: PageProps<'/logistic
       getLoadMarginApprovals(supabase, id),
       getLoadReach(supabase, id),
       getLoadCorrections(supabase, id),
+      getCarrierSelection(supabase, id),
     ]);
   if (!details) notFound();
   // N7: the stars of the carriers that made an offer, and which of them get no new loads.
@@ -103,6 +106,13 @@ export default async function LogisticsLoadPage({ params }: PageProps<'/logistic
         showMargin={access.principal || access.permissions.includes('margin.view')}
         notice={
           <>
+            {selection.urgentQuoteRequestedAt && (
+              <div data-testid="urgent-quote-badge">
+                <Notice tone="attention">
+                  <strong className="block font-semibold">{l.urgentQuote.badge}</strong>
+                </Notice>
+              </div>
+            )}
             {rejected && (
               <div data-testid="quote-rejected">
                 <Notice tone="attention">
@@ -130,6 +140,19 @@ export default async function LogisticsLoadPage({ params }: PageProps<'/logistic
         }
         railActions={canCancel ? <LogisticsCancelLoadForm loadId={id} /> : undefined}
       />
+      <PageSection
+        title={l.carriers.title}
+        description={l.carriers.description}
+        className="mt-8"
+      >
+        <CarrierSelection
+          loadId={id}
+          recommended={selection.recommended}
+          registered={selection.registered}
+          offers={selection.offers}
+          canOffer={access.principal && isCancellableLoad(row.load_status)}
+        />
+      </PageSection>
       {assignees && (canAssign || currentOption) && (
         <PageSection title={owner.title} description={owner.description} className="mt-8">
           {canAssign ? (

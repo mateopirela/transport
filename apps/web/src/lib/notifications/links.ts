@@ -86,6 +86,8 @@ export function notificationHref(
     if (type === 'freight_overdue') return paths.logisticsFinance;
     // M1: a quick pay request opens "Pagos por autorizar", where the principal decides it.
     if (type === 'quick_pay_requested') return financeHref({ view: 'payments' });
+    // Item 7: an urgent quote request opens the load, like any other load
+    // notification of Logística.
     return loadId && logisticsLoadPath(loadId);
   }
   if (area === 'transportista') {
@@ -97,7 +99,10 @@ export function notificationHref(
       case 'load_changed':
         if (negotiationId) return carrierNegotiationPath(negotiationId);
         return loadId && carrierLoadPath(loadId);
+      // Item 6: a load offered directly by Logística opens the load, where the
+      // carrier accepts or negotiates.
       case 'load_match':
+      case 'load_offered':
         return loadId && carrierLoadPath(loadId);
       // Trips of the carrier web (G10b); older notifications without a trip
       // id, to the load, which links to its trip.
@@ -194,6 +199,7 @@ export function notificationHref(
       case 'brokered_load_quoted':
       case 'brokered_load_contracted':
       case 'quick_pay_requested':
+      case 'urgent_quote_requested': // Logística's only.
         return null;
     }
   }
@@ -277,6 +283,8 @@ export function notificationHref(
     // I4: the quick pay is between the carrier and Fulmis (I.0.3).
     case 'internal_message':
     case 'backhaul_suggestions':
+    case 'load_offered': // The carrier's (item 6).
+    case 'urgent_quote_requested': // Logística's (item 7).
     case 'load_match':
     case 'provider_status_changed':
     case 'trip_location_stale':

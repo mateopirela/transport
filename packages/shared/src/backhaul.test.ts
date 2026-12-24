@@ -123,6 +123,45 @@ describe('backhaulSuggestions', () => {
   });
 });
 
+describe('backhaulSuggestions: where the truck will be empty', () => {
+  async function suggestionsFor(candidates: MatchCandidate[]) {
+    const scored = await recommend(candidates, { now: NOW });
+    const recommendations = scored.map((m) => toRecommendation(m, matchExplanation(m.breakdown)));
+    return backhaulSuggestions('cs53-01', recommendations);
+  }
+
+  it('suggests compatible loads next to a truck that is already empty', async () => {
+    const suggestions = await suggestionsFor([
+      candidate({ loadId: 'far', availableFrom: at(0), origin: { ...GDL, lat: 21.2, lng: -103.9 } }),
+      candidate({ loadId: 'near', availableFrom: at(0) }),
+    ]);
+    expect(suggestions.length).toBeGreaterThan(0);
+    expect(suggestions[0]?.loadId).toBe('near');
+    expect(suggestions.every((r) => r.breakdown.isReturnTrip)).toBe(true);
+  });
+
+  it('suggests loads near the destination of a trip that is about to finish', async () => {
+    const suggestions = await suggestionsFor([
+      candidate({ loadId: 'mid', availableFrom: at(1), origin: { ...GDL, lat: 20.9, lng: -103.5 } }),
+      candidate({ loadId: 'near', availableFrom: at(1) }),
+    ]);
+    expect(suggestions.map((r) => r.loadId)).toEqual(['near', 'mid']);
+  });
+
+  it('never suggests loads that start from somewhere else than the return', async () => {
+    const suggestions = await suggestionsFor([
+      candidate({
+        loadId: 'local',
+        isReturnTrip: false,
+        start: MTY,
+        origin: MTY,
+        destination: GDL,
+      }),
+    ]);
+    expect(suggestions).toEqual([]);
+  });
+});
+
 describe('backhaul_suggestions notification', () => {
   it('says how many loads, where and for which unit', () => {
     const data = { tripId: 't', vehicleLabel: 'CS53-01', city: 'Guadalajara', loadCount: 3 };

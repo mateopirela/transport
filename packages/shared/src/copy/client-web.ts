@@ -132,3 +132,20 @@ export const clientListsCopy = {
     steps: 'Pasos',
   },
 } as const;
+
+/** The client's "Cotización urgente" button on a load's detail page. */
+export const clientUrgentQuoteCopy = {
+  title: 'Cotización urgente',
+  help: 'Si necesitas el precio cuanto antes, avisa a Logística. Tu carga pasa al frente de su cola de pendientes.',
+  action: 'Pedir cotización urgente',
+  pending: 'Pidiendo…',
+  confirmTitle: '¿Pedir cotización urgente?',
+  confirmHelp: 'Avisaremos a Logística ahora mismo para que prepare tu precio primero.',
+  confirm: 'Sí, es urgente',
+  cancel: 'Cancelar',
+  success: 'Listo, avisamos a Logística. Te responderán lo antes posible.',
+  error: 'No pudimos enviar tu solicitud. Intenta de nuevo.',
+  notAllowed: 'Esta carga ya no admite una cotización urgente.',
+  requested: 'Cotización urgente solicitada',
+  requestedAt: (date: string) => `Solicitada el ${date}. Logística ya la tiene en prioridad.`,
+} as const;

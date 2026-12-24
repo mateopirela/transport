@@ -25,6 +25,9 @@ import { Cell, Money, Pill, type PillTone } from './ui';
 
 const copy = carrierLoadsCopy.card;
 
+/** Badge for loads that logistics offered directly to this carrier. */
+const OFFERED_BY_LOGISTICS_LABEL = 'Te la ofrecieron';
+
 /** Route, to open the load detail (with the unit it was recommended for). */
 function useOpenLoad() {
   const router = useRouter();
@@ -158,6 +161,9 @@ export function LoadCell({
 }) {
   const open = useOpenLoad();
   const pills: { label: string; tone: PillTone }[] = [
+    ...(load.offered_by_logistics
+      ? [{ label: OFFERED_BY_LOGISTICS_LABEL, tone: 'pending' as const }]
+      : []),
     ...(state
       ? [
           {

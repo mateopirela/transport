@@ -9,6 +9,7 @@ import {
   firstOf,
   formatDate,
   formatMoney,
+  settlementsCopy,
   toMexicoCityDate,
   unitLabel,
   vehicleReleaseCopy,
@@ -37,6 +38,7 @@ import { TRIP_FILTER_PARAMS, TRIP_VIEW_PARAMS } from '@/lib/carrier/trip-filters
 import { listCarrierTrips, type CarrierTripRow } from '@/lib/carrier/trips';
 import { loadCarrierFreight } from '@/lib/freight/queries';
 import { withParams } from '@/lib/pagination';
+import { getCompanyRatingSummary } from '@/lib/ratings/queries';
 import {
   carrierNegotiationPath,
   carrierOperatorPath,
@@ -51,6 +53,9 @@ const feedCopy = carrierLoadsCopy.home;
 
 /** Rows of each kind the attention list shows before linking to the rest. */
 const ATTENTION_PER_KIND = 4;
+
+/** Where the company rating tile leads: the ratings received and the internal evaluations. */
+const COMPANY_RATING_PATH = '/transportista/evaluaciones';
 
 /** The anchor of the expiring documents, where the indicator and its row lead. */
 const EXPIRING_SECTION_ID = 'por-vencer';
@@ -183,7 +188,16 @@ export default async function CarrierHomePage() {
   const { supabase, viewer, companyId, units } = await carrierContext(paths.carrier);
   const collections = canSeeCollections(viewer.role);
   const page = { businessUnitIds: units.ids, page: 1 };
-  const [carrierUnits, pendingReleases, toAnswer, activeTrips, toAssign, freight, expiring] =
+  const [
+    carrierUnits,
+    pendingReleases,
+    toAnswer,
+    activeTrips,
+    toAssign,
+    freight,
+    expiring,
+    companyRating,
+  ] =
     await Promise.all([
       listCarrierUnits(supabase, companyId, units.ids),
       listPendingReleases(supabase, companyId, units.ids),
@@ -193,6 +207,8 @@ export default async function CarrierHomePage() {
       // The indicator never takes the home down. Only the Gerente's (D53).
       collections ? loadCarrierFreight(supabase).catch(() => null) : Promise.resolve(null),
       fleetExpiringDocuments(supabase, companyId, units.ids),
+      // Like the receivable indicator, the rating never takes the home down. Only the Gerente's.
+      collections ? getCompanyRatingSummary().catch(() => null) : Promise.resolve(null),
     ]);
   const feed = carrierUnits.length > 0 ? await carrierFeed(supabase, carrierUnits) : null;
   const labels = new Map(carrierUnits.map((u) => [u.id, unitLabel(u)]));
@@ -315,6 +331,18 @@ export default async function CarrierHomePage() {
             href={expiring.length > 0 ? `#${EXPIRING_SECTION_ID}` : paths.carrierUnits}
             attention={expiring.length > 0}
           />
+          {collections && companyRating && (
+            <KpiTile
+              label={settlementsCopy.companyRating.title}
+              value={
+                companyRating.count > 0 && companyRating.average != null
+                  ? companyRating.average.toFixed(1)
+                  : '—'
+              }
+              hint={settlementsCopy.companyRating.tileHint(companyRating.count)}
+              href={COMPANY_RATING_PATH}
+            />
+          )}
         </KpiGrid>
 
         <DashboardSection

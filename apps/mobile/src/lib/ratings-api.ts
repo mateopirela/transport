@@ -109,6 +109,90 @@ export async function loadStaffRatings(client: Supabase, pages = 1): Promise<Sta
   };
 }
 
+/** A rating the company received from a client, with its comment. */
+export interface CompanyRatingComment {
+  id: string;
+  tripId: string;
+  stars: number;
+  comment: string | null;
+  createdAt: string;
+}
+
+/** What clients think of the company (internal ratings are not included). */
+export interface CompanyRatingSummary {
+  /** null when no client has rated the company yet. */
+  average: number | null;
+  count: number;
+  /** Ratings per star count: index 0 is 1 star, index 4 is 5 stars. */
+  distribution: number[];
+  /** The most recent ratings with their comments, newest first. */
+  comments: CompanyRatingComment[];
+}
+
+const EMPTY_COMPANY_RATING: CompanyRatingSummary = {
+  average: null,
+  count: 0,
+  distribution: [0, 0, 0, 0, 0],
+  comments: [],
+};
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function asCount(value: unknown): number {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+
+function parseCompanyRatingSummary(data: unknown): CompanyRatingSummary {
+  const row = asRecord(Array.isArray(data) ? data[0] : data);
+  if (!row) return EMPTY_COMPANY_RATING;
+  const count = asCount(row.count);
+  if (count === 0) return EMPTY_COMPANY_RATING;
+
+  const average = Number(row.average);
+  const rawDistribution = asRecord(row.distribution);
+  const distribution = [1, 2, 3, 4, 5].map((stars) => asCount(rawDistribution?.[String(stars)]));
+  const comments = (Array.isArray(row.recent) ? row.recent : []).flatMap(
+    (item: unknown, index: number): CompanyRatingComment[] => {
+      const entry = asRecord(item);
+      if (!entry) return [];
+      const stars = Number(entry.stars);
+      if (!Number.isInteger(stars) || stars < 1 || stars > 5) return [];
+      return [
+        {
+          id: typeof entry.id === 'string' ? entry.id : String(index),
+          tripId: typeof entry.trip_id === 'string' ? entry.trip_id : '',
+          stars,
+          comment: typeof entry.comment === 'string' && entry.comment !== '' ? entry.comment : null,
+          createdAt: typeof entry.created_at === 'string' ? entry.created_at : '',
+        },
+      ];
+    },
+  );
+
+  return {
+    average: Number.isFinite(average) ? average : null,
+    count,
+    distribution,
+    comments,
+  };
+}
+
+/**
+ * The ratings the viewer's company received from clients: average, count,
+ * distribution and the latest comments. Postgres only answers the Gerente of
+ * the company (carrier_company_rating_summary).
+ */
+export async function loadCompanyRatingSummary(client: Supabase): Promise<CompanyRatingSummary> {
+  const { data, error } = await client.rpc('carrier_company_rating_summary');
+  if (error) throw error;
+  return parseCompanyRatingSummary(data);
+}
+
 /** Spanish message for an error of rate_trip, never the server's text. */
 export function ratingErrorMessage(error: unknown): string {
   const known = ratingErrorText(

@@ -65,6 +65,7 @@ export * from './pipeline';
 export * from './ratings';
 export * from './roads';
 export * from './route-deviation';
+export * from './settlements';
 export * from './share-links';
 export * from './trip-link';
 export * from './shared-documents';

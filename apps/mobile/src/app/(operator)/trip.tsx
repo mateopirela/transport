@@ -66,6 +66,7 @@ import {
 } from '../../components/route-deviation';
 import { OperatorDocumentsNotice } from '../../components/operator-documents-notice';
 import { OperatorDocumentsSection } from '../../components/operator-documents-section';
+import { OperatorSettlement } from '../../components/operator-settlement';
 import {
   IncidentSheet,
   LoadSection,
@@ -119,6 +120,7 @@ import {
 import { internalUnread, UNREAD_REFRESH_MS } from '../../lib/internal-chat-api';
 import { currentPosition } from '../../lib/location';
 import { locallyConfirmedAt } from '../../lib/route-ack';
+import { fetchOperatorSettlement } from '../../lib/settlement-api';
 import { supabase } from '../../lib/supabase';
 import { acknowledgeTripRoute, loadOperatorTrip, type OperatorTrip } from '../../lib/trip-api';
 import { loadLinkedTrip } from '../../lib/trip-link-api';
@@ -224,6 +226,25 @@ function ReportToCoordinator({ tripId }: { tripId: string }) {
         onPress={() => router.push({ pathname: '/chat/[tripId]', params: { tripId } })}
       />
     </Group>
+  );
+}
+
+/**
+ * "Lo que recibirás": reads the operator's own payout of the trip (only once
+ * the company issued it) and shows the card. A failed read leaves it out.
+ */
+function OperatorSettlementLoader({ tripId }: { tripId: string }) {
+  const load = useCallback(() => fetchOperatorSettlement(tripId), [tripId]);
+  const { state } = useLoader(load);
+  if (state.status !== 'ready' || !state.data) return null;
+  return (
+    <OperatorSettlement
+      settlement={{
+        status: state.data.status,
+        operatorPayCents: state.data.payoutCents,
+        lines: state.data.lines,
+      }}
+    />
   );
 }
 
@@ -911,6 +932,12 @@ function TripView({
         {operatorArea ? <ReportToCoordinator tripId={trip.id} /> : null}
 
         <TripSteps progress={step.progress} details={stepDetails(step.progress, timeline)} />
+
+        {/* "Lo que recibirás": only the operator's own payout, once the trip is delivered. The
+            hombre-camión ("Mi viaje") has no operator payout. */}
+        {operatorArea && (status === 'delivered' || status === 'closed') ? (
+          <OperatorSettlementLoader tripId={trip.id} />
+        ) : null}
 
         {/* Before leaving, the route is what the operator reads first; later it waits by the load. */}
         {route && status === 'assigned' ? routeSection(route) : null}

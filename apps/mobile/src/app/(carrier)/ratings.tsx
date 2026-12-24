@@ -1,4 +1,4 @@
-import { ratingsCopy } from '@transport/shared';
+import { ratingsCopy, settlements } from '@transport/shared';
 import { Stack } from 'expo-router';
 import { useCallback, useState } from 'react';
 
@@ -12,10 +12,44 @@ import {
   SectionHeader,
   Skeleton,
 } from '../../components/ui';
-import { loadStaffRatings } from '../../lib/ratings-api';
+import { loadCompanyRatingSummary, loadStaffRatings } from '../../lib/ratings-api';
 import { useCarrierData, type CarrierContext } from '../../lib/use-carrier';
 
 const c = ratingsCopy.staff;
+const company = settlements.rating;
+
+type CompanySummary = NonNullable<Awaited<ReturnType<typeof loadCompanyRatingSummary>>>;
+
+function starsText(value: number): string {
+  const full = Math.max(0, Math.min(5, Math.round(value)));
+  return '★'.repeat(full) + '☆'.repeat(5 - full);
+}
+
+/** Ratings the company received from clients (separate from internal evaluations). */
+function CompanyRatingBlock({ summary }: { summary: CompanySummary }) {
+  return (
+    <>
+      <SectionHeader title={company.title} />
+      {summary.count === 0 || summary.average === null ? (
+        <Empty title={company.empty} body={company.emptyComments} />
+      ) : (
+        <>
+          <Footnote>
+            {`${starsText(summary.average)} ${summary.average.toFixed(1)} · ${summary.count} ${
+              summary.count === 1 ? company.countOne : company.count
+            }`}
+          </Footnote>
+          <SectionHeader title={company.comments} />
+          {summary.comments.map((item) => (
+            <Footnote key={item.id}>
+              {`${starsText(item.stars)}${item.comment ? ` — ${item.comment}` : ''}`}
+            </Footnote>
+          ))}
+        </>
+      )}
+    </>
+  );
+}
 
 /**
  * "Evaluaciones" (N7): for the Gerente, the stars of every coordinator and
@@ -30,6 +64,12 @@ export default function RatingsScreen() {
     [pages],
   );
   const { carrier, state, reload } = useCarrierData(load);
+  const loadCompany = useCallback(
+    (context: CarrierContext) =>
+      context.isManager ? loadCompanyRatingSummary(context.client) : Promise.resolve(null),
+    [],
+  );
+  const { state: companyState } = useCarrierData(loadCompany);
   const manager = carrier?.isManager === true;
   const people = state.status === 'ready' ? state.data.people : [];
   const names = new Map(people.map((person) => [person.id, person.name]));
@@ -42,6 +82,9 @@ export default function RatingsScreen() {
         <LoadError onRetry={() => void reload()} />
       ) : (
         <>
+          {manager && companyState.status === 'ready' && companyState.data ? (
+            <CompanyRatingBlock summary={companyState.data} />
+          ) : null}
           <Footnote>{manager ? c.managerDescription : c.coordinatorDescription}</Footnote>
           <PeopleRatings
             title={manager ? c.coordinators : c.own}

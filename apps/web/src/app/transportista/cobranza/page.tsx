@@ -9,6 +9,7 @@ import {
   quickPayBlockerLabels,
   quickPayCopy,
   quickPayState,
+  settlementsCopy,
   toMexicoCityDate,
   type FulmisFiscalData,
 } from '@transport/shared';
@@ -19,6 +20,7 @@ import { redirect } from 'next/navigation';
 
 import { DashboardSection } from '@/components/carrier/dashboard';
 import { CarrierStatusPill, dueLabel, InvoiceSummary } from '@/components/freight/freight-ui';
+import { TripProfitTable } from '@/components/carrier/trip-profit-table';
 import { InvoiceUpload } from '@/components/freight/invoice-upload';
 import { QuickPayRequest } from '@/components/freight/quick-pay';
 import { textLink } from '@/components/page-section';
@@ -29,6 +31,7 @@ import { Notice } from '@/components/ui/notice';
 import { PageHeader } from '@/components/ui/page-header';
 import { Table, TableCell, TableRow } from '@/components/ui/table';
 import { carrierContext } from '@/lib/carrier/context';
+import { loadTripProfitSummary } from '@/lib/carrier/settlements';
 import { loadFreightInvoices, loadFulmisFiscalData } from '@/lib/freight/invoices';
 import { loadCarrierFreight, loadQuickPayFee, type CarrierFreightRow } from '@/lib/freight/queries';
 import { carrierTripPath, paths } from '@/lib/routing';
@@ -36,6 +39,17 @@ import { carrierTripPath, paths } from '@/lib/routing';
 const c = freightCopy.collections;
 
 export const metadata: Metadata = { title: c.title };
+
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A valid calendar date (YYYY-MM-DD) from a query param, or the fallback. */
+function dateParam(value: string | string[] | undefined, fallback: string): string {
+  const raw = Array.isArray(value) ? value[0] : value;
+  if (!raw || !DATE_PATTERN.test(raw)) return fallback;
+  const parsed = new Date(`${raw}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== raw) return fallback;
+  return raw;
+}
 
 /**
  * Cobranza (I3, D34-E1): what Fulmis pays the carrier for each trip. The
@@ -49,16 +63,26 @@ export const metadata: Metadata = { title: c.title };
  * quick pay (I4): "Pedir pago rápido" with the fee and the quick net, or
  * where the request stands.
  */
-export default async function CollectionsPage() {
+export default async function CollectionsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { supabase, viewer } = await carrierContext(paths.carrierCollections);
   if (!canSeeCollections(viewer.role)) redirect(paths.carrier);
-  const [rows, invoices, fulmis, quickPayFeeBps] = await Promise.all([
+  const query = await searchParams;
+  const today = toMexicoCityDate(new Date().toISOString());
+  const monthStart = `${today.slice(0, 8)}01`;
+  let profitFrom = dateParam(query.from, monthStart);
+  let profitTo = dateParam(query.to, today);
+  if (profitFrom > profitTo) [profitFrom, profitTo] = [profitTo, profitFrom];
+  const [rows, invoices, fulmis, quickPayFeeBps, profitRows] = await Promise.all([
     loadCarrierFreight(supabase),
     loadFreightInvoices(supabase, 'carrier_to_fulmis'),
     loadFulmisFiscalData(supabase),
     loadQuickPayFee(supabase),
+    loadTripProfitSummary(supabase, profitFrom, profitTo),
   ]);
-  const today = toMexicoCityDate(new Date().toISOString());
   const totals = collectionsTotals(
     rows.map((row) => ({
       status: row.status,
@@ -108,6 +132,45 @@ export default async function CollectionsPage() {
           </KpiGrid>
           {totals.onHoldCents > 0 && <Notice tone="pending">{c.onHoldHelp}</Notice>}
         </div>
+
+        <DashboardSection
+          title={settlementsCopy.profit.title}
+          description={settlementsCopy.profit.description}
+        >
+          <section
+            aria-label={settlementsCopy.profit.title}
+            data-testid="trip-profit-section"
+            className="space-y-4"
+          >
+            <form method="get" className="flex flex-wrap items-end gap-3">
+              <label className="space-y-1 text-footnote text-text-dim">
+                <span className="block">{settlementsCopy.profit.from}</span>
+                <input
+                  type="date"
+                  name="from"
+                  defaultValue={profitFrom}
+                  className="block border bg-cell px-3 py-2 text-subhead text-text"
+                />
+              </label>
+              <label className="space-y-1 text-footnote text-text-dim">
+                <span className="block">{settlementsCopy.profit.to}</span>
+                <input
+                  type="date"
+                  name="to"
+                  defaultValue={profitTo}
+                  className="block border bg-cell px-3 py-2 text-subhead text-text"
+                />
+              </label>
+              <button
+                type="submit"
+                className={`px-3 py-2 text-subhead font-semibold ${textLink}`}
+              >
+                {settlementsCopy.profit.apply}
+              </button>
+            </form>
+            <TripProfitTable rows={profitRows} />
+          </section>
+        </DashboardSection>
 
         {rows.length === 0 ? (
           <Empty icon={Wallet} title={c.empty} description={c.emptyHelp} />

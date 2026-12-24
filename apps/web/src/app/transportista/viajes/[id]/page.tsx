@@ -23,6 +23,7 @@ import {
   roadsCopy,
   ROUTE_DEVIATIONS_SECTION_ID,
   routeDeviationCopy,
+  settlementsCopy,
   tripChatTab,
   tripDocumentKindLabels,
   tripEventTypeLabels,
@@ -37,6 +38,7 @@ import { RECOMMENDATION_LIST, RecommendationCard } from '@/components/carrier/re
 import { SectionAnchors } from '@/components/carrier/section-anchors';
 import { TripAssignForm } from '@/components/carrier/trip-assign-form';
 import { TripLinkPanel } from '@/components/carrier/trip-link-panel';
+import { TripSettlementForm } from '@/components/carrier/trip-settlement-form';
 import { ChatPanel } from '@/components/chat/chat-panel';
 import { BackLink, PageSection } from '@/components/page-section';
 import { ProviderBadge } from '@/components/shared-documents/provider-status';
@@ -74,6 +76,7 @@ import { groupRow } from '@/components/ui/variants';
 import { tripBackhaul } from '@/lib/carrier/backhaul';
 import { carrierContext } from '@/lib/carrier/context';
 import { loadRoadContext } from '@/lib/carrier/roads';
+import { getTripSettlementDetail } from '@/lib/carrier/settlements';
 import {
   cancelCarrierTrip,
   registerCarrierTripDocument,
@@ -104,6 +107,7 @@ const SECTION = {
   evidence: 'evidencia',
   documents: 'documentos',
   incidents: 'incidencias',
+  settlement: 'liquidacion',
   chat: 'chat',
 } as const;
 
@@ -162,8 +166,21 @@ export default async function CarrierTripPage({
     data.operatorName !== null &&
     !data.soloOwnerOperator &&
     canSendTripLink({ status: trip.status, operatorId: trip.operator_id });
-  const [chat, sharedDocuments, decision, endEstimate, tripLink, backhaul, deviations, questions] =
-    await Promise.all([
+  // Expenses and settlement: only the manager (RLS also restricts them to the owner company),
+  // once the trip has an assignment and while it is not cancelled.
+  const showsSettlement =
+    isManager && trip.status !== 'cancelled' && trip.status !== 'pending_assignment';
+  const [
+    chat,
+    sharedDocuments,
+    decision,
+    endEstimate,
+    tripLink,
+    backhaul,
+    deviations,
+    questions,
+    settlement,
+  ] = await Promise.all([
       chatId ? getChat(supabase, chatId, companyId) : null,
       getSharedDocuments(supabase, trip.id),
       getProviderDecisionForCarrier(supabase, {
@@ -179,7 +196,14 @@ export default async function CarrierTripPage({
       isRouteAvailable(data.route) ? loadTripRouteDeviations(supabase, trip.id) : null,
       // N7: the coordinator and the operator, once the trip was delivered.
       getRatingQuestions(supabase, trip.id),
-    ]);
+      // Digital settlement: the trip's expenses, income and operator pay lines.
+      showsSettlement
+        ? getTripSettlementDetail(supabase, {
+            tripId: trip.id,
+            agreedPriceCents: data.agreedPriceCents,
+          })
+        : null,
+  ]);
   // H4: the unsafe stretches of the stored route at the hour of passage,
   // while the trip is ahead or on the road (the catalog's reports of today).
   const routeWarnings =
@@ -224,6 +248,7 @@ export default async function CarrierTripPage({
     { id: SECTION.evidence, label: c.detail.evidence },
     { id: SECTION.documents, label: c.detail.documents },
     { id: SECTION.incidents, label: d.incidents },
+    ...(settlement ? [{ id: SECTION.settlement, label: settlementsCopy.section }] : []),
     { id: SECTION.chat, label: c.detail.chat },
   ];
 
@@ -577,6 +602,16 @@ export default async function CarrierTripPage({
             />
           )}
         </PageSection>
+
+        {settlement && (
+          <PageSection id={SECTION.settlement} title={settlementsCopy.section}>
+            <TripSettlementForm
+              tripId={trip.id}
+              detail={settlement}
+              agreedPriceCents={data.agreedPriceCents}
+            />
+          </PageSection>
+        )}
 
         <PageSection
           id={SECTION.chat}

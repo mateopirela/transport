@@ -239,6 +239,7 @@ export default async function CarrierTripPage({
         {data.agreedPriceCents !== null && (
           <RailSection label={d.agreedPrice}>
             <Money cents={data.agreedPriceCents} size="numeral" className="block" />
+            <p className="mt-1 text-footnote text-text-dim">{d.agreedPriceTollsNote}</p>
           </RailSection>
         )}
         <RailSection label={c.detail.assignment}>

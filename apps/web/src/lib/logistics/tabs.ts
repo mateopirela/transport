@@ -27,3 +27,50 @@ export const BUILT_LOGISTICS_TABS: readonly LogisticsTab[] = [
   'team',
   'notifications',
 ];
+
+/**
+ * Permission key that gates each tab for an employee. `null` means the tab is
+ * available to every member of the logistics team (home and notifications).
+ * The principal (owner) always satisfies every key. The database is the source
+ * of truth (`has_logistics_permission`); this map only decides what the
+ * navigation shows.
+ */
+export type LogisticsTabPermissionKey =
+  | 'loads.view'
+  | 'trips.view'
+  | 'directory.view'
+  | 'finance.view'
+  | 'team.view';
+
+export const LOGISTICS_TAB_PERMISSIONS: Record<LogisticsTab, LogisticsTabPermissionKey | null> = {
+  home: null,
+  loads: 'loads.view',
+  trips: 'trips.view',
+  directory: 'directory.view',
+  finance: 'finance.view',
+  team: 'team.view',
+  notifications: null,
+};
+
+/** Whether the given effective permissions allow opening a tab. */
+export function canAccessLogisticsTab(
+  tab: LogisticsTab,
+  permissions: ReadonlySet<string> | readonly string[],
+  isOwner: boolean,
+): boolean {
+  if (isOwner) return true;
+  const key = LOGISTICS_TAB_PERMISSIONS[tab];
+  if (key === null) return true;
+  return Array.isArray(permissions)
+    ? (permissions as readonly string[]).includes(key)
+    : (permissions as ReadonlySet<string>).has(key);
+}
+
+/** Built tabs filtered by the effective permissions of the current member. */
+export function visibleLogisticsTabs(
+  permissions: ReadonlySet<string> | readonly string[],
+  isOwner: boolean,
+  tabs: readonly LogisticsTab[] = BUILT_LOGISTICS_TABS,
+): LogisticsTab[] {
+  return tabs.filter((tab) => canAccessLogisticsTab(tab, permissions, isOwner));
+}

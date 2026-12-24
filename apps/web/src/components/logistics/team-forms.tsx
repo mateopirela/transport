@@ -34,6 +34,29 @@ import {
 
 const c = logisticsCopy.team;
 
+/** Every permission that can be ticked, in tab order. */
+const ALL_PERMISSIONS: readonly LogisticsPermission[] = LOGISTICS_TABS.flatMap((tab) =>
+  permissionsOfTab(tab),
+);
+
+/**
+ * Quick starting points for the editor. They only fill the boxes: nothing is
+ * saved until "Guardar". Authorizing payments is never part of a template; it
+ * has to be ticked on purpose.
+ */
+const PERMISSION_TEMPLATES: readonly {
+  id: string;
+  label: string;
+  permissions: readonly LogisticsPermission[];
+}[] = [
+  {
+    id: 'operational',
+    label: 'Operativo (sin autorizar pagos)',
+    permissions: ALL_PERMISSIONS.filter((perm) => perm !== 'finance.authorize'),
+  },
+  { id: 'none', label: 'Sin permisos', permissions: [] },
+];
+
 /** Issues the link of an employee and shows it once, with "Copiar" (L2; its button is the primary of Equipo). */
 export function EmployeeInviteForm() {
   const id = useId();
@@ -165,6 +188,21 @@ export function PermissionsForm({
       {checked.map((perm) => (
         <input key={perm} type="hidden" name="permissions" value={perm} />
       ))}
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Plantillas">
+        <span className="text-footnote text-text-dim">Plantillas:</span>
+        {PERMISSION_TEMPLATES.map((template) => (
+          <Button
+            key={template.id}
+            type="button"
+            variant="secondary"
+            size="sm"
+            disabled={disabled || !hydrated}
+            onClick={() => setChecked(effectiveLogisticsPermissions(template.permissions))}
+          >
+            {template.label}
+          </Button>
+        ))}
+      </div>
       <div className="divide-y divide-separator border-y">
         {LOGISTICS_TABS.map((tab) => {
           const perms: LogisticsPermission[] = permissionsOfTab(tab);

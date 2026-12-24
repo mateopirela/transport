@@ -70,6 +70,71 @@ function decodeEntities(value: string): string {
   return value.replace(/&amp;/gu, '&').replace(/&#43;/gu, '+').replace(/&#34;/gu, '"');
 }
 
+/** Roles that take part in the full logistics cycle (e2e seed). */
+export type CycleRole =
+  | 'client'
+  | 'employee'
+  | 'carrier'
+  | 'manager'
+  | 'coordinator'
+  | 'operator';
+
+export interface CyclePersona {
+  role: CycleRole;
+  email: string;
+  password: string;
+  fullName: string;
+}
+
+const CYCLE_ROLES: readonly CycleRole[] = [
+  'client',
+  'employee',
+  'carrier',
+  'manager',
+  'coordinator',
+  'operator',
+];
+
+const CYCLE_NAMES: Record<CycleRole, string> = {
+  client: 'Cliente Ciclo',
+  employee: 'Empleado Logística Ciclo',
+  carrier: 'Transportista Ciclo',
+  manager: 'Gerente Ciclo',
+  coordinator: 'Coordinador Ciclo',
+  operator: 'Operador Ciclo',
+};
+
+/** Password shared by every seeded persona (local/test environments only). */
+export const CYCLE_PASSWORD = 'Prueba-E2E-2027!';
+
+/**
+ * Personas of the full-cycle scenario, with emails unique to a run so that
+ * repeated runs never collide: a client, a Logistics employee with partial
+ * permissions, a carrier and its manager, coordinator and operator.
+ */
+export function cycleSeed(runId: string): Record<CycleRole, CyclePersona> {
+  const safe = runId.toLowerCase().replace(/[^a-z0-9]/gu, '') || '0';
+  const entries = CYCLE_ROLES.map((role) => {
+    const persona: CyclePersona = {
+      role,
+      email: `e2e-${role}-${safe}@example.test`,
+      password: CYCLE_PASSWORD,
+      fullName: CYCLE_NAMES[role],
+    };
+    return [role, persona] as const;
+  });
+  return Object.fromEntries(entries) as Record<CycleRole, CyclePersona>;
+}
+
+/**
+ * Permission keys granted to the partial-permission employee, and keys that
+ * must stay denied. Keep in sync with the shared Logistics permission catalog.
+ */
+export const PARTIAL_EMPLOYEE_PERMISSIONS = {
+  granted: ['finance_view', 'directory'],
+  denied: ['finance_register', 'finance_export', 'verification', 'loads', 'trips', 'team', 'settings'],
+} as const;
+
 /** Hours from now, as a Date (test fixtures are relative to the run). */
 export function hoursFromNow(hours: number, now = new Date()): Date {
   return new Date(now.getTime() + hours * 3_600_000);

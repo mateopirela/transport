@@ -11,6 +11,7 @@ import {
 import type { Supabase } from '../viewer';
 import {
   fetchAccrual,
+  fetchBalances,
   fetchBudgetVsActual,
   fetchCashflow,
   fetchExpenses,
@@ -18,6 +19,7 @@ import {
   fetchOpenItems,
   fetchOutcomes,
   fetchTripMargins,
+  fetchUafir,
 } from './finance';
 import type { FinanceReportData } from './finance-export';
 
@@ -33,17 +35,29 @@ export async function loadFinanceReport(
   kind: FinanceExpenseKind | 'fixed_payment' | null = null,
 ): Promise<FinanceReportData> {
   const budgetMonth = financeBudgetMonth(period, today);
-  const [accrual, cash, openItems, expenses, fixedCosts, budget, trips, outcomes] =
-    await Promise.all([
-      fetchAccrual(supabase, period),
-      fetchCashflow(supabase, period),
-      fetchOpenItems(supabase),
-      fetchExpenses(supabase, period, kind),
-      fetchFixedCosts(supabase, kind === 'fixed_payment' ? null : kind),
-      fetchBudgetVsActual(supabase, budgetMonth),
-      fetchTripMargins(supabase, period),
-      fetchOutcomes(supabase, period),
-    ]);
+  const [
+    accrual,
+    cash,
+    openItems,
+    expenses,
+    fixedCosts,
+    budget,
+    trips,
+    outcomes,
+    balances,
+    uafir,
+  ] = await Promise.all([
+    fetchAccrual(supabase, period),
+    fetchCashflow(supabase, period),
+    fetchOpenItems(supabase),
+    fetchExpenses(supabase, period, kind),
+    fetchFixedCosts(supabase, kind === 'fixed_payment' ? null : kind),
+    fetchBudgetVsActual(supabase, budgetMonth),
+    fetchTripMargins(supabase, period),
+    fetchOutcomes(supabase, period),
+    fetchBalances(supabase),
+    fetchUafir(supabase, period),
+  ]);
   return {
     period,
     months: financePeriodMonths(period),
@@ -57,5 +71,7 @@ export async function loadFinanceReport(
     budget,
     trips: filterTripsByClient(trips, client),
     outcomes,
+    balances,
+    uafir,
   };
 }

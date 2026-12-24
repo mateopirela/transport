@@ -25,6 +25,62 @@ const c = logisticsPaymentsCopy;
 
 const right = (label: string) => ({ label, align: 'right' as const });
 
+// Labels for the movement history. Kept next to the view until the finance
+// copy module exposes them.
+const history = {
+  title: 'Historial de movimientos',
+  hint: 'Cobros suman y pagos restan. El saldo corriente parte del saldo inicial del periodo.',
+  empty: 'No hay movimientos en el periodo seleccionado.',
+  from: 'Desde',
+  to: 'Hasta',
+  apply: 'Filtrar',
+  clear: 'Limpiar',
+  opening: 'Saldo inicial',
+  columns: {
+    date: 'Fecha',
+    concept: 'Concepto',
+    amount: 'Monto',
+    balance: 'Saldo',
+  },
+  count: (n: number) => (n === 1 ? '1 movimiento' : `${n} movimientos`),
+};
+
+/** One money movement: positive cents are collections, negative are payments. */
+export type PaymentHistoryMovement = {
+  id: string;
+  /** Calendar date, `YYYY-MM-DD`. */
+  occurredOn: string;
+  concept: string;
+  amountCents: number;
+};
+
+export type PaymentHistory = {
+  movements: PaymentHistoryMovement[];
+  /** Balance before the first movement of the (filtered) period. */
+  openingCents?: number;
+  from?: string | null;
+  to?: string | null;
+  /** Query params to keep when the date filter is submitted (e.g. the tab). */
+  preserveParams?: Record<string, string>;
+};
+
+type HistoryRow = PaymentHistoryMovement & { balanceCents: number };
+
+/** Orders movements by date and accumulates the running balance (integer cents). */
+function withRunningBalance(
+  movements: PaymentHistoryMovement[],
+  openingCents: number,
+): HistoryRow[] {
+  const sorted = [...movements].sort(
+    (a, b) => a.occurredOn.localeCompare(b.occurredOn) || a.id.localeCompare(b.id),
+  );
+  let balance = Math.round(openingCents);
+  return sorted.map((movement) => {
+    balance += Math.round(movement.amountCents);
+    return { ...movement, balanceCents: balance };
+  });
+}
+
 /**
  * Pagos por autorizar (M1, L-D2): the quick pay requests of the carriers that
  * wait for a decision, and the payments already authorized that are still to be
@@ -35,9 +91,11 @@ const right = (label: string) => ({ label, align: 'right' as const });
 export async function PaymentsView({
   supabase,
   canAuthorize,
+  history: historyData,
 }: {
   supabase: Supabase;
   canAuthorize: boolean;
+  history?: PaymentHistory;
 }) {
   const [inbox, exposure] = await Promise.all([
     fetchPaymentInbox(supabase),
@@ -182,6 +240,100 @@ export async function PaymentsView({
           </Panel>
         </>
       )}
+
+      {historyData && <MovementHistory data={historyData} />}
     </div>
+  );
+}
+
+function MovementHistory({ data }: { data: PaymentHistory }) {
+  const opening = data.openingCents ?? 0;
+  const rows = withRunningBalance(data.movements, opening);
+  const filtered = Boolean(data.from || data.to);
+  const inputClass =
+    'rounded-md border border-separator bg-surface px-3 py-2 text-subhead text-text';
+
+  return (
+    <Panel
+      title={history.title}
+      count={rows.length > 0 && <Pill>{history.count(rows.length)}</Pill>}
+    >
+      <form
+        method="get"
+        className="flex flex-wrap items-end gap-x-4 gap-y-3 px-5 pt-3"
+        data-testid="payment-history-filter"
+      >
+        {Object.entries(data.preserveParams ?? {}).map(([name, value]) => (
+          <input key={name} type="hidden" name={name} value={value} />
+        ))}
+        <label className="space-y-1 text-footnote text-text-dim">
+          <span className="block">{history.from}</span>
+          <input
+            type="date"
+            name="from"
+            defaultValue={data.from ?? ''}
+            max={data.to ?? undefined}
+            className={inputClass}
+          />
+        </label>
+        <label className="space-y-1 text-footnote text-text-dim">
+          <span className="block">{history.to}</span>
+          <input
+            type="date"
+            name="to"
+            defaultValue={data.to ?? ''}
+            min={data.from ?? undefined}
+            className={inputClass}
+          />
+        </label>
+        <button
+          type="submit"
+          className="rounded-md bg-accent px-4 py-2 text-subhead font-semibold text-white"
+        >
+          {history.apply}
+        </button>
+        {filtered && (
+          <a
+            href="?"
+            className="py-2 text-subhead text-text-dim underline"
+            data-testid="payment-history-clear"
+          >
+            {history.clear}
+          </a>
+        )}
+      </form>
+      <p className="px-5 pt-3 text-footnote text-text-dim">
+        {history.hint} {history.opening}: {formatMoney(opening)}.
+      </p>
+      {rows.length === 0 ? (
+        <p className="px-5 py-6 text-subhead text-text-dim">{history.empty}</p>
+      ) : (
+        <Table
+          cards
+          headers={[
+            history.columns.date,
+            history.columns.concept,
+            right(history.columns.amount),
+            right(history.columns.balance),
+          ]}
+          className="border-0"
+        >
+          {rows.map((row) => (
+            <TableRow key={row.id} data-testid={`payment-history-${row.id}`}>
+              <TableCell primary className="whitespace-nowrap">
+                {formatCalendarDate(row.occurredOn)}
+              </TableCell>
+              <TableCell label={history.columns.concept}>{row.concept}</TableCell>
+              <TableCell numeric label={history.columns.amount}>
+                <Money cents={row.amountCents} />
+              </TableCell>
+              <TableCell numeric label={history.columns.balance}>
+                <Money cents={row.balanceCents} />
+              </TableCell>
+            </TableRow>
+          ))}
+        </Table>
+      )}
+    </Panel>
   );
 }

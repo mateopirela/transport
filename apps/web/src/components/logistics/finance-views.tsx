@@ -52,6 +52,41 @@ const c = logisticsFinanceCopy;
 
 const right = (label: string) => ({ label, align: 'right' as const });
 
+/**
+ * Export labels. Kept next to the only place that uses them until the
+ * `logistics-finance` copy module exposes them.
+ */
+const exportLabels = {
+  title: 'Exportar el periodo',
+  xlsx: 'Descargar Excel (XLSX)',
+  csv: 'Descargar CSV para Google Sheets',
+  hint: 'En Google Sheets: Archivo → Importar → Subir, y elige el CSV (UTF-8).',
+};
+
+/** Download links of the period report: XLSX and CSV (which Google Sheets imports directly). */
+function ExportLinks({ period }: { period: FinancePeriod }) {
+  const href = (format: 'xlsx' | 'csv') => {
+    const params = new URLSearchParams({ format, anio: String(period.year) });
+    if (period.month !== null) params.set('mes', String(period.month));
+    return `/logistica/finanzas/exportar?${params.toString()}`;
+  };
+  const button =
+    'inline-flex min-h-11 items-center rounded-lg border px-4 text-subhead font-semibold text-text hover:bg-surface-2';
+  return (
+    <section aria-label={exportLabels.title} className="space-y-2">
+      <div className="flex flex-wrap items-center gap-3">
+        <a href={href('xlsx')} download className={button}>
+          {exportLabels.xlsx}
+        </a>
+        <a href={href('csv')} download className={button}>
+          {exportLabels.csv}
+        </a>
+      </div>
+      <p className="text-footnote text-text-dim">{exportLabels.hint}</p>
+    </section>
+  );
+}
+
 /** A signed amount: a negative figure carries its minus sign, never only a colour. */
 function Amount({ cents }: { cents: number }) {
   return <Money cents={cents} />;
@@ -94,6 +129,7 @@ export async function PanelView({
         <KpiTile label={k.net} cents={sum((row) => row.netResultCents)} hint={k.netHint} />
       </KpiGrid>
       <p className="text-footnote text-text-dim">{c.accrualNote}</p>
+      <ExportLinks period={period} />
       {empty && <Empty title={p.emptyMonth} />}
       <Panel title={p.accrualTitle}>
         <Table

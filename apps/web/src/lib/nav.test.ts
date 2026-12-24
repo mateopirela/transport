@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { activeNavHref, initialsOf, type NavItem } from './nav';
+import { activeNavHref, filterNavItems, initialsOf, type NavItem } from './nav';
 
 describe('initialsOf', () => {
   it('takes the first letters of the first two words', () => {
@@ -56,5 +56,50 @@ describe('activeNavHref', () => {
 
   it('chooses a lone section anywhere under it', () => {
     expect(activeNavHref('/admin/x', [{ href: '/admin' }])).toBe('/admin');
+  });
+});
+
+const logistics: NavItem[] = [
+  { href: '/logistica' },
+  { href: '/logistica/finanzas', permission: 'finance_view' },
+  { href: '/logistica/equipo', permission: 'team' },
+  { href: '/logistica/ajustes', ownerOnly: true },
+  { href: '/logistica/auditoria', ownerOnly: true },
+];
+
+const hrefs = (items: NavItem[]) => items.map((item) => item.href);
+
+describe('filterNavItems', () => {
+  it('shows only items without requirements to an employee with no permissions', () => {
+    const visible = filterNavItems(logistics, { isOwner: false, permissions: new Set() });
+    expect(hrefs(visible)).toEqual(['/logistica']);
+  });
+
+  it('shows the items whose permission was granted', () => {
+    const visible = filterNavItems(logistics, {
+      isOwner: false,
+      permissions: new Set(['finance_view']),
+    });
+    expect(hrefs(visible)).toEqual(['/logistica', '/logistica/finanzas']);
+  });
+
+  it('hides owner-only items from employees even with every permission', () => {
+    const visible = filterNavItems(logistics, {
+      isOwner: false,
+      permissions: new Set(['finance_view', 'team']),
+    });
+    expect(hrefs(visible)).not.toContain('/logistica/ajustes');
+    expect(hrefs(visible)).not.toContain('/logistica/auditoria');
+  });
+
+  it('shows everything to the owner', () => {
+    const visible = filterNavItems(logistics, { isOwner: true, permissions: new Set() });
+    expect(hrefs(visible)).toEqual(hrefs(logistics));
+  });
+
+  it('does not mutate the original list', () => {
+    const before = hrefs(logistics);
+    filterNavItems(logistics, { isOwner: false, permissions: new Set() });
+    expect(hrefs(logistics)).toEqual(before);
   });
 });

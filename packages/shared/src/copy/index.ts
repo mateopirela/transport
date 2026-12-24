@@ -50,6 +50,7 @@ export * from './logistics-payments';
 export * from './logistics-verification';
 export * from './logistics-notices';
 export * from './logistics-owner';
+export * from './logistics-team';
 export * from './logistics-trips';
 export * from './logistics-trucks';
 export * from './manager-company';

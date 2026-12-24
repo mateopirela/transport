@@ -16,6 +16,29 @@ import { decideMarginErrorMessage, setMinMarginErrorMessage } from './margin-err
 
 const c = logisticsMarginCopy;
 
+/**
+ * Granular permission keys that gate the margin actions. They mirror the shared
+ * catalog; the database (has_logistics_permission, which the principal always
+ * satisfies) stays the source of truth, this only denies early with a clear state.
+ */
+const PERMISSION_DECIDE_APPROVAL = 'loads';
+const PERMISSION_MIN_MARGIN = 'team';
+
+type PermissionRpc = (
+  fn: string,
+  args: Record<string, unknown>,
+) => Promise<{ data: unknown; error: unknown }>;
+
+/** True when the caller holds the permission. Fails closed on any error. */
+async function hasPermission(
+  supabase: NonNullable<Awaited<ReturnType<typeof createClient>>>,
+  key: string,
+): Promise<boolean> {
+  const rpc = (supabase as unknown as { rpc: PermissionRpc }).rpc.bind(supabase);
+  const { data, error } = await rpc('has_logistics_permission', { p_key: key });
+  return !error && data === true;
+}
+
 /** Longest note of an answer (the RPC refuses more). */
 const NOTE_MAX = 1000;
 
@@ -39,6 +62,9 @@ export async function decideMarginApprovalAction(
 
   const supabase = await createClient();
   if (!supabase) return { error: authErrors.notConfigured };
+  if (!(await hasPermission(supabase, PERMISSION_DECIDE_APPROVAL))) {
+    return { error: c.errors.generic };
+  }
   const { error } = await supabase.rpc('logistics_decide_margin_approval', {
     p_approval_id: approvalId.data,
     p_approve: decision === 'approve',
@@ -60,6 +86,9 @@ export async function setMinMarginAction(_prev: FormState, formData: FormData): 
 
   const supabase = await createClient();
   if (!supabase) return { error: authErrors.notConfigured, values };
+  if (!(await hasPermission(supabase, PERMISSION_MIN_MARGIN))) {
+    return { error: c.errors.generic, values };
+  }
   const { error } = await supabase.rpc('set_logistics_min_margin', { p_min_margin_cents: cents });
   if (error) return { error: setMinMarginErrorMessage(error), values };
   revalidatePath(paths.logisticsTeam);

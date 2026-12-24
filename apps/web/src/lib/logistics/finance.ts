@@ -308,3 +308,139 @@ export async function fetchOutcomes(
     loadsCancelled: rows.filter((row) => row.kind === 'load').length,
   };
 }
+
+export interface OutstandingBalance {
+  counterpartyName: string;
+  /** Everything still open with this counterparty. */
+  openCents: number;
+  /** The part of it already past its due date. */
+  overdueCents: number;
+  items: number;
+}
+
+export interface OutstandingBalances {
+  /** What each client still owes Fulmis. */
+  receivables: OutstandingBalance[];
+  /** What Fulmis still owes each carrier. */
+  payables: OutstandingBalance[];
+  receivableTotalCents: number;
+  payableTotalCents: number;
+}
+
+/** Groups the open items of one kind by counterparty, the largest balance first. */
+export function groupOpenItems(
+  items: OpenItem[],
+  kind: OpenItem['kind'],
+): OutstandingBalance[] {
+  const byName = new Map<string, OutstandingBalance>();
+  for (const item of items) {
+    if (item.kind !== kind) continue;
+    const entry = byName.get(item.counterpartyName) ?? {
+      counterpartyName: item.counterpartyName,
+      openCents: 0,
+      overdueCents: 0,
+      items: 0,
+    };
+    entry.openCents += item.openCents;
+    if (item.daysOverdue > 0) entry.overdueCents += item.openCents;
+    entry.items += 1;
+    byName.set(item.counterpartyName, entry);
+  }
+  return [...byName.values()].sort(
+    (a, b) => b.openCents - a.openCents || a.counterpartyName.localeCompare(b.counterpartyName),
+  );
+}
+
+/** Outstanding balances per client and per carrier, today (they do not depend on the period). */
+export async function fetchOutstandingBalances(supabase: Supabase): Promise<OutstandingBalances> {
+  const items = await fetchOpenItems(supabase);
+  const receivables = groupOpenItems(items, 'receivable');
+  const payables = groupOpenItems(items, 'payable');
+  return {
+    receivables,
+    payables,
+    receivableTotalCents: receivables.reduce((sum, row) => sum + row.openCents, 0),
+    payableTotalCents: payables.reduce((sum, row) => sum + row.openCents, 0),
+  };
+}
+
+export interface BudgetSummaryLine {
+  kind: string;
+  /** Null when no month of the period has a budget for this kind. */
+  budgetCents: number | null;
+  actualCents: number;
+  /** Actual minus budget; null without a budget. */
+  varianceCents: number | null;
+  /** Actual as basis points of the budget (10000 = on budget); null without a positive budget. */
+  executionBps: number | null;
+}
+
+export interface BudgetSummary {
+  lines: BudgetSummaryLine[];
+  uafirCents: number;
+  uafirByMonth: { month: string; uafirCents: number }[];
+}
+
+/** The first day of each month from `from` to `to`, both `YYYY-MM-DD` of a month. */
+function monthsOf(period: FinancePeriod): string[] {
+  const months: string[] = [];
+  let year = Number(period.from.slice(0, 4));
+  let month = Number(period.from.slice(5, 7));
+  if (!Number.isInteger(year) || !Number.isInteger(month)) return months;
+  const last = `${period.to.slice(0, 7)}-01`;
+  for (;;) {
+    const key = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-01`;
+    if (key > last) return months;
+    months.push(key);
+    month += 1;
+    if (month > 12) {
+      month = 1;
+      year += 1;
+    }
+  }
+}
+
+/** Adds the monthly budget-vs-actual lines of a period into one line per kind. */
+export function sumBudgetLines(monthly: BudgetLine[][]): BudgetSummaryLine[] {
+  const byKind = new Map<string, { budget: number | null; actual: number }>();
+  for (const lines of monthly) {
+    for (const line of lines) {
+      const entry = byKind.get(line.kind) ?? { budget: null, actual: 0 };
+      if (line.budgetCents !== null) entry.budget = (entry.budget ?? 0) + line.budgetCents;
+      entry.actual += line.actualCents;
+      byKind.set(line.kind, entry);
+    }
+  }
+  return [...byKind.entries()]
+    .map(([kind, { budget, actual }]) => ({
+      kind,
+      budgetCents: budget,
+      actualCents: actual,
+      varianceCents: budget === null ? null : actual - budget,
+      executionBps: budget !== null && budget > 0 ? Math.round((actual * 10000) / budget) : null,
+    }))
+    .sort((a, b) => a.kind.localeCompare(b.kind));
+}
+
+/** The most months one summary reads: each month is one call of the budget function. */
+const MAX_BUDGET_MONTHS = 36;
+
+/** Budget against actual for every month of the period, plus UAFIR from the accrual report. */
+export async function fetchBudgetSummary(
+  supabase: Supabase,
+  period: FinancePeriod,
+): Promise<BudgetSummary> {
+  const months = monthsOf(period);
+  if (months.length > MAX_BUDGET_MONTHS) {
+    throw new Error(`budget summary supports at most ${MAX_BUDGET_MONTHS} months`);
+  }
+  const [monthly, accrual] = await Promise.all([
+    Promise.all(months.map((month) => fetchBudgetVsActual(supabase, month))),
+    fetchAccrual(supabase, period),
+  ]);
+  return {
+    lines: sumBudgetLines(monthly),
+    uafirCents: accrual.reduce((sum, row) => sum + row.uafirCents, 0),
+    uafirByMonth: accrual.map((row) => ({ month: row.month, uafirCents: row.uafirCents })),
+  };
+}

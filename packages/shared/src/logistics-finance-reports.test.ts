@@ -10,11 +10,13 @@ import {
   financePeriodLabel,
   financeToday,
   formatBps,
+  groupOpenItems,
   groupProfit,
   nextMonthStart,
   resolveFinancePeriod,
   summarizeOpenItems,
   summarizeDeliveries,
+  type FinanceCompanyItem,
   type FinanceTripMargin,
 } from './logistics-finance-reports';
 
@@ -251,5 +253,87 @@ describe('summarizeOpenItems', () => {
     const summary = summarizeOpenItems([]);
     expect(summary.receivableCents + summary.payableCents + summary.overdueReceivableCents).toBe(0);
     expect(summary.buckets).toHaveLength(6);
+  });
+});
+
+describe('groupOpenItems', () => {
+  const item = (over: Partial<FinanceCompanyItem>): FinanceCompanyItem => ({
+    kind: 'receivable',
+    counterpartyId: 'a',
+    counterpartyName: 'Aceros',
+    openCents: 100,
+    daysOverdue: 0,
+    agingBucket: 'not_due',
+    held: false,
+    ...over,
+  });
+  const items = [
+    item({ openCents: 1_000 }),
+    item({ openCents: 500, daysOverdue: 12, agingBucket: '1_30' }),
+    item({ counterpartyId: 'b', counterpartyName: 'Bebidas', openCents: 9_000 }),
+    item({ kind: 'payable', counterpartyId: 't', counterpartyName: 'Fletes', openCents: 700 }),
+    item({
+      kind: 'payable',
+      counterpartyId: 't',
+      counterpartyName: 'Fletes',
+      openCents: 300,
+      daysOverdue: 5,
+      agingBucket: '1_30',
+      held: true,
+    }),
+  ];
+
+  it('adds up what each client owes, biggest first, with what is past its date', () => {
+    expect(groupOpenItems(items, 'receivable')).toEqual([
+      {
+        counterpartyId: 'b',
+        counterpartyName: 'Bebidas',
+        trips: 1,
+        overdueCents: 0,
+        heldCents: 0,
+        balanceCents: 9_000,
+      },
+      {
+        counterpartyId: 'a',
+        counterpartyName: 'Aceros',
+        trips: 2,
+        overdueCents: 500,
+        heldCents: 0,
+        balanceCents: 1_500,
+      },
+    ]);
+  });
+
+  it('says how much of what is owed to a carrier waits for the client', () => {
+    expect(groupOpenItems(items, 'payable')).toMatchObject([
+      {
+        counterpartyName: 'Fletes',
+        trips: 2,
+        overdueCents: 300,
+        heldCents: 300,
+        balanceCents: 1_000,
+      },
+    ]);
+  });
+
+  it('counts as held only what is past its date, so it never exceeds the overdue', () => {
+    expect(groupOpenItems([item({ kind: 'payable', held: true })], 'payable')).toMatchObject([
+      { overdueCents: 0, heldCents: 0, balanceCents: 100 },
+    ]);
+  });
+
+  it('keeps two companies with the same name apart', () => {
+    const same = [item({}), item({ counterpartyId: 'z' })];
+    expect(groupOpenItems(same, 'receivable').map((row) => row.counterpartyId)).toEqual(['a', 'z']);
+  });
+
+  it('adds up to the totals of the summary, and is empty without items', () => {
+    const summary = summarizeOpenItems(items);
+    const sum = (kind: 'receivable' | 'payable', key: 'balanceCents' | 'overdueCents') =>
+      groupOpenItems(items, kind).reduce((total, row) => total + row[key], 0);
+    expect(sum('receivable', 'balanceCents')).toBe(summary.receivableCents);
+    expect(sum('receivable', 'overdueCents')).toBe(summary.overdueReceivableCents);
+    expect(sum('payable', 'balanceCents')).toBe(summary.payableCents);
+    expect(groupOpenItems([], 'payable')).toEqual([]);
   });
 });

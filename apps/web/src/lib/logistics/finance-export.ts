@@ -3,11 +3,13 @@ import {
   formatDate,
   financeMonthLabel,
   financePeriodLabel,
+  groupOpenItems,
   groupProfit,
   logisticsFinanceCopy,
   marginBps,
   summarizeDeliveries,
   summarizeOpenItems,
+  toMexicoCityDate,
   tripCancellationReasonLabels,
   type FinanceDeliverySummary,
   type FinancePeriod,
@@ -24,12 +26,14 @@ import type {
   PeriodOutcomes,
   TripMarginRow,
 } from './finance';
-import { bold, money, percent, type XlsxCell, type XlsxSheet } from './xlsx';
+import { sheetCsv } from './csv';
+import type { FinanceCsvTable } from './finance-url';
+import { bold, day, money, percent, type XlsxCell, type XlsxSheet } from './xlsx';
 
 const c = logisticsFinanceCopy;
 const x = c.export;
 
-/** Everything the Excel file of a period holds. The screen shows the same numbers from the same functions. */
+/** Everything the files of a period hold (the Excel, and each CSV). The screen shows the same numbers from the same functions. */
 export interface FinanceReportData {
   period: FinancePeriod;
   /** The months of the period, first days. */
@@ -50,6 +54,8 @@ export interface FinanceReportData {
 }
 
 const head = (...labels: string[]): XlsxCell[] => labels.map((label) => bold(label));
+const date = (iso: string): XlsxCell => day(iso, formatCalendarDate(iso));
+const month = (iso: string): XlsxCell => day(iso, financeMonthLabel(iso));
 
 /** The deliveries report of a period: the shared summary the screen and the file both print. */
 export function deliveriesOf(
@@ -78,6 +84,27 @@ function profitSheet(
         money(group.marginCents),
         percent(group.marginBps),
       ]),
+    ],
+  };
+}
+
+/** What each client owes and what each carrier is owed, clients first (Y1). */
+function balancesSheet(items: FinanceReportData['openItems']): XlsxSheet {
+  const b = c.panel.balances.columns;
+  return {
+    name: x.sheets.balances,
+    rows: [
+      head(b.kind, b.company, b.trips, b.overdue, b.held, b.balance),
+      ...(['receivable', 'payable'] as const).flatMap((kind) =>
+        groupOpenItems(items, kind).map((row) => [
+          c.panel.kindNames[kind],
+          row.counterpartyName,
+          row.trips,
+          money(row.overdueCents),
+          kind === 'payable' ? money(row.heldCents) : null,
+          money(row.balanceCents),
+        ]),
+      ),
     ],
   };
 }
@@ -141,7 +168,7 @@ export function financeSheets(data: FinanceReportData): XlsxSheet[] {
           a.net,
         ),
         ...data.accrual.map((row) => [
-          financeMonthLabel(row.month),
+          month(row.month),
           money(row.revenueCents),
           money(row.carrierCostCents),
           money(row.tripExpensesCents),
@@ -160,7 +187,7 @@ export function financeSheets(data: FinanceReportData): XlsxSheet[] {
       rows: [
         head(k.month, k.collected, k.carriers, k.expenses, k.fixed, k.net, k.cumulative),
         ...data.cash.map((row) => [
-          financeMonthLabel(row.month),
+          month(row.month),
           money(row.collectedCents),
           money(row.carrierPaidCents),
           money(row.expensesPaidCents),
@@ -170,6 +197,7 @@ export function financeSheets(data: FinanceReportData): XlsxSheet[] {
         ]),
       ],
     },
+    balancesSheet(data.openItems),
     {
       name: x.sheets.open,
       rows: [
@@ -177,7 +205,7 @@ export function financeSheets(data: FinanceReportData): XlsxSheet[] {
         ...data.openItems.map((item) => [
           c.panel.kindNames[item.kind],
           item.counterpartyName,
-          item.dueOn ? formatCalendarDate(item.dueOn) : null,
+          item.dueOn ? date(item.dueOn) : null,
           item.daysOverdue,
           c.aging[item.agingBucket],
           money(item.openCents),
@@ -189,11 +217,11 @@ export function financeSheets(data: FinanceReportData): XlsxSheet[] {
       rows: [
         head(e.date, e.kind, e.description, e.trip, e.paid, e.amount),
         ...data.expenses.map((row) => [
-          formatCalendarDate(row.spentOn),
+          date(row.spentOn),
           c.kindLabel(row.kind),
           row.description,
           row.tripId ? row.tripId : c.expenses.noTrip,
-          row.paidOn ? formatCalendarDate(row.paidOn) : c.expenses.unpaid,
+          row.paidOn ? date(row.paidOn) : c.expenses.unpaid,
           money(row.amountCents),
         ]),
       ],
@@ -248,7 +276,7 @@ export function financeSheets(data: FinanceReportData): XlsxSheet[] {
           `${trip.originCity} → ${trip.destinationCity}`,
           trip.shipperName,
           trip.carrierName,
-          formatDate(trip.deliveredAt),
+          day(toMexicoCityDate(trip.deliveredAt), formatDate(trip.deliveredAt)),
           money(trip.revenueCents),
           money(trip.carrierCostCents),
           money(trip.tripExpensesCents),
@@ -289,6 +317,17 @@ export function financeSheets(data: FinanceReportData): XlsxSheet[] {
       ],
     },
   ];
+}
+
+/**
+ * One table of the report as a CSV for Google Sheets (Y1): the sheet of the
+ * Excel itself, so the two files cannot say different figures. Only the sheets
+ * that are a single table under one heading are offered (FINANCE_CSV_TABLES).
+ */
+export function financeCsv(data: FinanceReportData, table: FinanceCsvTable): string {
+  const sheet = financeSheets(data).find((item) => item.name === x.sheets[table]);
+  if (!sheet) throw new RangeError(`No sheet for ${table}`);
+  return sheetCsv(sheet);
 }
 
 /** The words for a cancellation reason ("" is a trip cancelled without one). */

@@ -320,3 +320,60 @@ export function summarizeOpenItems(items: readonly FinanceOpenItemLike[]): Finan
   summary.buckets = [...buckets.values()];
   return summary;
 }
+
+/** What the balances by company need of one open item. */
+export interface FinanceCompanyItem extends FinanceOpenItemLike {
+  counterpartyId: string;
+  counterpartyName: string;
+  /** A payment to a carrier past its date that waits for the client to pay (D33-E1). */
+  held: boolean;
+}
+
+/** What one client owes, or what one carrier is owed: its open items added up. */
+export interface FinanceBalance {
+  counterpartyId: string;
+  counterpartyName: string;
+  /** Open items: one per trip. */
+  trips: number;
+  /** Past its due date, held or not: the same days the aging buckets count. */
+  overdueCents: number;
+  /** The part of `overdueCents` that waits for the client (always 0 for a client). */
+  heldCents: number;
+  balanceCents: number;
+}
+
+/**
+ * The open items of one side by company: the clients (`receivable`) or the
+ * carriers (`payable`). Grouped by id, since two companies may share a legal
+ * name. Biggest balance first, then by name and id so the order never jumps.
+ */
+export function groupOpenItems(
+  items: readonly FinanceCompanyItem[],
+  kind: FinanceOpenItemLike['kind'],
+): FinanceBalance[] {
+  const groups = new Map<string, FinanceBalance>();
+  for (const item of items) {
+    if (item.kind !== kind) continue;
+    const group = groups.get(item.counterpartyId) ?? {
+      counterpartyId: item.counterpartyId,
+      counterpartyName: item.counterpartyName,
+      trips: 0,
+      overdueCents: 0,
+      heldCents: 0,
+      balanceCents: 0,
+    };
+    group.trips += 1;
+    group.balanceCents += item.openCents;
+    if (item.daysOverdue > 0) {
+      group.overdueCents += item.openCents;
+      if (item.held) group.heldCents += item.openCents;
+    }
+    groups.set(item.counterpartyId, group);
+  }
+  return [...groups.values()].sort(
+    (a, b) =>
+      b.balanceCents - a.balanceCents ||
+      a.counterpartyName.localeCompare(b.counterpartyName, APP_LOCALE) ||
+      a.counterpartyId.localeCompare(b.counterpartyId),
+  );
+}

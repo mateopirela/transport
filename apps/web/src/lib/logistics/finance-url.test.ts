@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  FINANCE_CSV_TABLES,
+  financeCsvTable,
+  financeFileHref,
   financeHref,
   financeKindFilter,
   financeViewFromParam,
@@ -79,5 +82,26 @@ describe('address parameters', () => {
     expect(validYearParam('2028', 2026)).toBeUndefined();
     expect(validYearParam('2019', 2026)).toBeUndefined();
     expect(validYearParam('26', 2026)).toBeUndefined();
+  });
+});
+
+describe('financeFileHref', () => {
+  const filters = new URLSearchParams({ anio: '2026', mes: '12', cliente: 'Aceros & Hijos' });
+
+  it('gives the CSV the same filters as the Excel, and leaves them untouched', () => {
+    const base = '/logistica/finanzas/exportar?anio=2026&mes=12&cliente=Aceros+%26+Hijos';
+    expect(financeFileHref(filters)).toBe(base);
+    expect(financeFileHref(filters, 'trips')).toBe(`${base}&tabla=viajes`);
+    expect(filters.has('tabla')).toBe(false);
+  });
+
+  it('reads back every table it writes, and nothing else', () => {
+    for (const table of FINANCE_CSV_TABLES) {
+      const param = new URL(financeFileHref(filters, table), 'http://x').searchParams.get('tabla');
+      expect(financeCsvTable(param ?? '')).toBe(table);
+    }
+    for (const other of ['', 'balances', 'presupuesto', '__proto__']) {
+      expect(financeCsvTable(other)).toBeNull();
+    }
   });
 });

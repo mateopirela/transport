@@ -110,11 +110,14 @@ export async function fetchCashflow(
 
 export interface OpenItem {
   kind: 'receivable' | 'payable';
+  counterpartyId: string;
   counterpartyName: string;
   dueOn: string | null;
   daysOverdue: number;
   agingBucket: FinanceAgingBucket;
   openCents: number;
+  /** A payment to a carrier that waits for the client to pay (D33-E1). */
+  held: boolean;
 }
 
 /** What is owed to Fulmis and what Fulmis owes, today (it does not depend on the period). */
@@ -125,11 +128,13 @@ export async function fetchOpenItems(supabase: Supabase): Promise<OpenItem[]> {
   );
   return data.map((row) => ({
     kind: row.kind === 'payable' ? 'payable' : 'receivable',
+    counterpartyId: row.counterparty_company_id,
     counterpartyName: row.counterparty_name,
     dueOn: row.due_on,
     daysOverdue: row.days_overdue,
     agingBucket: row.aging_bucket as FinanceAgingBucket,
     openCents: toCents(row.open_cents),
+    held: row.status === 'on_hold',
   }));
 }
 
@@ -200,23 +205,28 @@ export interface ExpenseRow {
   paidOn: string | null;
 }
 
-/** The expenses incurred in the period, newest first, of one type if asked. */
+/**
+ * The expenses incurred in the period, newest first, of one type if asked.
+ * All of them: the files are added up elsewhere, so a cut list would be a
+ * wrong total that nothing on screen explains.
+ */
 export async function fetchExpenses(
   supabase: Supabase,
   period: FinancePeriod,
   kind: FinanceExpenseKind | 'fixed_payment' | null,
 ): Promise<ExpenseRow[]> {
-  let query = supabase
-    .from('finance_expenses')
-    .select('id, spent_on, amount_cents, kind, description, trip_id, paid_on')
-    .gte('spent_on', period.from)
-    .lt('spent_on', financePeriodEnd(period))
-    .order('spent_on', { ascending: false })
-    .order('created_at', { ascending: false })
-    .limit(LIST_LIMIT);
-  if (kind) query = query.eq('kind', kind);
-  const { data, error } = await query;
-  if (error) throw new Error(`finance_expenses failed: ${error.message}`);
+  const data = await allRows((from, to) => {
+    const query = supabase
+      .from('finance_expenses')
+      .select('id, spent_on, amount_cents, kind, description, trip_id, paid_on')
+      .gte('spent_on', period.from)
+      .lt('spent_on', financePeriodEnd(period));
+    return (kind ? query.eq('kind', kind) : query)
+      .order('spent_on', { ascending: false })
+      .order('created_at', { ascending: false })
+      .order('id')
+      .range(from, to);
+  }, 'finance_expenses');
   return data.map((row) => ({
     id: row.id,
     spentOn: row.spent_on,

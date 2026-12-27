@@ -363,6 +363,17 @@ export async function assignOperatorTruck(
   if (operatorError) return { error: fleetError(operatorError) };
   if (!operator) return { error: c.operators.notFound };
 
+  // Read before the new truck is taken: only these are released afterwards. If
+  // someone else gives this operator another truck meanwhile, that one stays,
+  // so two saves at once never leave the operator without either.
+  const { data: before, error: beforeError } = await supabase
+    .from('vehicles')
+    .select('id')
+    .eq('company_id', operator.company_id)
+    .eq('current_operator_id', operator.id);
+  if (beforeError) return { error: fleetError(beforeError) };
+  const previous = before.map((truck) => truck.id).filter((id) => id !== vehicleId);
+
   let taken: string | null = null;
   if (vehicleId) {
     const result = await takeTruck(supabase, operator, vehicleId, replacesId);
@@ -374,13 +385,13 @@ export async function assignOperatorTruck(
     taken = result.name;
   }
 
-  let release = supabase
+  const { data: released, error: releaseError } = await supabase
     .from('vehicles')
     .update({ current_operator_id: null })
     .eq('company_id', operator.company_id)
-    .eq('current_operator_id', operator.id);
-  if (vehicleId) release = release.neq('id', vehicleId);
-  const { data: released, error: releaseError } = await release.select('plate, fleet_number');
+    .eq('current_operator_id', operator.id)
+    .in('id', previous)
+    .select('plate, fleet_number');
   if (releaseError) {
     if (taken === null) return { error: fleetError(releaseError) };
     revalidatePath(paths.carrier, 'layout');

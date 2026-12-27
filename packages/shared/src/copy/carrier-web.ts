@@ -235,7 +235,7 @@ export const carrierWebCopy = {
       back: 'Volver a viajes',
       load: 'Ver la carga',
       data: 'Datos del viaje',
-      assignment: 'Asignación',
+      assignment: 'Camión y operador',
       /** Live map section; the messages reuse clientTripsCopy.map. */
       map: 'Ubicación',
       evidence: 'Evidencia fotográfica',
@@ -259,7 +259,7 @@ export const carrierWebCopy = {
       managerHint:
         'Como Gerente puedes asignar camiones y operadores de cualquier unidad de negocio; el viaje pasa a la unidad de negocio del camión.',
       coordinatorHint: 'Solo aparecen los camiones y operadores de la unidad de negocio del viaje.',
-      submit: 'Asignar operador',
+      submit: 'Asignar camión y operador',
       resubmit: 'Guardar cambios',
       confirmTitle: 'Confirmar asignación',
       confirm: 'Sí, asignar',

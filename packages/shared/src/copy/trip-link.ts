@@ -1,5 +1,5 @@
 // Spanish copy of the trip link for the operator (H2, D29): what the
-// coordinator sends ("Enviar viaje al operador") in the app and on the web,
+// coordinator sends ("Enlace para el operador") in the app and on the web,
 // the public page /viaje/<token> that only offers to open the app, and the
 // screen of the app that opens the link.
 
@@ -8,14 +8,14 @@ export const tripLinkCopy = {
   message: ({ operatorName, route, url }: { operatorName: string; route: string; url: string }) =>
     `Hola ${operatorName}, tienes un viaje asignado: ${route}. Ábrelo en la app: ${url}`,
   send: {
-    title: 'Enviar viaje al operador',
+    title: 'Enlace para el operador',
     description: (operatorName: string) =>
-      `Mándale a ${operatorName} un enlace que abre este viaje en su app. Solo funciona con su sesión y deja de servir si cambias de operador, al cerrar o cancelar el viaje, o a los 30 días.`,
+      `${operatorName} ya está asignado a este viaje. Mándale este enlace para que lo abra en la app de su teléfono. Solo funciona con su sesión y deja de servir si cambias de operador, al cerrar o cancelar el viaje, o a los 30 días.`,
     /** App: opens the share sheet. */
-    share: 'Enviar viaje al operador',
+    share: 'Enviar enlace al operador',
     preparing: 'Preparando enlace…',
     /** Web: creates the link and shows the ways to send it. */
-    create: 'Crear enlace del viaje',
+    create: 'Crear enlace para el operador',
     creating: 'Creando…',
     renew: 'Crear un enlace nuevo',
     renewHelp: 'El enlace anterior deja de funcionar.',

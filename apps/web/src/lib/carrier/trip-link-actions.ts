@@ -15,7 +15,7 @@ import type { FormState } from '../forms';
 import { paths } from '../routing';
 import { createClient } from '../supabase/server';
 
-// Server actions of "Enviar viaje al operador" (H2, D29) on the carrier's trip
+// Server actions of "Enlace para el operador" (H2, D29) on the carrier's trip
 // screen. create_trip_operator_link and revoke_share_link check the actor,
 // the business unit and the trip again; the actions only shape the answer.
 

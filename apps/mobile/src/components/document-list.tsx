@@ -1,5 +1,7 @@
 import {
+  acceptsCsfQr,
   appIneQrCopy,
+  csfCheckCopy,
   csfQrCopy,
   documentQrKind,
   documentExpirySchema,
@@ -20,6 +22,7 @@ import { randomUUID } from 'expo-crypto';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { z } from 'zod';
 
+import { loadCsfCheckMode } from '../lib/csf-check-api';
 import {
   pickDocument,
   resumeDocument,
@@ -120,7 +123,8 @@ const QR_COPY = {
  * each with its state; tapping one that can be sent opens a sheet to
  * photograph or pick it (and write its expiry date) and send it. Once an
  * official id is sent, the sheet offers to scan the QR on the back of the INE
- * (D16-E4), and so does its row while the document waits for its review.
+ * (D16-E4), and so does its row while the document waits for its review. The
+ * sheet of the constancia says that the SAT is asked about it, while it is (M3).
  */
 export function DocumentList({
   client,
@@ -181,6 +185,23 @@ export function DocumentList({
   const progress = ownerProgress(context, owner).filter(
     ({ requirement }) => !codes || codes(requirement.code),
   );
+  // Read again with the documents: each time the screen is opened.
+  const [asksSat, setAsksSat] = useState(false);
+  const takesConstancia =
+    !readOnly &&
+    progress.some(
+      ({ requirement, state }) => acceptsCsfQr(requirement.code) && state !== 'pending_review',
+    );
+  useEffect(() => {
+    if (!takesConstancia) return undefined;
+    let active = true;
+    void loadCsfCheckMode(client).then((mode) => {
+      if (active) setAsksSat(mode !== 'off');
+    });
+    return () => {
+      active = false;
+    };
+  }, [client, context, takesConstancia]);
   if (progress.length === 0) {
     return (
       <Group>
@@ -283,6 +304,7 @@ export function DocumentList({
             companyId={context.company.id}
             owner={owner}
             target={target}
+            notice={asksSat && target.qrKind === 'csf' ? csfCheckCopy.companyNotice : null}
             onUploaded={async (documentId) => {
               setNotice(copy.uploaded);
               if (target.qrKind) {
@@ -343,12 +365,15 @@ function UploadActions({
   companyId,
   owner,
   target,
+  notice,
   onUploaded,
 }: {
   client: Supabase;
   companyId: string;
   owner: { type: DocumentOwnerType; id: string };
   target: Target;
+  /** What the company has to know before it sends this document. */
+  notice: string | null;
   onUploaded: (documentId: string) => Promise<void>;
 }) {
   const [expiresOn, setExpiresOn] = useState('');
@@ -399,6 +424,7 @@ function UploadActions({
 
   return (
     <>
+      {notice ? <Footnote>{notice}</Footnote> : null}
       {target.requiresExpiry ? (
         <Group>
           <FieldCell

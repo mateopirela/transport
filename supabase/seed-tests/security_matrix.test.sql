@@ -989,6 +989,8 @@ insert into tests.rpc_calls values
   ('logistics_load_reach', $$ (select count(*) from public.logistics_load_reach('5eed0005-0000-4000-8000-000000000026')) $$),
   -- N11: the units a carrier may name in an offer are its own. Regios negotiates this load; nobody here has a unit.
   ('carrier_offer_units', $$ (select count(*) from public.carrier_offer_units(tests.val('negotiating_load'))) $$),
+  -- Y4: nor the units it may assign, on a trip of others.
+  ('carrier_trip_refused_units', $$ (select count(*) from public.carrier_trip_refused_units(tests.val('trip'))) $$),
   ('trip_document_readable', $$ public.trip_document_readable(tests.val('trip'), 'carta_porte', null) $$),
   ('trip_document_object_readable', $$ public.trip_document_object_readable(
        tests.val('trip') || '/a2400000-0000-4000-8000-000000000003.pdf', null) $$),

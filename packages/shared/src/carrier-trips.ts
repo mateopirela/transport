@@ -4,6 +4,7 @@
 // key). Pure, so the rules are unit-tested; Postgres validates the assignment
 // again in assign_trip (B06).
 import { carrierTripsCopy } from './copy/carrier-trips';
+import { loadMatchingCopy } from './copy/load-matching';
 import { vehicleReleaseCopy } from './copy/vehicle-release';
 import { documentGateErrorText } from './document-gate';
 import type { LicenseType, SpecialRequirement, TripStatus, UnitType, VehicleKind } from './enums';
@@ -172,6 +173,11 @@ export interface AssignableUnit {
    * or null when every required one is approved and current.
    */
   documentIssue: string | null;
+  /**
+   * Y4: what is known not to match the load (carrier_trip_refused_units), or
+   * null when assign_trip takes it for this trip.
+   */
+  conflicts: readonly string[] | null;
   /** Operator the fleet usually pairs with this unit. */
   currentOperatorId: string | null;
   /** Other trips of the carrier this unit is assigned to and not yet delivered. */
@@ -197,6 +203,7 @@ export type AssignmentBlocker =
   | 'operatorLicenseExpired'
   | 'operatorLicenseMismatch'
   | 'operatorDocuments'
+  | 'unitConflicts'
   | 'unitExpired'
   | 'unitDocuments';
 
@@ -206,7 +213,7 @@ export type AssignmentWarning = 'unitTypeMismatch' | 'unitBusy' | 'operatorBusy'
 export interface AssignmentCheck {
   blockers: AssignmentBlocker[];
   warnings: AssignmentWarning[];
-  /** The exact text of a blocker, when it depends on the documents (R4); else the copy's. */
+  /** The exact text of a blocker, when it depends on the documents (R4) or the load (Y4); else the copy's. */
   details: Partial<Record<AssignmentBlocker, string>>;
 }
 
@@ -244,12 +251,17 @@ export function checkAssignment({
   ) {
     blockers.push('operatorLicenseMismatch');
   }
-  if (unit?.expiredDocuments || unit?.documentIssue) {
+  // Y4: a unit that does not match is not the one, whatever its documents.
+  if (unit?.conflicts) {
+    blockers.push('unitConflicts');
+    details.unitConflicts = loadMatchingCopy.assign.refused(unit.conflicts);
+  } else if (unit?.expiredDocuments || unit?.documentIssue) {
     const blocker = unit.expiredDocuments ? 'unitExpired' : 'unitDocuments';
     blockers.push(blocker);
     if (unit.documentIssue) details[blocker] = unit.documentIssue;
   }
-  if (unit?.unitType && unit.unitType !== loadUnitType) warnings.push('unitTypeMismatch');
+  if (unit?.unitType && !unit.conflicts && unit.unitType !== loadUnitType)
+    warnings.push('unitTypeMismatch');
   if (unit && unit.otherTrips > 0) warnings.push('unitBusy');
   if (operator && operator.otherTrips > 0) warnings.push('operatorBusy');
   return { blockers, warnings, details };
@@ -272,11 +284,9 @@ export function defaultAssignment({
   operators: readonly AssignableOperator[];
 }): { vehicleId: string | null; operatorId: string | null } {
   if (current.vehicleId && current.operatorId) return current;
+  const usable = units.filter((u) => !u.conflicts && !u.expiredDocuments && !u.documentIssue);
   const unit =
-    units.find((u) => u.id === offeredUnitId && !u.expiredDocuments && !u.documentIssue) ??
-    (units.length === 1 && !units[0]?.expiredDocuments && !units[0]?.documentIssue
-      ? units[0]
-      : undefined);
+    usable.find((u) => u.id === offeredUnitId) ?? (units.length === 1 ? usable[0] : undefined);
   const usual = operators.find((o) => o.id === unit?.currentOperatorId && o.hasAccount);
   const onlyOperator = operators.filter((o) => o.hasAccount);
   const operator = usual ?? (onlyOperator.length === 1 ? onlyOperator[0] : undefined);
@@ -441,6 +451,12 @@ const TRIP_ERRORS: readonly (readonly [RegExp, string | ((detail: string) => str
   [/^operator license is missing or expired: /u, e.operatorLicenseExpired],
   [/^operator license is not suitable for this vehicle: /u, e.operatorLicenseMismatch],
   [/^operator license is not suitable for hazardous cargo: /u, e.operatorLicenseHazmat],
+  // Y4: ends with what conflicts, " (truck_type, length)". Before the next one,
+  // which is how an app from before Y4 reads it.
+  [
+    /^vehicle not found: it does not match the load/u,
+    (detail) => loadMatchingCopy.assign.refused(detail.match(/[a-z_]+/gu) ?? []),
+  ],
   [/^vehicle not found/u, e.unitUnavailable],
   [/^vehicle has expired documents/u, e.unitExpired],
   // G5: the unit waits for its release after a trip cancelled on the way.

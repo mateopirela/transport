@@ -122,7 +122,8 @@ export async function makeOffer(
   input: {
     loadId: string;
     amountCents: number;
-    vehicleId: string;
+    /** Without it the carrier must run a single business unit. */
+    vehicleId?: string;
     conditions?: string;
     publishedAt?: string;
   },
@@ -131,7 +132,7 @@ export async function makeOffer(
     await carrier.rpc('make_offer', {
       p_load_id: input.loadId,
       p_amount_cents: input.amountCents,
-      p_vehicle_id: input.vehicleId,
+      ...(input.vehicleId ? { p_vehicle_id: input.vehicleId } : {}),
       ...(input.conditions ? { p_conditions: input.conditions } : {}),
       ...(input.publishedAt ? { p_published_at: input.publishedAt } : {}),
     }),

@@ -23,6 +23,7 @@ import {
   type AssignableUnit,
 } from './carrier-trips';
 import { carrierTripsCopy } from './copy/carrier-trips';
+import { loadMatchingCopy } from './copy/load-matching';
 import { TRIP_STATUSES } from './enums';
 
 describe('tripDocumentStoragePath', () => {
@@ -70,6 +71,7 @@ const unit = (over: Partial<AssignableUnit> = {}): AssignableUnit => ({
   unitType: 'dry_van',
   expiredDocuments: false,
   documentIssue: null,
+  conflicts: null,
   currentOperatorId: null,
   otherTrips: 0,
   ...over,
@@ -252,6 +254,22 @@ describe('checkAssignment', () => {
     });
   });
 
+  it('blocks a unit known not to match the load, saying what conflicts (Y4)', () => {
+    const check = checkAssignment({
+      unit: unit({
+        unitType: 'flatbed',
+        conflicts: ['body', 'length'],
+        documentIssue: 'Falta aprobar: Tarjeta de circulación.',
+      }),
+      operator: operator(),
+      loadUnitType: 'dry_van',
+    });
+    // Its documents do not matter, and the older warning about the type says the same.
+    expect(check.blockers).toEqual(['unitConflicts']);
+    expect(check.warnings).toEqual([]);
+    expect(check.details.unitConflicts).toContain('pide la carga: tipo de unidad y tamaño.');
+  });
+
   it('passes a ready pair', () => {
     expect(
       checkAssignment({ unit: unit(), operator: operator(), loadUnitType: 'dry_van' }),
@@ -305,6 +323,28 @@ describe('defaultAssignment', () => {
         operators: [operator({ id: 'o2', hasAccount: false })],
       }),
     ).toEqual({ vehicleId: null, operatorId: null });
+  });
+
+  it('does not start from the only unit when it does not match the load (Y4)', () => {
+    expect(
+      defaultAssignment({
+        current: { vehicleId: null, operatorId: null },
+        offeredUnitId: null,
+        units: [unit({ id: 'u9', conflicts: ['weight'] })],
+        operators: [operator({ id: 'o1' })],
+      }).vehicleId,
+    ).toBeNull();
+  });
+
+  it('picks the only unit only when there is one', () => {
+    expect(
+      defaultAssignment({
+        current: { vehicleId: null, operatorId: null },
+        offeredUnitId: null,
+        units: [unit({ id: 'u1' }), unit({ id: 'u2', conflicts: ['weight'] })],
+        operators: [operator({ id: 'o1' })],
+      }).vehicleId,
+    ).toBeNull();
   });
 
   it('picks the only unit and the only operator with an account', () => {
@@ -440,6 +480,17 @@ describe('carrierTripErrorText', () => {
       e.documentSideNotAllowed,
     );
     expect(carrierTripErrorText('file was not uploaded')).toBe(e.invalidFile);
+  });
+
+  it('says what does not match of a unit assign_trip refuses (Y4)', () => {
+    const refused = 'vehicle not found: it does not match the load';
+    expect(carrierTripErrorText(`${refused} (truck_type, double_trailer, weight)`)).toBe(
+      loadMatchingCopy.assign.refused(['truck_type', 'double_trailer', 'weight']),
+    );
+    expect(carrierTripErrorText(`${refused} ()`)).toBe(loadMatchingCopy.assign.refused([]));
+    // The app from before Y4 (0.3.0) reads only the start of the message, with this text.
+    expect(carrierTripErrorText('vehicle not found')).toBe(e.unitUnavailable);
+    expect(refused).toMatch(/^vehicle not found/u);
   });
 
   it('leaves unknown messages to the caller', () => {

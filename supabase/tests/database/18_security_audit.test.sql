@@ -229,6 +229,8 @@ select set_eq(
     'load_negotiation_carriers', 'load_offer_vehicles', 'match_candidates',
     -- N11 (142_offer_unit_rule): the caller's own units that it may offer on a load.
     'carrier_offer_units',
+    -- Y4 (164_unit_on_assign): which of the caller's units a trip does not take.
+    'carrier_trip_refused_units',
     -- Trips (B06, B15, B21-B23).
     'assign_trip', 'record_trip_event', 'set_estimated_unload_end', 'record_trip_locations',
     'add_trip_evidence', 'confirm_delivery', 'cancel_trip', 'report_incident', 'resolve_incident',

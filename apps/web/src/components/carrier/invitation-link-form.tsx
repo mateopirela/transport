@@ -11,6 +11,7 @@ import { Notice } from '@/components/ui/notice';
 import { Select } from '@/components/ui/select';
 import type { BusinessUnitOption } from '@/lib/carrier/business-units';
 import { issueInvitationAction, type InvitationLinkState } from '@/lib/carrier/company-actions';
+import { submitWithoutReset, useResetAfterSave } from '@/lib/submit-without-reset';
 
 const c = managerCompanyCopy.invitationLink;
 
@@ -52,6 +53,8 @@ export function InvitationLinkForm({
     issueInvitationAction,
     {},
   );
+  // Once a link exists, the form is empty again for the next person.
+  const form = useResetAfterSave(state, Boolean(state.link));
   const [copied, setCopied] = useState(false);
 
   async function copy(link: string) {
@@ -77,7 +80,13 @@ export function InvitationLinkForm({
   }
 
   return (
-    <form action={action} className="space-y-4" noValidate>
+    <form
+      ref={form}
+      action={action}
+      onSubmit={submitWithoutReset(action)}
+      className="space-y-4"
+      noValidate
+    >
       <input type="hidden" name="kind" value={kind} />
       {operatorId && <input type="hidden" name="operatorId" value={operatorId} />}
       {!operatorId && kind === 'coordinator' && (

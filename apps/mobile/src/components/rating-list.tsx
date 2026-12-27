@@ -1,8 +1,8 @@
-import { formatDate, ratingsCopy, tripFolio } from '@transport/shared';
+import { financeMonthLabel, formatDate, ratingsCopy, tripFolio } from '@transport/shared';
 
-import type { StaffRating, TripRating } from '../lib/ratings-api';
+import type { CompanyRatings, StaffRating, TripRating } from '../lib/ratings-api';
 import { Stars } from './rating-stars';
-import { Cell, Group, GroupLabel, TextCell } from './ui';
+import { Button, Cell, Empty, Footnote, Group, GroupLabel, SectionHeader, TextCell } from './ui';
 
 const c = ratingsCopy;
 
@@ -62,5 +62,51 @@ export function TripRatingRows({
         );
       })}
     </Group>
+  );
+}
+
+/**
+ * "Calificación de tu empresa" (Q3), for the Gerente only: the average the
+ * clients see and what they said, by month, without who or on which trip.
+ */
+export function CompanyRatingSection({
+  rating,
+  onOlder,
+}: {
+  rating: CompanyRatings;
+  onOlder: () => void;
+}) {
+  const { summary, latest, more, notShown } = rating;
+  return (
+    <>
+      <SectionHeader title={c.company.title} />
+      {summary ? (
+        <Group>
+          <Cell icon="star" title={c.summaryLabel(summary.average, summary.count)} lines={2} />
+          {latest.length === 0 ? (
+            <TextCell tone="dim">{c.company.noneShared}</TextCell>
+          ) : (
+            latest.map((item, i) => (
+              // The rows carry no id on purpose, and nothing here keeps state.
+              <Cell
+                key={i}
+                title={financeMonthLabel(item.month)}
+                subtitle={item.comment ?? c.staff.noComment}
+                subtitleLines={12}
+                trailing={<Stars value={item.stars} />}
+              />
+            ))
+          )}
+        </Group>
+      ) : (
+        <Empty title={c.company.empty} body={c.company.emptyHint} />
+      )}
+      <Footnote>
+        {notShown > 0
+          ? `${c.company.description} ${c.company.notShown(notShown)}`
+          : c.company.description}
+      </Footnote>
+      {more ? <Button label={c.staff.older} variant="secondary" onPress={onOlder} /> : null}
+    </>
   );
 }

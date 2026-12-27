@@ -11,6 +11,7 @@ import Link from 'next/link';
 
 import { PageSection, textLink } from '@/components/page-section';
 import { Pager } from '@/components/pager';
+import { CompanyRating } from '@/components/ratings/company-rating';
 import { RatingBadge, Stars } from '@/components/ratings/stars';
 import { buttonVariants } from '@/components/ui/button';
 import { Cell } from '@/components/ui/cell';
@@ -20,7 +21,12 @@ import { PageHeader } from '@/components/ui/page-header';
 import { Table, TableCell, TableRow } from '@/components/ui/table';
 import { carrierContext } from '@/lib/carrier/context';
 import { withParams } from '@/lib/pagination';
-import { listStaffRatings, listTripRatings, type StaffRating } from '@/lib/ratings/queries';
+import {
+  getCompanyRatings,
+  listStaffRatings,
+  listTripRatings,
+  type StaffRating,
+} from '@/lib/ratings/queries';
 import { carrierTripPath, paths } from '@/lib/routing';
 
 const c = ratingsCopy.staff;
@@ -60,8 +66,8 @@ function People({
  * "Evaluaciones" (N7): for the Gerente, the stars of every coordinator and
  * operator; for a Coordinador, their own and those of their operators. The
  * policy of trip_ratings and staff_rating_summaries decide what comes back.
- * The clients' stars about the company are not here: only the clients and
- * Logística see them.
+ * The Gerente reads first what the clients say of the company (Q3); nobody
+ * else in it does.
  */
 export default async function CarrierRatingsPage({
   searchParams,
@@ -70,9 +76,11 @@ export default async function CarrierRatingsPage({
   const query = await searchParams;
   const personId = parseRatingPerson(query.persona);
   const page = parsePageParam(query.p);
-  const [people, ratings] = await Promise.all([
+  const companyPage = parsePageParam(query.pe);
+  const [people, ratings, company] = await Promise.all([
     listStaffRatings(supabase),
     listTripRatings(supabase, { personId }, page),
+    isManager ? getCompanyRatings(supabase, companyPage) : null,
   ]);
   const names = new Map(people.map((person) => [person.id, person.name]));
   const selected = personId ? names.get(personId) : undefined;
@@ -85,6 +93,19 @@ export default async function CarrierRatingsPage({
         description={isManager ? c.managerDescription : c.coordinatorDescription}
       />
       <div className="space-y-8">
+        {company && (
+          <CompanyRating
+            rating={company}
+            page={companyPage}
+            pageHref={(n) =>
+              `${withParams(
+                paths.carrierRatings,
+                { persona: personId ?? undefined, p: page > 1 ? String(page) : undefined },
+                { pe: n > 1 ? n : undefined },
+              )}#empresa`
+            }
+          />
+        )}
         <div className="grid gap-8 lg:grid-cols-2 lg:items-start">
           <PageSection title={isManager ? c.coordinators : c.own}>
             <People people={coordinators} empty={c.noCoordinators} selected={personId} />
@@ -153,7 +174,10 @@ export default async function CarrierRatingsPage({
             href={(n) =>
               withParams(
                 paths.carrierRatings,
-                { persona: personId ?? undefined },
+                {
+                  persona: personId ?? undefined,
+                  pe: companyPage > 1 ? String(companyPage) : undefined,
+                },
                 { p: n > 1 ? n : undefined },
               )
             }

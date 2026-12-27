@@ -24,7 +24,10 @@ test('the principal records a cost, sets a budget, reads the reports and downloa
   await test.step('the panel shows the period, the cash and what is owed', async () => {
     await expect(page.getByRole('heading', { name: c.title, level: 1 })).toBeVisible();
     await expect(page.getByText(c.panel.kpis.revenue).first()).toBeVisible();
-    await expect(page.getByText(c.panel.kpis.uafir).first()).toBeVisible();
+    // The folded list of CSV files says UAFIR too.
+    await expect(
+      page.getByText(c.panel.kpis.uafir).filter({ visible: true }).first(),
+    ).toBeVisible();
     await expect(page.getByRole('heading', { name: c.panel.cashTitle })).toBeVisible();
     await expect(page.getByRole('heading', { name: c.panel.openTitle })).toBeVisible();
     await expect(page.getByText(c.accrualNote)).toBeVisible();

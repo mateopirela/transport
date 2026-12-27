@@ -360,6 +360,10 @@ Migración `20261228000000_logistics_finance.sql`, suite 101, la 18 y la matriz 
   - `reverse_freight_payment` la ejecutan el principal y el admin, los dos con `aal2`. Un empleado con todas las claves, el cliente, el transportista, el operador y `anon` reciben `42501`. Es la única escritura de `freight_payment_reversals`; `freight_payments` no cambia y ninguna función edita o borra un pago.
   - La tabla solo la lee el admin (RLS) y queda en `audit_log`. Finanzas lee motivo, autor y fecha por `logistics_finance_payments`, que pide `finance.view`. El cliente y el transportista no leen el motivo ni el pago anulado en sus listas, y el aviso al Gerente lleva solo el monto.
   - Concurrencia: toma el candado del tope de pago rápido y luego el del libro, en el mismo orden que la aprobación. `payment_id` es único, así que la segunda anulación recibe `55000 already_reversed`. El índice único de la clave de rastreo pasó a ser un trigger con candado consultivo por dirección y clave, porque la regla ahora mira otra tabla.
+- **CSV para Google Sheets (Y1).** Sin cambios en la base ni en los permisos.
+  - Los CSV salen de la misma ruta que el Excel (`/logistica/finanzas/exportar?tabla=…`), con la misma comprobación (`finance.view`), los mismos datos y `Cache-Control: private, no-store`. Una tabla que no está en la lista responde 404.
+  - Los nombres de empresas y las descripciones los escriben otras personas. Un texto que empieza con `=`, `+`, `-` o `@` (también después de espacios o en su forma ancha), con tabulador o con salto de línea lleva un apóstrofo delante, para que la hoja no lo ejecute como fórmula. Las cifras las escribe el servidor y no lo llevan: un monto negativo sigue siendo número.
+  - Un archivo descargado ya no lo protege la plataforma: quitarle el permiso a un empleado no borra lo que bajó, igual que con el Excel. No hay enlaces públicos ni conexión con la cuenta de Google.
 - **Pasos para Mateo:** ninguno en el panel.
 
 ## Cargas de Logística: filtros, cancelar y rechazo de cotización (L4, L-D1, L-D3 y L-D6)

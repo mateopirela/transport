@@ -6,13 +6,14 @@ import { FleetArchiveForm } from '@/components/carrier/fleet-archive-form';
 import { FleetDocuments } from '@/components/carrier/fleet-documents';
 import { InvitationLinkForm } from '@/components/carrier/invitation-link-form';
 import { OperatorForm } from '@/components/carrier/operator-form';
+import { OperatorTruckForm } from '@/components/carrier/operator-truck-form';
 import { BackLink, PageSection } from '@/components/page-section';
 import { DetailLayout, DetailRail, RailSection } from '@/components/ui/detail-layout';
 import { Notice } from '@/components/ui/notice';
 import { PageHeader } from '@/components/ui/page-header';
 import { Pill } from '@/components/ui/pill';
 import { carrierContext } from '@/lib/carrier/context';
-import { getCarrierOperator, loadFleetContext } from '@/lib/carrier/fleet';
+import { getCarrierOperator, loadFleetContext, loadOperatorTrucks } from '@/lib/carrier/fleet';
 import { operatorFormValues, parseFleetFlash } from '@/lib/carrier/fleet-forms';
 import { carrierOperatorPath, paths } from '@/lib/routing';
 
@@ -23,7 +24,7 @@ export const metadata: Metadata = { title: fleetCopy.operators.editTitle };
 /**
  * One operator of the fleet (G10b; B18 on the app): its data and license
  * (editable by the Gerente and the Coordinador of its business unit), its
- * invitation link or, once it has an account, "Restablecer acceso" (G4), its
+ * truck (Q2), its invitation link or, once it has an account, "Restablecer acceso" (G4), its
  * D16 documents and, for the Gerente, moving it and the archive. Saving the
  * data is the screen's primary; the side column's actions are secondary.
  */
@@ -48,6 +49,7 @@ export default async function CarrierOperatorPage({
       </>
     );
   }
+  const { trucks, options } = await loadOperatorTrucks(supabase, companyId, operator);
   const account = operator.profile_id
     ? fleetCopy.operators.linked
     : operator.invitation
@@ -75,6 +77,19 @@ export default async function CarrierOperatorPage({
         rail={
           <div className="space-y-6">
             <DetailRail>
+              {/* Q2: the Gerente and the Coordinador of its business unit. */}
+              <RailSection label={fleetCopy.operators.truck.label}>
+                <p className="text-subhead text-text">
+                  {trucks.length > 0
+                    ? trucks.map((t) => t.name).join(', ')
+                    : fleetCopy.operators.truck.current([])}
+                </p>
+                <OperatorTruckForm
+                  operator={{ id: operator.id, name: operator.full_name }}
+                  trucks={trucks}
+                  options={options}
+                />
+              </RailSection>
               {!operator.profile_id ? (
                 <RailSection label={fleetCopy.invitation.title}>
                   <p className="text-subhead text-text-dim">{fleetCopy.invitation.subtitle}</p>

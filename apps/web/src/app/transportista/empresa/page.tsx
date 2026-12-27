@@ -22,6 +22,7 @@ import {
   RevokeInvitationForm,
 } from '@/components/carrier/company-forms';
 import { InvitationLinkForm } from '@/components/carrier/invitation-link-form';
+import { OperatorTruckForm } from '@/components/carrier/operator-truck-form';
 import { CompanyAddressForm } from '@/components/company-address-form';
 import { SectionAnchors } from '@/components/carrier/section-anchors';
 import { PageSection } from '@/components/page-section';
@@ -32,7 +33,7 @@ import { Table, TableCell, TableRow } from '@/components/ui/table';
 import { groupRow } from '@/components/ui/variants';
 import { companyFlashMessage, loadCompanyAddress, loadManagerCompany } from '@/lib/carrier/company';
 import { carrierContext } from '@/lib/carrier/context';
-import { FLEET_FLASH_PARAM } from '@/lib/carrier/fleet-forms';
+import { FLEET_FLASH_PARAM, trucksByOperator } from '@/lib/carrier/fleet-forms';
 import { carrierOperatorPath, carrierUnitPath, paths } from '@/lib/routing';
 import { fiscalPartsOf } from '@/lib/verification/fiscal';
 
@@ -109,6 +110,11 @@ export default async function CarrierCompanyPage({
   const internalUnitId = internalBusinessUnitId(company.units);
   const vehicleGroups = groupByBusinessUnit(units, company.vehicles, (v) => v.business_unit_id);
   const operatorGroups = groupByBusinessUnit(units, company.operators, (o) => o.business_unit_id);
+  // Q2: who drives each truck, and the ones each operator may be given.
+  const trucks = trucksByOperator(
+    company.vehicles,
+    new Map(company.operators.map((o) => [o.id, o.full_name])),
+  );
   const count = (unitId: string) =>
     c.businessUnits.counts(
       company.vehicles.filter((v) => v.business_unit_id === unitId).length,
@@ -312,8 +318,18 @@ export default async function CarrierCompanyPage({
                               .filter(Boolean)
                               .join(' · ')}
                           </p>
+                          <p className="text-footnote text-text-dim">
+                            {fleetCopy.operators.truck.current(
+                              (trucks.ofOperator.get(operator.id) ?? []).map((t) => t.name),
+                            )}
+                          </p>
                         </div>
                         <div className="space-y-1">
+                          <OperatorTruckForm
+                            operator={{ id: operator.id, name: operator.full_name }}
+                            trucks={trucks.ofOperator.get(operator.id) ?? []}
+                            options={trucks.ofBusinessUnit.get(operator.business_unit_id) ?? []}
+                          />
                           <MoveForm
                             kind="operator"
                             id={operator.id}

@@ -30,7 +30,8 @@ test('the manager organizes business units, units and coordinators', async ({ pa
   });
 
   await test.step('move TT-01 to it', async () => {
-    const unit = page.getByRole('listitem').filter({ hasText: 'TT-01' });
+    // In "Camiones": Arturo's row, under "Operadores", names his truck too (Q2).
+    const unit = page.locator('#camiones').getByRole('listitem').filter({ hasText: 'TT-01' });
     await unit.getByLabel(m.fleet.move).selectOption({ label: bajio });
     await unit.getByRole('button', { name: m.fleet.moveSubmit }).click();
     await expect(page.getByText(m.fleet.moved)).toBeVisible();

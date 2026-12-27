@@ -73,7 +73,10 @@ export function BrokeredTable({
           <TableCell label={adminPanelCopy.brokered.stage}>
             <span className="flex flex-wrap items-center gap-2">
               {isUrgentQuotePending(row.quote_status, row.load_status, row.urgent_requested_at) && (
-                <Tag tone="problem">{c.urgentQuote}</Tag>
+                // On one line, so the column makes room for it.
+                <Tag tone="problem" className="whitespace-nowrap">
+                  {c.urgentQuote}
+                </Tag>
               )}
               <BrokeredStagePill stage={brokeredAdminStage(row.quote_status, row.load_status)} />
               {row.quote_status === 'rejected' && row.load_status === 'draft' && (

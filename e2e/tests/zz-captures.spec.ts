@@ -231,9 +231,14 @@ test('Q5 urgent quote', async ({ page, browser }) => {
   const desk = await browser.newPage();
   await signInOnWeb(desk, 'logistica');
   await desk.goto('/logistica');
-  await shot(desk, 'q5-logistica-inicio', undefined, true);
+  await shot(
+    desk,
+    'q5-logistica-inicio',
+    after ? desk.getByRole('region', { name: 'Cotizaciones urgentes' }) : undefined,
+    true,
+  );
   await desk.goto('/logistica/cargas');
-  await shot(desk, 'q5-logistica-cargas', undefined, true);
+  await shot(desk, 'q5-logistica-cargas', desk.getByRole('row').nth(1), true);
   if (after) {
     await desk.getByLabel(logisticsLoadsCopy.filters.urgent).check();
     await desk.getByRole('button', { name: logisticsLoadsCopy.filters.apply }).click();

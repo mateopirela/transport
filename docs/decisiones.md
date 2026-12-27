@@ -249,11 +249,23 @@ Por confirmar con JP: preguntas 9 a 12 de [preguntas-jp.md](preguntas-jp.md).
 |---|---|
 | N-D21 | **Dejar de publicarle a un transportista es una decisión manual.** JP no dijo qué calificación cuenta como mala, así que ninguna calificación detiene nada sola. En el Directorio, junto a las estrellas, Logística detiene o reanuda la publicación. Detener pide un motivo, y quedan en el historial la persona, la fecha y el motivo. La usan el principal y los empleados con "Aprobar, rechazar o solicitar corrección" (`directory.verify`) |
 | N-D22 | **Qué detiene la pausa.** El transportista deja de ver las cargas publicadas, de recibir sugerencias y avisos de ellas, y de ofertar en otras nuevas. Siguen igual sus viajes y las negociaciones que ya tenía abiertas, que se pueden contratar. No se le avisa que está en pausa |
-| N-D23 | **Comentarios de los clientes.** Los leen Logística (con "Directorio") y la empresa que los escribió. Los demás clientes ven el promedio y cuántas evaluaciones hay. El transportista no ve ni sus estrellas ni los comentarios, porque JP nombró solo a los clientes y a Logística |
+| N-D23 | **Comentarios de los clientes.** Los leen Logística (con "Directorio") y la empresa que los escribió. Los demás clientes ven el promedio y cuántas evaluaciones hay. El transportista no ve ni sus estrellas ni los comentarios, porque JP nombró solo a los clientes y a Logística. **Reemplazada en lo del transportista por N-D23-E1 (JP, 2026-12-23)** |
 | N-D24 | **Una evaluación por viaje, sin corrección.** La del cliente es una por empresa y viaje, y la envía quien tenga "Atender viajes". Se puede enviar desde que el viaje queda entregado. Un viaje cancelado no se evalúa |
 | N-D25 | **Viajes sin coordinador.** Cuenta como coordinador quien ofertó, asignó o registró un paso del viaje. Si todo lo hizo el gerente, cuentan los coordinadores de la unidad de negocio. Si no hay ninguno, o el que lo llevó ya salió de la empresa, el gerente evalúa al operador. Nadie se evalúa a sí mismo: el hombre-camión no tiene evaluaciones internas. Si coordinaron varios, el gerente elige a quién evalúa |
 
 Por confirmar con JP: preguntas 16 a 18 de [preguntas-jp.md](preguntas-jp.md).
+
+#### Calificación de la empresa para el Gerente (Q3)
+
+JP pidió el 2026-12-23: "Mostrar calificación de la empresa: que el gerente vea las estrellas y comentarios recibidos de los clientes. Actualmente ve principalmente las evaluaciones internas."
+
+| # | Decisión | Estado |
+|---|---|---|
+| N-D23-E1 | **El Gerente ve la calificación de su empresa.** En "Evaluaciones" lee el promedio y cuántas evaluaciones hay, los mismos que ven los clientes, y las estrellas y el comentario de cada una. No la ven sus coordinadores, sus operadores ni otro transportista | Confirmada (JP, 2026-12-23). Reemplaza lo que N-D23 decía del transportista |
+| N-D23-E2 | **Sin autor.** Cada evaluación lleva el mes, no el día, y no dice qué cliente la escribió ni de qué viaje es: con el día, el Gerente sabría el viaje. Aun así lo puede deducir si tuvo pocos viajes ese mes o si revisa la pantalla después de cada entrega | Propuesta: JP pidió los comentarios, no quién los escribió |
+| N-D23-E3 | **Los comentarios anteriores no se muestran.** Se escribieron con el texto "El comentario solo lo leen tu empresa y Logística". Cuentan en el promedio, y la pantalla dice cuántos son. El formulario del cliente ahora avisa que el Gerente lee sus estrellas y su comentario, y solo se muestra lo que se envió con ese aviso | Propuesta |
+
+Por confirmar con JP: pregunta 18 de [preguntas-jp.md](preguntas-jp.md).
 
 ### Permisos del equipo del cliente (N8): propuesta, pendiente de confirmar con JP
 

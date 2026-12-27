@@ -6,6 +6,7 @@ import {
   clientLoadStateTone,
   formatDateTime,
   isTripActive,
+  loadStatusLabels,
   shareLinksCopy,
   specialRequirementLabels,
   tripEventTypeLabels,
@@ -113,16 +114,20 @@ const window = (w: { start: string; end: string }) =>
 /**
  * A shared load: route by city, windows, cargo type, weight, unit and
  * requirements. Its client shares it, so its state is in the client's words
- * (N-D5): never "Publicada".
+ * (N-D5): never "Publicada". Once the trip starts it says "En curso": the
+ * document does not carry the trip, so it cannot tell "En viaje" from
+ * "Entregada" until the client confirms the delivery.
  */
 export function SharedLoad({ data }: { data: PublicSharedLoad }) {
   const state = clientLoadState({ status: data.status, quoteStatus: null, tripStatus: null });
+  const label =
+    data.status === 'in_progress' ? loadStatusLabels.in_progress : clientLoadStateLabels[state];
   return (
     <>
       <Heading
         kicker={c.title.load}
         title={route(data)}
-        status={<Pill tone={clientLoadStateTone(state)}>{clientLoadStateLabels[state]}</Pill>}
+        status={<Pill tone={clientLoadStateTone(state)}>{label}</Pill>}
         places={places(data)}
       />
       <Details

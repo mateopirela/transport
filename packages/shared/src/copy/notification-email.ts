@@ -108,7 +108,10 @@ export function notificationWebPath(
       (type === 'brokered_quote_rejected' ||
         type === 'brokered_load_changed' ||
         type === 'margin_approval_requested' ||
-        type === 'margin_approval_decided') &&
+        type === 'margin_approval_decided' ||
+        // Q5: a quote asked for as urgent opens its load, to quote it.
+        (type === 'brokered_load_requested' &&
+          (data as { urgent?: unknown } | null)?.urgent === true)) &&
       loadId
     ) {
       return `${LOGISTICS_PATH}/cargas/${loadId}`;

@@ -14,7 +14,7 @@ export function needsNewQuote(error: PostgrestLikeError): boolean {
 /**
  * Spanish message for an error of the load RPCs (create_load, update_load, correct_load,
  * publish_load, cancel_load, request_brokered_load, request_brokered_draft,
- * approve_brokered_quote, reject_brokered_quote). They raise SQLSTATE codes with fixed English messages; only known ones are mapped, so database text never reaches the user.
+ * request_urgent_quote, approve_brokered_quote, reject_brokered_quote). They raise SQLSTATE codes with fixed English messages; only known ones are mapped, so database text never reaches the user.
  */
 export function loadErrorMessage(error: PostgrestLikeError): string {
   const e = loadsCopy.errors;
@@ -32,6 +32,10 @@ export function loadErrorMessage(error: PostgrestLikeError): string {
       // quote to approve, or the client tried to edit one.
       if (message.startsWith('the quote changed')) return brokeredCopy.errors.quoteChanged;
       if (message.startsWith('there is no quote to approve')) return brokeredCopy.errors.noQuote;
+      // Q5: asking as urgent for a quote that already came, or that cannot come.
+      if (message.startsWith('there is no quote pending'))
+        return brokeredCopy.errors.noPendingQuote;
+      if (message.startsWith('pickup window already ended')) return e.pickupEnded;
       if (message.startsWith('there is no quote to reject'))
         return brokeredCopy.errors.notRejectable;
       // N10: another correction, or a new price, since the screen was read.

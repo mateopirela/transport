@@ -69,6 +69,13 @@ function isLogisticsNotice(data: unknown): boolean {
   );
 }
 
+/** The client asked for the quote as urgent (Q5): the data carries `urgent: true`. */
+function isUrgentQuote(data: unknown): boolean {
+  return (
+    typeof data === 'object' && data !== null && (data as Record<string, unknown>).urgent === true
+  );
+}
+
 function documentName(data: unknown): string {
   return text(data, 'requirementName') ?? 'tu documento';
 }
@@ -370,7 +377,14 @@ export function notificationContent(type: NotificationType, data: unknown): Noti
     // I6 (D39): a client sent a load to the platform (the admins); Transport
     // quoted the client's price (the client, with its price only); Transport
     // found the carrier (the client, without any amount).
+    // Q5: the same notice says when the client asked for it as urgent.
     case 'brokered_load_requested':
+      if (isUrgentQuote(data)) {
+        return {
+          title: 'Cotización urgente',
+          body: `Un cliente pidió cotización urgente para la carga${route(data)}. Cotízala antes que las demás.`,
+        };
+      }
       return {
         title: 'Carga por cotizar',
         body: `Un cliente envió la carga${route(data)} para que ${PLATFORM_NAME} consiga el transportista.`,

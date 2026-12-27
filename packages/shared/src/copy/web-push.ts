@@ -41,6 +41,7 @@ const LOCK_SCREEN_KEYS = [
   'approved',
   'daysLeft',
   'logistics',
+  'urgent',
 ] as const;
 
 /** Title and body of a browser notice: the ones of the inbox, without the sensitive details. */

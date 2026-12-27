@@ -165,10 +165,13 @@ insert into public.verification_reviews (subject, company_id, document_id, requi
 select 'document', d.company_id, d.id, 'Fixture de la matriz', 'pending_review', 'correction_requested', 'Ajeno',
        '5eed0001-0000-4000-8000-000000000015', 'logistics'
 from public.documents d order by d.id limit 1;
--- ...and one check of a constancia (M3), for the admin only.
+-- ...and one check of a constancia (M3), for the admin only, on a document the
+-- seed did not check already (its ids are random).
 insert into public.document_source_checks (document_id, state, reasons, rfc, legal_name)
 select d.id, 'mismatch', '{sat_not_found}', c.rfc, c.legal_name
-from public.documents d join public.companies c on c.id = d.company_id order by d.id limit 1;
+from public.documents d join public.companies c on c.id = d.company_id
+where not exists (select 1 from public.document_source_checks x where x.document_id = d.id)
+order by d.id limit 1;
 -- Finanzas de Logística (L10): one expense, one fixed cost and one budget.
 insert into public.finance_expenses (id, spent_on, amount_cents, kind, description)
 values ('f2400000-0000-4000-8000-000000000005', current_date - 1, 100, 'fuel', 'Fixture de la matriz');
@@ -1005,6 +1008,8 @@ insert into tests.rpc_calls values
   ('approve_brokered_quote', $$ public.approve_brokered_quote('5eed0005-0000-4000-8000-000000000026', 1200000) $$),
   -- N10: its client corrects it; Logística reads what changed.
   ('correct_load', $$ public.correct_load('5eed0005-0000-4000-8000-000000000026', '{}', 1) $$),
+  -- Q5: and asks for its quote as urgent.
+  ('request_urgent_quote', $$ public.request_urgent_quote('5eed0005-0000-4000-8000-000000000026') $$),
   ('logistics_load_changes', $$ (select count(*) from public.logistics_load_changes('5eed0005-0000-4000-8000-000000000026')) $$),
   ('admin_quote_brokered_load', $$ public.admin_quote_brokered_load('5eed0005-0000-4000-8000-000000000026',
        1200000, 1000000) $$),
@@ -1387,8 +1392,8 @@ select is_empty(
        'reverse_freight_payment',
        -- L4: the employee here holds loads.view only: no cancelling, no rejecting a client's quote.
        'logistics_cancel_load', 'reject_brokered_quote',
-       -- N10: a load is corrected by its client alone.
-       'correct_load',
+       -- N10, Q5: a load is corrected, and its quote asked for as urgent, by its client alone.
+       'correct_load', 'request_urgent_quote',
        -- L8: the Directorio needs directory.view.
        'logistics_directory_list', 'logistics_directory_company', 'logistics_directory_company_summary',
        'logistics_directory_company_vehicles', 'logistics_directory_company_documents',

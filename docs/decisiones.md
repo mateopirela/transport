@@ -367,6 +367,19 @@ Salen de cuatro peticiones de JP del 2026-12-23. Solo cambian textos: ninguna re
 | D34-E2 | **"Subtotal" en lugar de "Neto".** En Cobranza, el inicio y el pago rápido, el transportista lee "Subtotal" para el flete menos la comisión. El libro del flete del admin y Finanzas de Logística conservan "Neto". La regla del CFDI no cambia: su Total debe ser igual a ese monto (D37), y la pantalla lo dice así | Confirmada (JP, 2026-12-23). JP espera que el IVA se sume en la factura; cómo debe validarse el Total entonces sigue sin decidirse |
 | D39-E2 | **Sin la etiqueta "Publicada por Transport".** El transportista ya no la ve en las cargas intermediadas, en la web ni en la app; "En negociación" se queda como estaba. En la negociación, las contraofertas de Logística siguen firmadas por "Transport" y se dice que no hay chat | Confirmada (JP, 2026-12-23): "es lo mismo" |
 
+### Cotización urgente (Q5): pedida por JP el 2026-12-23; los detalles, pendientes de confirmar
+
+JP pidió conservar la lista de cargas que se recogen en 48 horas y que, aparte, el cliente pueda pedir una "Cotización urgente" que Logística reciba como prioritaria.
+
+| # | Propuesta |
+|---|---|
+| Q-D1 | **Quién y cuándo.** El administrador principal del cliente y los empleados con "Publicar cargas". Al enviar la carga o después, mientras Logística le deba un precio (también si rechazó el anterior). No se puede quitar |
+| Q-D2 | **Qué cambia para Logística.** El aviso de la carga dice "Cotización urgente". La solicitud va primero en Cargas, con su marca y su filtro, y aparece en Inicio. Entre varias urgentes va primero la que se recoge antes. Si termina su ventana de recolección sin precio, deja de contar como urgente. La lista de 48 horas no cambia |
+| Q-D3 | **Vale para una cotización.** Cuando Logística responde deja de ser urgente. Si el cliente rechaza el precio o cambia la carga y hace falta otro, lo tiene que pedir otra vez |
+| Q-D4 | **Sin tiempo prometido.** Al cliente solo se le dice que Logística la verá antes que las demás. El transportista no ve que fue urgente |
+
+Por confirmar con JP: preguntas 35 y 36 de [preguntas-jp.md](preguntas-jp.md). Revertir: quitar `request_urgent_quote`, la casilla y el botón.
+
 ## D16 · Documentos por perfil (lista de JP)
 
 | Perfil | Datos del registro | Documentos |

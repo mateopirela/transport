@@ -39,7 +39,7 @@ function stageArgs(stage: BrokeredAdminStage | null) {
   return { p_load_statuses: statuses.load, p_quote_statuses: statuses.quote };
 }
 
-/** One page of the loads that match the filters, with the size of the whole list. */
+/** One page of the loads that match the filters, the quotes asked for as urgent first (Q5), with the size of the whole list. */
 export async function listLogisticsLoads(
   supabase: Supabase,
   filters: LogisticsLoadFilters,
@@ -57,6 +57,7 @@ export async function listLogisticsLoads(
     ...(filters.destination ? { p_destination: filters.destination } : {}),
     ...(filters.from ? { p_pickup_from: filters.from } : {}),
     ...(filters.to ? { p_pickup_to: filters.to } : {}),
+    ...(filters.urgent ? { p_urgent: true } : {}),
     p_limit: LOGISTICS_LOADS_PAGE_SIZE,
     p_offset: (page - 1) * LOGISTICS_LOADS_PAGE_SIZE,
   });

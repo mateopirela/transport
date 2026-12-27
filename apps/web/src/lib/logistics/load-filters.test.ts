@@ -20,6 +20,7 @@ describe('parseLogisticsLoadFilters', () => {
       destino: 'Jalisco',
       desde: '2026-12-01',
       hasta: '2026-12-31',
+      urgente: '1',
     });
     expect(filters).toEqual({
       stage: 'toQuote',
@@ -29,6 +30,7 @@ describe('parseLogisticsLoadFilters', () => {
       destination: 'Jalisco',
       from: '2026-12-01',
       to: '2026-12-31',
+      urgent: true,
     });
   });
 
@@ -39,6 +41,7 @@ describe('parseLogisticsLoadFilters', () => {
       responsable: 'not-a-uuid',
       desde: '2026-02-30',
       hasta: '31/12/2026',
+      urgente: 'yes',
     });
     expect(filters).toEqual({
       stage: null,
@@ -48,6 +51,7 @@ describe('parseLogisticsLoadFilters', () => {
       destination: null,
       from: null,
       to: null,
+      urgent: false,
     });
     expect(hasLoadFilters(filters)).toBe(false);
   });
@@ -83,6 +87,12 @@ describe('logisticsLoadFilterParams', () => {
   it('leaves out what is not set', () => {
     const filters = parseLogisticsLoadFilters({ etapa: 'published', origen: 'Apodaca' });
     expect(logisticsLoadFilterParams(filters)).toEqual({ etapa: 'published', origen: 'Apodaca' });
+    expect(hasLoadFilters(filters)).toBe(true);
+  });
+
+  it('keeps the urgent quotes in the links of the list', () => {
+    const filters = parseLogisticsLoadFilters({ urgente: ['1', '0'] });
+    expect(logisticsLoadFilterParams(filters)).toEqual({ urgente: '1' });
     expect(hasLoadFilters(filters)).toBe(true);
   });
 });

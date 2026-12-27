@@ -15,7 +15,7 @@ import { paths } from '@/lib/routing';
 const c = logisticsLoadsCopy.filters;
 
 /**
- * The filters of Cargas (L4): a plain GET form, so a filtered list is a link
+ * The filters of Cargas (L4, Q5): a plain GET form, so a filtered list is a link
  * that can be shared and the back button works. The stage (Segmented above)
  * travels as a hidden field; applying resets the page. A secondary button: the
  * tab's own actions are in each load.
@@ -93,7 +93,17 @@ export function LoadFilters({
           <Input id="filter-to" name="hasta" type="date" defaultValue={filters.to ?? ''} />
         </Field>
       </div>
-      <div className="flex items-end gap-3 sm:col-span-2">
+      <div className="flex flex-wrap items-end gap-3 sm:col-span-2">
+        <label className="flex h-control cursor-pointer items-center gap-2 text-callout text-text">
+          <input
+            type="checkbox"
+            name="urgente"
+            value="1"
+            defaultChecked={filters.urgent}
+            className="size-4 shrink-0 accent-accent"
+          />
+          {c.urgent}
+        </label>
         <Button type="submit" variant="secondary">
           {c.apply}
         </Button>

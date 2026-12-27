@@ -29,6 +29,17 @@ export const logisticsHomeCopy = {
   delayedHint: (count: number) =>
     count === 1 ? '1 viaje va con retraso' : `${count} viajes van con retraso`,
   marginHint: (percent: string) => `${percent} de los ingresos`,
+  /** Q5: the quotes the clients asked for as urgent, whenever the pickup is. */
+  urgentQuotes: {
+    title: 'Cotizaciones urgentes',
+    count: (n: number) => (n === 1 ? '1 solicitud' : `${n} solicitudes`),
+    tag: 'Urgente',
+    action: 'Abrir carga',
+    detail: (shipper: string, asked: string, pickup: string) =>
+      `${shipper} · Pedida ${asked} · Recolección ${pickup}`,
+    more: (n: number) => (n === 1 ? 'Hay 1 solicitud más.' : `Hay ${n} solicitudes más.`),
+    seeAll: 'Ver todas',
+  },
   urgent: {
     title: 'Cargas urgentes',
     count: (n: number) => (n === 1 ? '1 carga' : `${n} cargas`),

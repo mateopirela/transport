@@ -380,6 +380,20 @@ JP pidió conservar la lista de cargas que se recogen en 48 horas y que, aparte,
 
 Por confirmar con JP: preguntas 35 y 36 de [preguntas-jp.md](preguntas-jp.md). Revertir: quitar `request_urgent_quote`, la casilla y el botón.
 
+### La unidad que se asigna y el aviso de la Constancia en la app (Y4): propuestas, pendientes de confirmar con JP
+
+Dos pendientes de la ola N ([plan-ola-n.md](plan-ola-n.md) §6). Desde N11 no se oferta con una unidad que se sabe que no cumple (N-D34), pero después de contratar se podía asignar otra que no cumplía.
+
+| # | Propuesta |
+|---|---|
+| Y4-D1 | **Se asigna con la misma regla con la que se oferta.** Al asignar o cambiar el camión de un viaje, el servidor rechaza una unidad con un dato registrado que contradice lo que pidió la carga (N-D17) y dice cuál. Un dato que falta no excluye (N-D16), un tractocamión cuenta con sus remolques (N-D18) y una carga que no pide camión acepta cualquiera. Vale para el Gerente, el Coordinador y el administrador de la plataforma, sin excepción manual |
+| Y4-D2 | **La unidad con la que se contrató se queda.** La que nombra la oferta aceptada no se vuelve a revisar, igual que en N-D34. Así también se puede asignar la que nombró el administrador en una contratación manual. Si la oferta no nombró unidad, cualquiera que se asigne se revisa |
+| Y4-D3 | **Un viaje ya asignado sigue.** La unidad que ya tiene no se vuelve a revisar aunque cambien sus datos: el viaje sale y termina, y se puede cambiar solo al operador. Se revisa la que entra en su lugar |
+| Y4-D4 | **El formulario lo dice antes.** La unidad que no cumple aparece en la lista con el motivo y no se puede enviar. No se oculta, para que el transportista vea si le falta corregir un dato |
+| Y4-D5 | **El aviso de la Constancia, en la app.** El Gerente y el hombre-camión lo leen donde envían la Constancia de Situación Fiscal, con el mismo texto que en la web y solo con el interruptor prendido (M3). Sigue apagado hasta que JP apruebe el texto |
+
+Por confirmar con JP: si un transportista contratado se queda sin ninguna unidad que cumpla (por ejemplo, porque se le descompuso), si Logística puede autorizarle otra. Hoy no: corrige los datos de su unidad si están mal, registra otra o el viaje se cancela. Revertir: quitar la revisión de `assign_trip`; los viajes asignados no cambian.
+
 ## D16 · Documentos por perfil (lista de JP)
 
 | Perfil | Datos del registro | Documentos |

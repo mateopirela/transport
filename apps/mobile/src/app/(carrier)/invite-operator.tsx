@@ -56,6 +56,7 @@ export default function InviteOperator() {
             ) : null}
             <FieldCell
               label={copy.inviteeLabel}
+              placeholder={copy.inviteePlaceholder}
               value={name}
               onChangeText={setName}
               autoComplete="name"

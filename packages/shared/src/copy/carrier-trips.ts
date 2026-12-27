@@ -86,11 +86,11 @@ export const carrierTripsCopy = {
     chatUnavailable: 'El chat de este viaje no está disponible.',
   },
   assign: {
-    title: 'Asignación',
-    help: 'Elige la unidad y el operador. El operador recibe una notificación al asignar.',
-    reassignHelp: 'Puedes cambiar la unidad o el operador hasta que el operador salga.',
+    title: 'Camión y operador',
+    help: 'Aquí eliges qué camión y qué operador hacen este viaje. El operador recibe una notificación al asignar.',
+    reassignHelp: 'Puedes cambiar el camión o el operador hasta que el operador salga.',
     locked: 'El operador ya salió: la asignación ya no se puede cambiar.',
-    unit: 'Unidad',
+    unit: 'Camión',
     operator: 'Operador',
     current: (unit: string, operator: string) => `Asignado: ${unit} con ${operator}`,
     noUnits: 'No tienes unidades registradas. Da de alta una en "Unidades".',
@@ -101,7 +101,7 @@ export const carrierTripsCopy = {
     licenseTag: (type: string, current: boolean) =>
       current ? `Licencia ${type}` : `Licencia ${type} vencida`,
     noLicenseTag: 'Sin licencia registrada',
-    submit: 'Asignar operador',
+    submit: 'Asignar camión y operador',
     resubmit: 'Guardar cambios',
     confirmTitle: 'Confirmar asignación',
     confirmBody: (unit: string, operator: string) =>

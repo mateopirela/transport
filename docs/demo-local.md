@@ -55,7 +55,7 @@ Enlaces de invitación demo de TRN (G2, token fijo, **solo local** y de un solo 
 
 - **Plazos de pago:** Aceros del Norte paga a 30 días, Alimentos de Occidente a 15 y Empaques Plásticos Regios queda con "Plazo por definir" (el admin lo fija en el detalle de la empresa).
 - **Comisión:** 3 % (`freight.commission_bps = 300`), editable por el admin en **Flete** (`/admin/flete`); cada viaje la congela al crearse.
-- **Viaje de aceptación:** Escobedo → Saltillo de Aceros del Norte con Transportes Regios (carga 25), **$10,000** entregado hace cuatro días. Ana ve en **Cartera** (`/cliente/cartera`) $10,000 con vencimiento a 30 días; Jorge y Andrea ven en **Cobranza** (web `/transportista/cobranza` y app "Más → Cobranza") $300 de comisión y **$9,700 netos** con la misma fecha. Nadie ve el lado del otro.
+- **Viaje de aceptación:** Escobedo → Saltillo de Aceros del Norte con Transportes Regios (carga 25), **$10,000** entregado hace cuatro días. Ana ve en **Cartera** (`/cliente/cartera`) $10,000 con vencimiento a 30 días; Jorge y Andrea ven en **Cobranza** (web `/transportista/cobranza` y app "Más → Cobranza") $300 de comisión y un subtotal de **$9,700** con la misma fecha. Nadie ve el lado del otro.
 - **Otros:** un viaje MTY → GDL de hace cinco semanas ya venció (Ana lo ve "Vencido" y Jorge "Retenido") y otro de hace tres semanas está pagado de los dos lados. El trabajo diario `process-freight-due` (pg_cron, 07:00) marca vencidos y retenidos; las pantallas los calculan al leer, así que se ven igual antes de que corra.
 
 ### Facturas del flete (I5)
@@ -66,7 +66,7 @@ Enlaces de invitación demo de TRN (G2, token fijo, **solo local** y de un solo 
 
 ### Cargas intermediadas (I6)
 
-- **Carga de aceptación:** Apodaca → Zapopan (torton) de Aceros del Norte (carga 26), mandada a la plataforma: **$12,000** al cliente y **$10,800** a los transportistas, ya aceptada por Ana y publicada. Ana la ve "Buscando transportista" a $12,000; los transportistas la ven "Publicada por Transport" a $10,800 (web y app "Cargas"). Cuando el admin acepta una oferta de $10,800 en `/admin/intermediadas`, el libro del flete muestra $1,200 de margen solo al admin.
+- **Carga de aceptación:** Apodaca → Zapopan (torton) de Aceros del Norte (carga 26), mandada a la plataforma: **$12,000** al cliente y **$10,800** a los transportistas, ya aceptada por Ana y publicada. Ana la ve "Buscando transportista" a $12,000; los transportistas la ven a $10,800, sin etiqueta de quién la publicó (web y app "Cargas", D39-E2). Cuando el admin acepta una oferta de $10,800 en `/admin/intermediadas`, el libro del flete muestra $1,200 de margen solo al admin.
 
 - **Toda carga de un cliente pasa por Logística (W2, D39-E1, N-D4):** el formulario y los borradores dicen "Enviar carga a Logística". El borrador de Sofía sirve para probarlo. Las cargas directas de la seed son de antes de ese cambio: conservan sus ofertas y su negociación.
 - **Recorrido de Logística (W3):** Sofía abre su borrador y toca "Enviar carga a Logística"; `logistica@demo.test` lo encuentra en `/logistica` y fija el precio al cliente y la tarifa; Sofía acepta el precio; José oferta; Logística responde la oferta y ve el viaje en `/logistica/viajes`. El admin puede hacer lo mismo en `/admin/intermediadas`. En `/admin/usuarios` da o quita el rol de Logística, solo a una cuenta sin empresa (por ejemplo, un cliente recién registrado).
@@ -103,7 +103,7 @@ En local no hay `HERE_API_KEY` ni `GOOGLE_ROUTES_API_KEY`: la ruta de un corredo
 ### Pago rápido (I4)
 
 - **Ajustes:** tarifa de **2.5 %** (`freight.quick_pay_fee_bps = 250`) y sin límite de exposición; el admin los cambia en **Flete** (`/admin/flete`, sección "Pago rápido"), donde también ve la exposición (lo aprobado que el cliente todavía no paga).
-- **Para probar:** el viaje MTY → GDL de hace cinco semanas ($40,000; **$38,800 netos**, "Retenido"). Jorge sube en **Cobranza** su CFDI a Fulmis (emisor `TRN120210LP4`, total `38800.00`) y aparece "Pedir pago rápido": tarifa de $970 y **recibe $37,830**. El admin lo encuentra en **Flete → Pago rápido**, lo aprueba (queda "Programado") y registra el SPEI de $37,830. Ana sigue debiendo $40,000 en **Cartera** y nunca ve el pago rápido.
+- **Para probar:** el viaje MTY → GDL de hace cinco semanas ($40,000; subtotal de **$38,800**, "Retenido"). Jorge sube en **Cobranza** su CFDI a Fulmis (emisor `TRN120210LP4`, total `38800.00`) y aparece "Pedir pago rápido": tarifa de $970 y **recibe $37,830**. El admin lo encuentra en **Flete → Pago rápido**, lo aprueba (queda "Programado") y registra el SPEI de $37,830. Ana sigue debiendo $40,000 en **Cartera** y nunca ve el pago rápido.
 - **Reglas:** solo con la entrega registrada, el CFDI del transportista y nada pagado aún al transportista; lo pide el Gerente o el Coordinador de la unidad de negocio; cada solicitud la aprueba o rechaza (con motivo) el admin.
 
 ### Recorrido por perfil (G9)

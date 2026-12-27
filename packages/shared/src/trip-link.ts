@@ -89,7 +89,7 @@ export const TRIP_LINK_STATUSES = [
   'unloading',
 ] as const;
 
-/** Whether "Enviar viaje al operador" applies to a trip. */
+/** Whether "Enlace para el operador" applies to a trip. */
 export function canSendTripLink(trip: { status: string; operatorId: string | null }): boolean {
   return (
     trip.operatorId !== null && (TRIP_LINK_STATUSES as readonly string[]).includes(trip.status)

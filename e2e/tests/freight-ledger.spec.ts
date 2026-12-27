@@ -14,7 +14,7 @@ import { confirmDialog, signInOnWeb } from '../support/web';
 // Freight ledger (I3, D33-E1, D34-E1), with the seed's acceptance trip:
 // Escobedo → Saltillo of Aceros del Norte (30 days) with Transportes Regios, $10,000
 // delivered four days ago at 3 %. Ana sees $10,000 with its due date and
-// never the commission; Jorge sees $9,700 net; the admin records the
+// never the commission; Jorge sees a subtotal of $9,700; the admin records the
 // client's SPEI payment, Ana sees it paid in Cartera and Jorge sees his
 // payment "Programado", then "Pagado" once the admin records it too.
 // Héctor (another business unit) does not see the trip.
@@ -65,7 +65,7 @@ test('each side sees its own amounts and the admin reconciles the SPEI payments'
   });
 
   const jorge = await browser.newPage();
-  await test.step('Jorge sees the freight, 3 % and $9,700 net', async () => {
+  await test.step('Jorge sees the freight, 3 % and a subtotal of $9,700', async () => {
     await signInOnWeb(jorge, 'jorge');
     await jorge.goto('/transportista/cobranza');
     const row = jorge.getByTestId(`collections-row-${trip}`);
@@ -73,6 +73,9 @@ test('each side sees its own amounts and the admin reconciles the SPEI payments'
     await expect(row).toContainText('$10,000');
     await expect(row).toContainText('$300 · 3 %');
     await expect(row).toContainText('$9,700');
+    await expect(
+      jorge.getByRole('columnheader', { name: freightCopy.collections.net, exact: true }),
+    ).toBeVisible();
     await expect(row).toContainText(carrierLabels.pending);
   });
 

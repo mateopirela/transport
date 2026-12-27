@@ -354,7 +354,7 @@ export type CarrierLoad = Pick<
   | 'special_requirements'
   | 'proposed_price_cents'
   | 'notes'
-  // I6: published by Transport ("Publicada por Transport"); its price is the carriers' rate.
+  // I6: Transport answers its offers; its price is the carriers' rate.
   | 'brokered'
   // N10: which publication the carrier read; make_offer refuses another one.
   | 'published_at'

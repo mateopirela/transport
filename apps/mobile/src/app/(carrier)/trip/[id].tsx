@@ -83,8 +83,8 @@ const copy = carrierTripsCopy.detail;
  * A won trip for the carrier (B20): its folio, status and route over the four
  * steps of the trip (the operator's, V7) and the agreed price, the map while
  * it is on the road, the assigned route with whether the operator confirmed it
- * (D31-E1), "Asignar operador" in the bottom bar until the operator departs,
- * the documents, what is shared with the shipper and its provider status
+ * (D31-E1), "Asignar camión y operador" in the bottom bar until the operator
+ * departs, the documents, what is shared with the shipper and its provider status
  * (G6), the timeline, incidents, evidence, the trip chat ("Cliente" and the
  * internal one with the operator, "Interno": H1; `?chat=interno` opens it)
  * and the cancellation with a reason (G5).

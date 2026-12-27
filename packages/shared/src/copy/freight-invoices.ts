@@ -47,7 +47,8 @@ export const freightInvoicesCopy = {
   /** Fulmis' fiscal data, as the carrier reads it to invoice Fulmis. */
   fulmis: {
     title: 'Factura a Fulmis',
-    help: 'Por cada viaje, factúrale a Fulmis el neto y sube aquí el XML y, si quieres, el PDF.',
+    /** The Total, not the CFDI's own SubTotal: freight_invoice_failures compares that one. */
+    help: 'Por cada viaje, sube aquí el XML de tu CFDI a Fulmis y, si quieres, el PDF. El Total del CFDI debe ser igual al subtotal del viaje.',
     rfc: 'RFC',
     legalName: 'Razón social',
     taxRegime: 'Régimen fiscal',
@@ -68,7 +69,8 @@ export const freightInvoicesCopy = {
     submitting: 'Validando…',
     done: 'Listo: tu CFDI quedó registrado.',
     doneUnvalidated: 'Listo: tu CFDI quedó guardado "Sin validar" hasta que Fulmis tenga su RFC.',
-    rules: 'Emisor: tu RFC. Receptor: Fulmis. Total: el neto del viaje. Moneda: MXN.',
+    rules:
+      'Emisor: tu RFC. Receptor: Fulmis. Total del CFDI: igual al subtotal del viaje. Moneda: MXN.',
   },
   /** Fulmis' CFDI to the client (Cartera). */
   client: {

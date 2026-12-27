@@ -27,6 +27,8 @@ export const managerCompanyCopy = {
     description:
       'Cada camión y operador pertenece a una unidad de negocio. Los coordinadores operan solo las suyas.',
     nameLabel: 'Nombre',
+    /** An example in the empty field, in JP's words; the label stays over it. */
+    namePlaceholder: 'Por ejemplo, U.O. 1 pago por viaje',
     create: 'Crear unidad de negocio',
     created: 'Unidad de negocio creada.',
     rename: 'Renombrar',
@@ -76,6 +78,7 @@ export const managerCompanyCopy = {
     invite: 'Invitar coordinador',
     inviteUnitsLabel: 'Unidades de negocio que operará',
     inviteeLabel: 'Nombre (opcional)',
+    inviteePlaceholder: 'Por ejemplo, Laura Méndez',
     unitsLabel: 'Unidades de negocio',
     noUnits: 'Sin unidades de negocio asignadas',
     editUnits: 'Cambiar unidades de negocio',
@@ -106,6 +109,7 @@ export const managerCompanyCopy = {
     inviteDescription:
       'Genera un enlace de un solo uso. El operador crea su cuenta con su teléfono y una contraseña, y queda en la unidad de negocio que elijas.',
     inviteeLabel: 'Nombre del operador (opcional)',
+    inviteePlaceholder: 'Por ejemplo, Juan Pérez',
     unitLabel: 'Unidad de negocio',
     resetAccess: 'Restablecer acceso',
     resetTitle: 'Restablecer acceso',

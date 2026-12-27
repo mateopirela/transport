@@ -25,6 +25,7 @@ export async function rateTripAction(_prev: FormState, formData: FormData): Prom
     p_subject_id: v.subjectId,
     p_stars: v.stars,
     p_comment: v.comment,
+    p_shared_with_carrier: v.sharedWithCarrier,
   });
   if (error) return { error: ratingErrorText(error), values: refillValues(entries) };
   // The form gives way to what was sent.

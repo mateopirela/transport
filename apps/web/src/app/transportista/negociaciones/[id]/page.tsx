@@ -9,10 +9,10 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
-import { CarrierLoadBadges } from '@/components/carrier/brokered-badge';
 import { LoadDetails, loadRoute } from '@/components/carrier/load-details';
 import { CarrierNegotiationPanel } from '@/components/carrier/negotiation-panel';
 import { ChatPanel } from '@/components/chat/chat-panel';
+import { LoadStatusBadge } from '@/components/loads/load-status-badge';
 import { BackLink, PageSection } from '@/components/page-section';
 import { RealtimeRefresh } from '@/components/realtime/realtime-refresh';
 import { buttonVariants } from '@/components/ui/button';
@@ -58,7 +58,7 @@ export default async function CarrierNegotiationPage({
       <BackLink href={paths.carrierNegotiations}>{c.back}</BackLink>
       <PageHeader
         title={c.title2(load ? loadRoute(load) : c.unavailableLoad)}
-        status={load && <CarrierLoadBadges load={load} />}
+        status={load && <LoadStatusBadge status={load.status} />}
       />
 
       <DetailLayout

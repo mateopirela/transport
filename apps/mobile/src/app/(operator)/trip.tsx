@@ -721,6 +721,13 @@ function TripView({
     }
   }
 
+  /** The keyboard's done key in "Quién recibe": what "Finalizar viaje" does, since the keyboard covers the bar. */
+  function finishFromKeyboard() {
+    if (busy !== null) return;
+    if (missing > 0) askPending({ kind: 'photos', photos: missing });
+    else onStep('unloading_finished');
+  }
+
   async function recordStep(
     event: OperatorTripEvent,
     estimatedUnloadEndAt: string | null,
@@ -988,7 +995,7 @@ function TripView({
         {next === 'unloading_finished' || next === 'unloading_started' ? (
           <View onLayout={(e) => (stepFieldsY.current = e.nativeEvent.layout.y)}>
             {next === 'unloading_finished' ? (
-              <ReceiverFields ref={stepFields} />
+              <ReceiverFields ref={stepFields} onDone={finishFromKeyboard} />
             ) : (
               <View style={styles.section}>
                 <SectionHeader title={copy.unloadEstimateTitle} />

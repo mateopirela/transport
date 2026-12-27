@@ -7,6 +7,7 @@ import {
 } from '@transport/shared';
 
 import { signInAsStaff } from '../support/actors';
+import { ids } from '../support/demo';
 import { createEmployee, lettersFor } from '../support/employees';
 import { confirmDialog, passSecondFactorOnWeb, signInOnWeb } from '../support/web';
 
@@ -30,8 +31,10 @@ test('the principal takes out a wrong collection and records the right one', asy
   await signInOnWeb(page, 'logistica');
   await page.goto(MOVEMENTS);
 
+  // Any but the held trip of quick-pay.spec.ts: what stays collected here would
+  // change the exposure that spec reads when both run on the same database.
   const testId = await page
-    .getByTestId(/^movement-client_to_fulmis-/u)
+    .locator(`[data-testid^="movement-client_to_fulmis-"]:not([data-testid$="${ids.heldTrip}"])`)
     .first()
     .getAttribute('data-testid');
   const record = async (amount: string) => {

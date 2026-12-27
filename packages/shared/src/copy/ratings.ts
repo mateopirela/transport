@@ -30,7 +30,7 @@ export const ratingsCopy = {
     /** Who will read it, said before sending. */
     audience: {
       carrier:
-        'Las estrellas las ven los clientes y Logística. El comentario solo lo leen tu empresa y Logística.',
+        'Las estrellas las ven los clientes y Logística. El comentario lo leen tu empresa y Logística. El Gerente del transportista también lee tus estrellas y tu comentario, con el mes, pero no le decimos qué empresa lo escribió ni de qué viaje es.',
       coordinator: 'La ven el Gerente y ese coordinador.',
       operator: 'La ven el Gerente, los coordinadores del operador y el operador.',
     } satisfies Record<RatingSubject, string>,
@@ -61,7 +61,7 @@ export const ratingsCopy = {
   staff: {
     title: 'Evaluaciones',
     managerDescription:
-      'Las estrellas de tus coordinadores y operadores al terminar cada viaje. Los clientes y Logística no las ven.',
+      'Lo que los clientes opinan de tu empresa y las estrellas de tus coordinadores y operadores. Las de tu equipo no las ven los clientes ni Logística.',
     coordinatorDescription:
       'Las estrellas que te dio el Gerente y las de los operadores de tus unidades de negocio.',
     coordinators: 'Coordinadores',
@@ -83,6 +83,21 @@ export const ratingsCopy = {
     older: 'Ver anteriores',
     formerMember: 'Ya no está en tu equipo',
   },
+  /** What the clients say of the carrier, for its Gerente (Q3, N-D23-E1). */
+  company: {
+    title: 'Calificación de tu empresa',
+    description:
+      'Las estrellas y los comentarios de tus clientes. Solo los ve el Gerente, sin el nombre del cliente ni el viaje.',
+    empty: 'Ningún cliente ha evaluado a tu empresa.',
+    emptyHint: 'El cliente puede evaluarla cuando su viaje se entrega.',
+    noneShared: 'Todavía no hay comentarios que puedas leer.',
+    month: 'Mes',
+    /** Ratings from when the form said that only the client and Logística read the comment. */
+    notShown: (n: number) =>
+      n === 1
+        ? '1 evaluación cuenta en el promedio y no se muestra: el cliente la envió cuando su comentario solo lo leía Logística.'
+        : `${n} evaluaciones cuentan en el promedio y no se muestran: los clientes las enviaron cuando su comentario solo lo leía Logística.`,
+  },
   operator: {
     title: 'Mis evaluaciones',
     description: 'Las que te dieron al terminar tus viajes.',
@@ -91,7 +106,7 @@ export const ratingsCopy = {
   logistics: {
     title: 'Evaluaciones de los clientes',
     empty: 'Ningún cliente ha evaluado a este transportista.',
-    note: 'Los demás clientes ven el promedio y cuántas evaluaciones tiene, sin comentarios.',
+    note: 'Los demás clientes ven el promedio y cuántas evaluaciones tiene, sin comentarios. El Gerente del transportista lee los comentarios nuevos, sin saber de qué cliente ni de qué viaje son.',
   },
   hold: {
     title: 'Publicación de cargas',

@@ -473,7 +473,7 @@ select throws_ok(format('select tests.run(15, %L)', format('select public.logist
 -- anon calls none of it.
 select ok(not has_function_privilege('anon', f, 'execute'), 'anon does not call ' || f)
 from unnest(array[
-  'public.rate_trip(uuid, public.rating_subject, uuid, integer, text)', 'public.trip_rating_options(uuid)',
+  'public.rate_trip(uuid, public.rating_subject, uuid, integer, text, boolean)', 'public.trip_rating_options(uuid)',
   'public.carrier_rating_summaries(uuid[])', 'public.staff_rating_summaries()', 'public.logistics_hold_carrier(uuid, text)',
   'public.logistics_release_carrier(uuid, text)', 'public.logistics_carrier_holds(uuid)', 'public.logistics_held_carriers(uuid[])']) f;
 

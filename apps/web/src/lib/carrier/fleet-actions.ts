@@ -31,7 +31,13 @@ import { createClient } from '../supabase/server';
 import { onboardingErrorMessage } from '../verification/errors';
 import { documentQrOf, saveDocumentQr } from '../verification/ine-qr';
 import { SAVED_CITY_ID } from './availability';
-import { FLEET_FLASH_PARAM, operatorSchemaInput, vehicleSchemaInput } from './fleet-forms';
+import {
+  FLEET_FLASH_PARAM,
+  operatorSchemaInput,
+  parseOperatorTruck,
+  truckName,
+  vehicleSchemaInput,
+} from './fleet-forms';
 
 // Server actions of the carrier's fleet screens (G10b; B18 on the app).
 // Availability changes only through its RPCs (set_vehicle_availability,
@@ -321,6 +327,129 @@ export async function archiveCarrierOperator(
   if (!data) return { error: c.operators.notFound };
   revalidatePath(paths.carrier, 'layout');
   redirect(withParams(paths.carrierOperators, {}, { [FLEET_FLASH_PARAM]: 'baja' }));
+}
+
+/**
+ * Gives an operator their truck, changes it or takes it away (Q2):
+ * `vehicles.current_operator_id`, one truck per operator from here on. RLS
+ * limits the writes to the units the viewer runs, and Postgres refuses a unit
+ * and an operator of different companies or business units.
+ *
+ * Two writes, in this order: take the new truck, then free the ones they had.
+ * If the second fails the operator keeps both and the screen says so (saving
+ * again finishes); they never lose the previous truck without getting the new
+ * one.
+ */
+export async function assignOperatorTruck(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const t = fleetCopy.operators.truck;
+  const parsed = parseOperatorTruck(formEntries(formData));
+  if (!parsed.ok) {
+    return parsed.invalid === 'operator'
+      ? { error: c.operators.notFound }
+      : { fieldErrors: { vehicleId: t.choose } };
+  }
+  const { operatorId, vehicleId, replacesId } = parsed;
+  const supabase = await createClient();
+  if (!supabase) return notConfigured;
+  const { data: operator, error: operatorError } = await supabase
+    .from('operators')
+    .select('id, company_id, business_unit_id')
+    .eq('id', operatorId)
+    .is('archived_at', null)
+    .maybeSingle();
+  if (operatorError) return { error: fleetError(operatorError) };
+  if (!operator) return { error: c.operators.notFound };
+
+  // Read before the new truck is taken: only these are released afterwards. If
+  // someone else gives this operator another truck meanwhile, that one stays,
+  // so two saves at once never leave the operator without either.
+  const { data: before, error: beforeError } = await supabase
+    .from('vehicles')
+    .select('id')
+    .eq('company_id', operator.company_id)
+    .eq('current_operator_id', operator.id);
+  if (beforeError) return { error: fleetError(beforeError) };
+  const previous = before.map((truck) => truck.id).filter((id) => id !== vehicleId);
+
+  let taken: string | null = null;
+  if (vehicleId) {
+    const result = await takeTruck(supabase, operator, vehicleId, replacesId);
+    if (result.error !== undefined) {
+      // What the screen showed may no longer be so: it reads the fleet again.
+      revalidatePath(paths.carrier, 'layout');
+      return { error: result.error };
+    }
+    taken = result.name;
+  }
+
+  const { data: released, error: releaseError } = await supabase
+    .from('vehicles')
+    .update({ current_operator_id: null })
+    .eq('company_id', operator.company_id)
+    .eq('current_operator_id', operator.id)
+    .in('id', previous)
+    .select('plate, fleet_number');
+  if (releaseError) {
+    if (taken === null) return { error: fleetError(releaseError) };
+    revalidatePath(paths.carrier, 'layout');
+    return { error: t.errors.notReleased(taken) };
+  }
+  if (taken === null) return done(t.removed);
+  return done(
+    released.length > 0
+      ? `${t.saved(taken)} ${t.released(released.map(truckName))}`
+      : t.saved(taken),
+  );
+}
+
+/**
+ * Puts the operator on an active truck of their business unit. If another one
+ * drives it, only when the user agreed to replace that person; the write
+ * checks that nobody changed it since it was read.
+ */
+async function takeTruck(
+  supabase: NonNullable<Awaited<ReturnType<typeof createClient>>>,
+  operator: { id: string; company_id: string; business_unit_id: string },
+  vehicleId: string,
+  replacesId: string | null,
+): Promise<{ name: string; error?: undefined } | { error: string }> {
+  const t = fleetCopy.operators.truck;
+  const { data: truck, error } = await supabase
+    .from('vehicles')
+    .select(
+      'plate, fleet_number, current_operator_id, current_operator:operators!vehicles_current_operator_fkey(full_name)',
+    )
+    .eq('id', vehicleId)
+    .eq('company_id', operator.company_id)
+    .eq('business_unit_id', operator.business_unit_id)
+    .is('archived_at', null)
+    .maybeSingle();
+  if (error) return { error: fleetError(error) };
+  if (!truck) return { error: t.errors.unavailable };
+  const name = truckName(truck);
+  const holderId = truck.current_operator_id;
+  if (holderId === operator.id) return { name };
+  if (holderId !== null && holderId !== replacesId) {
+    const holder = truck.current_operator?.full_name ?? t.anotherOperator;
+    return { error: t.errors.notConfirmed(name, holder) };
+  }
+  const update = supabase
+    .from('vehicles')
+    .update({ current_operator_id: operator.id })
+    .eq('id', vehicleId)
+    .is('archived_at', null);
+  const { data: saved, error: updateError } = await (
+    holderId === null
+      ? update.is('current_operator_id', null)
+      : update.eq('current_operator_id', holderId)
+  )
+    .select('id')
+    .maybeSingle();
+  if (updateError) return { error: fleetError(updateError) };
+  return saved ? { name } : { error: t.errors.changed };
 }
 
 // ---------------------------------------------------------------------------

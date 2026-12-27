@@ -1,7 +1,12 @@
 import { RATINGS_PAGE_SIZE, ratingsCopy } from '@transport/shared';
 import { describe, expect, it, vi } from 'vitest';
 
-import { loadRatingQuestions, loadStaffRatings, ratingErrorMessage } from './ratings-api';
+import {
+  loadCompanyRatings,
+  loadRatingQuestions,
+  loadStaffRatings,
+  ratingErrorMessage,
+} from './ratings-api';
 import type { Supabase } from './supabase';
 
 const row = (n: number) => ({
@@ -58,6 +63,44 @@ describe('loadStaffRatings', () => {
   it('fails when the ratings cannot be read', async () => {
     const { supabase } = client([], { code: 'XX000' });
     await expect(loadStaffRatings(supabase)).rejects.toEqual({ code: 'XX000' });
+  });
+});
+
+describe('loadCompanyRatings', () => {
+  const rows = [
+    { month: '2026-12-01', stars: 5, comment: 'Muy puntuales' },
+    { month: '2026-11-01', stars: 2, comment: null },
+  ];
+  const answer = (shared: number, listError: unknown = null) => {
+    const rpc = vi.fn((name: string, _args?: unknown) =>
+      Promise.resolve(
+        name === 'company_rating_summary'
+          ? { data: [{ average: 3.5, ratings: shared + 1, shared }], error: null }
+          : { data: listError ? null : rows, error: listError },
+      ),
+    );
+    return { rpc, supabase: { rpc } as unknown as Supabase };
+  };
+
+  it('reads the average and every page asked for, and knows if there are older ones', async () => {
+    const { rpc, supabase } = answer(5);
+    const result = await loadCompanyRatings(supabase, 2);
+    for (const p_offset of [0, RATINGS_PAGE_SIZE]) {
+      expect(rpc).toHaveBeenCalledWith('company_ratings', { p_limit: RATINGS_PAGE_SIZE, p_offset });
+    }
+    expect(result).toEqual({
+      summary: { average: 3.5, count: 6 },
+      shared: 5,
+      notShown: 1,
+      latest: [...rows, ...rows],
+      more: true,
+    });
+    expect((await loadCompanyRatings(answer(2).supabase)).more).toBe(false);
+  });
+
+  it('fails when the comments cannot be read', async () => {
+    const { supabase } = answer(2, { code: '42501' });
+    await expect(loadCompanyRatings(supabase)).rejects.toEqual({ code: '42501' });
   });
 });
 

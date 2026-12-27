@@ -24,6 +24,7 @@ import { StickyFormActions } from '@/components/carrier/form-actions';
 import { releaseCarrierUnit } from '@/lib/carrier/release-actions';
 import type { ReleaseContext } from '@/lib/carrier/release';
 import type { FormState } from '@/lib/forms';
+import { submitWithoutReset } from '@/lib/submit-without-reset';
 
 const c = vehicleReleaseCopy.screen;
 const m = clientTripsCopy.map;
@@ -75,7 +76,9 @@ export function ReleaseForm({
   ];
 
   return (
-    <form action={action} className="space-y-5" noValidate>
+    // Without React's reset, which would mark another place and city than the
+    // ones chosen: a refused release would show one and the next send another.
+    <form action={action} onSubmit={submitWithoutReset(action)} className="space-y-5" noValidate>
       <p className="text-subhead text-text-dim">{c.help(route)}</p>
       {state.error && <Notice tone="error">{state.error}</Notice>}
       <input type="hidden" name="taskId" value={context.taskId} />

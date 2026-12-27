@@ -7,6 +7,7 @@ import {
   holdCarrierSchema,
   isRateableTrip,
   MAX_RATING_COMMENT,
+  parseCompanyRating,
   parseRatingOptions,
   parseRatingPerson,
   parseRatingSummary,
@@ -85,6 +86,28 @@ describe('ratings of a trip (N7)', () => {
     expect(
       rateTripSchema.safeParse({ ...input, subjectId: undefined }).error?.issues[0]?.message,
     ).toBe(ratingsCopy.errors.choosePerson);
+  });
+
+  it('shares a rating with the carrier only when the form said so', () => {
+    const input = { tripId: ID, subject: 'carrier', subjectId: OTHER, stars: '5' };
+    expect(rateTripSchema.parse({ ...input, sharedWithCarrier: 'true' }).sharedWithCarrier).toBe(
+      true,
+    );
+    expect(rateTripSchema.parse(input).sharedWithCarrier).toBe(false);
+    expect(rateTripSchema.parse({ ...input, sharedWithCarrier: 'on' }).sharedWithCarrier).toBe(
+      false,
+    );
+  });
+
+  it('counts the ratings of the company that are not shown', () => {
+    expect(parseCompanyRating([{ average: 3.5, ratings: 4, shared: 3 }])).toEqual({
+      summary: { average: 3.5, count: 4 },
+      shared: 3,
+      notShown: 1,
+    });
+    const none = { summary: null, shared: 0, notShown: 0 };
+    expect(parseCompanyRating([{ average: null, ratings: 0, shared: 0 }])).toEqual(none);
+    expect(parseCompanyRating([])).toEqual(none);
   });
 
   it('needs a reason to stop publishing, not to resume', () => {

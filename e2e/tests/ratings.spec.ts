@@ -62,10 +62,16 @@ test('each role rates a finished trip and reads only what is theirs', async ({ p
     await expect(andrea.getByTestId('rate-coordinator')).toHaveCount(0);
     await rate(andrea, 'operator', 5);
     await expect(andrea.getByText(comments.carrier)).toHaveCount(0);
+    // Nor in "Evaluaciones": the rating of the company is for the Gerente (Q3).
+    await andrea.goto('/transportista/evaluaciones');
+    await expect(andrea.getByRole('heading', { name: c.staff.title, level: 1 })).toBeVisible();
+    await expect(andrea.getByText(comments.operator)).toBeVisible();
+    await expect(andrea.getByTestId('company-rating')).toHaveCount(0);
+    await expect(andrea.getByText(comments.carrier)).toHaveCount(0);
     await andrea.context().close();
   });
 
-  await test.step('Jorge rates Andrea and reads every internal rating', async () => {
+  await test.step('Jorge rates Andrea and reads every internal rating and what the client said', async () => {
     const jorge = await as('jorge');
     await jorge.goto(`/transportista/viajes/${ids.ratedTrip}`);
     await expect(jorge.getByTestId('rate-operator')).toHaveCount(0);
@@ -74,7 +80,13 @@ test('each role rates a finished trip and reads only what is theirs', async ({ p
     await expect(jorge.getByRole('heading', { name: c.staff.title, level: 1 })).toBeVisible();
     await expect(jorge.getByText(comments.coordinator)).toBeVisible();
     await expect(jorge.getByText(comments.operator)).toBeVisible();
-    await expect(jorge.getByText(comments.carrier)).toHaveCount(0);
+    // The clients' rating of the company, without the client or the trip (Q3).
+    const company = jorge.getByTestId('company-rating');
+    await expect(company.getByRole('heading', { name: c.company.title })).toBeVisible();
+    const row = company.getByRole('row').filter({ hasText: comments.carrier });
+    await expect(row.getByRole('img', { name: c.stars(4), exact: true })).toBeVisible();
+    await expect(company).not.toContainText('Aceros del Norte');
+    await expect(company.getByRole('link')).toHaveCount(0);
     await jorge.context().close();
   });
 

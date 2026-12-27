@@ -94,6 +94,37 @@ export function parseRatingSummary(
   return { average: value, count };
 }
 
+/** The clients' rating of the viewer's own carrier (Q3): only its Gerente reads it. */
+export interface CompanyRating {
+  /** What the clients see too; null while nobody rated it. */
+  summary: RatingSummary | null;
+  /** How many ratings company_ratings returns, over all its pages. */
+  shared: number;
+  /** Those that only count in the average: their authors were not told that the Gerente reads them. */
+  notShown: number;
+}
+
+/** The single row of company_rating_summary. */
+export function parseCompanyRating(
+  rows: readonly { average: number | null; ratings: number; shared: number }[],
+): CompanyRating {
+  const row = rows[0];
+  const shared = row?.shared ?? 0;
+  return {
+    summary: parseRatingSummary(row?.average, row?.ratings),
+    shared,
+    notShown: Math.max((row?.ratings ?? 0) - shared, 0),
+  };
+}
+
+/** One row of company_ratings: what a client said, without who or on which trip. */
+export interface ClientRating {
+  /** First day of its month, "YYYY-MM-01". */
+  month: string;
+  stars: number;
+  comment: string | null;
+}
+
 /** The filter of "Evaluaciones" from an untrusted query parameter; anything else is all. */
 export function parseRatingPerson(value: string | string[] | undefined): string | null {
   const parsed = uuidField.safeParse(Array.isArray(value) ? value[0] : value);
@@ -113,6 +144,15 @@ export const rateTripSchema = z.object({
     .min(MIN_STARS, { error: e.chooseStars })
     .max(MAX_STARS, { error: e.chooseStars }),
   comment: optionalText(MAX_RATING_COMMENT),
+  /**
+   * Sent by the form that tells the client that the Gerente of the carrier
+   * reads the rating (Q3). A form without it, like one opened before that
+   * text, keeps the comment between the client and Logística.
+   */
+  sharedWithCarrier: z
+    .string()
+    .optional()
+    .transform((value) => value === 'true'),
 });
 export type RateTripInput = z.output<typeof rateTripSchema>;
 

@@ -176,6 +176,8 @@ const FLEET_ERRORS: readonly (readonly [RegExp, string])[] = [
   [/cannot archive: it is assigned to a trip in progress/u, fleetErrorCopy.archiveBlocked],
   [/only the manager can move or archive/u, fleetErrorCopy.managerOnly],
   [/business_unit_id is required/u, fleetErrorCopy.businessUnitRequired],
+  [/operator belongs to another business unit/u, fleetErrorCopy.operatorOtherBusinessUnit],
+  [/cannot assign an archived operator/u, fleetErrorCopy.operatorArchived],
   [/vehicle is pending release/u, vehicleReleaseCopy.errors.pendingRelease],
 ];
 

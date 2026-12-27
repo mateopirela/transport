@@ -4542,6 +4542,7 @@ export interface Database {
           id: string;
           operator_id: string | null;
           rater_id: string | null;
+          shared_with_carrier: boolean;
           shipper_company_id: string;
           stars: number;
           subject: Database['public']['Enums']['rating_subject'];
@@ -4556,6 +4557,7 @@ export interface Database {
           id?: string;
           operator_id?: string | null;
           rater_id?: string | null;
+          shared_with_carrier?: boolean;
           shipper_company_id: string;
           stars: number;
           subject: Database['public']['Enums']['rating_subject'];
@@ -4569,6 +4571,7 @@ export interface Database {
           id?: string;
           operator_id?: string | null;
           rater_id?: string | null;
+          shared_with_carrier?: boolean;
           shipper_company_id?: string;
           stars?: number;
           subject?: Database['public']['Enums']['rating_subject'];
@@ -6556,6 +6559,22 @@ export interface Database {
           isSetofReturn: true;
         };
       };
+      company_rating_summary: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          average: number;
+          ratings: number;
+          shared: number;
+        }[];
+      };
+      company_ratings: {
+        Args: { p_limit?: number; p_offset?: number };
+        Returns: {
+          comment: string;
+          month: string;
+          stars: number;
+        }[];
+      };
       confirm_delivery: {
         Args: { p_client_event_id?: string; p_notes?: string; p_trip_id: string };
         Returns: undefined;
@@ -8247,6 +8266,7 @@ export interface Database {
       rate_trip: {
         Args: {
           p_comment?: string;
+          p_shared_with_carrier?: boolean;
           p_stars: number;
           p_subject: Database['public']['Enums']['rating_subject'];
           p_subject_id: string;

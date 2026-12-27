@@ -373,6 +373,9 @@ select set_eq(
     -- the two helpers of the policies answer about the caller only.
     'trip_rating_options', 'rate_trip', 'carrier_rating_summaries', 'staff_rating_summaries',
     'coordinates_operator',
+    -- Calificación de la empresa (Q3, 160_company_ratings): the Gerente alone, about their own carrier;
+    -- stars, comment and month, never the author or the trip.
+    'company_rating_summary', 'company_ratings',
     -- N7: the principal or an employee with directory.verify pauses and resumes publishing to a
     -- carrier, audited; Logística reads the pauses.
     'logistics_hold_carrier', 'logistics_release_carrier', 'logistics_carrier_holds', 'logistics_held_carriers',

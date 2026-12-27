@@ -42,7 +42,7 @@ export interface CompanyCoordinator {
 
 export type CompanyVehicle = Pick<
   Tables<'vehicles'>,
-  'id' | 'plate' | 'fleet_number' | 'kind' | 'business_unit_id'
+  'id' | 'plate' | 'fleet_number' | 'kind' | 'business_unit_id' | 'current_operator_id'
 >;
 export type CompanyOperator = Pick<
   Tables<'operators'>,
@@ -102,7 +102,7 @@ export async function loadManagerCompany(
     selectAll((from, to) =>
       supabase
         .from('vehicles')
-        .select('id, plate, fleet_number, kind, business_unit_id')
+        .select('id, plate, fleet_number, kind, business_unit_id, current_operator_id')
         .eq('company_id', companyId)
         .is('archived_at', null)
         .order('plate')

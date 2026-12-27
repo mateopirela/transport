@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { managerCompanyCopy } from '@transport/shared';
+import { managerCompanyCopy, managerCompanyErrorCopy } from '@transport/shared';
 
-import { signInOnWeb } from '../support/web';
+import { signInAs } from '../support/actors';
+import { signInOnWeb, waitForHydration } from '../support/web';
 
 // "Mi empresa" of the Gerente (G4): Jorge creates the business unit "Bajío",
 // moves the unit TT-01 to it and gives it to Héctor, who then sees TT-01 in
@@ -59,5 +60,68 @@ test('the manager organizes business units, units and coordinators', async ({ pa
     await hector.goto('/transportista/empresa');
     await expect(hector.getByText(m.managerOnly)).toBeVisible();
     await hector.close();
+  });
+});
+
+// Q4: a business unit is archived while the invitation forms that offer it are
+// open, so the server refuses the link. What was chosen has to stay: before,
+// the boxes were cleared and the list went back to blank.
+test('a refused invitation link keeps the chosen business units', async ({ page }) => {
+  const jorge = await signInAs('jorge');
+  const temporary = `Temporal ${run}`;
+  const invitee = `Coordinador de prueba ${run}`;
+  const created = await jorge.rpc('create_business_unit', { p_name: temporary });
+  if (created.error) throw new Error(`create_business_unit failed: ${created.error.message}`);
+  const unitId = created.data;
+
+  await signInOnWeb(page, 'jorge');
+  await page.goto('/transportista/flota/coordinadores/invitar');
+  const coordinatorName = page.getByLabel(m.coordinators.inviteeLabel);
+  await waitForHydration(coordinatorName);
+  const operatorPage = await page.context().newPage();
+  await operatorPage.goto('/transportista/flota/operadores/invitar');
+  const operatorUnit = operatorPage.getByLabel(m.operators.unitLabel);
+  await waitForHydration(operatorUnit);
+
+  const archived = await jorge.rpc('archive_business_unit', { p_id: unitId });
+  if (archived.error) throw new Error(`archive_business_unit failed: ${archived.error.message}`);
+
+  await test.step('the link of a coordinator: the boxes and the name stay', async () => {
+    const regional = page.getByLabel('Regional Monterrey');
+    await page.getByLabel(temporary).check();
+    await regional.check();
+    await coordinatorName.fill(invitee);
+    await page.getByRole('button', { name: m.coordinators.invite }).click();
+    await expect(page.getByText(managerCompanyErrorCopy.businessUnitNotFound)).toBeVisible();
+    await expect(page.getByLabel(temporary)).toBeChecked();
+    await expect(regional).toBeChecked();
+    await expect(coordinatorName).toHaveValue(invitee);
+
+    await page.getByLabel(temporary).uncheck();
+    await page.getByRole('button', { name: m.coordinators.invite }).click();
+    await expect(page.getByTestId('invitation-link')).toHaveValue(/\/invitacion\//u);
+    // Issued: the form is empty again for the next coordinator.
+    await expect(regional).not.toBeChecked();
+    await expect(coordinatorName).toHaveValue('');
+  });
+
+  await test.step('the link of an operator: the chosen unit stays', async () => {
+    await operatorUnit.selectOption(unitId);
+    await operatorPage.getByRole('button', { name: m.operators.invite }).click();
+    await expect(
+      operatorPage.getByText(managerCompanyErrorCopy.businessUnitNotFound),
+    ).toBeVisible();
+    await expect(operatorUnit).toHaveValue(unitId);
+    await operatorPage.close();
+  });
+
+  await test.step('the test link is revoked', async () => {
+    const pending = await jorge.from('invitations').select('id').eq('invitee_name', invitee);
+    if (pending.error) throw new Error(`invitations failed: ${pending.error.message}`);
+    expect(pending.data).toHaveLength(1);
+    for (const { id } of pending.data) {
+      const revoked = await jorge.rpc('revoke_invitation', { p_invitation_id: id });
+      if (revoked.error) throw new Error(`revoke_invitation failed: ${revoked.error.message}`);
+    }
   });
 });

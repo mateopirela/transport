@@ -12,7 +12,7 @@ import {
 
 import { findTrip, loadWithCarriers, recordTripEvent, signInAs } from '../support/actors';
 import { ids, places } from '../support/demo';
-import { signInOnWeb } from '../support/web';
+import { signInOnWeb, waitForHydration } from '../support/web';
 
 // G5 (D20), the acceptance of the block on the seed: the assigned Apodaca →
 // GDL trip of Fletes Tapatíos sets off (Miguel, RB-01), Sofía (the shipper)
@@ -91,6 +91,30 @@ test('a trip cancelled on its way leaves the unit pending until the carrier rele
     await carmen.getByRole('link', { name: r.home.open }).click();
     await expect(carmen).toHaveURL(new RegExp(`/transportista/flota/unidades/${ids.rabon}`, 'u'));
     await expect(carmen.getByRole('heading', { name: r.screen.title })).toBeVisible();
+  });
+
+  await test.step('a refused release keeps the place, the city and the notes (Q4)', async () => {
+    const form = carmen
+      .locator('form')
+      .filter({ has: carmen.getByRole('button', { name: r.screen.submit }) });
+    const last = form.getByLabel(r.screen.places.last);
+    const city = form.getByLabel(r.screen.places.city);
+    const date = form.getByLabel(r.screen.date);
+    await waitForHydration(date);
+    await expect(last).toBeChecked();
+    const today = await date.inputValue();
+    await city.check();
+    await form.getByLabel(r.screen.city, { exact: true }).selectOption('slp');
+    await form.getByLabel(r.screen.notes).fill('En el patio de un cliente.');
+    await date.fill('');
+    await form.getByRole('button', { name: r.screen.submit }).click();
+    await expect(date).toHaveAttribute('aria-invalid', 'true');
+    await expect(city).toBeChecked();
+    await expect(form.getByLabel(r.screen.city, { exact: true })).toHaveValue('slp');
+    await expect(form.getByLabel(r.screen.notes)).toHaveValue('En el patio de un cliente.');
+    // Back to where the truck really is, for the release of the next step.
+    await last.check();
+    await date.fill(today);
   });
 
   await test.step('Carmen releases RB-01 in Apodaca and gets recommendations from there', async () => {

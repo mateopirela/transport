@@ -349,6 +349,12 @@ describe('fleetErrorText', () => {
     expect(fleetErrorText('business_unit_id is required')).toBe(
       fleetErrorCopy.businessUnitRequired,
     );
+    expect(fleetErrorText('operator belongs to another business unit')).toBe(
+      fleetErrorCopy.operatorOtherBusinessUnit,
+    );
+    expect(fleetErrorText('cannot assign an archived operator')).toBe(
+      fleetErrorCopy.operatorArchived,
+    );
   });
 
   it('leaves unknown messages to the caller', () => {

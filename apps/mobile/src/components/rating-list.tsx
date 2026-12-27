@@ -92,7 +92,8 @@ export function CompanyRatingSection({
                 key={i}
                 title={financeMonthLabel(item.month)}
                 subtitle={item.comment ?? c.staff.noComment}
-                subtitleLines={12}
+                // 0: the whole comment, whatever its length.
+                subtitleLines={0}
                 trailing={<Stars value={item.stars} />}
               />
             ))

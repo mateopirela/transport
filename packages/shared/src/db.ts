@@ -1957,6 +1957,8 @@ export interface Database {
           status: Database['public']['Enums']['brokered_quote_status'];
           target_price_cents: number | null;
           updated_at: string;
+          urgent_requested_at: string | null;
+          urgent_requested_by: string | null;
         };
         ComputedFields: never;
         Insert: {
@@ -1977,6 +1979,8 @@ export interface Database {
           status?: Database['public']['Enums']['brokered_quote_status'];
           target_price_cents?: number | null;
           updated_at?: string;
+          urgent_requested_at?: string | null;
+          urgent_requested_by?: string | null;
         };
         Update: {
           approved_at?: string | null;
@@ -1996,6 +2000,8 @@ export interface Database {
           status?: Database['public']['Enums']['brokered_quote_status'];
           target_price_cents?: number | null;
           updated_at?: string;
+          urgent_requested_at?: string | null;
+          urgent_requested_by?: string | null;
         };
         Relationships: [
           {
@@ -5719,6 +5725,7 @@ export interface Database {
           shipper_company_id: string;
           shipper_name: string;
           target_price_cents: number;
+          urgent_requested_at: string;
         }[];
       };
       admin_company_commission_bps: { Args: { p_company_id: string }; Returns: number };
@@ -6442,6 +6449,7 @@ export interface Database {
           unit_type: Database['public']['Enums']['unit_type'];
           unloading_minutes: number;
           updated_at: string;
+          urgent_requested_at: string;
           volume_m3: number;
           weight_kg: number;
         }[];
@@ -7690,6 +7698,7 @@ export interface Database {
           p_responsible_id?: string;
           p_shipper?: string;
           p_unassigned?: boolean;
+          p_urgent?: boolean;
         };
         Returns: {
           agreed_price_cents: number;
@@ -7713,6 +7722,7 @@ export interface Database {
           shipper_name: string;
           target_price_cents: number;
           total_count: number;
+          urgent_requested_at: string;
         }[];
       };
       logistics_manages_holds: { Args: Record<PropertyKey, never>; Returns: boolean };
@@ -8381,6 +8391,7 @@ export interface Database {
           truck: Json;
         }[];
       };
+      request_urgent_quote: { Args: { p_load_id: string }; Returns: undefined };
       require_client_recovery_authority: { Args: { p_company_id: string }; Returns: string };
       require_client_team_manager: {
         Args: Record<PropertyKey, never>;

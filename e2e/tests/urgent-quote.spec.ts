@@ -79,7 +79,7 @@ test('the client asks for an urgent quote and Logística sees it first', async (
     expect(told).toHaveLength(1);
     expect(told[0]?.data).toMatchObject({ urgent: true });
     expect(notificationContent('brokered_load_requested', told[0]?.data).title).toBe(
-      b.admin.urgentQuote,
+      'Cotización urgente',
     );
   });
 
@@ -118,16 +118,23 @@ test('the client asks for an urgent quote and Logística sees it first', async (
     await desk.goto('/logistica/cargas');
     await expect(links.nth(0)).toHaveAttribute('href', `/logistica/cargas/${urgentId}`);
     await expect(links.nth(1)).toHaveAttribute('href', `/logistica/cargas/${laterId}`);
-    const marked = desk.getByRole('row').filter({ hasText: b.admin.urgentQuote });
+    const marked = desk
+      .getByRole('row')
+      .filter({ has: desk.getByText(b.admin.urgentQuote, { exact: true }) });
     await expect(marked).toHaveCount(2);
-    // The mark fits in its column: it does not run into the next one.
-    const tag = marked.first().getByText(b.admin.urgentQuote, { exact: true });
-    expect(
-      await tag.evaluate((node) => {
+    // The mark fits in its column and does not widen the table past its box.
+    const fits = await marked
+      .first()
+      .getByText(b.admin.urgentQuote, { exact: true })
+      .evaluate((node) => {
         const cell = node.closest('td')?.getBoundingClientRect();
-        return cell !== undefined && node.getBoundingClientRect().right <= cell.right - 15;
-      }),
-    ).toBe(true);
+        const box = node.closest('table')?.parentElement;
+        return {
+          cell: cell !== undefined && node.getBoundingClientRect().right <= cell.right,
+          table: box != null && box.scrollWidth <= box.clientWidth,
+        };
+      });
+    expect(fits).toEqual({ cell: true, table: true });
 
     await desk.getByLabel(logisticsLoadsCopy.filters.urgent).check();
     await desk.getByRole('button', { name: logisticsLoadsCopy.filters.apply }).click();

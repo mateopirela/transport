@@ -25,6 +25,7 @@ import {
   setSegmentToll,
 } from '@/lib/admin/road-actions';
 import type { FormState } from '@/lib/forms';
+import { submitWithoutReset, useResetAfterSave } from '@/lib/submit-without-reset';
 
 import { ConfirmSubmit } from '@/components/ui/confirm-submit';
 
@@ -92,7 +93,13 @@ function Check({
 function StatusSelect({ prefix, initial }: { prefix: string; initial?: string }) {
   return (
     <Field label={c.dataStatus} htmlFor={`${prefix}-dataStatus`}>
-      <Select id={`${prefix}-dataStatus`} name="dataStatus" defaultValue={initial ?? 'estimated'}>
+      {/* The key: a reset puts a select back to its first default, not to the one just saved. */}
+      <Select
+        key={initial}
+        id={`${prefix}-dataStatus`}
+        name="dataStatus"
+        defaultValue={initial ?? 'estimated'}
+      >
         {ROAD_DATA_STATUSES.map((s) => (
           <option key={s} value={s}>
             {roadDataStatusLabels[s]}
@@ -116,6 +123,7 @@ function FormNotices({ state }: { state: FormState }) {
 export function SegmentForm({ initial, summary }: { initial: Values; summary: string }) {
   const prefix = useId();
   const [state, action, pending] = useActionState(saveRoadSegment, {});
+  const form = useResetAfterSave(state, Boolean(state.message));
   const text = (name: string, label: string, inputMode?: 'decimal' | 'url') => (
     <TextField
       prefix={prefix}
@@ -128,7 +136,13 @@ export function SegmentForm({ initial, summary }: { initial: Values; summary: st
   );
   return (
     <Disclosure summary={summary} open={Boolean(state.error || state.fieldErrors)}>
-      <form action={action} className="space-y-4" noValidate>
+      <form
+        ref={form}
+        action={action}
+        onSubmit={submitWithoutReset(action)}
+        className="space-y-4"
+        noValidate
+      >
         <FormNotices state={state} />
         {initial.id && <input type="hidden" name="id" value={initial.id} />}
         <div className="grid gap-4 sm:grid-cols-2">
@@ -173,6 +187,7 @@ export function SegmentForm({ initial, summary }: { initial: Values; summary: st
 export function TollForm({ segmentId, today }: { segmentId: string; today: string }) {
   const prefix = useId();
   const [state, action, pending] = useActionState(setSegmentToll, {});
+  const form = useResetAfterSave(state, Boolean(state.message));
   const initial: Values = { validFrom: today };
   return (
     <Disclosure
@@ -181,7 +196,13 @@ export function TollForm({ segmentId, today }: { segmentId: string; today: strin
       tone="accent"
       open={Boolean(state.error || state.fieldErrors)}
     >
-      <form action={action} className="space-y-4 pt-2" noValidate>
+      <form
+        ref={form}
+        action={action}
+        onSubmit={submitWithoutReset(action)}
+        className="space-y-4 pt-2"
+        noValidate
+      >
         <FormNotices state={state} />
         <input type="hidden" name="segmentId" value={segmentId} />
         <div className="grid gap-4 sm:grid-cols-2">
@@ -239,6 +260,7 @@ export function TollForm({ segmentId, today }: { segmentId: string; today: strin
 export function RiskForm({ segmentId, today }: { segmentId: string; today: string }) {
   const prefix = useId();
   const [state, action, pending] = useActionState(saveSegmentRisk, {});
+  const form = useResetAfterSave(state, Boolean(state.message));
   const initial: Values = { observedOn: today };
   return (
     <Disclosure
@@ -247,7 +269,13 @@ export function RiskForm({ segmentId, today }: { segmentId: string; today: strin
       tone="accent"
       open={Boolean(state.error || state.fieldErrors)}
     >
-      <form action={action} className="space-y-4 pt-2" noValidate>
+      <form
+        ref={form}
+        action={action}
+        onSubmit={submitWithoutReset(action)}
+        className="space-y-4 pt-2"
+        noValidate
+      >
         <FormNotices state={state} />
         <input type="hidden" name="segmentId" value={segmentId} />
         <div className="grid gap-4 sm:grid-cols-2">
@@ -345,6 +373,7 @@ export function ArchiveRiskForm({ risk }: { risk: Values }) {
 export function CorridorForm({ initial, summary }: { initial: Values; summary: string }) {
   const prefix = useId();
   const [state, action, pending] = useActionState(saveCorridor, {});
+  const form = useResetAfterSave(state, Boolean(state.message));
   const text = (name: string, label: string, inputMode?: 'decimal') => (
     <TextField
       prefix={prefix}
@@ -357,7 +386,13 @@ export function CorridorForm({ initial, summary }: { initial: Values; summary: s
   );
   return (
     <Disclosure summary={summary} open={Boolean(state.error || state.fieldErrors)}>
-      <form action={action} className="space-y-4" noValidate>
+      <form
+        ref={form}
+        action={action}
+        onSubmit={submitWithoutReset(action)}
+        className="space-y-4"
+        noValidate
+      >
         <FormNotices state={state} />
         {initial.id && <input type="hidden" name="id" value={initial.id} />}
         <div className="grid gap-4 sm:grid-cols-2">

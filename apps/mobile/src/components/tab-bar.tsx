@@ -24,8 +24,8 @@ function isHidden(options: TabBarProps['descriptors'][string]['options']): boole
   return StyleSheet.flatten(options.tabBarItemStyle)?.display === 'none';
 }
 
-/** The keyboard is up (Android lays the bar over it otherwise). */
-function useKeyboardShown(): boolean {
+/** The keyboard is up (Android lays a bar over it otherwise). */
+export function useKeyboardShown(): boolean {
   const [shown, setShown] = useState(false);
   useEffect(() => {
     const show = Keyboard.addListener('keyboardDidShow', () => setShown(true));

@@ -423,6 +423,19 @@ Dos pendientes de la ola N ([plan-ola-n.md](plan-ola-n.md) §6). Desde N11 no se
 
 Por confirmar con JP: si un transportista contratado se queda sin ninguna unidad que cumpla (por ejemplo, porque se le descompuso), si Logística puede autorizarle otra. Hoy no: corrige los datos de su unidad si están mal, registra otra o el viaje se cancela. Revertir: quitar la revisión de `assign_trip`; los viajes asignados no cambian.
 
+### Barra del operador en tránsito (Y3): pedida por JP el 2026-12-23; los detalles, pendientes de confirmar
+
+JP pidió que, mientras el operador va en camino, una barra de la app reúna los documentos, el chat con el coordinador y finalizar el viaje. El asistente de voz con IA de la misma petición no está incluido: espera su definición.
+
+| # | Propuesta |
+|---|---|
+| Y3-D1 | **Cuándo se ve.** Desde que sale con la carga hasta que la entrega: "En tránsito", "En destino" y "Descargando". La llegada y la descarga cuentan porque solo desde ahí se puede finalizar. Camino a la recolección todavía no hay carga que entregar, y la pantalla queda como estaba |
+| Y3-D2 | **Qué es "Finalizar viaje".** El mismo paso que "Terminar descarga": pide las fotos mínimas de entrega y quién recibe, confirma, guarda la hora y el lugar, y espera en el teléfono si no hay señal. Durante la descarga es el único botón principal; el bloque "Tu siguiente paso" ya no lo repite. Antes, o si faltan fotos, dice qué falta y lleva ahí. El viaje se cierra cuando el cliente confirma, como siempre |
+| Y3-D3 | **Sin repetir.** Mientras se ve la barra, "Reportar al coordinador" y "Documentos del viaje" salen de la página: los abre la barra. En "Documentos" también está el acceso a "Mis documentos" (INE y licencia) |
+| Y3-D4 | **Hombre-camión.** En "Mi viaje" ve la barra sin "Chat", porque no tiene coordinador (D13-E1). Su chat con el cliente sigue en el detalle del viaje |
+
+Por confirmar con JP: si la barra debe verse también camino a la recolección, y si el hombre-camión quiere ahí el chat con el cliente. Revertir: quitar `TransitBar` y `TransitDocumentsSheet` de `trip.tsx`; no hay cambios de base de datos.
+
 ## D16 · Documentos por perfil (lista de JP)
 
 | Perfil | Datos del registro | Documentos |

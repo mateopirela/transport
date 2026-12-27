@@ -79,6 +79,20 @@ export function brokeredAdminStage(
 }
 
 /**
+ * Whether a load waits for a quote its client asked for as urgent (Q5). A
+ * quote clears the date, but a load cancelled while it waited keeps it. The
+ * lists of Logística put these first with the same rule (logistics_loads and
+ * admin_brokered_loads).
+ */
+export function isUrgentQuotePending(
+  quoteStatus: BrokeredQuoteStatus,
+  loadStatus: LoadStatus,
+  urgentRequestedAt: string | null,
+): boolean {
+  return urgentRequestedAt !== null && brokeredAdminStage(quoteStatus, loadStatus) === 'toQuote';
+}
+
+/**
  * Whether a margin is under the minimum (L5): an employee of Logística who
  * accepts such an offer needs the principal's approval. A margin equal to the
  * minimum is enough. The same rule is in Postgres (logistics_accept_offer).

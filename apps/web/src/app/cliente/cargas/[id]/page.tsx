@@ -23,6 +23,7 @@ import {
   ApproveQuoteButton,
   RejectQuoteButton,
   SendDraftButton,
+  UrgentQuoteButton,
 } from '@/components/loads/brokered-quote';
 import { CancelLoadForm } from '@/components/loads/load-actions';
 import { LoadRouteMap } from '@/components/loads/load-route-map';
@@ -64,8 +65,11 @@ export const metadata: Metadata = { title: loadsCopy.list.title };
  * one primary (follow the trip, send the draft to Logística, approve the quoted price,
  * or accept the best offer) is always in the first screen.
  */
-export default async function LoadDetailPage({ params }: PageProps<'/cliente/cargas/[id]'>) {
-  const { id } = await params;
+export default async function LoadDetailPage({
+  params,
+  searchParams,
+}: PageProps<'/cliente/cargas/[id]'>) {
+  const [{ id }, { urgente }] = await Promise.all([params, searchParams]);
   const { supabase, companyId, can } = await shipperContext(loadPath(id), 'loads.view');
   const load = await getCompanyLoad(supabase, companyId, id);
   if (!load) notFound();
@@ -84,6 +88,8 @@ export default async function LoadDetailPage({ params }: PageProps<'/cliente/car
   // N10: a load whose price fell because the client changed it says so.
   const helpKey = state === 'requested' && load.reopened_at !== null ? 'reopened' : state;
   const help = helpKey in b.stageHelp ? b.stageHelp[helpKey as keyof typeof b.stageHelp] : null;
+  // Q5: while Logística owes the price, the client can ask for it as urgent.
+  const awaitsQuote = load.brokered && (state === 'requested' || state === 'rejected');
   const decisions = await getProviderDecisions(supabase, {
     shipperCompanyId: companyId,
     carrierCompanyIds: offers.map((row) => row.carrierCompanyId),
@@ -263,13 +269,25 @@ export default async function LoadDetailPage({ params }: PageProps<'/cliente/car
 
         {load.brokered ? (
           <PageSection title={b.title}>
-            <div data-testid="brokered-load">
+            <div data-testid="brokered-load" className="space-y-4">
               {help ? (
                 <Notice tone="info">
                   {help}
                   {state === 'quoted' && ` ${b.cancelHint}`}
                 </Notice>
               ) : null}
+              {awaitsQuote && load.urgent_requested_at !== null && (
+                <Notice tone="success">
+                  {b.urgent.asked(formatDateTime(load.urgent_requested_at))}
+                </Notice>
+              )}
+              {awaitsQuote && load.urgent_requested_at === null && can('loads.send') && (
+                <>
+                  {/* The load was sent as urgent and only the second step failed. */}
+                  {urgente === 'no' && <Notice tone="error">{b.urgent.notMarked}</Notice>}
+                  <UrgentQuoteButton loadId={load.id} />
+                </>
+              )}
             </div>
           </PageSection>
         ) : actions.send ? null : (

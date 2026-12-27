@@ -104,7 +104,9 @@ async function correctLoad(
 
 /**
  * Sends a new load to the platform (I6, D39): request_brokered_load with the
- * client's target price, or none ("Por cotizar"). Transport prices it.
+ * client's target price, or none ("Por cotizar"). Transport prices it. With
+ * the urgent box ticked (Q5) it then asks for the quote as urgent. The load is
+ * already sent if that fails: its page says so and offers to ask again.
  */
 async function requestBrokeredLoad(
   entries: Record<string, string>,
@@ -124,8 +126,23 @@ async function requestBrokeredLoad(
       values: { ...refillValues(entries), specialRequirements: requirements.join(',') },
     };
   }
+  const urgent = entries.urgent === '1';
+  const notMarked =
+    urgent && (await supabase.rpc('request_urgent_quote', { p_load_id: data })).error !== null;
   revalidatePath(paths.shipper, 'layout');
-  redirect(loadPath(data));
+  redirect(notMarked ? `${loadPath(data)}?urgente=no` : loadPath(data));
+}
+
+/** Asks Logística for the pending quote of a load as urgent (Q5). Asking twice changes nothing. */
+export async function requestUrgentQuote(_prev: FormState, formData: FormData): Promise<FormState> {
+  const loadId = loadIdOf(formData);
+  if (!loadId) return { error: loadsCopy.errors.notFound };
+  const supabase = await createClient();
+  if (!supabase) return notConfigured;
+  const { error } = await supabase.rpc('request_urgent_quote', { p_load_id: loadId });
+  revalidatePath(paths.shipper, 'layout');
+  if (error) return { error: loadErrorMessage(error) };
+  return {};
 }
 
 /**

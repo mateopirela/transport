@@ -6,6 +6,7 @@ import {
   cargoTypeLabels,
   formatDateTime,
   formatMoney,
+  isUrgentQuotePending,
   loadCorrectionsCopy,
   loadMatchingCopy,
   loadsCopy,
@@ -337,6 +338,17 @@ export function BrokeredLoadDetail({
       />
 
       <DetailLayout rail={rail}>
+        {row.urgent_requested_at !== null &&
+          isUrgentQuotePending(row.quote_status, row.load_status, row.urgent_requested_at) && (
+            <div data-testid="urgent-quote">
+              <Notice tone="pending">
+                <strong className="block font-semibold">{c.urgentQuoteTitle}</strong>
+                <span className="block">
+                  {c.urgentQuoteBody(formatDateTime(row.urgent_requested_at))}
+                </span>
+              </Notice>
+            </div>
+          )}
         {notice}
         {row.quote_status === 'requested' && row.reopened_at !== null && stage === 'toQuote' && (
           <div data-testid="load-reopened">

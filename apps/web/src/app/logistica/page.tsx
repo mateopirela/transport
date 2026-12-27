@@ -28,6 +28,7 @@ import {
   loadHomeFinance,
   loadPendingPayments,
   loadUrgentLoads,
+  loadUrgentQuotes,
 } from '@/lib/logistics/home';
 import { financeHref } from '@/lib/logistics/finance-url';
 import { logisticsLoadPath, paths } from '@/lib/routing';
@@ -56,7 +57,8 @@ const TILE_HREFS: Record<LogisticsHomeTileKey, string> = {
 /**
  * Inicio (L12, L-D1, L-D2): the board of Logística. What waits for them (loads
  * to quote, quotes waiting for the client, offers), what is on the road
- * (active trips, incidents), the urgent loads with a direct link and, for the
+ * (active trips, incidents), the quotes the clients asked for as urgent (Q5),
+ * the loads picked up within 48 hours with a direct link and, for
  * who sees Finanzas and only when it answers, the month's revenue and margin. Each count comes from an RPC that gives it only to who holds its key,
  * so a tile an account may not read is never drawn; the access check here only
  * decides what to draw.
@@ -80,7 +82,9 @@ export default async function LogisticsPage() {
     );
   }
   const reads = counts.urgentLoads !== null;
-  const urgent = reads ? await optional(loadUrgentLoads(supabase)) : null;
+  const [urgent, urgentQuotes] = reads
+    ? await Promise.all([optional(loadUrgentLoads(supabase)), optional(loadUrgentQuotes(supabase))])
+    : [null, null];
   const tiles = logisticsHomeTiles({
     seesFinance: can.view,
     authorizesPayments: can.authorize,
@@ -144,6 +148,21 @@ export default async function LogisticsPage() {
       action: c.urgent.action,
     };
   });
+  // Q5: what the clients asked to be quoted first, whenever the pickup is.
+  const quoteRows: AttentionRow[] = (urgentQuotes?.rows ?? []).map((load) => ({
+    key: load.load_id,
+    tag: c.urgentQuotes.tag,
+    tone: 'problem',
+    title: `${load.origin_city} → ${load.destination_city}`,
+    detail: c.urgentQuotes.detail(
+      load.shipper_name,
+      formatDateTime(load.urgent_requested_at ?? load.requested_at),
+      formatDateTime(load.pickup_window_start),
+    ),
+    href: logisticsLoadPath(load.load_id),
+    action: c.urgentQuotes.action,
+  }));
+  const quotesBeyond = Math.max(0, (urgentQuotes?.total ?? 0) - quoteRows.length);
   const beyond = Math.max(0, (counts.urgentLoads ?? 0) - rows.length);
   const hasLoadsTab = canReadLoads(access);
 
@@ -164,6 +183,35 @@ export default async function LogisticsPage() {
       <div className="space-y-10">
         {group('loads').length > 0 && (
           <PageSection title={c.sections.loads}>{grid('loads')}</PageSection>
+        )}
+        {/* Only while there is one, or when it could not be read. */}
+        {reads && (urgentQuotes === null || urgentQuotes.total > 0) && (
+          <Panel
+            title={c.urgentQuotes.title}
+            count={
+              urgentQuotes !== null && (
+                <Pill tone="problem">{c.urgentQuotes.count(urgentQuotes.total)}</Pill>
+              )
+            }
+            action={
+              quotesBeyond > 0 ? (
+                <Link href={`${paths.logisticsLoads}?urgente=1`} className={panelLink}>
+                  {c.urgentQuotes.seeAll}
+                </Link>
+              ) : undefined
+            }
+          >
+            {urgentQuotes === null ? (
+              <div className="px-5 py-6">
+                <p className="text-footnote text-text-dim">{c.unavailable}</p>
+              </div>
+            ) : (
+              <AttentionList
+                rows={quoteRows}
+                footer={quotesBeyond > 0 ? c.urgentQuotes.more(quotesBeyond) : undefined}
+              />
+            )}
+          </Panel>
         )}
         {reads && (
           <Panel

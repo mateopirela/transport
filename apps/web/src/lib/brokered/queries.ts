@@ -37,6 +37,8 @@ export interface AdminBrokeredLoad {
   revision: number;
   /** When a change of the client withdrew the price for the last time (N10). */
   reopened_at: string | null;
+  /** When the client asked for the quote as urgent (Q5); null once it is quoted. */
+  urgent_requested_at: string | null;
 }
 
 const cents = (value: number | null | undefined) =>
@@ -55,7 +57,7 @@ export function toRow(row: Record<string, unknown>): AdminBrokeredLoad {
   };
 }
 
-/** Every brokered load: the requests to quote first, then by pickup. */
+/** Every brokered load: the urgent requests first (Q5), then the ones to quote, then by pickup. */
 export async function loadAdminBrokered(supabase: Supabase): Promise<AdminBrokeredLoad[]> {
   const { data, error } = await supabase.rpc('admin_brokered_loads').limit(500);
   if (error) throw new Error(`Brokered loads query failed: ${error.message}`);

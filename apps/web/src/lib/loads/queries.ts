@@ -60,6 +60,8 @@ export type ClientLoad = Omit<
   revision: number | null;
   /** When a change of the client withdrew its price for the last time (N10). */
   reopened_at: string | null;
+  /** When the client asked for its quote as urgent (Q5); null once Logística quoted it. */
+  urgent_requested_at: string | null;
   /** The status of its trip; null until a carrier is contracted. */
   trip_status: TripStatus | null;
 } & LoadPrivateDetails;

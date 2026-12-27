@@ -3,6 +3,7 @@ import {
   brokeredAdminStage,
   brokeredCopy,
   formatDate,
+  isUrgentQuotePending,
   logisticsLoadsCopy,
   uiCopy,
 } from '@transport/shared';
@@ -28,8 +29,9 @@ function Price({ cents }: { cents: number | null }) {
 
 /**
  * The loads the clients sent to the platform (I6, D39), for the admin and for
- * Logística (W2): the requests to quote come first. `hrefFor` opens the screen
- * of one; without it the rows have no action.
+ * Logística (W2): the requests to quote come first, and of them the urgent
+ * ones (Q5), with their mark. `hrefFor` opens the screen of one; without it
+ * the rows have no action.
  */
 export function BrokeredTable({
   rows,
@@ -70,6 +72,9 @@ export function BrokeredTable({
           </TableCell>
           <TableCell label={adminPanelCopy.brokered.stage}>
             <span className="flex flex-wrap items-center gap-2">
+              {isUrgentQuotePending(row.quote_status, row.load_status, row.urgent_requested_at) && (
+                <Tag tone="problem">{c.urgentQuote}</Tag>
+              )}
               <BrokeredStagePill stage={brokeredAdminStage(row.quote_status, row.load_status)} />
               {row.quote_status === 'rejected' && row.load_status === 'draft' && (
                 <Tag tone="attention">{c.rejectedQuote}</Tag>

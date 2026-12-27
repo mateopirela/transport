@@ -53,6 +53,19 @@ export const brokeredCopy = {
     rejectReason: 'Motivo (opcional)',
     rejectReasonHint: 'Por ejemplo: el precio es más alto de lo que esperabas.',
     rejectConfirm: 'Rechazar precio',
+    /** Q5: asking for the quote as urgent. It promises an order, never a time. */
+    urgent: {
+      option: 'Cotización urgente',
+      optionHint:
+        'Logística verá tu solicitud antes que las demás. Si guardas un borrador, pídela después de enviarlo.',
+      button: 'Pedir cotización urgente',
+      pending: 'Enviando…',
+      buttonHint: 'Logística verá tu solicitud antes que las demás.',
+      asked: (when: string) =>
+        `Pediste cotización urgente el ${when}. Logística la ve antes que las demás.`,
+      notMarked:
+        'Tu carga llegó a Logística, pero no quedó como urgente. Pídelo otra vez con el botón de abajo.',
+    },
   },
   /** Admin (web): the inbox /admin/intermediadas and its detail. */
   admin: {
@@ -61,6 +74,10 @@ export const brokeredCopy = {
     empty: 'No hay cargas intermediadas.',
     /** L4: the client turned the quote down; the load waits to be quoted again. */
     rejectedQuote: 'El cliente rechazó el precio',
+    /** Q5: the client asked for this quote as urgent and it still waits. */
+    urgentQuote: 'Cotización urgente',
+    urgentQuoteTitle: 'El cliente pidió cotización urgente',
+    urgentQuoteBody: (when: string) => `La pidió el ${when}. Cotízala antes que las demás.`,
     rejectedQuoteReason: (reason: string) => `Motivo: ${reason}`,
     stage: {
       toQuote: 'Por cotizar',
@@ -128,6 +145,7 @@ export const brokeredCopy = {
     reasonTooLong: 'El motivo es demasiado largo (máximo 1000 caracteres).',
     notQuotable: 'Esta carga ya no admite cambios de precio.',
     noQuote: 'Esta carga no tiene una cotización por aceptar.',
+    noPendingQuote: 'Esta carga ya no espera cotización: revisa su estado.',
     directPublishingClosed: 'Envía tu carga a Logística para recibir tu precio.',
     alreadySent: 'Esta carga ya se envió a Logística.',
     /** N10: a correction, a quote or an answer over a load that changed meanwhile. */

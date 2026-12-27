@@ -11,11 +11,13 @@ import {
 } from '@transport/shared';
 
 import type { Supabase } from '../viewer';
+import { NO_LOAD_FILTERS } from './load-filters';
+import { listLogisticsLoads, type LogisticsLoad } from './loads';
 import { fetchPaymentInbox } from './payments';
 
 // What Inicio reads (L12): two RPCs that answer each count only to who holds
-// its key (null for the rest), and, for who sees Finanzas (M1b), its row of the month
-// (L10). Never a table.
+// its key (null for the rest), the urgent quotes of Cargas (Q5) and, for who
+// sees Finanzas (M1b), its row of the month (L10). Never a table.
 
 /** How many urgent loads the board lists; the rest are counted under them. */
 export const HOME_URGENT_LIMIT = 5;
@@ -68,6 +70,22 @@ export async function loadUrgentLoads(supabase: Supabase): Promise<UrgentLoad[]>
     pendingOffers: Number(row.pending_offers),
     late: new Date(row.pickup_window_start).getTime() < now,
   }));
+}
+
+/**
+ * The quotes the clients asked for as urgent that still wait (Q5), the first
+ * ones of Cargas with that filter, and how many there are. Only for who reads
+ * the loads: the RPC refuses anyone else.
+ */
+export async function loadUrgentQuotes(
+  supabase: Supabase,
+): Promise<{ rows: LogisticsLoad[]; total: number }> {
+  const { rows, total } = await listLogisticsLoads(
+    supabase,
+    { ...NO_LOAD_FILTERS, urgent: true },
+    1,
+  );
+  return { rows: rows.slice(0, HOME_URGENT_LIMIT), total };
 }
 
 /**

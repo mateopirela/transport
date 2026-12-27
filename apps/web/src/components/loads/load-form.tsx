@@ -255,6 +255,7 @@ export function LoadForm({
               hint={c.managerNotesHint}
               state={view}
             />
+            {!loadId && <UrgentOption state={view} />}
           </Section>
         </div>
 
@@ -573,6 +574,28 @@ function Paragraph({
         aria-describedby={fieldHelpId(id)}
       />
     </FieldFrame>
+  );
+}
+
+/** Asks for the quote of a new load as urgent (Q5); it counts only when the load is sent. */
+function UrgentOption({ state }: { state: FormState }) {
+  return (
+    <div>
+      <label className="flex min-h-11 cursor-pointer items-center gap-3 text-callout text-text">
+        <input
+          type="checkbox"
+          name="urgent"
+          value="1"
+          defaultChecked={state.values?.urgent === '1'}
+          aria-describedby="urgent-hint"
+          className="size-4 shrink-0 accent-accent"
+        />
+        {b.urgent.option}
+      </label>
+      <p id="urgent-hint" className="text-footnote text-text-dim">
+        {b.urgent.optionHint}
+      </p>
+    </div>
   );
 }
 

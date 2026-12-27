@@ -21,6 +21,7 @@ export const logisticsLoadsCopy = {
     destinationPlaceholder: 'Ciudad o estado',
     from: 'Recolección desde',
     to: 'Recolección hasta',
+    urgent: 'Solo cotización urgente',
     apply: 'Filtrar',
     clear: 'Quitar filtros',
   },

@@ -112,7 +112,7 @@ jobs:
             mkdir -p "$phase"
             cp "$RUNNER_TEMP/$phase/captures/$phase/"*.png "$phase/"
           done
-          git add antes despues
+          git add --sparse antes despues
           git -c user.name='github-actions[bot]' \
             -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
             commit -qm 'Captures of Q1 to Q5 with the demo data'

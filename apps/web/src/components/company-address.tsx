@@ -60,6 +60,7 @@ export function CompanyAddressField({
           rows={2}
           maxLength={COMPANY_ADDRESS_MAX}
           autoComplete="off"
+          placeholder={c.placeholder}
           defaultValue={state.values?.address}
           aria-invalid={error ? true : undefined}
           aria-describedby={fieldHelpId(ID)}

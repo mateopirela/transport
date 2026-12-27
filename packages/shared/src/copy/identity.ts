@@ -168,6 +168,8 @@ export const ineQrCopy = {
 export const companyAddressCopy = {
   label: 'Dirección de la empresa',
   hint: 'Donde opera tu empresa: calle, número, colonia, ciudad y estado.',
+  /** An example in the empty field. */
+  placeholder: 'Por ejemplo, Av. Industrial 1200, Parque Industrial, Apodaca, Nuevo León',
   sameAsFiscal: 'Igual que el domicilio fiscal',
   fiscalIncomplete: 'Primero completa el domicilio fiscal.',
   missing: 'Sin dirección',

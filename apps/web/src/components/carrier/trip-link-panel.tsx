@@ -22,7 +22,7 @@ import type { ActiveShareLink } from '@/lib/share-links/queries';
 const c = tripLinkCopy.send;
 
 /**
- * "Enviar viaje al operador" (H2, D29): after assigning, the coordinator
+ * "Enlace para el operador" (H2, D29): after assigning, the coordinator
  * creates the trip link and sends it in two clicks, by WhatsApp to the
  * operator's phone or by SMS, or copies it. The token is shown once (only its
  * hash is stored); a live link can be revoked or replaced by a new one.

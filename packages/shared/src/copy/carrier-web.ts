@@ -29,13 +29,13 @@ export const carrierWebCopy = {
     kpis: {
       respond: 'Por responder',
       respondHint: (count: number) =>
-        count === 0 ? 'Ninguna contraoferta pendiente' : 'Contraofertas del cliente',
+        count === 0 ? 'Ninguna contraoferta pendiente' : 'Contraofertas recibidas',
       active: 'Viajes en curso',
       activeHint: (toAssign: number) =>
         toAssign === 0 ? 'Ninguno por asignar' : `${toAssign} por asignar`,
       receivable: 'Por cobrar',
       receivableHint: (onHold: string | null) =>
-        onHold ? `${onHold} retenido` : 'Neto de tus viajes',
+        onHold ? `${onHold} retenido` : 'Subtotal de tus viajes',
       expiring: 'Por vencer',
       expiringHint: (days: number) => `Documentos en ${days} días`,
     },
@@ -54,7 +54,7 @@ export const carrierWebCopy = {
         assign: 'Por asignar',
         expiring: 'Por vencer',
       },
-      respondDetail: (price: string) => `El cliente propone ${price}`,
+      respondDetail: (price: string) => `Te proponen ${price}`,
       respondAction: 'Responder',
       assignDetail: (date: string) => `Recolección: ${date}`,
       assignAction: 'Asignar',
@@ -149,13 +149,14 @@ export const carrierWebCopy = {
     title2: (route: string) => `Negociación · ${route}`,
     seeLoad: 'Ver la carga',
     lastOffer: (price: string, side: string) => `${price} · ${side}`,
+    /** They name no counterpart: Logística answers, or the client on a load from before N-D4. */
     stateLabels: {
       open: 'Sin oferta',
-      respond: 'Contraoferta del cliente',
-      awaiting_shipper: 'Esperando al cliente',
+      respond: 'Contraoferta recibida',
+      awaiting_shipper: 'Esperando respuesta',
       reopen: 'Sin ofertas pendientes',
       won: 'Ganada',
-      lost: 'El cliente eligió otra oferta',
+      lost: 'Se eligió otra oferta',
       closed: 'Cerrada',
     },
   },
@@ -193,7 +194,7 @@ export const carrierWebCopy = {
     rejecting: 'Rechazando…',
     withdrawTitle: '¿Retirar tu oferta?',
     withdrawHelp:
-      'El cliente dejará de verla. Podrás ofertar de nuevo mientras la carga siga abierta.',
+      'Tu oferta deja de contar. Podrás ofertar de nuevo mientras la carga siga abierta.',
     withdrawConfirm: 'Sí, retirar',
     withdrawing: 'Retirando…',
     withdrawn: 'Retiraste tu oferta.',
@@ -235,7 +236,7 @@ export const carrierWebCopy = {
       back: 'Volver a viajes',
       load: 'Ver la carga',
       data: 'Datos del viaje',
-      assignment: 'Asignación',
+      assignment: 'Camión y operador',
       /** Live map section; the messages reuse clientTripsCopy.map. */
       map: 'Ubicación',
       evidence: 'Evidencia fotográfica',
@@ -259,7 +260,7 @@ export const carrierWebCopy = {
       managerHint:
         'Como Gerente puedes asignar camiones y operadores de cualquier unidad de negocio; el viaje pasa a la unidad de negocio del camión.',
       coordinatorHint: 'Solo aparecen los camiones y operadores de la unidad de negocio del viaje.',
-      submit: 'Asignar operador',
+      submit: 'Asignar camión y operador',
       resubmit: 'Guardar cambios',
       confirmTitle: 'Confirmar asignación',
       confirm: 'Sí, asignar',

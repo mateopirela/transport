@@ -340,7 +340,8 @@ function FulmisGroup({ fulmis }: { fulmis: FulmisFiscalData }) {
           ))}
         </Group>
       ) : null}
-      <Footnote>{fulmis.rfc === null ? f.fulmis.inProcess : f.fulmis.help}</Footnote>
+      <Footnote>{f.fulmis.help}</Footnote>
+      {fulmis.rfc === null ? <Footnote>{f.fulmis.inProcess}</Footnote> : null}
     </>
   );
 }

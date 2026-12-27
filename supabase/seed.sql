@@ -895,8 +895,8 @@ where trip_id = '5eed0008-0000-4000-8000-000000000006';
 -- Brokered load (I6, D39). Load 26 is the acceptance load of I6: Aceros del
 -- Norte sent its Apodaca -> Zapopan trip to the platform, Transport quoted
 -- $12,000 to the client and $10,800 to the carriers, and the client approved:
--- the carriers see it published at $10,800 ("Publicada por Transport"), the
--- client sees $12,000, and the margin is the admins' only.
+-- the carriers see it published at $10,800, the client sees $12,000, and the
+-- margin is the admins' only.
 select pg_temp.seed_load('5eed0005-0000-4000-8000-000000000026', '5eed0002-0000-4000-8000-000000000001',
                          '5eed0001-0000-4000-8000-000000000002',
                          array['Carretera Miguel Alemán Km 21, Parque Industrial', 'Apodaca', 'Nuevo León'],

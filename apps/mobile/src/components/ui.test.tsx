@@ -274,10 +274,10 @@ describe('Pill', () => {
   );
 
   it('keeps its wording as its accessible name, though it is drawn in capitals', async () => {
-    const root = await render(<Pill label="Publicada por Transport" tone="attention" />);
+    const root = await render(<Pill label="En negociación" tone="attention" />);
     const text = at(byType(root, 'Text'));
     expect(styleOf(text).textTransform).toBe('uppercase');
-    expect(text.props.accessibilityLabel).toBe('Publicada por Transport');
+    expect(text.props.accessibilityLabel).toBe('En negociación');
   });
 
   it('marks what is done with a check on the quiet fill, never with green', async () => {

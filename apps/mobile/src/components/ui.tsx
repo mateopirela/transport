@@ -252,7 +252,7 @@ export function SectionHeader({
 /**
  * A label drawn in capitals. iOS reads a transformed text the way it is drawn,
  * so the label keeps its own wording as its accessible name: a screen reader
- * and the E2E flows get "Publicada por Transport", not "PUBLICADA POR TRANSPORT".
+ * and the E2E flows get "En negociación", not "EN NEGOCIACIÓN".
  */
 export function Caps({
   children,

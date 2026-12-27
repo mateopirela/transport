@@ -42,5 +42,5 @@ tags: [carrier, star]
 - extendedWaitUntil:
     visible: 'Oferta enviada.'
     timeout: 15000
-- assertVisible: 'Tu oferta está esperando la respuesta del cliente.'
+- assertVisible: 'Tu oferta está esperando respuesta.'
 - takeScreenshot: 01-3-carrier-offer-sent

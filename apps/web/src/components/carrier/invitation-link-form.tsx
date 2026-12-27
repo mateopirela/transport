@@ -128,7 +128,17 @@ export function InvitationLinkForm({
           }
           htmlFor={`${id}-name`}
         >
-          <Input id={`${id}-name`} name="inviteeName" autoComplete="off" maxLength={200} />
+          <Input
+            id={`${id}-name`}
+            name="inviteeName"
+            autoComplete="off"
+            maxLength={200}
+            placeholder={
+              kind === 'coordinator'
+                ? managerCompanyCopy.coordinators.inviteePlaceholder
+                : managerCompanyCopy.operators.inviteePlaceholder
+            }
+          />
         </Field>
       )}
       {state.error && <Notice tone="error">{state.error}</Notice>}

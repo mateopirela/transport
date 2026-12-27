@@ -24,7 +24,7 @@ tags: [carrier, owner-operator, operator]
     timeout: 15000
 - tapOn: 'Santa Catarina → Tonalá.*'
 - extendedWaitUntil:
-    visible: 'Asignación'
+    visible: 'Camión y operador'
     timeout: 15000
 - scrollUntilVisible:
     element: 'JSM-01.*'
@@ -36,7 +36,7 @@ tags: [carrier, owner-operator, operator]
 - tapOn: 'José Sánchez Medina.*'
 # The screen's primary action sits in the bottom bar, always in view (U4);
 # then the confirmation sheet.
-- tapOn: 'Asignar operador'
+- tapOn: 'Asignar camión y operador'
 # The sheet slides up: tap its button once it settled.
 - waitForAnimationToEnd
 - tapOn: 'Sí, asignar'

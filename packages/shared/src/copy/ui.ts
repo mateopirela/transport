@@ -41,9 +41,9 @@ export const navCopy = {
  */
 export const brandPanelCopy = {
   kicker: 'Transporte de carga en México',
-  headline: 'Publica tu carga. Compara ofertas. Sigue el viaje.',
+  headline: 'Envía tu carga. Acepta el precio. Sigue el viaje.',
   lines: [
-    'Ofertas de transportistas verificados',
+    'Transportistas verificados',
     'Cada paso del viaje, registrado',
     'Facturación y cobranza en un solo lugar',
   ],

@@ -157,7 +157,7 @@ export default async function CarrierTripPage({
   const { trip, load, events, incidents, evidence, documents, locations } = data;
   const chatTab = data.internalConversationId ? requestedTab : 'shipper';
   const chatId = chatTab === 'internal' ? data.internalConversationId : data.conversationId;
-  // H2: "Enviar viaje al operador", while the operator has the trip in hand.
+  // H2: "Enlace para el operador", while the operator has the trip in hand.
   const sendsLink =
     data.operatorName !== null &&
     !data.soloOwnerOperator &&

@@ -22,7 +22,7 @@ const copy = carrierTripsCopy.assign;
 type BarAction = ComponentProps<typeof BottomBar>['action'];
 
 /**
- * "Asignar operador" (B20): the unit and the operator of a won trip, until the
+ * "Asignar camión y operador" (B20): the unit and the operator of a won trip, until the
  * operator departs. assign_trip validates everything again and notifies the
  * operator; the form only explains beforehand what the server would reject.
  *

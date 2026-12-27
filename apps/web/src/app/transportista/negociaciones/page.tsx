@@ -1,4 +1,5 @@
 import {
+  brokeredCopy,
   carrierLoadsCopy,
   carrierNegotiationTone,
   carrierWebCopy,
@@ -80,7 +81,9 @@ export default async function CarrierNegotiationsPage({
                       <span className="block">
                         <Money cents={latest.amount_cents} /> ·{' '}
                         <span className="font-normal text-text-dim">
-                          {carrierWebCopy.offer.side[latest.side]}
+                          {latest.side === 'shipper' && row.load?.brokered
+                            ? brokeredCopy.counterpart
+                            : carrierWebCopy.offer.side[latest.side]}
                         </span>
                       </span>
                       <span className="block text-meta font-normal text-text-dim">

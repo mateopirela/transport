@@ -72,7 +72,7 @@ export const freightCopy = {
     freight: 'Flete',
     commission: (percent: string) => `Comisión (${percent})`,
     commissionShort: 'Comisión',
-    net: 'Neto',
+    net: 'Subtotal',
     dueOn: 'Fecha de pago',
     status: 'Estado',
     paid: 'Pagado',

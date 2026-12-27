@@ -27,7 +27,7 @@ tags: [carrier, star]
     visible: 'Precio acordado'
     timeout: 15000
 - scrollUntilVisible:
-    element: 'Asignación'
+    element: 'Camión y operador'
     centerElement: true
 - scrollUntilVisible:
     element: 'CS53-01.*'
@@ -39,7 +39,7 @@ tags: [carrier, star]
 - tapOn: 'Pedro López.*'
 # The screen's primary action sits in the bottom bar, always in view (U4);
 # then the confirmation sheet.
-- tapOn: 'Asignar operador'
+- tapOn: 'Asignar camión y operador'
 # The sheet slides up: tap its button once it settled.
 - waitForAnimationToEnd
 - tapOn: 'Sí, asignar'

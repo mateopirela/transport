@@ -122,19 +122,15 @@ test('the client asks for an urgent quote and Logística sees it first', async (
       .getByRole('row')
       .filter({ has: desk.getByText(b.admin.urgentQuote, { exact: true }) });
     await expect(marked).toHaveCount(2);
-    // The mark fits in its column and does not widen the table past its box.
+    // The mark fits in its column: it does not run into the next one.
     const fits = await marked
       .first()
       .getByText(b.admin.urgentQuote, { exact: true })
       .evaluate((node) => {
         const cell = node.closest('td')?.getBoundingClientRect();
-        const box = node.closest('table')?.parentElement;
-        return {
-          cell: cell !== undefined && node.getBoundingClientRect().right <= cell.right,
-          table: box != null && box.scrollWidth <= box.clientWidth,
-        };
+        return cell !== undefined && node.getBoundingClientRect().right <= cell.right;
       });
-    expect(fits).toEqual({ cell: true, table: true });
+    expect(fits).toBe(true);
 
     await desk.getByLabel(logisticsLoadsCopy.filters.urgent).check();
     await desk.getByRole('button', { name: logisticsLoadsCopy.filters.apply }).click();

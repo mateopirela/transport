@@ -165,10 +165,13 @@ insert into public.verification_reviews (subject, company_id, document_id, requi
 select 'document', d.company_id, d.id, 'Fixture de la matriz', 'pending_review', 'correction_requested', 'Ajeno',
        '5eed0001-0000-4000-8000-000000000015', 'logistics'
 from public.documents d order by d.id limit 1;
--- ...and one check of a constancia (M3), for the admin only.
+-- ...and one check of a constancia (M3), for the admin only, on a document the
+-- seed did not check already (its ids are random).
 insert into public.document_source_checks (document_id, state, reasons, rfc, legal_name)
 select d.id, 'mismatch', '{sat_not_found}', c.rfc, c.legal_name
-from public.documents d join public.companies c on c.id = d.company_id order by d.id limit 1;
+from public.documents d join public.companies c on c.id = d.company_id
+where not exists (select 1 from public.document_source_checks x where x.document_id = d.id)
+order by d.id limit 1;
 -- Finanzas de Logística (L10): one expense, one fixed cost and one budget.
 insert into public.finance_expenses (id, spent_on, amount_cents, kind, description)
 values ('f2400000-0000-4000-8000-000000000005', current_date - 1, 100, 'fuel', 'Fixture de la matriz');

@@ -312,3 +312,83 @@ test('the carrier staff assign, document and cancel trips and run the fleet on t
 
   await Promise.all([andreaContext.close(), hectorContext.close(), jorgeContext.close()]);
 });
+
+// Q2: the truck of each operator, on "Mi empresa" (Gerente) and on the
+// operator's page (also the Coordinador). Both operators are of "Regional
+// Monterrey" and end with the truck of the seed: Raúl RF53-01, Arturo TT-01.
+test('the carrier staff assign, change and remove the truck of an operator', async ({
+  page: jorge,
+  browser,
+}) => {
+  const t = fleetCopy.operators.truck;
+  const reefer = '73UJ9D · RF53-01';
+  const torton = '25AP8K · TT-01';
+  await signInOnWeb(jorge, 'jorge');
+
+  await test.step('Jorge changes, removes and assigns the truck of an operator', async () => {
+    await jorge.goto('/transportista/empresa');
+    const operators = jorge.locator('#operadores').getByRole('listitem');
+    const raul = operators.filter({ hasText: 'Raúl Méndez' });
+    const arturo = operators.filter({ hasText: 'Arturo Cantú' });
+    const dialog = jorge.getByRole('dialog');
+    const field = dialog.getByLabel(t.label, { exact: true });
+    await expect(raul).toContainText(t.current([reefer]));
+    await expect(arturo).toContainText(t.current([torton]));
+
+    // Only the trucks of his business unit; TT-01 says who drives it.
+    const change = raul.getByRole('button', { name: t.change });
+    await waitForHydration(change);
+    await change.click();
+    await expect(field.locator('option', { hasText: 'CS53-01' })).toHaveCount(0);
+    await expect(field.locator('option', { hasText: 'TRN-01' })).toHaveCount(0);
+    await selectByText(field, 'TT-01');
+    await expect(dialog.getByText(t.replaceWarning(torton, 'Arturo Cantú'))).toBeVisible();
+    // Not confirmed: refused, and the choice stays.
+    await dialog.getByRole('button', { name: t.save }).click();
+    await expect(dialog.getByText(t.errors.notConfirmed(torton, 'Arturo Cantú'))).toBeVisible();
+    await expect(field.locator('option:checked')).toContainText('TT-01');
+    await dialog.getByLabel(t.replaceConfirm('Arturo Cantú')).check();
+    await dialog.getByRole('button', { name: t.save }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(raul).toContainText(t.current([torton]));
+    await expect(raul).toContainText(t.released([reefer]));
+    await expect(arturo).toContainText(t.current([]));
+
+    // Without a truck, also after a reload.
+    await raul.getByRole('button', { name: t.change }).click();
+    await field.selectOption({ label: t.none });
+    await dialog.getByRole('button', { name: t.remove }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(raul).toContainText(t.removed);
+    await jorge.reload();
+    await expect(raul).toContainText(t.current([]));
+
+    // As the seed left them, for the later specs.
+    for (const [row, truck] of [
+      [raul, reefer],
+      [arturo, torton],
+    ] as const) {
+      const assign = row.getByRole('button', { name: t.assign });
+      await waitForHydration(assign);
+      await assign.click();
+      await field.selectOption({ label: truck });
+      await dialog.getByRole('button', { name: t.save }).click();
+      await expect(dialog).toHaveCount(0);
+      await expect(row).toContainText(t.current([truck]));
+    }
+  });
+
+  const hector = await browser.newPage();
+  await test.step('Héctor finds it on the page of his operator', async () => {
+    await signInOnWeb(hector, 'hector');
+    await hector.goto('/transportista/flota/operadores');
+    await hector
+      .getByRole('row')
+      .filter({ hasText: 'Raúl Méndez' })
+      .getByRole('link', { name: f.operators.open })
+      .click();
+    await expect(hector.getByText(reefer)).toBeVisible();
+    await expect(hector.getByRole('button', { name: t.change })).toBeVisible();
+  });
+  await hector.close();
+});

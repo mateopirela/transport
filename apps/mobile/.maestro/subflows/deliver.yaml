@@ -1,5 +1,5 @@
 # Operator, unloading: takes the minimum delivery photos (2 by default),
-# writes who receives and finishes the unloading (B23).
+# writes who receives and finishes the trip from the bar in transit (B23, Y3).
 appId: ${APP_ID}
 ---
 # The photos come before the estimate and receiver forms; each photo's
@@ -46,7 +46,7 @@ appId: ${APP_ID}
 - runFlow:
     file: status-step.yaml
     env:
-      STEP: 'Terminar descarga'
+      STEP: 'Finalizar viaje'
 - scrollUntilVisible:
     element: 'Entregaste esta carga.*'
     direction: UP

@@ -29,8 +29,19 @@ tags: [operator, dwell]
     direction: DOWN
     centerElement: true
 - takeScreenshot: 19-2-operator-unloading
-# deliver.yaml looks for the photos upwards, and the estimate is right below
-# them: the flow is already where it has to start.
+# Y3: without the photos, the bar says what is missing and goes to them.
+- tapOn: 'Finalizar viaje'
+- extendedWaitUntil:
+    visible: 'Aún no puedes finalizar el viaje'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: 19-4-operator-photos-missing
+- tapOn: 'Ir a las fotos'
+- extendedWaitUntil:
+    visible: 'Fotos de entrega'
+    timeout: 15000
+# deliver.yaml looks for the photos upwards:
+# the flow is already where it has to start.
 - runFlow:
     file: subflows/deliver.yaml
 - takeScreenshot: 19-3-operator-delivered

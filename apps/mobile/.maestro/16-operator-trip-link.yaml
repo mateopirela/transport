@@ -78,7 +78,8 @@ tags: [operator]
 - extendedWaitUntil:
     visible: 'Tu siguiente paso'
     timeout: 30000
-- assertVisible: 'Reportar al coordinador.*'
+# A row of the page, or the bar while the trip is in transit (Y3).
+- assertVisible: '(Reportar al coordinador|Chat con tu coordinador).*'
 - takeScreenshot: 16-2-trip-link-operator-trip
 # The replaced link opens nothing.
 - openLink: transport://viaje/${REVOKED_TOKEN}

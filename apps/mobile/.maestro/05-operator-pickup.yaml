@@ -74,3 +74,29 @@ tags: [operator]
     direction: UP
     timeout: 15000
 - takeScreenshot: 05-4-operator-in-transit
+# Y3: with the load on the road, the bar at the bottom has the documents, the
+# chat and the end of the trip. The papers open in a sheet.
+- assertVisible: 'Chat con tu coordinador.*'
+- tapOn: 'Documentos'
+- extendedWaitUntil:
+    visible: 'Mis documentos'
+    timeout: 15000
+- assertVisible: 'Documentos del viaje'
+- waitForAnimationToEnd
+- takeScreenshot: 05-6-operator-bar-documents
+- tapOn: 'Cerrar'
+- extendedWaitUntil:
+    notVisible: 'Mis documentos'
+    timeout: 15000
+# Finishing is not possible yet: it says what comes first.
+- tapOn: 'Finalizar viaje'
+- extendedWaitUntil:
+    visible: 'Aún no puedes finalizar el viaje'
+    timeout: 15000
+- assertVisible: 'Primero toca "Llegué a destino".*'
+- waitForAnimationToEnd
+- takeScreenshot: 05-7-operator-bar-not-yet
+- tapOn: 'Ir a mi siguiente paso'
+- extendedWaitUntil:
+    notVisible: 'Aún no puedes finalizar el viaje'
+    timeout: 15000

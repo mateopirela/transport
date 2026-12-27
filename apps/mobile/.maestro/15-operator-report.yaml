@@ -21,11 +21,12 @@ tags: [operator]
 - extendedWaitUntil:
     visible: 'Tu siguiente paso'
     timeout: 30000
-# His trip: the report to the coordinator on top, no chat with the shipper.
-- assertVisible: 'Reportar al coordinador.*'
+# His trip: the chat with the coordinator, no chat with the shipper. It is in
+# the bar while the trip is in transit (Y3), a row of the page otherwise.
+- assertVisible: '(Reportar al coordinador|Chat con tu coordinador).*'
 - assertNotVisible: 'Chat del viaje'
 - takeScreenshot: 15-1-operator-trip-report
-- tapOn: 'Reportar al coordinador.*'
+- tapOn: '(Reportar al coordinador|Chat con tu coordinador).*'
 - extendedWaitUntil:
     visible: 'Solo lo ven tu coordinador y el gerente de tu empresa.*'
     timeout: 30000

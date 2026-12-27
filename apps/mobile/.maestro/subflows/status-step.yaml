@@ -1,6 +1,7 @@
 # Taps one status button of the operator's trip and confirms it in its sheet.
 # Needs STEP. The step is the primary of the "Tu siguiente paso" block, on
-# top of the trip (V7): the flows close the keyboard of a field (the
+# top of the trip (V7); the last one, "Finalizar viaje", is in the bar at the
+# bottom, always in view (Y3). The flows close the keyboard of a field (the
 # estimate, who receives) before they come here.
 appId: ${APP_ID}
 ---

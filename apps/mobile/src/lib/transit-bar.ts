@@ -7,7 +7,7 @@
 import type { OperatorTripEvent, TripStatus } from '@transport/shared';
 
 /**
- * "En tránsito" for the bar (Y-D1): from leaving with the load until it is
+ * "En tránsito" for the bar (Y3-D1): from leaving with the load until it is
  * delivered. The arrival and the unloading count, since the trip can only be
  * finished from there; on the way to the pickup there is no load to deliver yet.
  */

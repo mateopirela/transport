@@ -22,7 +22,21 @@ export interface LogisticsLoadFilters {
   /** Pickup date range, as `YYYY-MM-DD` (inclusive). */
   from: string | null;
   to: string | null;
+  /** Only the quotes asked for as urgent that still wait (Q5). */
+  urgent: boolean;
 }
+
+/** The whole list. */
+export const NO_LOAD_FILTERS: LogisticsLoadFilters = {
+  stage: null,
+  shipper: null,
+  responsible: null,
+  origin: null,
+  destination: null,
+  from: null,
+  to: null,
+  urgent: false,
+};
 
 type Params = Record<string, string | string[] | undefined>;
 
@@ -64,6 +78,7 @@ export function parseLogisticsLoadFilters(params: Params): LogisticsLoadFilters 
     destination: text(params.destino),
     from: lo,
     to: hi,
+    urgent: first(params.urgente) === '1',
   };
 }
 
@@ -77,6 +92,7 @@ export function logisticsLoadFilterParams(filters: LogisticsLoadFilters): Record
     ['destino', filters.destination],
     ['desde', filters.from],
     ['hasta', filters.to],
+    ['urgente', filters.urgent ? '1' : null],
   ];
   return Object.fromEntries(
     entries.filter((entry): entry is [string, string] => entry[1] !== null),

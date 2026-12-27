@@ -285,6 +285,8 @@ select set_eq(
     -- N10 (141_correct_load): the client (loads.send) corrects a load it sent,
     -- until it is contracted; only Logística and the admins read the history.
     'correct_load', 'logistics_load_changes',
+    -- Q5 (161_urgent_quote): the client (loads.send) asks for a pending quote as urgent.
+    'request_urgent_quote',
     -- Logística (W2, 83_logistics): whether the caller is logistics (aal2); an
     -- admin gives the role to an account without a company, audited; the client
     -- sends its own draft to the platform.

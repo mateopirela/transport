@@ -5,12 +5,14 @@ import {
   brokeredMarginCents,
   brokeredQuoteProblem,
   isDirectPublishingClosedError,
+  isUrgentQuotePending,
   marginBelowMinimum,
   marginShortfallCents,
 } from './brokered';
 import { brokeredCopy, PLATFORM_NAME } from './copy/brokered';
 import { notificationEmail, notificationWebPath } from './copy/notification-email';
 import { notificationContent } from './copy/notifications';
+import { webPushNotificationContent } from './copy/web-push';
 import { Constants } from './db';
 import { BROKERED_QUOTE_STATUSES } from './enums';
 import { MAX_AMOUNT_CENTS } from './money';
@@ -70,6 +72,22 @@ describe('brokeredAdminStage', () => {
   });
 });
 
+describe('isUrgentQuotePending (Q5)', () => {
+  const ASKED = '2026-12-23T18:00:00Z';
+
+  it('holds while Logística owes the quote', () => {
+    expect(isUrgentQuotePending('requested', 'draft', ASKED)).toBe(true);
+    expect(isUrgentQuotePending('rejected', 'draft', ASKED)).toBe(true);
+  });
+
+  it('does not without the request, once quoted or once the load is closed', () => {
+    expect(isUrgentQuotePending('requested', 'draft', null)).toBe(false);
+    expect(isUrgentQuotePending('quoted', 'draft', ASKED)).toBe(false);
+    expect(isUrgentQuotePending('approved', 'published', ASKED)).toBe(false);
+    expect(isUrgentQuotePending('requested', 'cancelled', ASKED)).toBe(false);
+  });
+});
+
 describe('direct publishing is closed (N-D4)', () => {
   it('recognizes the stable code of publish_load', () => {
     expect(isDirectPublishingClosedError({ details: 'direct_publishing_closed' })).toBe(true);
@@ -86,6 +104,32 @@ describe('brokered notifications', () => {
     expect(notificationWebPath('admin', ROUTE, 'brokered_load_requested')).toBe(
       `/admin/intermediadas/${LOAD}`,
     );
+  });
+
+  it('say that the client asked for the quote as urgent (Q5), and open its load', () => {
+    const data = { ...ROUTE, urgent: true };
+    expect(notificationContent('brokered_load_requested', data)).toEqual({
+      title: 'Cotización urgente',
+      body: 'Un cliente pidió cotización urgente para la carga Apodaca → Zapopan. Cotízala antes que las demás.',
+    });
+    // Also in the notice of the browser, which only keeps a few fields.
+    expect(webPushNotificationContent('brokered_load_requested', data).title).toBe(
+      'Cotización urgente',
+    );
+    for (const urgent of [undefined, false, 'true']) {
+      expect(notificationContent('brokered_load_requested', { ...ROUTE, urgent }).title).toBe(
+        'Carga por cotizar',
+      );
+    }
+    expect(notificationWebPath('admin', data, 'brokered_load_requested')).toBe(
+      `/admin/intermediadas/${LOAD}`,
+    );
+    for (const role of ['logistics', 'logistics_employee'] as const) {
+      expect(notificationWebPath(role, data, 'brokered_load_requested')).toBe(
+        `/logistica/cargas/${LOAD}`,
+      );
+      expect(notificationWebPath(role, ROUTE, 'brokered_load_requested')).toBe('/logistica');
+    }
   });
 
   it('tell the admins and Logística that the client rejected its price, with the reason', () => {

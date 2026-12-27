@@ -11,6 +11,7 @@ import { Textarea } from '@/components/ui/textarea';
 import {
   approveBrokeredQuote,
   rejectBrokeredQuote,
+  requestUrgentQuote,
   sendDraftToPlatform,
 } from '@/lib/loads/actions';
 
@@ -94,6 +95,31 @@ export function RejectQuoteButton({
         />
       </Field>
     </ConfirmDialog>
+  );
+}
+
+/** Asks Logística to quote a load it already has before the others (Q5). */
+export function UrgentQuoteButton({ loadId }: { loadId: string }) {
+  const [state, action, pending] = useActionState(requestUrgentQuote, {});
+  const hintId = `urgent-quote-hint-${loadId}`;
+  return (
+    <form action={action} className="space-y-2">
+      {state.error && <Notice tone="error">{state.error}</Notice>}
+      <input type="hidden" name="loadId" value={loadId} />
+      <Button
+        type="submit"
+        variant="secondary"
+        disabled={pending}
+        loading={pending}
+        aria-describedby={hintId}
+        data-testid="request-urgent-quote"
+      >
+        {pending ? c.urgent.pending : c.urgent.button}
+      </Button>
+      <p id={hintId} className="text-footnote text-text-dim">
+        {c.urgent.buttonHint}
+      </p>
+    </form>
   );
 }
 

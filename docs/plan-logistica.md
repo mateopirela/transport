@@ -304,6 +304,7 @@ Logística recibe avisos en la app (`/logistica/notificaciones`) y por correo. E
 | Evento | Aviso | Principal | Empleado con el permiso | Bloque |
 |---|---|---|---|---|
 | Cliente envía carga | `brokered_load_requested` | Sí | `loads.view` | W2, L13 |
+| Cliente pide cotización urgente | `brokered_load_requested` con `urgent: true`; reemplaza al normal si nadie lo ha leído y todavía no se envió | Sí | `loads.view` | Q5 |
 | Cliente acepta cotización | `brokered_quote_approved` | Sí | `loads.view` | W2, L13 |
 | Cliente rechaza cotización | `brokered_quote_rejected` | Sí | `loads.view` | L4 |
 | Cliente cambia una carga que ya envió | `brokered_load_changed` | Sí | `loads.view` | N10 |

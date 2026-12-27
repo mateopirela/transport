@@ -1005,6 +1005,8 @@ insert into tests.rpc_calls values
   ('approve_brokered_quote', $$ public.approve_brokered_quote('5eed0005-0000-4000-8000-000000000026', 1200000) $$),
   -- N10: its client corrects it; Logística reads what changed.
   ('correct_load', $$ public.correct_load('5eed0005-0000-4000-8000-000000000026', '{}', 1) $$),
+  -- Q5: and asks for its quote as urgent.
+  ('request_urgent_quote', $$ public.request_urgent_quote('5eed0005-0000-4000-8000-000000000026') $$),
   ('logistics_load_changes', $$ (select count(*) from public.logistics_load_changes('5eed0005-0000-4000-8000-000000000026')) $$),
   ('admin_quote_brokered_load', $$ public.admin_quote_brokered_load('5eed0005-0000-4000-8000-000000000026',
        1200000, 1000000) $$),
@@ -1387,8 +1389,8 @@ select is_empty(
        'reverse_freight_payment',
        -- L4: the employee here holds loads.view only: no cancelling, no rejecting a client's quote.
        'logistics_cancel_load', 'reject_brokered_quote',
-       -- N10: a load is corrected by its client alone.
-       'correct_load',
+       -- N10, Q5: a load is corrected, and its quote asked for as urgent, by its client alone.
+       'correct_load', 'request_urgent_quote',
        -- L8: the Directorio needs directory.view.
        'logistics_directory_list', 'logistics_directory_company', 'logistics_directory_company_summary',
        'logistics_directory_company_vehicles', 'logistics_directory_company_documents',

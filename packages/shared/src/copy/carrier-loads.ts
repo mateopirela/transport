@@ -62,27 +62,28 @@ export const carrierLoadsCopy = {
     side: { carrier: 'Tú', shipper: 'Cliente' },
     unit: 'Unidad propuesta',
     noUnit: 'Sin unidad',
+    /** They name no counterpart: Logística answers, or the client on a load from before N-D4. */
     states: {
       open: 'Haz tu oferta o acepta el precio propuesto.',
-      respond: 'El cliente te hizo una contraoferta.',
-      awaiting_shipper: 'Tu oferta está esperando la respuesta del cliente.',
+      respond: 'Te hicieron una contraoferta.',
+      awaiting_shipper: 'Tu oferta está esperando respuesta.',
       reopen: 'No hay ofertas pendientes. Puedes ofertar de nuevo.',
       won: '¡Ganaste esta carga! Asigna unidad y operador en Viajes.',
-      lost: 'El cliente eligió otra oferta.',
+      lost: 'Se eligió otra oferta.',
       closed: 'Esta carga ya no recibe ofertas.',
     },
   },
   actions: {
     acceptProposed: 'Aceptar el precio propuesto',
     acceptProposedHelp: (price: string) =>
-      `Ofertarás ${price}, el precio que propuso el cliente. El cliente confirma la contratación.`,
+      `Ofertarás ${price}, el precio propuesto. La carga es tuya cuando acepten tu oferta.`,
     negotiate: 'Negociar',
     accept: 'Aceptar',
     acceptHelp: (price: string) =>
       `Contratarás esta carga por ${price}. Se creará el viaje y no se puede deshacer.`,
     counter: 'Contraofertar',
     reject: 'Rechazar',
-    rejectHelp: 'El cliente verá que rechazaste su contraoferta. Podrás ofertar de nuevo.',
+    rejectHelp: 'Quien te hizo la contraoferta verá que la rechazaste. Podrás ofertar de nuevo.',
     withdraw: 'Retirar mi oferta',
     confirm: 'Confirmar',
     cancel: 'Cancelar',

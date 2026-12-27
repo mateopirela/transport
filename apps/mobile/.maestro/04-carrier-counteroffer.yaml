@@ -27,7 +27,7 @@ tags: [carrier]
     visible: 'Detalle de la carga'
     timeout: 15000
 - scrollUntilVisible:
-    element: 'El cliente te hizo una contraoferta.'
+    element: 'Te hicieron una contraoferta.'
     centerElement: true
 - takeScreenshot: 04-2-carrier-counteroffer
 # The screen's primary action sits in the bottom bar, always in view (U4);

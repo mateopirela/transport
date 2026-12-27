@@ -31,7 +31,6 @@ import {
   LoadError,
   Money,
   Notice,
-  Pill,
   Screen,
   SectionHeader,
   Skeleton,
@@ -249,7 +248,6 @@ function LoadBody({
         {/* The freight is the figure that decides; on a brokered load (I6) it is the rate. */}
         <View style={styles.price}>
           <Money cents={l.proposed_price_cents} size="numeral" label={copy.proposedPrice} />
-          {l.brokered ? <Pill label={brokeredCopy.badge} tone="inactive" /> : null}
         </View>
 
         {missing ? <MissingUnitData data={missing} /> : null}
@@ -341,5 +339,5 @@ function LoadBody({
 const styles = StyleSheet.create({
   head: { gap: spacing.xs },
   noticeAction: { alignItems: 'flex-start' },
-  price: { gap: spacing.sm, alignItems: 'flex-start' },
+  price: { alignItems: 'flex-start' },
 });

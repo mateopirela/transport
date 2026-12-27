@@ -11,7 +11,6 @@ import { PackageSearch } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
-import { BrokeredTag } from '@/components/carrier/brokered-badge';
 import { loadRoute } from '@/components/carrier/load-details';
 import { textLink } from '@/components/page-section';
 import { Pager } from '@/components/pager';
@@ -177,7 +176,6 @@ export default async function CarrierLoadsPage({
                   <span className="flex flex-wrap items-center gap-2">
                     <span>{loadRoute(load)}</span>
                     {load.status === 'negotiating' && <Tag tone="progress">{c.negotiating}</Tag>}
-                    {load.brokered && <BrokeredTag />}
                     {incomplete.has(load.id) && <Tag tone="pending">{m.tag}</Tag>}
                   </span>
                 </TableCell>

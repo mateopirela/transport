@@ -184,7 +184,6 @@ describe('brokered notifications', () => {
   });
 
   it('keep every text of the screens in Spanish copy', () => {
-    expect(brokeredCopy.badge).toBe('Publicada por Transport');
     expect(brokeredCopy.shipper.approve('$12,000.00')).toBe('Aceptar $12,000.00');
     expect(brokeredCopy.admin.pendingOffers(1)).toBe('1 oferta pendiente');
     expect(brokeredCopy.admin.pendingOffers(3)).toBe('3 ofertas pendientes');

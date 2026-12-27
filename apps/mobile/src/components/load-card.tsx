@@ -1,5 +1,4 @@
 import {
-  brokeredCopy,
   APP_LOCALE,
   carrierLoadsCopy,
   carrierNegotiationTone,
@@ -166,7 +165,6 @@ export function LoadCell({
           },
         ]
       : []),
-    ...(load.brokered ? [{ label: brokeredCopy.badge, tone: 'inactive' as const }] : []),
     ...(incomplete ? [{ label: loadMatchingCopy.carrier.tag, tone: 'pending' as const }] : []),
   ];
   return (

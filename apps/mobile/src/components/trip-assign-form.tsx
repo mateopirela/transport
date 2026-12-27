@@ -4,6 +4,7 @@ import {
   checkAssignment,
   defaultAssignment,
   documentGateCopy,
+  loadMatchingCopy,
   type SpecialRequirement,
   type TripStatus,
   type UnitType,
@@ -99,6 +100,8 @@ export function useTripAssignment({
       await onAssigned();
     } catch (e) {
       setError(carrierTripErrorMessage(e));
+      // What the form offered may no longer be so (Y4). The choice stays.
+      await onAssigned();
     } finally {
       setSaving(false);
     }
@@ -124,6 +127,9 @@ export function useTripAssignment({
       <SectionHeader title={copy.title} />
       {options.units.length === 0 ? <Notice tone="warning">{copy.noUnits}</Notice> : null}
       {options.operators.length === 0 ? <Notice tone="warning">{copy.noOperators}</Notice> : null}
+      {options.units.length > 0 && options.units.every((u) => u.conflicts) ? (
+        <Notice tone="warning">{loadMatchingCopy.assign.noneFits}</Notice>
+      ) : null}
       {hasChoices ? (
         <Group>
           {options.units.length > 0 ? (
@@ -133,11 +139,13 @@ export function useTripAssignment({
                 value: u.id,
                 label: tagged(
                   u.name,
-                  u.expiredDocuments
-                    ? copy.unitExpiredTag
-                    : u.documentIssue
-                      ? documentGateCopy.assign.notReadyTag
-                      : null,
+                  u.conflicts
+                    ? loadMatchingCopy.assign.tag(u.conflicts)
+                    : u.expiredDocuments
+                      ? copy.unitExpiredTag
+                      : u.documentIssue
+                        ? documentGateCopy.assign.notReadyTag
+                        : null,
                 ),
               }))}
               value={vehicleId ?? undefined}
@@ -173,9 +181,12 @@ export function useTripAssignment({
       <Footnote>{assigned ? copy.reassignHelp : copy.help}</Footnote>
       {blockers
         .filter((b) => b !== 'missingSelection')
-        .map((b) => (
-          <Notice key={b} tone="danger">
-            {details[b] ?? copy.blockers[b]}
+        .map((b) => ({ key: b, text: details[b] ?? copy.blockers[b] }))
+        // The server just said it below.
+        .filter(({ text }) => text !== error)
+        .map(({ key, text }) => (
+          <Notice key={key} tone="danger">
+            {text}
           </Notice>
         ))}
       {warnings.map((w) => (

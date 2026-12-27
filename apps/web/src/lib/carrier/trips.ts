@@ -204,7 +204,7 @@ async function assignmentOptions(
   businessUnitIds: readonly string[],
 ): Promise<AssignmentOptions> {
   const context = await loadFleetContext(supabase, companyId);
-  const [vehicles, operators, busy, offer, pairs] = await Promise.all([
+  const [vehicles, operators, busy, offer, pairs, refused] = await Promise.all([
     listCarrierVehicles(supabase, context, businessUnitIds),
     listCarrierOperators(supabase, context, businessUnitIds),
     selectAll<{ id: string; vehicle_id: string | null; operator_id: string | null }>((from, to) =>
@@ -219,9 +219,12 @@ async function assignmentOptions(
     ),
     supabase.from('offers').select('vehicle_id').eq('id', trip.offer_id).maybeSingle(),
     supabase.from('license_unit_compatibility').select('license_type, vehicle_kind, allowed'),
+    // Y4: the units known not to match the load, as assign_trip checks them.
+    supabase.rpc('carrier_trip_refused_units', { p_trip_id: trip.id }),
   ]);
   if (offer.error) throw new Error(`Offer query failed: ${offer.error.message}`);
   const others = busy;
+  const conflicts = new Map(check(refused).map((r) => [r.vehicle_id, r.conflicts]));
   const now = new Date();
   return {
     units: vehicles
@@ -234,6 +237,7 @@ async function assignmentOptions(
         expiredDocuments: v.unitDocumentsExpired,
         // assign_trip checks the unit and the chosen operator apart (R4).
         documentIssue: v.unitDocumentIssue,
+        conflicts: conflicts.get(v.id) ?? null,
         currentOperatorId: v.current_operator_id,
         otherTrips: others.filter((t) => t.vehicle_id === v.id).length,
       })),

@@ -1,0 +1,126 @@
+import {
+  brokeredCopy,
+  carrierLoadsCopy,
+  carrierWebCopy,
+  chatCopy,
+  unitLabel,
+} from '@transport/shared';
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+
+import { LoadDetails, loadRoute } from '@/components/carrier/load-details';
+import { CarrierNegotiationPanel } from '@/components/carrier/negotiation-panel';
+import { ChatPanel } from '@/components/chat/chat-panel';
+import { LoadStatusBadge } from '@/components/loads/load-status-badge';
+import { BackLink, PageSection } from '@/components/page-section';
+import { RealtimeRefresh } from '@/components/realtime/realtime-refresh';
+import { buttonVariants } from '@/components/ui/button';
+import { DetailLayout } from '@/components/ui/detail-layout';
+import { PageHeader } from '@/components/ui/page-header';
+import { carrierContext } from '@/lib/carrier/context';
+import { getCarrierNegotiation, listCarrierUnits, offerUnitIds } from '@/lib/carrier/loads';
+import { findCarrierTripId } from '@/lib/carrier/trips';
+import { getChat } from '@/lib/chat/queries';
+import { carrierLoadPath, carrierNegotiationPath, carrierTripPath, paths } from '@/lib/routing';
+
+const c = carrierWebCopy.negotiations;
+
+export const metadata: Metadata = { title: c.title };
+
+/**
+ * One negotiation of the company (G10a): the offer chain with the carrier's
+ * actions and the chat with the shipper. The load may no longer be visible
+ * (contracted with another carrier): the history and the chat stay.
+ */
+export default async function CarrierNegotiationPage({
+  params,
+}: PageProps<'/transportista/negociaciones/[id]'>) {
+  const { id } = await params;
+  const { supabase, viewer, companyId, units } = await carrierContext(carrierNegotiationPath(id));
+  const negotiation = await getCarrierNegotiation(supabase, companyId, id);
+  if (!negotiation) notFound();
+  const { load } = negotiation;
+  const [carrierUnits, chat, tripId, offerUnits] = await Promise.all([
+    listCarrierUnits(supabase, companyId, [negotiation.businessUnitId]),
+    negotiation.conversationId
+      ? getChat(supabase, negotiation.conversationId, companyId)
+      : Promise.resolve(null),
+    // The company's trip of a won negotiation (G10b); RLS hides anyone else's.
+    findCarrierTripId(supabase, companyId, negotiation.loadId),
+    offerUnitIds(supabase, negotiation.loadId),
+  ]);
+  const small = buttonVariants({ variant: 'secondary', size: 'sm' });
+
+  return (
+    <>
+      <RealtimeRefresh table="offers" column="negotiation_id" value={negotiation.id} />
+      <BackLink href={paths.carrierNegotiations}>{c.back}</BackLink>
+      <PageHeader
+        title={c.title2(load ? loadRoute(load) : c.unavailableLoad)}
+        status={load && <LoadStatusBadge status={load.status} />}
+      />
+
+      <DetailLayout
+        rail={
+          <CarrierNegotiationPanel
+            load={
+              load && {
+                id: load.id,
+                status: load.status,
+                proposedPriceCents: load.proposed_price_cents,
+                brokered: load.brokered,
+                publishedAt: load.published_at,
+              }
+            }
+            offers={negotiation.offers}
+            units={carrierUnits.map((u) => ({
+              id: u.id,
+              label: unitLabel(u),
+              businessUnitId: u.business_unit_id,
+              fits: offerUnits.has(u.id),
+            }))}
+            needsUnit={units.operable.length > 1}
+            defaultVehicleId={null}
+            negotiationBusinessUnitId={negotiation.businessUnitId}
+            tripHref={tripId ? carrierTripPath(tripId) : null}
+          />
+        }
+      >
+        {load && (
+          <PageSection
+            title={carrierWebCopy.detail.details}
+            action={
+              <Link href={carrierLoadPath(load.id)} className={small}>
+                {c.seeLoad}
+              </Link>
+            }
+          >
+            <LoadDetails load={load} />
+          </PageSection>
+        )}
+
+        <PageSection
+          title={carrierLoadsCopy.chat.title}
+          description={chat && negotiation.conversationId ? chatCopy.description : undefined}
+        >
+          {chat && negotiation.conversationId ? (
+            <ChatPanel
+              conversationId={negotiation.conversationId}
+              viewerId={viewer.userId}
+              ownCompanyUserIds={chat.ownCompanyUserIds}
+              initialMessages={chat.messages}
+              initialReads={chat.reads}
+              area="transportista"
+            />
+          ) : (
+            <p className="text-subhead text-text-dim">
+              {/* I6: Transport negotiates a brokered load with offers only. */}
+              {load?.brokered ? brokeredCopy.carrierChatClosed : carrierLoadsCopy.chat.unavailable}
+            </p>
+          )}
+        </PageSection>
+      </DetailLayout>
+    </>
+  );
+}

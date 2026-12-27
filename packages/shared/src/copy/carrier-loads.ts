@@ -1,0 +1,125 @@
+// Spanish copy of the carrier's loads in the app (B19): recommended loads,
+// return trips, search, load detail and negotiation. The chat reuses chatCopy.
+
+export const carrierLoadsCopy = {
+  home: {
+    returnTrips: 'Viajes de regreso',
+    returnTripsHelp: 'Cargas que salen cerca del destino de tus unidades en viaje.',
+    returnTripFor: (unit: string, city: string | null) =>
+      city ? `${unit} · termina en ${city}` : unit,
+    recommended: 'Cargas recomendadas',
+    recommendedHelp: 'Ordenadas por km en vacío, precio por km y tus rutas habituales.',
+    empty: 'No hay cargas compatibles con tus unidades por ahora.',
+    noUnits:
+      'Registra una unidad con sus documentos aprobados y su disponibilidad para recibir recomendaciones.',
+    notApproved: 'Verás cargas recomendadas cuando aprobemos tu empresa.',
+    onboarding: 'Alta de tu empresa',
+    searchAll: 'Buscar todas las cargas',
+  },
+  card: {
+    route: (origin: string, destination: string) => `${origin} → ${destination}`,
+    pickup: (date: string) => `Recolección: ${date}`,
+    price: (price: string) => `Precio propuesto: ${price}`,
+    unit: (unit: string) => `Para tu unidad ${unit}`,
+    weight: (kg: string) => `${kg} kg`,
+  },
+  search: {
+    title: 'Buscar cargas',
+    subtitle: 'Cargas publicadas que aceptan ofertas.',
+    origin: 'Origen',
+    destination: 'Destino',
+    unitType: 'Tipo de unidad',
+    any: 'Cualquiera',
+    clear: 'Quitar filtros',
+    empty: 'No hay cargas con estos filtros.',
+    results: (count: number) => (count === 1 ? '1 carga' : `${count} cargas`),
+    /** D54: the section of the app's Cargas tab is called "Historial". */
+    negotiations: 'Historial',
+    noNegotiations: 'Todavía no has ofertado en ninguna carga.',
+    unavailableLoad: 'Carga ya no disponible',
+    lastOffer: (price: string) => `Última oferta: ${price}`,
+  },
+  detail: {
+    title: 'Detalle de la carga',
+    notFound: 'Esta carga ya no está disponible.',
+    route: 'Ruta',
+    emptyLeg: (km: string, city: string) => `${km} en vacío desde ${city} (estimado)`,
+    emptyLegUnknown: 'Sin unidad compatible para calcular los km en vacío.',
+    loadedLeg: (km: string) => `${km} con carga (estimado)`,
+    openMaps: 'Abrir en mapas',
+    pickupWindow: 'Ventana de recolección',
+    deliveryWindow: 'Ventana de entrega',
+    window: (from: string, to: string) => `${from} – ${to}`,
+    cargo: 'Mercancía',
+    unitType: 'Unidad requerida',
+    requirements: 'Requisitos especiales',
+    proposedPrice: 'Precio propuesto',
+    notes: 'Notas del cliente',
+  },
+  negotiation: {
+    title: 'Negociación',
+    history: 'Historial de ofertas',
+    side: { carrier: 'Tú', shipper: 'Cliente' },
+    unit: 'Unidad propuesta',
+    noUnit: 'Sin unidad',
+    /** They name no counterpart: Logística answers, or the client on a load from before N-D4. */
+    states: {
+      open: 'Haz tu oferta o acepta el precio propuesto.',
+      respond: 'Te hicieron una contraoferta.',
+      awaiting_shipper: 'Tu oferta está esperando respuesta.',
+      reopen: 'No hay ofertas pendientes. Puedes ofertar de nuevo.',
+      won: '¡Ganaste esta carga! Asigna unidad y operador en Viajes.',
+      lost: 'Se eligió otra oferta.',
+      closed: 'Esta carga ya no recibe ofertas.',
+    },
+  },
+  actions: {
+    acceptProposed: 'Aceptar el precio propuesto',
+    acceptProposedHelp: (price: string) =>
+      `Ofertarás ${price}, el precio propuesto. La carga es tuya cuando acepten tu oferta.`,
+    negotiate: 'Negociar',
+    accept: 'Aceptar',
+    acceptHelp: (price: string) =>
+      `Contratarás esta carga por ${price}. Se creará el viaje y no se puede deshacer.`,
+    counter: 'Contraofertar',
+    reject: 'Rechazar',
+    rejectHelp: 'Quien te hizo la contraoferta verá que la rechazaste. Podrás ofertar de nuevo.',
+    withdraw: 'Retirar mi oferta',
+    confirm: 'Confirmar',
+    cancel: 'Cancelar',
+    amount: 'Tu precio (MXN)',
+    conditions: 'Condiciones (opcional)',
+    unit: 'Unidad que propones',
+    /** N11: some units of the fleet are left out of the list. */
+    unitsThatFit: 'No se muestran los que no cumplen con lo que pide la carga.',
+    submit: 'Enviar oferta',
+    sent: 'Oferta enviada.',
+    accepted: 'Contrataste la carga. El viaje quedó creado.',
+  },
+  chat: {
+    title: 'Chat con el cliente',
+    unavailable: 'El chat se abre cuando haces tu primera oferta.',
+    attachments: (count: number) =>
+      count === 1 ? '1 archivo adjunto' : `${count} archivos adjuntos`,
+  },
+  errors: {
+    generic: 'No pudimos procesar la oferta. Intenta de nuevo.',
+    notApproved: 'Tu empresa debe estar aprobada para ofertar.',
+    loadGone: 'Esta carga ya no está disponible.',
+    loadClosed: 'La carga ya no recibe ofertas.',
+    /** N10: the load was corrected and published again since the screen was read. */
+    loadChanged: 'La carga cambió desde que la abriste. Revísala antes de ofertar.',
+    pickupEnded: 'La ventana de recolección ya terminó.',
+    pending: 'Ya tienes una oferta pendiente en esta carga.',
+    notPending: 'La oferta ya fue respondida. Actualizamos la negociación.',
+    invalidAmount: 'Escribe un monto válido.',
+    invalidUnit: 'La unidad ya no está disponible. Elige otra.',
+    /** N11: something recorded of the unit is not what the load asks for. */
+    unitMismatch: 'Esa unidad no cumple con lo que pide la carga. Elige otra.',
+    bothApproved: 'El cliente ya no está aprobado; no se puede contratar.',
+    otherBusinessUnit: 'Otra unidad de negocio de tu empresa ya negocia esta carga.',
+    /** D19-E2: the offer takes its business unit from the truck; the screens never ask for one. */
+    businessUnitRequired: 'Elige con qué camión ofertas.',
+    recommendations: 'No pudimos cargar las recomendaciones.',
+  },
+} as const;

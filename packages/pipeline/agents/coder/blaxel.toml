@@ -1,0 +1,10 @@
+# Blaxel job: the pipeline coder (deployed by scripts/deploy.sh).
+name = "transport-coder"
+type = "job"
+workspace = "mateo"
+
+[runtime]
+memory = 2048
+timeout = 7800
+maxRetries = 0
+maxConcurrentTasks = 10

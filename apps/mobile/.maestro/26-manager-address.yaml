@@ -1,0 +1,36 @@
+# Gerente (W4, D57): "Más → Mi empresa" shows where the company operates.
+# Carmen's company is from before the field existed and has none: she adds it
+# with a tap, the same as the fiscal one. Seed: Fletes Tapatíos, already approved.
+appId: ${APP_ID}
+name: Gerente · dirección de la empresa
+tags: [carrier, manager]
+---
+- runFlow:
+    file: subflows/sign-in.yaml
+    env:
+      EMAIL: carmen.navarro@demo.test
+- extendedWaitUntil:
+    visible: 'Más, tab.*'
+    timeout: 30000
+- tapOn: 'Más, tab.*'
+- tapOn: 'Mi empresa'
+- scrollUntilVisible:
+    element: 'Agregar dirección'
+    centerElement: true
+    timeout: 60000
+- assertVisible: 'Sin dirección'
+- takeScreenshot: 26-1-address
+- tapOn: 'Agregar dirección'
+# The sheet slides up: use it once it settled.
+- waitForAnimationToEnd
+- assertVisible: 'Igual que el domicilio fiscal'
+- tapOn: 'Igual que el domicilio fiscal'
+- takeScreenshot: 26-2-address-sheet
+- tapOn: 'Guardar dirección'
+- extendedWaitUntil:
+    visible: 'Guardamos la dirección.'
+    timeout: 15000
+- waitForAnimationToEnd
+- assertVisible: 'Periférico Sur 7800.*'
+- assertVisible: 'Cambiar dirección'
+- takeScreenshot: 26-3-address-saved

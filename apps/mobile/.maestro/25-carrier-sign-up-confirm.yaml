@@ -1,0 +1,70 @@
+# Step 2 after the email (D42, R2): Rosa opens the confirmation link of
+# 24-carrier-sign-up-steps on the same phone. The company she typed at
+# sign-up travels in her account and is registered by itself: she lands on
+# her area with the company "en revisión", without filling anything again.
+# Before (scripts/e2e-mobile.mjs, step confirm-carrier-sign-up): the link of
+# the confirmation email (Mailpit), followed to the app's deep link
+# (transport://auth/callback?code=…), is CONFIRM_LINK. It continues 24: the
+# code is exchanged with the verifier the sign-up left on this phone, so the
+# app keeps its state.
+appId: ${APP_ID}
+name: Hombre-camión · confirmación y empresa registrada
+tags: [carrier, sign-up]
+---
+- openLink: ${CONFIRM_LINK}
+- extendedWaitUntil:
+    visible: 'Open in .*'
+    timeout: 3000
+    optional: true
+- tapOn:
+    text: 'Open'
+    optional: true
+- extendedWaitUntil:
+    visible: 'Tu cuenta está en revisión'
+    timeout: 30000
+- assertNotVisible: 'Datos de tu empresa'
+- takeScreenshot: 25-1-company-in-review
+# D19-E1 (T3): the business unit she named at sign-up is the company's, in
+# Mi Empresa; there is no "Principal".
+- tapOn: 'Más, tab.*'
+- tapOn: 'Mi empresa'
+- extendedWaitUntil:
+    visible: 'Regional Norte'
+    timeout: 15000
+- assertNotVisible: 'Principal'
+- takeScreenshot: 25-5-company-business-unit
+# W4 (D57): and so is the address she gave.
+- scrollUntilVisible:
+    element: 'Av. Constitución 100, Centro, 64000 Monterrey, Nuevo León'
+    centerElement: true
+- takeScreenshot: 25-6-company-address
+# Back to the tabs ("Mi empresa" is a stack screen with a back button); tap
+# again if the tabs are not there yet.
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          point: '9%,8%'
+      - waitForAnimationToEnd
+      - assertVisible: 'Inicio, tab.*'
+- tapOn: 'Inicio, tab.*'
+- extendedWaitUntil:
+    visible: 'Continuar mi alta.*'
+    timeout: 15000
+# R3 (D42): the steps go on from the home: the common documents (3), her
+# truck and her own documents as its operator (4) and "En verificación" (5).
+- tapOn: 'Continuar mi alta.*'
+- extendedWaitUntil:
+    visible: 'Sube la Constancia de Situación Fiscal.*'
+    timeout: 30000
+- takeScreenshot: 25-2-onboarding-documents
+- tapOn: 'Siguiente'
+- extendedWaitUntil:
+    visible: 'Registra tu camión con sus documentos.*'
+    timeout: 15000
+- takeScreenshot: 25-3-onboarding-profile
+- tapOn: 'Siguiente'
+- extendedWaitUntil:
+    visible: 'Te falta subir o corregir .*'
+    timeout: 15000
+- takeScreenshot: 25-4-onboarding-verification

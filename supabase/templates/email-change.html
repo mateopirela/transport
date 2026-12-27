@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="es-MX">
+  <body style="font-family: Arial, sans-serif; color: #131f33">
+    <h2>Confirma el cambio de correo</h2>
+    <p>
+      Pidieron cambiar el correo de una cuenta de Transport a <strong>{{ .NewEmail }}</strong>. Este
+      mensaje llega al correo actual y al nuevo, cada uno con su propio código, y el cambio se hace
+      cuando los dos confirman.
+    </p>
+    <p>Escribe este código en Mi cuenta:</p>
+    <p
+      style="
+        font-family: 'Courier New', monospace;
+        font-size: 32px;
+        font-weight: bold;
+        letter-spacing: 6px;
+        margin: 16px 0;
+      "
+    >
+      {{ .Token }}
+    </p>
+    <p>O abre este enlace desde cualquier dispositivo y confirma ahí:</p>
+    <p>
+      <a
+        href="{{ .SiteURL }}/confirmar-correo?token_hash={{ .TokenHash }}"
+        style="
+          background: #2f7bf0;
+          color: #ffffff;
+          padding: 12px 20px;
+          border-radius: 6px;
+          text-decoration: none;
+        "
+        >Confirmar el cambio</a
+      >
+    </p>
+    <p>
+      El código y el enlace vencen en una hora. Si no pediste este cambio, no confirmes ni compartas
+      el código: tu correo sigue igual. Si este es el correo con el que entras, cambia también tu
+      contraseña.
+    </p>
+  </body>
+</html>

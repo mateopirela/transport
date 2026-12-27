@@ -74,8 +74,8 @@ export const brokeredCopy = {
     empty: 'No hay cargas intermediadas.',
     /** L4: the client turned the quote down; the load waits to be quoted again. */
     rejectedQuote: 'El cliente rechazó el precio',
-    /** Q5: the client asked for this quote as urgent and it still waits. */
-    urgentQuote: 'Cotización urgente',
+    /** Q5: the client asked for this quote as urgent and it still waits. Short, to fit in the table. */
+    urgentQuote: 'Urgente',
     urgentQuoteTitle: 'El cliente pidió cotización urgente',
     urgentQuoteBody: (when: string) => `La pidió el ${when}. Cotízala antes que las demás.`,
     rejectedQuoteReason: (reason: string) => `Motivo: ${reason}`,

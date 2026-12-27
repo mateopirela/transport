@@ -339,7 +339,12 @@ export function BrokeredLoadDetail({
 
       <DetailLayout rail={rail}>
         {row.urgent_requested_at !== null &&
-          isUrgentQuotePending(row.quote_status, row.load_status, row.urgent_requested_at) && (
+          isUrgentQuotePending(
+            row.quote_status,
+            row.load_status,
+            row.urgent_requested_at,
+            row.pickup_window_end,
+          ) && (
             <div data-testid="urgent-quote">
               <Notice tone="pending">
                 <strong className="block font-semibold">{c.urgentQuoteTitle}</strong>

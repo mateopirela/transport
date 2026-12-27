@@ -80,16 +80,23 @@ export function brokeredAdminStage(
 
 /**
  * Whether a load waits for a quote its client asked for as urgent (Q5). A
- * quote clears the date, but a load cancelled while it waited keeps it. The
- * lists of Logística put these first with the same rule (logistics_loads and
+ * quote clears the date, but a load cancelled while it waited keeps it, and
+ * once the pickup window ends Logística cannot quote it any more. The lists of
+ * Logística put these first with the same rule (logistics_loads and
  * admin_brokered_loads).
  */
 export function isUrgentQuotePending(
   quoteStatus: BrokeredQuoteStatus,
   loadStatus: LoadStatus,
   urgentRequestedAt: string | null,
+  pickupWindowEnd: string,
+  now: Date = new Date(),
 ): boolean {
-  return urgentRequestedAt !== null && brokeredAdminStage(quoteStatus, loadStatus) === 'toQuote';
+  return (
+    urgentRequestedAt !== null &&
+    brokeredAdminStage(quoteStatus, loadStatus) === 'toQuote' &&
+    new Date(pickupWindowEnd).getTime() > now.getTime()
+  );
 }
 
 /**

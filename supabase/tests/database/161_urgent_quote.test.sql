@@ -12,7 +12,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(63);
+select plan(65);
 
 create schema tests;
 grant usage on schema tests to authenticated, anon;
@@ -304,6 +304,11 @@ update public.companies set status = 'approved' where id = tests.cid(1);
 -- ---------------------------------------------------------------------------
 -- What Logística reads: f is picked up in 2 days, b (urgent) in 5, g in 9
 -- ---------------------------------------------------------------------------
+-- One marked in time whose pickup window ended without a price.
+select tests.new_sent('h', 1);
+select tests.mark(1, 'h');
+update public.loads set pickup_window_start = now() - interval '3 hours', pickup_window_end = now() - interval '1 hour'
+where id = tests.val('h');
 select tests.new_sent('g', 9);
 create temp table before_mark as select tests.run(4, 'select urgent_loads::text from public.logistics_home()') as urgent_loads;
 select ok(tests.listed(4, 'public.logistics_loads(p_limit => 100)') ~ '^b,.*f,.*g',
@@ -317,18 +322,22 @@ update public.load_client_prices set status = 'rejected', client_price_cents = 1
 where load_id = tests.val('b');
 select ok(tests.listed(7, 'public.admin_brokered_loads()') ~ '^b,g,.*f',
   'by pickup between them, also when one of them waits after a price turned down');
+select ok(tests.listed(4, 'public.logistics_loads(p_limit => 100)') ~ '^b,g,',
+  'one whose pickup window ended is no longer before the ones that can be quoted');
+select ok(tests.listed(7, 'public.admin_brokered_loads()') ~ '^b,g,', 'nor for the admins');
 select is(
   tests.run(4, $$ select bool_and(waits = (place <= total))::text
-    from (select x.ordinality as place, x.load_status = 'draft' and x.urgent_requested_at is not null as waits,
-                 count(*) filter (where x.load_status = 'draft' and x.urgent_requested_at is not null) over () as total
+    from (select x.ordinality as place, x.load_status = 'draft' and x.urgent_requested_at is not null and x.pickup_window_end > now() as waits,
+                 count(*) filter (where x.load_status = 'draft' and x.urgent_requested_at is not null and x.pickup_window_end > now()) over () as total
           from public.logistics_loads(p_limit => 100) with ordinality as x) y $$),
   'true', 'no request goes between the urgent ones');
 select is(tests.listed(4, 'public.logistics_loads(p_urgent => true)'), 'b,g',
-  'the filter leaves the ones that wait, without the quoted, the cancelled nor the published');
+  'the filter leaves the ones that wait, without the quoted, the cancelled, the published nor the late');
 select is(
   tests.run(4, 'select max(total_count)::text from public.logistics_loads(p_urgent => true, p_limit => 1)'),
   (select count(*)::text from public.loads l join public.load_client_prices p on p.load_id = l.id
-   where l.status = 'draft' and p.urgent_requested_at is not null and l.archived_at is null), 'and counts them for the pager');
+   where l.status = 'draft' and p.urgent_requested_at is not null
+     and l.pickup_window_end > now() and l.archived_at is null), 'and counts them for the pager');
 select is(
   tests.run(4, 'select count(*)::text from public.logistics_loads(p_urgent => null, p_limit => 100)'),
   tests.run(4, 'select count(*)::text from public.logistics_loads(p_limit => 100)'), 'no filter is the whole list');

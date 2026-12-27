@@ -74,17 +74,25 @@ describe('brokeredAdminStage', () => {
 
 describe('isUrgentQuotePending (Q5)', () => {
   const ASKED = '2026-12-23T18:00:00Z';
+  const PICKUP_END = '2026-12-28T18:00:00Z';
+  const NOW = new Date('2026-12-24T18:00:00Z');
 
   it('holds while Logística owes the quote', () => {
-    expect(isUrgentQuotePending('requested', 'draft', ASKED)).toBe(true);
-    expect(isUrgentQuotePending('rejected', 'draft', ASKED)).toBe(true);
+    expect(isUrgentQuotePending('requested', 'draft', ASKED, PICKUP_END, NOW)).toBe(true);
+    expect(isUrgentQuotePending('rejected', 'draft', ASKED, PICKUP_END, NOW)).toBe(true);
   });
 
   it('does not without the request, once quoted or once the load is closed', () => {
-    expect(isUrgentQuotePending('requested', 'draft', null)).toBe(false);
-    expect(isUrgentQuotePending('quoted', 'draft', ASKED)).toBe(false);
-    expect(isUrgentQuotePending('approved', 'published', ASKED)).toBe(false);
-    expect(isUrgentQuotePending('requested', 'cancelled', ASKED)).toBe(false);
+    expect(isUrgentQuotePending('requested', 'draft', null, PICKUP_END, NOW)).toBe(false);
+    expect(isUrgentQuotePending('quoted', 'draft', ASKED, PICKUP_END, NOW)).toBe(false);
+    expect(isUrgentQuotePending('approved', 'published', ASKED, PICKUP_END, NOW)).toBe(false);
+    expect(isUrgentQuotePending('requested', 'cancelled', ASKED, PICKUP_END, NOW)).toBe(false);
+  });
+
+  it('does not once the pickup window ended: nobody can quote it any more', () => {
+    expect(
+      isUrgentQuotePending('requested', 'draft', ASKED, PICKUP_END, new Date(PICKUP_END)),
+    ).toBe(false);
   });
 });
 

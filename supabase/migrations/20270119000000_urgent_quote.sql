@@ -164,14 +164,15 @@ select pg_temp.recreate_function(
 
 -- The urgent requests that wait for a quote first, by pickup among them, also
 -- after a price turned down; then the order they had. A
--- load cancelled while it waited keeps its mark, so its status counts too.
+-- load cancelled while it waited keeps its mark, so its status counts too, and
+-- one whose pickup window ended cannot be quoted any more: it stops being first.
 select pg_temp.recreate_function(
   'public.admin_brokered_loads()',
   array['reopened_at timestamp with time zone)', 'p.revision, p.reopened_at', 'order by (p.status = ''requested'') desc'],
   array['reopened_at timestamp with time zone, urgent_requested_at timestamp with time zone)',
         'p.revision, p.reopened_at, p.urgent_requested_at',
-        'order by (l.status = ''draft'' and p.urgent_requested_at is not null) desc,
-           (p.status = ''requested'' or (l.status = ''draft'' and p.urgent_requested_at is not null)) desc']);
+        'order by (l.status = ''draft'' and p.urgent_requested_at is not null and l.pickup_window_end > now()) desc,
+           (p.status = ''requested'' or (l.status = ''draft'' and p.urgent_requested_at is not null and l.pickup_window_end > now())) desc']);
 
 select pg_temp.recreate_function(
   'public.logistics_loads(public.load_status[], public.brokered_quote_status[], text, uuid, boolean, text, text, date, date, uuid, integer, integer)',
@@ -187,7 +188,7 @@ select pg_temp.recreate_function(
     'reopened_at timestamp with time zone, urgent_requested_at timestamp with time zone, total_count bigint)',
     'p.revision, p.reopened_at, p.urgent_requested_at,',
     'and (not coalesce(p_unassigned, false) or r.load_id is null)
-    and (not coalesce(p_urgent, false) or (l.status = ''draft'' and p.urgent_requested_at is not null))',
-    'order by (l.status = ''draft'' and p.urgent_requested_at is not null) desc,
+    and (not coalesce(p_urgent, false) or (l.status = ''draft'' and p.urgent_requested_at is not null and l.pickup_window_end > now()))',
+    'order by (l.status = ''draft'' and p.urgent_requested_at is not null and l.pickup_window_end > now()) desc,
            (p.status in (''requested'', ''rejected'')) desc'
   ]);

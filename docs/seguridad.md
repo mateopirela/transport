@@ -824,6 +824,19 @@ Migraciones `20270115000000_load_changed_kind.sql` y `20270115000100_correct_loa
 - **Límite de uso.** 20 correcciones por minuto y persona.
 - **Límites conocidos.** `update_load` sigue abierta para las cargas publicadas directo antes de N4; cierra las ofertas pendientes con un cambio importante, pero `make_offer` no detecta una pantalla vieja en ellas, y un cambio en su nota pública no se registra. Un empleado que no ve los precios puede guardar casetas estimadas mayores que el precio: la base no se lo dice, para no revelarlo, y Logística las ve en el historial.
 
+## Cotización urgente (Q5, Q-D1 a Q-D4)
+
+Migración `20270119000000_urgent_quote.sql`, suite 161 (`supabase/tests/database/161_urgent_quote.test.sql`), la 18, la 103 y la matriz.
+
+| Función | Quién | Qué hace |
+| --- | --- | --- |
+| `request_urgent_quote(load)` | el principal de la empresa cliente dueña de la carga o un empleado con `loads.send` | marca como urgente la cotización que Logística todavía debe y le avisa |
+
+- **Única escritura.** `load_client_prices` no da `insert` ni `update` a `authenticated` y ninguna función pasa el formulario a esas columnas. Cualquier otra cuenta recibe `42501`, igual que con una carga que no existe.
+- **Solo mientras se debe un precio.** La carga en `draft` y la cotización en `requested` o `rejected`; si no, `55000`. Una restricción de la tabla impide que una carga cotizada quede marcada. Repetir la llamada no cambia la fecha ni avisa otra vez.
+- **El transportista no se entera.** La marca está en `load_client_prices`, que ningún transportista lee, que no está en Realtime y que ninguna función del transportista devuelve. No está en `loads`, que sí leen.
+- **Quién la ve.** La empresa cliente (`client_loads`), Logística (`logistics_loads`, principal o `loads.view`) y el administrador (`admin_brokered_loads`). El aviso va a las mismas personas que el de una carga nueva y no lleva montos ni quién la pidió.
+
 ## Evaluaciones y pausa de publicación (N7, N-D7 y N-D21 a N-D25)
 
 Migración `20270109000000_ratings.sql`, suite 137 (`supabase/tests/database/137_ratings.test.sql`), la 18 y la matriz.

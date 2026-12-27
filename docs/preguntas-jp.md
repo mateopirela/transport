@@ -64,3 +64,8 @@ Cuando conteste, la respuesta se anota en su fila de [decisiones.md](decisiones.
 
 33. ¿Un empleado de Logística puede anular un cobro o un pago mal registrado? Hoy solo JP y el administrador de la plataforma, con un motivo escrito (O-D1).
 34. Cuando se anula un pago de un mes anterior, ¿se resta de ese mes o del mes en que se anuló? Hoy se resta del mes en que se había registrado, así que un reporte ya descargado puede no coincidir (O-D5).
+
+## Cotización urgente
+
+35. ¿Quiere comprometer un tiempo de respuesta para las cotizaciones urgentes? Hoy no se le promete ninguno al cliente (Q-D4).
+36. ¿Hay un límite de cotizaciones urgentes por cliente, o un costo? Hoy puede pedirla en todas sus cargas (Q-D1).

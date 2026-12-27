@@ -346,6 +346,19 @@ Hasta este bloque ninguna pantalla corregía un cobro o un pago mal registrado. 
 
 Por confirmar con JP: preguntas 33 y 34 de [preguntas-jp.md](preguntas-jp.md). Revertir: quitar `reverse_freight_payment` y el botón; las anulaciones hechas siguen contando.
 
+### Cotización urgente (Q5): pedida por JP el 2026-12-23; los detalles, pendientes de confirmar
+
+JP pidió conservar la lista de cargas que se recogen en 48 horas y que, aparte, el cliente pueda pedir una "Cotización urgente" que Logística reciba como prioritaria.
+
+| # | Propuesta |
+|---|---|
+| Q-D1 | **Quién y cuándo.** El administrador principal del cliente y los empleados con "Publicar cargas". Al enviar la carga o después, mientras Logística le deba un precio (también si rechazó el anterior). No se puede quitar |
+| Q-D2 | **Qué cambia para Logística.** El aviso de la carga dice "Cotización urgente". La solicitud va primero en Cargas, con su marca y su filtro, y aparece en Inicio. Entre varias urgentes va primero la que se recoge antes. La lista de 48 horas no cambia |
+| Q-D3 | **Vale para una cotización.** Cuando Logística responde deja de ser urgente. Si el cliente rechaza el precio o cambia la carga y hace falta otro, lo tiene que pedir otra vez |
+| Q-D4 | **Sin tiempo prometido.** Al cliente solo se le dice que Logística la verá antes que las demás. El transportista no ve que fue urgente |
+
+Por confirmar con JP: preguntas 35 y 36 de [preguntas-jp.md](preguntas-jp.md). Revertir: quitar `request_urgent_quote`, la casilla y el botón.
+
 ## D16 · Documentos por perfil (lista de JP)
 
 | Perfil | Datos del registro | Documentos |

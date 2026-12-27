@@ -1,11 +1,15 @@
 import {
   mobileErrorCopy,
+  pageOffset,
+  parseCompanyRating,
   parseRatingOptions,
   parseRatingSummary,
   ratingErrorText,
   ratingQuestions,
   ratingsCopy,
   RATINGS_PAGE_SIZE,
+  type ClientRating,
+  type CompanyRating,
   type RateTripInput,
   type RatingQuestion,
   type RatingSummary,
@@ -107,6 +111,38 @@ export async function loadStaffRatings(client: Supabase, pages = 1): Promise<Sta
     })),
     more: latest.data.length > size,
   };
+}
+
+/** The clients' rating of the viewer's own company, with the newest of what they said. */
+export interface CompanyRatings extends CompanyRating {
+  latest: ClientRating[];
+  /** There are older ratings than the ones read. */
+  more: boolean;
+}
+
+/**
+ * What the clients say of the viewer's own company (Q3): the newest `pages`
+ * pages. Only for the Gerente: Postgres refuses anyone else.
+ */
+export async function loadCompanyRatings(client: Supabase, pages = 1): Promise<CompanyRatings> {
+  const [rating, lists] = await Promise.all([
+    client.rpc('company_rating_summary'),
+    Promise.all(
+      Array.from({ length: pages }, (_, i) =>
+        client.rpc('company_ratings', {
+          p_limit: RATINGS_PAGE_SIZE,
+          p_offset: pageOffset(i + 1, RATINGS_PAGE_SIZE),
+        }),
+      ),
+    ),
+  ]);
+  if (rating.error) throw rating.error;
+  const latest = lists.flatMap((list) => {
+    if (list.error) throw list.error;
+    return list.data;
+  });
+  const company = parseCompanyRating(rating.data);
+  return { ...company, latest, more: company.shared > latest.length };
 }
 
 /** Spanish message for an error of rate_trip, never the server's text. */

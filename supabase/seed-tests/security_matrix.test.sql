@@ -1171,6 +1171,9 @@ insert into tests.self_scoped values
   -- N7: whether the caller's company gets new loads, whether they run an operator, and the people whose
   -- ratings they read. The stars of a carrier (average and count alone) are for every client by design.
   ('coordinates_operator'), ('staff_rating_summaries'), ('carrier_rating_summaries'),
+  -- Q3: what the clients say of the caller's own carrier, for its Gerente (no argument names another
+  -- company); anyone else gets 42501 (160_company_ratings).
+  ('company_rating_summary'), ('company_ratings'),
   -- L9: whether the caller consulted a file a moment ago (audit_log); the policy of the reviewers reads it.
   ('logistics_document_object_audited'),
   -- L13: whether a notice of Logística may reach the caller now (their permissions only; it takes no user).

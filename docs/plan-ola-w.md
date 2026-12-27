@@ -158,7 +158,7 @@ Faltaban las cuentas o un teléfono para probarlo al construirlo:
 - **Mateo:** como Logística, JP ve las ofertas de transportistas que compiten con su empresa. Se le pide una cuenta aparte, pero el sistema no sabe que las dos son suyas.
 - **JP:** si Logística debe poder cancelar una carga o un viaje intermediado y ver la línea de tiempo del viaje. Hoy eso es solo del admin.
 - **JP:** las alturas y las taras del catálogo de camiones (`packages/shared/src/roads/truck.ts`) son valores típicos, no los de su flota. Desde X6 puede escribir las reales de cada unidad en Flota.
-- **JP o Mateo:** el panel de marca del acceso todavía dice "Publica tu carga. Compara ofertas. Sigue el viaje.", y el cliente ya no publica ni compara ofertas.
+- **JP o Mateo (resuelta en Q1):** el panel de marca del acceso decía "Publica tu carga. Compara ofertas. Sigue el viaje.", y el cliente ya no publica ni compara ofertas. Ahora dice "Envía tu carga. Acepta el precio. Sigue el viaje.".
 
 ### Mejoras para una ola siguiente
 

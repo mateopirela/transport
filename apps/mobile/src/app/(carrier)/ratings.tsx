@@ -2,7 +2,7 @@ import { ratingsCopy } from '@transport/shared';
 import { Stack } from 'expo-router';
 import { useCallback, useState } from 'react';
 
-import { PeopleRatings, TripRatingRows } from '../../components/rating-list';
+import { CompanyRatingSection, PeopleRatings, TripRatingRows } from '../../components/rating-list';
 import {
   Button,
   Empty,
@@ -12,7 +12,7 @@ import {
   SectionHeader,
   Skeleton,
 } from '../../components/ui';
-import { loadStaffRatings } from '../../lib/ratings-api';
+import { loadCompanyRatings, loadStaffRatings } from '../../lib/ratings-api';
 import { useCarrierData, type CarrierContext } from '../../lib/use-carrier';
 
 const c = ratingsCopy.staff;
@@ -20,14 +20,21 @@ const c = ratingsCopy.staff;
 /**
  * "Evaluaciones" (N7): for the Gerente, the stars of every coordinator and
  * operator; for a Coordinador, their own and their operators'. Postgres
- * decides what comes back. The clients' stars are not here (only the clients
- * and Logística see them).
+ * decides what comes back. The Gerente reads first what the clients say of
+ * the company (Q3); nobody else in it does.
  */
 export default function RatingsScreen() {
   const [pages, setPages] = useState(1);
+  const [companyPages, setCompanyPages] = useState(1);
   const load = useCallback(
-    ({ client }: CarrierContext) => loadStaffRatings(client, pages),
-    [pages],
+    async ({ client, isManager }: CarrierContext) => {
+      const [staff, company] = await Promise.all([
+        loadStaffRatings(client, pages),
+        isManager ? loadCompanyRatings(client, companyPages) : null,
+      ]);
+      return { ...staff, company };
+    },
+    [pages, companyPages],
   );
   const { carrier, state, reload } = useCarrierData(load);
   const manager = carrier?.isManager === true;
@@ -43,6 +50,12 @@ export default function RatingsScreen() {
       ) : (
         <>
           <Footnote>{manager ? c.managerDescription : c.coordinatorDescription}</Footnote>
+          {state.data.company ? (
+            <CompanyRatingSection
+              rating={state.data.company}
+              onOlder={() => setCompanyPages((n) => n + 1)}
+            />
+          ) : null}
           <PeopleRatings
             title={manager ? c.coordinators : c.own}
             empty={c.noCoordinators}

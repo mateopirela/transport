@@ -63,6 +63,7 @@ export function CompanyAddressField({
           multiline
           submitBehavior="blurAndSubmit"
           autoComplete="off"
+          placeholder={copy.placeholder}
           maxLength={COMPANY_ADDRESS_MAX}
         />
       </Group>

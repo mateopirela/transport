@@ -9,7 +9,7 @@ import { Cell, Footnote, Group, Notice, SectionHeader } from './ui';
 const copy = tripLinkCopy.send;
 
 /**
- * "Enviar viaje al operador" (H2, D29): issues the trip link (revoking the
+ * "Enlace para el operador" (H2, D29): issues the trip link (revoking the
  * previous one) and opens the system share sheet with the message for the
  * operator, so it goes by WhatsApp, SMS or whatever they use. The link only
  * opens with the operator's session, and stops working when the operator

@@ -17,10 +17,12 @@ import {
   isRouteAcknowledgementRequiredError,
   isRouteAvailable,
   missingTripDocumentsFromError,
+  onboardingStepsCopy,
   coverageUnconfirmedFromError,
   roadsCopy,
   routeAcknowledgementPending,
   supportCopy,
+  transitBarCopy,
   tripDocumentKindLabels,
   tripEventTypeLabels,
   tripFolio,
@@ -36,7 +38,7 @@ import {
   isTripActive,
 } from '@transport/shared';
 import { randomUUID } from 'expo-crypto';
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
   useCallback,
   useEffect,
@@ -74,7 +76,8 @@ import {
   TripSteps,
   type IncidentSheetHandle,
 } from '../../components/operator-trip';
-import { ConfirmSheet, type ConfirmSheetHandle } from '../../components/sheet';
+import { ConfirmSheet, type ConfirmSheetHandle, type SheetHandle } from '../../components/sheet';
+import { TransitBar, TransitDocumentsSheet } from '../../components/transit-bar';
 import {
   UnloadEstimateFields,
   UnloadEstimateForm,
@@ -116,7 +119,6 @@ import {
   flushEvidenceQueue,
   useEvidenceQueue,
 } from '../../lib/evidence-sync';
-import { internalUnread, UNREAD_REFRESH_MS } from '../../lib/internal-chat-api';
 import { currentPosition } from '../../lib/location';
 import { locallyConfirmedAt } from '../../lib/route-ack';
 import { supabase } from '../../lib/supabase';
@@ -142,6 +144,8 @@ import {
   startTripLoad,
   useTripQueue,
 } from '../../lib/trip-sync';
+import { showsTransitBar, type FinishPending } from '../../lib/transit-bar';
+import { useInternalUnread } from '../../lib/use-internal-unread';
 import { useLoader } from '../../lib/use-loader';
 import { useTripTracking, type TripTracking } from '../../lib/use-trip-tracking';
 import { useSession } from '../../providers/session';
@@ -185,29 +189,10 @@ function MessageNotice({ message }: { message: Message }) {
 /**
  * "Reportar al coordinador" (H1, D28): the operator's channel to their
  * coordinator, with the unread messages. Only in the operator's area: the
- * hombre-camión ("Mi viaje") has no coordinator to report to (D13-E1).
+ * hombre-camión ("Mi viaje") has no coordinator to report to (D13-E1). In
+ * transit, the bar's "Chat" takes its place (Y3).
  */
-function ReportToCoordinator({ tripId }: { tripId: string }) {
-  const router = useRouter();
-  const [unread, setUnread] = useState(0);
-  useFocusEffect(
-    useCallback(() => {
-      let active = true;
-      const refresh = () => {
-        if (!supabase) return;
-        internalUnread(supabase, tripId)
-          .then((count) => active && setUnread(count))
-          .catch(() => undefined);
-      };
-      refresh();
-      // While in focus, so a reply shows up without leaving the screen.
-      const timer = setInterval(refresh, UNREAD_REFRESH_MS);
-      return () => {
-        active = false;
-        clearInterval(timer);
-      };
-    }, [tripId]),
-  );
+function ReportToCoordinator({ unread, onOpen }: { unread: number; onOpen: () => void }) {
   return (
     <Group>
       <Cell
@@ -221,7 +206,7 @@ function ReportToCoordinator({ tripId }: { tripId: string }) {
         }
         role="link"
         strong
-        onPress={() => router.push({ pathname: '/chat/[tripId]', params: { tripId } })}
+        onPress={onOpen}
       />
     </Group>
   );
@@ -277,7 +262,7 @@ function NextTrip({ tripId }: { tripId: string }) {
   );
 }
 
-/** "Viaje asignado" (mockup): the trip, its status controls and incidents (B21). */
+/** "Viaje asignado" (mockup): the trip, its status controls, incidents (B21) and bar in transit (Y3). */
 export default function AssignedTripTab() {
   // H2: the trip of a link the operator opened (lib/trip-link-api.ts).
   const { viaje } = useLocalSearchParams<{ viaje?: string }>();
@@ -470,6 +455,7 @@ function TripView({
   const confirmSheet = useRef<ConfirmSheetHandle>(null);
   const incidentSheet = useRef<IncidentSheetHandle>(null);
   const routeSheet = useRef<RouteAckSheetHandle>(null);
+  const documentsSheet = useRef<SheetHandle>(null);
   // The confirmation just made on this phone, until a server read made after
   // it says how the route stands (lib/route-ack.ts).
   const [confirmedRouteAt, setConfirmedRouteAt] = useState<string | null>(null);
@@ -479,6 +465,14 @@ function TripView({
   const scrollRef = useRef<ScrollView>(null);
   const stepFieldsY = useRef(0);
   const incidentsY = useRef(0);
+  const photosY = useRef(0);
+  // The next message comes from the bar, wherever the page is: bring it into view.
+  const revealMessage = useRef(false);
+  const router = useRouter();
+  const unread = useInternalUnread(operatorArea ? trip.id : null);
+  const openChat = () => router.push({ pathname: '/chat/[tripId]', params: { tripId: trip.id } });
+  // Room the bar in transit takes over the page (Y3).
+  const [barHeight, setBarHeight] = useState(0);
 
   // Actions this copy of the trip does not show yet: sent ones still missing
   // from its timeline, then the ones waiting on the phone.
@@ -526,6 +520,10 @@ function TripView({
   const gate = next ? evidenceStageForEvent(next) : null;
   const missing = gate ? missingPhotos(trip.evidenceMinimums[gate], counts[gate]) : 0;
   const captureStage = captureStageForStatus(status);
+  // Y3: from leaving with the load until it is delivered, the bar has the
+  // documents, the chat and the last step; the page does not repeat them.
+  const barShown = showsTransitBar(status);
+  const finishInBar = barShown && next === 'unloading_finished';
   const pendingPhotoCount = photos.pending.filter((p) => p.tripId === trip.id).length;
   const receivedBy = trip.events.find(
     (e) => e.event_type === 'unloading_finished',
@@ -690,7 +688,24 @@ function TripView({
     });
   }
 
-  /** The block's button: the step, with what its fields ask for (the estimate, who receives). */
+  /** "Finalizar viaje" before its time (Y3): says what is missing and goes there. */
+  function askPending(pending: FinishPending) {
+    const byPhotos = pending.kind === 'photos';
+    confirmSheet.current?.ask({
+      title: transitBarCopy.pendingTitle,
+      body: byPhotos
+        ? evidenceCopy.missing('delivery', pending.photos)
+        : transitBarCopy.pendingStep(pending.step, pending.photos),
+      confirmLabel: byPhotos ? transitBarCopy.goToPhotos : transitBarCopy.goToStep,
+      cancelLabel: transitBarCopy.close,
+      onConfirm: () =>
+        scrollRef.current?.scrollTo({
+          y: byPhotos ? Math.max(photosY.current - spacing.md, 0) : 0,
+        }),
+    });
+  }
+
+  /** The block's button (or the bar's, for the last step): the step, with what its fields ask for (the estimate, who receives). */
   function onStep(event: OperatorTripEvent) {
     if (event === 'unloading_started' || event === 'unloading_finished') {
       const value = stepFields.current?.submit();
@@ -713,6 +728,7 @@ function TripView({
   ) {
     // The moment of the confirmation, not of the GPS fix that follows.
     const confirmedAt = new Date();
+    revealMessage.current = event === 'unloading_finished';
     setBusy('step');
     setMessage(null);
     try {
@@ -749,6 +765,8 @@ function TripView({
         estimatedUnloadEndAt,
         receivedBy: receivedByName,
       });
+      // Finished from the bar, wherever the page was: the block on top says it.
+      if (event === 'unloading_finished') scrollRef.current?.scrollTo({ y: 0 });
     } finally {
       setBusy(null);
     }
@@ -861,7 +879,7 @@ function TripView({
 
   return (
     <>
-      <Screen scrollRef={scrollRef}>
+      <Screen scrollRef={scrollRef} bottom={barShown ? barHeight : 0}>
         <TripHeading
           eyebrow={folio ? supportCopy.folio(folio) : mobileNavCopy.assignedTrip}
           title={carrierTripsCopy.list.route(trip.load.origin_city, trip.load.destination_city)}
@@ -878,8 +896,13 @@ function TripView({
           step={step}
           busy={busy === 'step'}
           disabled={busy !== null || (!routePending && missing > 0)}
+          actionInBar={finishInBar}
           note={
-            !routePending && gate && missing > 0 ? evidenceCopy.missing(gate, missing) : undefined
+            !routePending && gate && missing > 0
+              ? evidenceCopy.missing(gate, missing)
+              : finishInBar
+                ? transitBarCopy.finishBelow
+                : undefined
           }
           body={
             routePending
@@ -897,7 +920,18 @@ function TripView({
           onReport={() => incidentSheet.current?.open()}
         />
 
-        {message ? <MessageNotice message={message} /> : null}
+        {message ? (
+          <View
+            onLayout={(e) => {
+              if (!revealMessage.current) return;
+              revealMessage.current = false;
+              const { y } = e.nativeEvent.layout;
+              scrollRef.current?.scrollTo({ y: Math.max(y - spacing.md, 0) });
+            }}
+          >
+            <MessageNotice message={message} />
+          </View>
+        ) : null}
 
         {notice}
         {pendingNotice}
@@ -908,7 +942,9 @@ function TripView({
           hidden={tracking.decision === 'needs_consent' || tracking.decision === 'needs_permission'}
         />
 
-        {operatorArea ? <ReportToCoordinator tripId={trip.id} /> : null}
+        {operatorArea && !barShown ? (
+          <ReportToCoordinator unread={unread} onOpen={openChat} />
+        ) : null}
 
         <TripSteps progress={step.progress} details={stepDetails(step.progress, timeline)} />
 
@@ -917,14 +953,16 @@ function TripView({
 
         {/* What the step asks for before its button: the photos, the estimate, who receives. */}
         {captureStage ? (
-          <EvidenceSection
-            stage={captureStage}
-            minimum={trip.evidenceMinimums[captureStage]}
-            items={evidenceItems(captureStage)}
-            busy={busy === 'photo'}
-            disabled={busy !== null}
-            onCapture={() => void takePhoto(captureStage, null)}
-          />
+          <View onLayout={(e) => (photosY.current = e.nativeEvent.layout.y)}>
+            <EvidenceSection
+              stage={captureStage}
+              minimum={trip.evidenceMinimums[captureStage]}
+              items={evidenceItems(captureStage)}
+              busy={busy === 'photo'}
+              disabled={busy !== null}
+              onCapture={() => void takePhoto(captureStage, null)}
+            />
+          </View>
         ) : null}
         {/* What became of the last photo, under the camera button that took it. */}
         {captureStage && photoMessage ? <MessageNotice message={photoMessage} /> : null}
@@ -990,7 +1028,7 @@ function TripView({
 
         <LoadSection trip={trip} />
 
-        <OperatorDocumentsSection documents={trip.documents} />
+        {barShown ? null : <OperatorDocumentsSection documents={trip.documents} />}
 
         <TimelineSection entries={timeline} />
 
@@ -998,6 +1036,35 @@ function TripView({
         <HelpCell tripId={trip.id} />
       </Screen>
 
+      <TransitBar
+        status={status}
+        missingPhotos={missingPhotos(trip.evidenceMinimums.delivery, counts.delivery)}
+        chat={operatorArea ? { unread, onOpen: openChat } : null}
+        finishing={finishInBar && busy === 'step'}
+        busy={busy !== null}
+        onDocuments={() => documentsSheet.current?.open()}
+        onFinish={() => onStep('unloading_finished')}
+        onPending={askPending}
+        onHeight={setBarHeight}
+      />
+      {barShown ? (
+        <TransitDocumentsSheet
+          ref={documentsSheet}
+          documents={trip.documents}
+          onClose={() => documentsSheet.current?.close()}
+          own={
+            operatorArea
+              ? {
+                  label: onboardingStepsCopy.operator.open,
+                  onOpen: () => {
+                    documentsSheet.current?.close();
+                    router.push('/documents');
+                  },
+                }
+              : null
+          }
+        />
+      ) : null}
       <IncidentSheet
         ref={incidentSheet}
         busy={busy === 'incident'}

@@ -128,7 +128,7 @@ export function EvidenceSection({
 
 /**
  * "Quién recibe": the name of whoever receives the cargo at the destination.
- * The screen sends it through `ref` ("Terminar descarga" in its bottom bar):
+ * The screen sends it through `ref` ("Finalizar viaje" in the bar in transit):
  * `submit` returns the name once it is valid.
  */
 export function ReceiverFields({ ref }: { ref?: Ref<FormHandle<string>> }) {

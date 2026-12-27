@@ -109,7 +109,7 @@ export default async function TripPage({ params }: PageProps<'/cliente/viajes/[i
     carrierRatings,
     ratingQuestions,
   ] = await Promise.all([
-    data.conversationId ? getChat(supabase, data.conversationId, companyId) : null,
+    data.conversationId ? getChat(supabase, data.conversationId) : null,
     getSharedDocuments(supabase, trip.id),
     getProviderDecisions(supabase, {
       shipperCompanyId: companyId,

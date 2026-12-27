@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import type { NextRequest } from 'next/server';
 
 import { completeCompanyPath, registerPendingCompany } from '@/lib/auth/company';
-import { paths, safeNextPath } from '@/lib/routing';
+import { confirmEmailChangePath, paths, safeNextPath } from '@/lib/routing';
 import { createClient } from '@/lib/supabase/server';
 
 /** Link types this app sends: sign-up confirmation and password recovery. */
@@ -35,6 +35,11 @@ export async function GET(request: NextRequest) {
   const tokenHash = params.get('token_hash');
   const type = params.get('type') as EmailOtpType | null;
   const code = params.get('code');
+  // An email change (Y2) is confirmed on its own page, with a button and
+  // without signing in the browser that opened the link.
+  if (params.get('type') === 'email_change' && tokenHash) {
+    redirect(confirmEmailChangePath(tokenHash));
+  }
   // An account created in the app (its `emailRedirectTo` is the app's
   // callback): the link confirms the email here, on whatever device opens
   // it, and ends on a page that offers the app (S1, D15-E3). Compared as a

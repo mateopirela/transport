@@ -78,8 +78,8 @@ Qué queda fuera, sin bloque asignado:
 
 - Cambiar una carga con transportista asignado (N-D33). Espera la pregunta 2 de JP.
 - Corregir un cobro o un pago mal registrado. Hecho después, en O1 (O-D1 a O-D6 de [decisiones.md](decisiones.md)).
-- Que un empleado cambie su propio correo con verificación.
-- Limitar qué datos de sus compañeros puede leer una cuenta por la API (nombre y teléfono).
+- Que un empleado cambie su propio correo con verificación. Hecho después, en Y2 (Y2-D1 a Y2-D4 de [decisiones.md](decisiones.md)).
+- Limitar qué datos de sus compañeros puede leer una cuenta por la API. Hecho después, en Y2 (Y2-D5 a Y2-D7).
 - Revisar la unidad al asignarla: después de contratar se puede asignar otra que no cumple lo que pidió la carga.
 - El aviso de la Constancia en la app (la web sí lo muestra).
 - Compilar y publicar la app con los cambios de las olas L y N.

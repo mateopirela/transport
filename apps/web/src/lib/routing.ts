@@ -30,6 +30,8 @@ export const paths = {
    * D15-E3): the email is confirmed on any device and the page offers the app.
    */
   emailConfirmed: '/correo-confirmado',
+  /** Where the two links of an email change end (Y2); works with or without a session. */
+  confirmEmailChange: '/confirmar-correo',
   resetPassword: '/restablecer',
   completeCompany: '/completar-registro',
   /** A signed-in account accepts the current version of the terms (I1). */
@@ -52,6 +54,8 @@ export const paths = {
   shipperPortfolio: '/cliente/cartera',
   /** Equipo (N8): the employees of a client and what each one may do. */
   shipperTeam: '/cliente/equipo',
+  /** "Mi cuenta" (Y2): an employee of the client changes the email they sign in with. */
+  shipperAccount: '/cliente/cuenta',
   /** An employee whose client company deactivated their account (N8). */
   disabledAccess: '/acceso-desactivado',
   carrier: '/transportista',
@@ -178,6 +182,13 @@ export const logisticsDocumentFileHref = (documentId: string) =>
 export const logisticsEmployeeActivityPath = (userId: string) =>
   `${LOGISTICS_PATH}/equipo/${userId}/actividad`;
 
+/**
+ * The page of a link of the email change, with the token the email carries.
+ * The page asks before confirming: opening the link alone changes nothing.
+ */
+export const confirmEmailChangePath = (tokenHash: string) =>
+  `${paths.confirmEmailChange}?token_hash=${encodeURIComponent(tokenHash)}`;
+
 /** Signed-in areas that share screens (chat attachments, notifications inbox, trip files). */
 export type WebArea = 'cliente' | 'transportista';
 
@@ -278,9 +289,11 @@ const GUEST_ONLY = [paths.signIn, paths.signUp, paths.forgotPassword, paths.chec
  * invitation link (G2) is opened by a new person or by a signed-in
  * Coordinador who joins the company, and the trip link of the operator (H2)
  * and the universal-link files are opened by the phone before any session.
+ * The links of an email change (Y2) are opened wherever each inbox is.
  */
 const PUBLIC = [
   '/auth',
+  paths.confirmEmailChange,
   paths.privacy,
   paths.terms,
   paths.shared,

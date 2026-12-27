@@ -1,7 +1,12 @@
 import { isLogisticsStaff, isPlatformStaff, shellCopy, supportRoleLabel } from '@transport/shared';
 import { cookies } from 'next/headers';
 
-import { ShellChrome, type ShellNavGroup, type ShellNavItem } from '@/components/app-shell-client';
+import {
+  ShellChrome,
+  type ShellAccountLink,
+  type ShellNavGroup,
+  type ShellNavItem,
+} from '@/components/app-shell-client';
 import { Button } from '@/components/ui/button';
 import { SignOutForm } from '@/components/web-push/sign-out-form';
 import { WebPushSession } from '@/components/web-push/web-push-session';
@@ -34,6 +39,7 @@ export async function AppShell({
   groups = [],
   cta,
   toolbar,
+  account,
   viewer,
   children,
 }: {
@@ -42,6 +48,8 @@ export async function AppShell({
   groups?: readonly ShellNavGroup[];
   cta?: ShellNavItem;
   toolbar?: React.ReactNode;
+  /** The page of the viewer's own account, when they have one: a link of the account menu. */
+  account?: ShellAccountLink;
   viewer: ViewerDetails;
   children: React.ReactNode;
 }) {
@@ -73,6 +81,7 @@ export async function AppShell({
         company={viewer.company?.legalName ?? null}
         theme={theme}
         help={help}
+        account={account}
       />
       {toolbar && (
         <div className="border-b">

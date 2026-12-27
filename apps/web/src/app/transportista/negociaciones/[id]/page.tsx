@@ -44,7 +44,7 @@ export default async function CarrierNegotiationPage({
   const [carrierUnits, chat, tripId, offerUnits] = await Promise.all([
     listCarrierUnits(supabase, companyId, [negotiation.businessUnitId]),
     negotiation.conversationId
-      ? getChat(supabase, negotiation.conversationId, companyId)
+      ? getChat(supabase, negotiation.conversationId)
       : Promise.resolve(null),
     // The company's trip of a won negotiation (G10b); RLS hides anyone else's.
     findCarrierTripId(supabase, companyId, negotiation.loadId),

@@ -162,14 +162,16 @@ select pg_temp.recreate_function(
   array['reopened_at timestamp with time zone, urgent_requested_at timestamp with time zone)',
         'p.revision, p.reopened_at, p.urgent_requested_at']);
 
--- The urgent requests that wait for a quote first; then the order they had. A
+-- The urgent requests that wait for a quote first, by pickup among them, also
+-- after a price turned down; then the order they had. A
 -- load cancelled while it waited keeps its mark, so its status counts too.
 select pg_temp.recreate_function(
   'public.admin_brokered_loads()',
   array['reopened_at timestamp with time zone)', 'p.revision, p.reopened_at', 'order by (p.status = ''requested'') desc'],
   array['reopened_at timestamp with time zone, urgent_requested_at timestamp with time zone)',
         'p.revision, p.reopened_at, p.urgent_requested_at',
-        'order by (l.status = ''draft'' and p.urgent_requested_at is not null) desc, (p.status = ''requested'') desc']);
+        'order by (l.status = ''draft'' and p.urgent_requested_at is not null) desc,
+           (p.status = ''requested'' or (l.status = ''draft'' and p.urgent_requested_at is not null)) desc']);
 
 select pg_temp.recreate_function(
   'public.logistics_loads(public.load_status[], public.brokered_quote_status[], text, uuid, boolean, text, text, date, date, uuid, integer, integer)',

@@ -12,7 +12,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(62);
+select plan(63);
 
 create schema tests;
 grant usage on schema tests to authenticated, anon;
@@ -313,6 +313,10 @@ select ok(tests.listed(4, 'public.logistics_loads(p_limit => 100)') ~ '^b,g,.*f'
   'the urgent requests go first, over an earlier pickup, and by pickup between them');
 select ok(tests.listed(5, 'public.logistics_loads(p_limit => 100)') ~ '^b,g,.*f', 'also for the employee');
 select ok(tests.listed(7, 'public.admin_brokered_loads()') ~ '^b,g,.*f', 'and for the admins');
+update public.load_client_prices set status = 'rejected', client_price_cents = 1200000, rejected_at = now()
+where load_id = tests.val('b');
+select ok(tests.listed(7, 'public.admin_brokered_loads()') ~ '^b,g,.*f',
+  'by pickup between them, also when one of them waits after a price turned down');
 select is(
   tests.run(4, $$ select bool_and(waits = (place <= total))::text
     from (select x.ordinality as place, x.load_status = 'draft' and x.urgent_requested_at is not null as waits,

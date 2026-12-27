@@ -120,6 +120,14 @@ test('the client asks for an urgent quote and Logística sees it first', async (
     await expect(links.nth(1)).toHaveAttribute('href', `/logistica/cargas/${laterId}`);
     const marked = desk.getByRole('row').filter({ hasText: b.admin.urgentQuote });
     await expect(marked).toHaveCount(2);
+    // The mark fits in its column: it does not run into the next one.
+    const tag = marked.first().getByText(b.admin.urgentQuote, { exact: true });
+    expect(
+      await tag.evaluate((node) => {
+        const cell = node.closest('td')?.getBoundingClientRect();
+        return cell !== undefined && node.getBoundingClientRect().right <= cell.right - 15;
+      }),
+    ).toBe(true);
 
     await desk.getByLabel(logisticsLoadsCopy.filters.urgent).check();
     await desk.getByRole('button', { name: logisticsLoadsCopy.filters.apply }).click();

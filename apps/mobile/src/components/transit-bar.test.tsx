@@ -367,6 +367,26 @@ describe('where each entry leads', () => {
     );
   });
 
+  it('finishes from the keyboard too, which covers the bar', async () => {
+    const receiver = (root: ReactTestInstance) =>
+      root.find(
+        (n) =>
+          isType(n, 'TextInput') &&
+          n.props.accessibilityLabel === operatorEvidenceCopy.receiverName,
+      );
+    let root = await open('unloading', 2);
+    writeReceiver(root, 'Laura Gómez');
+    await act(async () => receiver(root).props.onSubmitEditing());
+    expect(sheets(root)).toContain(operatorStepConfirmLabels.unloading_finished);
+    expect(mocks.enqueue).not.toHaveBeenCalled();
+    unmount();
+    // With photos missing it says so, as the bar does.
+    root = await open('unloading', 1);
+    writeReceiver(root, 'Laura Gómez');
+    await act(async () => receiver(root).props.onSubmitEditing());
+    expect(sheets(root)).toContain(operatorEvidenceCopy.missing('delivery', 1));
+  });
+
   it('brings a failed finish into view, wherever the page is', async () => {
     mocks.position.mockResolvedValue({ ok: false, reason: 'unavailable' });
     const root = await open('unloading', 2);

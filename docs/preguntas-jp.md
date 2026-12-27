@@ -35,7 +35,7 @@ Cuando conteste, la respuesta se anota en su fila de [decisiones.md](decisiones.
 
 16. ¿La publicación a un transportista se debe detener sola? Si es así, ¿con qué promedio y desde cuántas evaluaciones? Hoy la detiene una persona (N-D21).
 17. ¿Los demás clientes deben leer los comentarios? Hoy ven las estrellas y cuántas evaluaciones hay (N-D23).
-18. ¿El transportista debe ver su calificación, y saber cuando Logística le detiene la publicación? Hoy no ve ninguna de las dos (N-D22, N-D23).
+18. ¿El Gerente debe saber qué cliente escribió cada comentario o de qué viaje es? Hoy ve las estrellas, el comentario y el mes (N-D23-E2). ¿Y debe saber cuando Logística le detiene la publicación? Hoy no se le avisa (N-D22).
 
 ## Cuentas y permisos del cliente
 

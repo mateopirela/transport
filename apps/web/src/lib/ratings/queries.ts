@@ -3,10 +3,13 @@ import 'server-only';
 import {
   MAX_RATING_COMPANIES,
   pageOffset,
+  parseCompanyRating,
   parseRatingOptions,
   parseRatingSummary,
   ratingQuestions,
   RATINGS_PAGE_SIZE,
+  type ClientRating,
+  type CompanyRating,
   type PageOf,
   type RatingQuestion,
   type RatingSubject,
@@ -134,4 +137,26 @@ export async function listStaffRatings(supabase: Supabase): Promise<StaffRating[
           },
         ],
   );
+}
+
+/** The clients' rating of the viewer's own company, with one page of what they said. */
+export interface CompanyRatings extends CompanyRating {
+  items: ClientRating[];
+}
+
+/**
+ * What the clients say of the viewer's own company (Q3), newest month first.
+ * Only for the Gerente: Postgres refuses anyone else, so ask with a Gerente.
+ */
+export async function getCompanyRatings(supabase: Supabase, page: number): Promise<CompanyRatings> {
+  const [rating, items] = await Promise.all([
+    supabase.rpc('company_rating_summary'),
+    supabase.rpc('company_ratings', {
+      p_limit: RATINGS_PAGE_SIZE,
+      p_offset: pageOffset(page, RATINGS_PAGE_SIZE),
+    }),
+  ]);
+  if (rating.error) throw new Error(`company_rating_summary failed: ${rating.error.message}`);
+  if (items.error) throw new Error(`company_ratings failed: ${items.error.message}`);
+  return { ...parseCompanyRating(rating.data), items: items.data };
 }

@@ -107,6 +107,8 @@ export function RatingForm({
       {state.error && <Notice tone="error">{state.error}</Notice>}
       <input type="hidden" name="tripId" value={tripId} />
       <input type="hidden" name="subject" value={subject} />
+      {/* Goes with the text below that says the Gerente of the carrier reads it (Q3). */}
+      {subject === 'carrier' && <input type="hidden" name="sharedWithCarrier" value="true" />}
       {only ? (
         <input type="hidden" name="subjectId" value={only.subjectId} />
       ) : (

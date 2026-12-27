@@ -26,7 +26,7 @@ const app = carrierTripsCopy.assign;
 const hints = adjustmentsWebCopy.assign;
 
 /**
- * "Asignar operador" (G10b; B20 on the app): the unit and the operator of a
+ * "Asignar camión y operador" (G10b; B20 on the app): the unit and the operator of a
  * won trip, until the operator departs. assign_trip validates everything
  * again (business unit, documents, license D16) and notifies the operator;
  * the form only explains beforehand what the server would reject, with the

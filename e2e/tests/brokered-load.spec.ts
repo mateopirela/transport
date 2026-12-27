@@ -16,7 +16,7 @@ import { fillLoadUnit, confirmDialog, signInOnWeb } from '../support/web';
 // carrier never sees the client's price, and only the admin sees the margin.
 //   1. Ana sends a load to Transport with a target price; the admin quotes
 //      $12,000 to her and $10,800 to the carriers; Ana approves her price and
-//      Jorge finds the load published by Transport at $10,800.
+//      Jorge finds the load at $10,800, with no badge of who published it.
 //   2. The seed's brokered load (Apodaca → Zapopan, $12,000 / $10,800): José,
 //      the hombre-camión, offers the rate, the admin accepts it as Transport,
 //      the ledger keeps $1,200 of margin for the admin, Ana sees $12,000 and
@@ -135,15 +135,16 @@ test('the client sends a load to Transport, approves its price and the carriers 
     }
   });
 
-  await test.step('Jorge sees the load published by Transport at $10,800', async () => {
+  await test.step('Jorge sees the load at $10,800, without who published it (D39-E2)', async () => {
     const jorge = await browser.newPage();
     await signInOnWeb(jorge, 'jorge');
     await jorge.goto(`/transportista/cargas/${loadId}`);
-    await expect(jorge.getByTestId('brokered-badge').first()).toHaveText(b.badge);
     // The carrier web drops a whole `.00` (docs/plan-fulmis.md §1.5).
     await expect(jorge.getByText('$10,800').first()).toBeVisible();
     await expect(jorge.getByText('$12,000')).toHaveCount(0);
     await expect(jorge.getByText('$11,500')).toHaveCount(0);
+    await expect(jorge.getByText(b.carrierChatClosed)).toBeVisible();
+    await expect(jorge.getByText(/publicada por/iu)).toHaveCount(0);
     await jorge.close();
   });
 });

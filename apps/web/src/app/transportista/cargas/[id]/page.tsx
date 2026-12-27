@@ -1,5 +1,6 @@
 import {
   assignedRouteFromSuggestion,
+  brokeredCopy,
   carrierLoadsCopy,
   carrierWebCopy,
   chatCopy,
@@ -14,7 +15,6 @@ import {
   uuidField,
 } from '@transport/shared';
 import type { Metadata } from 'next';
-import { CarrierLoadBadges } from '@/components/carrier/brokered-badge';
 import { LoadDetails, loadRoute } from '@/components/carrier/load-details';
 import { MissingUnitDataNotice } from '@/components/carrier/missing-unit-data';
 import { CarrierNegotiationPanel } from '@/components/carrier/negotiation-panel';
@@ -23,6 +23,7 @@ import { AssignedRouteSection } from '@/components/carrier/assigned-route';
 import { SuggestedRoute } from '@/components/carrier/suggested-route';
 import { ChatPanel } from '@/components/chat/chat-panel';
 import { LoadRouteMap } from '@/components/loads/load-route-map';
+import { LoadStatusBadge } from '@/components/loads/load-status-badge';
 import { RouteMap } from '@/components/loads/route-map';
 import { BackLink, PageSection } from '@/components/page-section';
 import { RealtimeRefresh } from '@/components/realtime/realtime-refresh';
@@ -144,7 +145,7 @@ export default async function CarrierLoadPage({
       {back}
       <PageHeader
         title={loadRoute(load)}
-        status={<CarrierLoadBadges load={load} />}
+        status={<LoadStatusBadge status={load.status} />}
         description={`${load.origin_city}, ${load.origin_state} → ${load.destination_city}, ${load.destination_state}`}
       />
 
@@ -256,7 +257,10 @@ export default async function CarrierLoadPage({
               area="transportista"
             />
           ) : (
-            <p className="text-subhead text-text-dim">{carrierLoadsCopy.chat.unavailable}</p>
+            <p className="text-subhead text-text-dim">
+              {/* I6: Transport negotiates a brokered load with offers only. */}
+              {load.brokered ? brokeredCopy.carrierChatClosed : carrierLoadsCopy.chat.unavailable}
+            </p>
           )}
         </PageSection>
       </DetailLayout>

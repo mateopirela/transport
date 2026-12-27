@@ -128,6 +128,7 @@ export function BusinessUnitsSection({ carrier, company, onChanged }: SectionPro
             <Fragment key={unit.id}>
               <FieldCell
                 label={c.nameLabel}
+                placeholder={c.namePlaceholder}
                 value={renaming.name}
                 onChangeText={(text) => setRenaming({ id: unit.id, name: text })}
               />
@@ -193,6 +194,7 @@ export function BusinessUnitsSection({ carrier, company, onChanged }: SectionPro
       <Group>
         <FieldCell
           label={c.nameLabel}
+          placeholder={c.namePlaceholder}
           value={name}
           onChangeText={setName}
           testID="new-business-unit"
@@ -383,7 +385,13 @@ export function CoordinatorsSection({
           values={unitIds}
           onToggle={(id) => setUnitIds(toggle(unitIds, id))}
         />
-        <FieldCell label={c.inviteeLabel} value={name} onChangeText={setName} autoComplete="name" />
+        <FieldCell
+          label={c.inviteeLabel}
+          placeholder={c.inviteePlaceholder}
+          value={name}
+          onChangeText={setName}
+          autoComplete="name"
+        />
       </Group>
       <InvitationLinkIssuer
         label={c.invite}

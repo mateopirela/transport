@@ -1,14 +1,12 @@
 // Brokered loads (I6, D39): the client sends its load to the platform,
 // Transport sets the client's price and publishes it to the carriers at a
-// lower rate. The carrier only reads "Publicada por Transport"; the client
+// lower rate, which is all the carrier sees (D39-E2: no badge); the client
 // only reads its price; the margin is only for the admin and Logística (W2).
 
 /** The name the platform negotiates under (D25: "Transport" until there is one). */
 export const PLATFORM_NAME = 'Transport';
 
 export const brokeredCopy = {
-  /** The badge of a brokered load for the carriers (web and app). */
-  badge: `Publicada por ${PLATFORM_NAME}`,
   /** The counterpart of the carrier in the negotiation of a brokered load. */
   counterpart: PLATFORM_NAME,
   /** The negotiation of a brokered load has no chat: Transport answers with offers. */

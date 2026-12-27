@@ -3,10 +3,12 @@
 // availabilityFormSchema, carrierRouteFormSchema). Unit-tested; the schemas
 // decide what is valid.
 import {
+  fleetCopy,
   metersToCm,
   parseNumberInput,
   truckFormTexts,
   truckSchemaInput,
+  uuidField,
   vehicleMeasureTexts,
   type Tables,
   type TruckRow,
@@ -100,5 +102,101 @@ export function operatorSchemaInput(entries: Entries) {
     licenseNumber: entries.licenseNumber,
     licenseType: entries.licenseType || undefined,
     licenseExpiresOn: entries.licenseExpiresOn,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The truck of an operator (vehicles.current_operator_id, Q2)
+// ---------------------------------------------------------------------------
+
+/** The value of the option that leaves the operator without a truck. */
+export const NO_TRUCK = 'none';
+
+export type OperatorTruckRow = Pick<
+  Tables<'vehicles'>,
+  'id' | 'plate' | 'fleet_number' | 'business_unit_id' | 'current_operator_id'
+>;
+
+export interface FleetTruck {
+  id: string;
+  name: string;
+  /** Who drives it today. */
+  holder: { id: string; name: string } | null;
+}
+
+/** A truck by its plate and, if it has one, its fleet number: "41AK7F · TRN-01". */
+export function truckName(row: Pick<OperatorTruckRow, 'plate' | 'fleet_number'>): string {
+  return row.fleet_number ? `${row.plate} · ${row.fleet_number}` : row.plate;
+}
+
+function append(groups: Map<string, FleetTruck[]>, key: string, truck: FleetTruck): void {
+  const group = groups.get(key);
+  if (group) group.push(truck);
+  else groups.set(key, [truck]);
+}
+
+/**
+ * The active trucks as the operators' screens need them: the ones each
+ * business unit may give (only those of the operator's own are offered) and
+ * the ones each operator drives, in the order received. Usually one per
+ * operator; units saved before Q2 may name the same operator twice.
+ */
+export function trucksByOperator(
+  rows: readonly OperatorTruckRow[],
+  operatorNames: ReadonlyMap<string, string>,
+): {
+  ofBusinessUnit: ReadonlyMap<string, FleetTruck[]>;
+  ofOperator: ReadonlyMap<string, FleetTruck[]>;
+} {
+  const ofBusinessUnit = new Map<string, FleetTruck[]>();
+  const ofOperator = new Map<string, FleetTruck[]>();
+  for (const row of rows) {
+    const holderId = row.current_operator_id;
+    const truck: FleetTruck = {
+      id: row.id,
+      name: truckName(row),
+      holder: holderId
+        ? {
+            id: holderId,
+            name: operatorNames.get(holderId) ?? fleetCopy.operators.truck.anotherOperator,
+          }
+        : null,
+    };
+    append(ofBusinessUnit, row.business_unit_id, truck);
+    if (holderId) append(ofOperator, holderId, truck);
+  }
+  return { ofBusinessUnit, ofOperator };
+}
+
+export type OperatorTruckInput =
+  | {
+      ok: true;
+      operatorId: string;
+      /** The truck to give them, or null to leave them without one. */
+      vehicleId: string | null;
+      /** The operator the user agreed to take the truck from. */
+      replacesId: string | null;
+    }
+  | { ok: false; invalid: 'operator' | 'truck' };
+
+/**
+ * What the truck form of an operator asks for. Leaving them without a truck is
+ * an option of its own (NO_TRUCK): a form that names no truck is refused and
+ * never read as a removal.
+ */
+export function parseOperatorTruck(entries: Entries): OperatorTruckInput {
+  const operator = uuidField.safeParse(entries.operatorId);
+  if (!operator.success) return { ok: false, invalid: 'operator' };
+  if (entries.vehicleId === NO_TRUCK) {
+    return { ok: true, operatorId: operator.data, vehicleId: null, replacesId: null };
+  }
+  const vehicle = uuidField.safeParse(entries.vehicleId);
+  if (!vehicle.success) return { ok: false, invalid: 'truck' };
+  const replaces = uuidField.safeParse(entries.replacesId);
+  return {
+    ok: true,
+    operatorId: operator.data,
+    vehicleId: vehicle.data,
+    replacesId: replaces.success ? replaces.data : null,
   };
 }

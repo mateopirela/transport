@@ -5,6 +5,7 @@ import { parseOwnerOperatorGate, uuidField, type Tables } from '@transport/share
 import { selectAll } from '../verification/paging';
 import type { Supabase } from '../viewer';
 
+import { trucksByOperator, type FleetTruck } from './fleet-forms';
 import {
   ownerProgress,
   summarizeOperators,
@@ -252,6 +253,41 @@ export async function getCarrierOperator(
   const [summary] = summarizeOperators(context, [operator.data], check(invitations));
   if (!summary) return null;
   return { ...summary, progress: ownerProgress(context, { type: 'operator', id: summary.id }) };
+}
+
+/**
+ * The trucks an operator drives and the ones they may be given: the active
+ * ones of their business unit (Q2). "Mi empresa" builds the same from the rows
+ * it already reads.
+ */
+export async function loadOperatorTrucks(
+  supabase: Supabase,
+  companyId: string,
+  operator: { id: string; business_unit_id: string },
+): Promise<{ trucks: readonly FleetTruck[]; options: readonly FleetTruck[] }> {
+  const rows = await selectAll((from, to) =>
+    supabase
+      .from('vehicles')
+      .select(
+        'id, plate, fleet_number, business_unit_id, current_operator_id, current_operator:operators!vehicles_current_operator_fkey(full_name)',
+      )
+      .eq('company_id', companyId)
+      .is('archived_at', null)
+      .order('plate')
+      .order('id')
+      .range(from, to),
+  );
+  const names = new Map<string, string>();
+  for (const row of rows) {
+    if (row.current_operator_id && row.current_operator) {
+      names.set(row.current_operator_id, row.current_operator.full_name);
+    }
+  }
+  const { ofOperator, ofBusinessUnit } = trucksByOperator(rows, names);
+  return {
+    trucks: ofOperator.get(operator.id) ?? [],
+    options: ofBusinessUnit.get(operator.business_unit_id) ?? [],
+  };
 }
 
 // ---------------------------------------------------------------------------

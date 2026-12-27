@@ -143,6 +143,45 @@ export const fleetCopy = {
     invited: (date: string) => `Invitación vigente hasta el ${date}`,
     notInvited: 'Sin invitación',
     documentsTitle: 'Documentos del operador',
+    /** The truck the operator usually drives (vehicles.current_operator_id, Q2). */
+    truck: {
+      label: 'Camión',
+      current: (trucks: readonly string[]) =>
+        trucks.length === 0
+          ? 'Sin camión asignado'
+          : `${trucks.length === 1 ? 'Camión' : 'Camiones'}: ${trucks.join(', ')}`,
+      assign: 'Asignar camión',
+      change: 'Cambiar camión',
+      title: (operator: string) => `Camión de ${operator}`,
+      description:
+        'Es el camión que maneja normalmente. Los viajes que ya tienen camión y operador no cambian.',
+      choose: 'Elige un camión',
+      /** The option that takes the truck away. */
+      none: 'Sin camión',
+      option: (truck: string, holder: string | null) =>
+        holder ? `${truck} (lo maneja ${holder})` : truck,
+      empty: 'Todavía no hay camiones que asignarle.',
+      anotherOperator: 'otro operador',
+      /** The chosen truck is another operator's: said before saving. */
+      replaceWarning: (truck: string, holder: string) =>
+        `${truck} lo maneja hoy ${holder}. Si lo cambias, ${holder} se queda sin este camión.`,
+      replaceConfirm: (holder: string) => `Sí, quitárselo a ${holder}`,
+      /** What the operator stops driving with the change. */
+      releases: (trucks: readonly string[]) => `Al guardar quedará libre: ${trucks.join(', ')}.`,
+      save: 'Guardar camión',
+      remove: 'Quitar camión',
+      saved: (truck: string) => `Camión asignado: ${truck}.`,
+      removed: 'El operador quedó sin camión asignado.',
+      released: (trucks: readonly string[]) => `Quedó libre: ${trucks.join(', ')}.`,
+      errors: {
+        notConfirmed: (truck: string, holder: string) =>
+          `${truck} lo maneja ${holder}. Marca la casilla para confirmar el cambio.`,
+        unavailable: 'Ese camión ya no se le puede asignar a este operador. Elige otro.',
+        changed: 'Alguien más cambió este camión. Revisa quién lo maneja e inténtalo de nuevo.',
+        notReleased: (truck: string) =>
+          `${truck} quedó asignado, pero no pudimos liberar su camión anterior y el operador tiene los dos. Guarda otra vez para liberarlo.`,
+      },
+    },
   },
   invitation: {
     title: 'Invitación',
@@ -190,6 +229,10 @@ export const fleetErrorCopy = {
   managerOnly: 'Solo el Gerente puede hacer este cambio.',
   /** fleet_default_business_unit (G1a): several business units, none chosen. */
   businessUnitRequired: 'Elige la unidad de negocio.',
+  /** vehicles_check_operator_business_unit (Q2). */
+  operatorOtherBusinessUnit: 'El camión y el operador deben ser de la misma unidad de negocio.',
+  /** vehicles_check_operator (B04). */
+  operatorArchived: 'Ese operador ya está dado de baja.',
 } as const;
 
 export type FleetErrorKey = keyof typeof fleetErrorCopy;

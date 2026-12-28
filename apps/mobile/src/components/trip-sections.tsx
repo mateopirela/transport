@@ -1,4 +1,5 @@
 import {
+  carrierTripsCopy,
   formatDateTime,
   incidentKindLabels,
   incidentStatusLabels,
@@ -26,6 +27,12 @@ import {
 
 function useSectionStyles() {
   return STYLES[useTheme().theme];
+}
+
+/** Helper text for the agreed price: how tolls relate to it. Render it right under the price. */
+export function AgreedPriceNote() {
+  const styles = useSectionStyles();
+  return <Text style={styles.priceNote}>{carrierTripsCopy.detail.agreedPriceTollsNote}</Text>;
 }
 
 export interface TimelineEntry {
@@ -199,6 +206,7 @@ function makeStyles({ colors, type }: Look) {
     body: type.body,
     dim: { ...type.subhead, color: colors.textDim },
     footnote: { ...type.footnote, ...type.num },
+    priceNote: { ...type.footnote, color: colors.textDim },
     row: {
       gap: spacing.xs / 2,
       minHeight: shape.cellMinHeight,

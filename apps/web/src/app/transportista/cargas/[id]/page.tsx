@@ -102,7 +102,7 @@ export default async function CarrierLoadPage({
   const labels = new Map(carrierUnits.map((u) => [u.id, unitLabel(u)]));
   const [chat, trip, roadContext, pickupDwell, incomplete, offerUnits] = await Promise.all([
     negotiation?.conversationId
-      ? getChat(supabase, negotiation.conversationId, companyId)
+      ? getChat(supabase, negotiation.conversationId)
       : Promise.resolve(null),
     // The company's trip of a won load (G10b) with the route saved for it
     // (D31-E1); RLS hides anyone else's.

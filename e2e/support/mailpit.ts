@@ -75,3 +75,10 @@ export async function waitForEmailCode(
   if (!found) throw new Error(`No code in the email "${subject}" to ${email}`);
   return found;
 }
+
+/** Whether `email` has a message with `subject`, now. */
+export async function hasEmail(email: string, subject: string): Promise<boolean> {
+  const query = encodeURIComponent(`to:"${email}" subject:"${subject}"`);
+  const search = await getJson<MailpitSearch>(`/api/v1/search?query=${query}`);
+  return (search.messages?.length ?? 0) > 0;
+}

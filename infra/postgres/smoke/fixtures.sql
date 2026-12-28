@@ -4,7 +4,7 @@
 -- it otherwise. Nothing of them reaches production.
 --
 -- Each one is a client account with no company, so RLS lets each see only its
--- own profile (profiles_select_own_company_or_admin). Their Cognito users
+-- own profile (profiles_select_own_or_fleet_or_admin). Their Cognito users
 -- carry the same uuids in custom:app_user_id (infra/postgrest/smoke.sh).
 -- They have no password here: they only sign in through Cognito.
 --

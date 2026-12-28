@@ -62,7 +62,7 @@ export default async function NegotiationPage({
   const viewer = await getViewer();
   if (!row || !viewer) notFound();
   const [chat, decisions] = await Promise.all([
-    row.conversationId ? getChat(supabase, row.conversationId, companyId) : null,
+    row.conversationId ? getChat(supabase, row.conversationId) : null,
     getProviderDecisions(supabase, {
       shipperCompanyId: companyId,
       carrierCompanyIds: [row.carrierCompanyId],

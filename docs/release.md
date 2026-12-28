@@ -35,7 +35,7 @@ Orden dentro de un despliegue: **migraciones → funciones → web**. Si una mig
 2. **Auth** (Dashboard → Authentication):
    - _Site URL_: la URL pública de la web del entorno.
    - _Redirect URLs_: `https://<web>/**` y `transport://auth/callback` (app móvil).
-   - Plantillas de correo: copiar las de `supabase/templates/` (confirmación y recuperación, en español). Desde S1 traen el código de 6 dígitos: ver [3.6](#36-plantillas-de-correo-con-código-s1-d15-e3).
+   - Plantillas de correo: copiar las de `supabase/templates/` (confirmación, recuperación y cambio de correo, en español). Desde S1 traen el código de 6 dígitos: ver [3.6](#36-plantillas-de-correo-con-código-s1-d15-e3).
    - SMTP propio con el proveedor de email (Resend) y el dominio verificado.
 3. **Secretos de Edge Functions** (Dashboard → Edge Functions → Secrets): `NOTIFICATIONS_DISPATCH_SECRET`, `GOOGLE_ROUTES_API_KEY`, `ROAD_DISTANCE_FACTOR`, `MATCHING_WEIGHTS` (opcional), `EMAIL_PROVIDER_API_KEY`, `EMAIL_FROM`, `SITE_URL`, `EXPO_ACCESS_TOKEN` (opcional), `VAPID_PUBLIC_KEY` y `VAPID_PRIVATE_KEY` ([3.13](#313-avisos-en-el-navegador-para-logística-m4-m-d2)), `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `LOG_LEVEL`. Significado de cada una en [.env.example](../.env.example).
 4. Después del primer despliegue, guardar en **Vault** la URL de la función y el secreto para el cron de notificaciones (SQL Editor):
@@ -110,6 +110,18 @@ El despliegue **no** publica las plantillas ni la configuración de Auth: en un 
 3. **Authentication → Sign In / Providers → Email:** _Email OTP Length_ = `6` (las pantallas piden exactamente 6 dígitos) y _Email OTP Expiration_ = `3600` segundos (el correo dice "vencen en una hora"). _Confirm email_ sigue activo.
 4. **Authentication → Rate Limits:** el reenvío espera 60 s entre correos en la pantalla (`RESEND_COOLDOWN_SECONDS`), igual que el mínimo de Supabase por usuario. El tope por hora es el del SMTP (Resend): con el SMTP propio, subir _Rate limit for sending emails_ a lo que permita el plan (el valor por defecto sin SMTP propio, 2 por hora, no alcanza para reenviar).
 5. **Authentication → URL Configuration:** _Redirect URLs_ conserva `transport://auth/callback`. El correo ya no abre ese enlace, pero la app lo sigue mandando como `emailRedirectTo` y con él `/auth/confirm` sabe que la cuenta se creó en la app y termina en `/correo-confirmado` ("Abrir la app").
+
+6. **Cambio de correo de un empleado del cliente (Y2).** Tres cosas, la primera antes que las demás:
+   - **Authentication → Sign In / Providers → Email:** _Secure email change_ **activado** (es el valor por defecto). Con él, Supabase pide confirmar en el correo actual y en el nuevo. Apagado, bastaría el nuevo: quien encuentre una sesión abierta se quedaría con la cuenta.
+   - **Authentication → Emails → Templates → Change email address.** Asunto: `Confirma el cambio de correo`. Cuerpo: pegar completo [`supabase/templates/email-change.html`](../supabase/templates/email-change.html). Lleva `{{ .Token }}`, `{{ .NewEmail }}` y el enlace:
+     ```text
+     {{ .SiteURL }}/confirmar-correo?token_hash={{ .TokenHash }}
+     ```
+   - **Authentication → URL Configuration:** _Redirect URLs_ debe cubrir `https://<web>/confirmar-correo` (el `https://<web>/**` de §3.1 lo cubre).
+
+   Mientras no se pegue la plantilla, el cambio también funciona: Supabase manda su mensaje en inglés, solo con un enlace. Ese enlace confirma en cuanto se abre, sin botón, y termina en `/confirmar-correo`, que dice en español si falta el otro correo, si ya cambió o si el enlace venció. Pegarla importa por dos razones: el mensaje queda en español y un filtro de correo que visita los enlaces ya no puede confirmar solo.
+
+   Comprobación en staging: con un empleado de un cliente, pedir el cambio en Mi cuenta, confirmar desde el correo nuevo, ver que todavía entra con el anterior, confirmar desde el actual y entrar con el nuevo.
 
 Comprobación: crear una cuenta de prueba en staging, ver el correo con el código y el botón, confirmar con el código desde otro dispositivo y, con otra cuenta, con el enlace.
 

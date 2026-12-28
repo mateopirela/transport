@@ -15,7 +15,7 @@ import { confirmDialog, passSecondFactorOnWeb, signInOnWeb } from '../support/we
 // Finanzas for the employees (M1b, M-D1). The principal turns on Finanzas for
 // José and lets him record; José sees only that tab, records a collection and
 // finds who recorded it; what he was not given is not drawn and the server
-// refuses it. Without Finanzas, the address and the Excel do not open. The rule
+// refuses it. Without Finanzas, the address, the Excel and the CSVs do not open. The rule
 // of each payment is in 138_logistics_finance_access.test.sql.
 
 const c = logisticsFinanceCopy.movements;
@@ -145,9 +145,11 @@ test('the principal opens Finanzas to an employee, who records a collection and 
     }
     const file = await desk.request.get('/logistica/finanzas/exportar');
     expect(file.headers()['content-type']).toContain('spreadsheetml');
+    const csv = await desk.request.get('/logistica/finanzas/exportar?tabla=saldos');
+    expect(csv.headers()['content-type']).toContain('text/csv');
   });
 
-  await test.step('with every other key and no Finanzas, neither the address nor the Excel opens', async () => {
+  await test.step('with every other key and no Finanzas, neither the address nor a file opens', async () => {
     await setPermissions(
       employee,
       LOGISTICS_PERMISSIONS.filter((perm) => !perm.startsWith('finance.')),
@@ -156,6 +158,11 @@ test('the principal opens Finanzas to an employee, who records a collection and 
     await expect(desk).toHaveURL(/\/logistica$/u);
     const file = await desk.request.get('/logistica/finanzas/exportar');
     expect(file.headers()['content-type'] ?? '').not.toContain('spreadsheetml');
+    for (const table of ['saldos', 'pendientes', 'viajes', 'gastos', 'utilidad', 'flujo']) {
+      const csv = await desk.request.get(`/logistica/finanzas/exportar?tabla=${table}`);
+      expect(csv.headers()['content-type'] ?? '', table).not.toContain('text/csv');
+      expect(csv.headers()['content-disposition'], table).toBeUndefined();
+    }
     for (const refused of [
       await employee.client.rpc('logistics_finance_recordable'),
       await employee.client.rpc('logistics_finance_payments'),

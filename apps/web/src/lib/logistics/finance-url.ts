@@ -39,6 +39,44 @@ export function financeViewFromParam(value: string | undefined): FinanceView {
   return FINANCE_VIEWS.find((view) => VIEW_PARAMS[view] === value) ?? 'panel';
 }
 
+/** The tables offered as a CSV (Y1), in the order they are listed: names of sheets of the Excel. */
+export const FINANCE_CSV_TABLES = [
+  'balances',
+  'open',
+  'trips',
+  'expenses',
+  'accrual',
+  'cash',
+] as const;
+export type FinanceCsvTable = (typeof FINANCE_CSV_TABLES)[number];
+
+/** The `tabla` values of the download address, in Spanish. */
+const CSV_PARAMS: Record<FinanceCsvTable, string> = {
+  balances: 'saldos',
+  open: 'pendientes',
+  trips: 'viajes',
+  expenses: 'gastos',
+  accrual: 'utilidad',
+  cash: 'flujo',
+};
+
+/** The table a `tabla` asks for; null when it is none of them. */
+export function financeCsvTable(value: string): FinanceCsvTable | null {
+  return FINANCE_CSV_TABLES.find((table) => CSV_PARAMS[table] === value) ?? null;
+}
+
+/** Whether a table is what is open today, whatever the period (the balances and their items). */
+export function isTodayTable(table: FinanceCsvTable): boolean {
+  return table === 'balances' || table === 'open';
+}
+
+/** The address of a file of Finanzas: the Excel, or the CSV of a table, with the same filters. */
+export function financeFileHref(filters: URLSearchParams, table?: FinanceCsvTable): string {
+  const query = new URLSearchParams(filters);
+  if (table) query.set('tabla', CSV_PARAMS[table]);
+  return `${paths.logisticsFinance}/exportar?${query.toString()}`;
+}
+
 /** What the filters and the screen carry in the address. Undefined or empty stays out of it. */
 export interface FinanceLink {
   view?: FinanceView;

@@ -38,6 +38,18 @@ export async function signInAs(user: DemoUser): Promise<Client> {
   return client;
 }
 
+/** Whether these credentials open a session, which is closed at once. */
+export async function signsIn(email: string, password: string): Promise<boolean> {
+  const { url, anonKey } = supabaseSettings();
+  const { auth } = createClient<Database>(url, anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { error } = await auth.signInWithPassword({ email, password });
+  if (error && error.code !== 'invalid_credentials') throw error;
+  if (!error) await auth.signOut({ scope: 'local' });
+  return !error;
+}
+
 /**
  * A Supabase client of the platform's staff past the second factor (aal2),
  * which every RPC of the admin and of Logística asks for (D46, W2).

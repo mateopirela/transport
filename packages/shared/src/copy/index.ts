@@ -25,6 +25,7 @@ export * from './client-admin-transfer';
 export * from './client-load-state';
 export * from './client-trips';
 export * from './client-team';
+export * from './email-change';
 export * from './client-web';
 export * from './document-authenticity';
 export * from './document-gate';

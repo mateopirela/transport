@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  confirmEmailChangePath,
   carrierDocumentFilePath,
   carrierLoadPath,
   carrierNegotiationPath,
@@ -304,6 +305,15 @@ describe('resolveRoute', () => {
       expect(resolveRoute('/.well-known/assetlinks.json', viewer)).toBeNull();
     }
     expect(resolveRoute('/viajes', null)).toBe('/login?next=%2Fviajes');
+  });
+
+  it('opens the links of an email change to everyone, and the token stays in the address (Y2)', () => {
+    for (const viewer of [null, admin, approvedShipper, manager, coordinator, operator]) {
+      expect(resolveRoute('/confirmar-correo', viewer)).toBeNull();
+    }
+    expect(confirmEmailChangePath('pkce_a+b')).toBe('/confirmar-correo?token_hash=pkce_a%2Bb');
+    expect(resolveRoute(paths.shipperAccount, manager)).toBe('/transportista');
+    expect(resolveRoute(paths.shipperAccount, approvedShipper)).toBeNull();
   });
 
   it('opens the internal share links only to the carrier staff, remembering the link (G7)', () => {

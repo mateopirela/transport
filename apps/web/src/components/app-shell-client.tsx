@@ -40,6 +40,12 @@ export interface ShellNavGroup {
   items: readonly ShellNavItem[];
 }
 
+/** The page of one's own account, in the account menu ("Mi cuenta"). */
+export interface ShellAccountLink {
+  href: string;
+  label: string;
+}
+
 /** From this width the sidebar is in place (Tailwind's `lg`) and the menu panel is gone. */
 const SIDEBAR_QUERY = '(min-width: 64rem)';
 
@@ -182,7 +188,8 @@ function HelpLink({ help }: { help: ShellHelp }) {
 
 /**
  * The account, at the foot of the sidebar (the initials alone in the top bar
- * of a phone): opens who is signed in, "Ayuda" (when support has a number),
+ * of a phone): opens who is signed in, their account page (when they have
+ * one), "Ayuda" (when support has a number),
  * "Apariencia" and "Cerrar sesión".
  */
 function AccountMenu({
@@ -190,11 +197,13 @@ function AccountMenu({
   company,
   theme,
   help,
+  account,
 }: {
   name: string | null;
   company: string | null;
   theme: ThemeChoice;
   help: ShellHelp | null;
+  account?: ShellAccountLink;
 }) {
   const initials = initialsOf(name ?? company);
   // Here and not in the switcher: the popover's content unmounts when it closes.
@@ -236,6 +245,22 @@ function AccountMenu({
             <div className="px-3 pt-2 pb-3">
               {name && <p className="truncate text-headline">{name}</p>}
               {company && <p className="truncate text-subhead text-text-dim">{company}</p>}
+            </div>
+          )}
+          {account && (
+            <div className="border-t py-2">
+              <Popover.Close asChild>
+                <Link
+                  href={account.href}
+                  className={cn(
+                    'flex items-center gap-3 rounded-sm px-3 py-2 text-subhead font-semibold text-text hover:bg-bg',
+                    focusRing,
+                  )}
+                >
+                  <UserRound aria-hidden className="size-4 shrink-0 text-accent-text" />
+                  {account.label}
+                </Link>
+              </Popover.Close>
             </div>
           )}
           {help && <HelpLink help={help} />}
@@ -346,6 +371,7 @@ export function ShellChrome({
   company,
   theme,
   help,
+  account,
 }: {
   area?: string;
   groups: readonly ShellNavGroup[];
@@ -354,6 +380,7 @@ export function ShellChrome({
   company: string | null;
   theme: ThemeChoice;
   help: ShellHelp | null;
+  account?: ShellAccountLink;
 }) {
   const hasNav = groups.length > 0 || cta !== undefined;
   return (
@@ -369,7 +396,7 @@ export function ShellChrome({
         {hasNav && <ShellNav groups={groups} cta={cta} />}
       </div>
       <div className="ml-auto lg:ml-0 lg:shrink-0 lg:border-t lg:border-brand-line lg:p-3">
-        <AccountMenu name={name} company={company} theme={theme} help={help} />
+        <AccountMenu name={name} company={company} theme={theme} help={help} account={account} />
       </div>
     </header>
   );

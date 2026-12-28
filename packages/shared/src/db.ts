@@ -6582,6 +6582,13 @@ export interface Database {
           stars: number;
         }[];
       };
+      company_teammates: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          full_name: string;
+          user_id: string;
+        }[];
+      };
       confirm_delivery: {
         Args: { p_client_event_id?: string; p_notes?: string; p_trip_id: string };
         Returns: undefined;

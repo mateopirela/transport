@@ -271,6 +271,13 @@ content_path = "./supabase/templates/confirmation.html"
 subject = "Recupera tu contraseña"
 content_path = "./supabase/templates/recovery.html"
 
+# Y2: the change of email of a client's employee. Auth sends it to both addresses
+# (double_confirm_changes), each with its own code and link. The link opens a page
+# with a button, so a mail filter that visits it confirms nothing.
+[auth.email.template.email_change]
+subject = "Confirma el cambio de correo"
+content_path = "./supabase/templates/email-change.html"
+
 # Uncomment to customize email template
 # [auth.email.template.invite]
 # subject = "You have been invited"

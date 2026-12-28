@@ -347,10 +347,7 @@ export async function getCarrierTrip(
       .eq('trip_id', trip.id)
       .eq('kind', 'trip_internal')
       .maybeSingle(),
-    supabase
-      .from('profiles')
-      .select('id', { count: 'exact', head: true })
-      .eq('company_id', companyId),
+    supabase.rpc('company_teammates'),
     supabase.from('companies').select('is_owner_operator').eq('id', companyId).maybeSingle(),
     supabase.rpc('trip_checklist', { p_trip_id: trip.id }),
     supabase.from('trip_document_requirements').select('kind, uploader_sides, sort_order'),
@@ -420,14 +417,14 @@ export async function getCarrierTrip(
      */
     internalConversationId: hidesInternalChat({
       isOwnerOperator: company.data?.is_owner_operator === true,
-      staffCount: staff.count ?? 0,
+      staffCount: staff.data?.length ?? 0,
     })
       ? null
       : (internalConversation.data?.id ?? null),
     /** H2: the hombre-camión alone would send the trip link to himself (D13-E1). */
     soloOwnerOperator: hidesInternalChat({
       isOwnerOperator: company.data?.is_owner_operator === true,
-      staffCount: staff.count ?? 0,
+      staffCount: staff.data?.length ?? 0,
     }),
     assignment,
   };

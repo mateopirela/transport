@@ -39,8 +39,10 @@ export async function transferClientAdministration(
   const supabase = await createClient();
   // The recent password is read from the Supabase session: with Cognito there is none.
   if (!supabase || webAuthBackend() === 'cognito') return notConfigured;
-  const { data } = await supabase.auth.getClaims();
-  const email = data?.claims.email;
+  // From Auth and not from the token, which keeps the old email of an account
+  // that just changed it (Y2) until it is refreshed.
+  const { data } = await supabase.auth.getUser();
+  const email = data.user?.email;
   if (!email) return { error: c.errors.generic };
   const { error: signInError } = await supabase.auth.signInWithPassword({
     email,

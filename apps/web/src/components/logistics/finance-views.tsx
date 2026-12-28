@@ -7,6 +7,7 @@ import {
   formatBps,
   formatCalendarDate,
   formatDate,
+  groupOpenItems,
   groupProfit,
   logisticsFinanceCopy,
   marginBps,
@@ -34,6 +35,7 @@ import {
   fetchTripOptions,
   type ExpenseRow,
   type FixedCostRow,
+  type OpenItem,
   type TripMarginRow,
 } from '@/lib/logistics/finance';
 import { deliveriesOf, reasonLabel } from '@/lib/logistics/finance-export';
@@ -55,6 +57,55 @@ const right = (label: string) => ({ label, align: 'right' as const });
 /** A signed amount: a negative figure carries its minus sign, never only a colour. */
 function Amount({ cents }: { cents: number }) {
   return <Money cents={cents} />;
+}
+
+/** What each client owes, or what each carrier is owed, with the part past its date (Y1). */
+function Balances({ items, kind }: { items: readonly OpenItem[]; kind: OpenItem['kind'] }) {
+  const b = c.panel.balances;
+  const rows = groupOpenItems(items, kind);
+  const payable = kind === 'payable';
+  return (
+    <Panel title={b[kind]}>
+      {rows.length === 0 ? (
+        <Empty variant="plain" title={payable ? b.payableEmpty : b.receivableEmpty} />
+      ) : (
+        <Table
+          cards
+          className="border-0"
+          headers={[
+            payable ? b.columns.carrier : b.columns.client,
+            right(b.columns.trips),
+            right(b.columns.overdue),
+            ...(payable ? [right(b.columns.held)] : []),
+            right(b.columns.balance),
+          ]}
+        >
+          {rows.map((row) => (
+            <TableRow key={row.counterpartyId} data-testid={`balance-${kind}`}>
+              <TableCell primary>{row.counterpartyName}</TableCell>
+              <TableCell numeric label={b.columns.trips}>
+                {row.trips}
+              </TableCell>
+              <TableCell numeric label={b.columns.overdue}>
+                <Amount cents={row.overdueCents} />
+              </TableCell>
+              {payable && (
+                <TableCell numeric label={b.columns.held}>
+                  <Amount cents={row.heldCents} />
+                </TableCell>
+              )}
+              <TableCell numeric label={b.columns.balance} className="font-semibold">
+                <Amount cents={row.balanceCents} />
+              </TableCell>
+            </TableRow>
+          ))}
+        </Table>
+      )}
+      {payable && rows.some((row) => row.heldCents > 0) && (
+        <p className="border-t px-5 py-3 text-footnote text-text-dim">{b.heldNote}</p>
+      )}
+    </Panel>
+  );
 }
 
 /** The panel: the period in four figures, the month by month, the cash and what is owed. */
@@ -205,6 +256,12 @@ export async function PanelView({
             attention={summary.overdueReceivableCents > 0}
           />
         </KpiGrid>
+        {open.length > 0 && (
+          <>
+            <Balances items={open} kind="receivable" />
+            <Balances items={open} kind="payable" />
+          </>
+        )}
         {open.length === 0 ? (
           <Empty title={p.openEmpty} />
         ) : (

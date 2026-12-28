@@ -24,6 +24,7 @@ export * from './document-gate';
 export * from './document-qr';
 export * from './data-backend';
 export * from './dwell';
+export * from './email-change';
 export * from './enums';
 export * from './evidence';
 export * from './fleet';

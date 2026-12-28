@@ -69,3 +69,7 @@ Cuando conteste, la respuesta se anota en su fila de [decisiones.md](decisiones.
 
 35. ¿Quiere comprometer un tiempo de respuesta para las cotizaciones urgentes? Hoy no se le promete ninguno al cliente (Q-D4).
 36. ¿Hay un límite de cotizaciones urgentes por cliente, o un costo? Hoy puede pedirla en todas sus cargas (Q-D1).
+
+## Correo de cada cuenta
+
+37. ¿Quién más debe poder cambiar el correo con el que entra? Hoy solo los empleados de un cliente (Y2-D1). Faltan el administrador principal del cliente, el Gerente, los coordinadores y el equipo de Logística.

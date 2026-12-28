@@ -208,6 +208,8 @@ select set_eq(
     -- Identity (W1, 82_identity_base): the caller's own phone; the QR of an INE
     -- by its uploader or the Gerente; the SAT lists, admins only.
     'account_phone_status', 'attach_ine_qr', 'admin_company_sat_listings',
+    -- Y2 (163_teammate_phones): the id and the name of the caller's own company, never the phone.
+    'company_teammates',
     -- X7: whether another account signs in with the phone the caller is
     -- confirming (96_operator_phone_login).
     'phone_login_taken',

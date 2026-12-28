@@ -164,7 +164,7 @@ export default async function CarrierTripPage({
     canSendTripLink({ status: trip.status, operatorId: trip.operator_id });
   const [chat, sharedDocuments, decision, endEstimate, tripLink, backhaul, deviations, questions] =
     await Promise.all([
-      chatId ? getChat(supabase, chatId, companyId) : null,
+      chatId ? getChat(supabase, chatId) : null,
       getSharedDocuments(supabase, trip.id),
       getProviderDecisionForCarrier(supabase, {
         shipperCompanyId: trip.shipper_company_id,

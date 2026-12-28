@@ -393,6 +393,22 @@ JP pidió llevar los datos de Finanzas a Google Sheets y ver los saldos pendient
 
 Quedan fuera hasta que JP decida: la conexión con su cuenta de Google y los enlaces públicos. Revertir: quitar el parámetro `tabla` de la descarga y los dos cuadros del panel.
 
+### Correo de un empleado y teléfonos de los compañeros (Y2): propuestas, pendientes de confirmar con JP
+
+Dos pendientes de la ola N ([plan-ola-n.md](plan-ola-n.md) §6). Un empleado de un cliente no podía cambiar el correo con el que entra, y la API le daba a cualquier cuenta el teléfono de toda su empresa aunque ninguna pantalla lo mostrara.
+
+| # | Propuesta |
+|---|---|
+| Y2-D1 | **Quién cambia su correo.** Solo un empleado activo de una empresa cliente, desde "Mi cuenta" en el menú de su cuenta. El administrador principal, el transportista, el operador y Logística no tienen la opción, porque nadie la pidió para ellos |
+| Y2-D2 | **Cambia al confirmar en los dos correos.** Supabase manda un mensaje al actual y otro al nuevo. Hasta que los dos confirman, la persona entra con el de siempre. Si pasa una hora, no cambia nada. La contraseña y los permisos siguen igual. Quien ya no abre su correo actual pide a su empresa una invitación nueva |
+| Y2-D3 | **No se dice si un correo ya tiene cuenta.** La pantalla contesta lo mismo en los dos casos: "Si ese correo se puede usar…". Entre dos solicitudes hay que esperar 60 segundos |
+| Y2-D4 | **El enlace pregunta antes de confirmar.** Abre una página con un botón y no inicia sesión en ese dispositivo. Así un filtro de correo que visita los enlaces no confirma por la persona. También sirve el código del mensaje, en "Mi cuenta" |
+| Y2-D5 | **Quién lee el teléfono de otra persona.** El Gerente, el de las cuentas de su empresa: los de sus coordinadores ya los ve en Mi empresa y en Flota. El administrador de la plataforma, todos, como hasta ahora. Un coordinador, un operador y las cuentas de un cliente leen solo el suyo |
+| Y2-D6 | **El nombre sí.** Cualquier cuenta puede leer el nombre de las personas de su empresa, sin el teléfono |
+| Y2-D7 | **Lo que no cambia.** El teléfono del operador en Flota y en el viaje lo siguen viendo su Gerente y su coordinador. La app instalada (Android 0.3.0) funciona igual |
+
+Por confirmar con JP: pregunta 37 de [preguntas-jp.md](preguntas-jp.md). Revertir: quitar el enlace "Mi cuenta" (los cambios ya hechos se quedan) y regresar la política de `profiles`, como dice la migración.
+
 ## D16 · Documentos por perfil (lista de JP)
 
 | Perfil | Datos del registro | Documentos |

@@ -841,6 +841,32 @@ Migración `20270119000000_urgent_quote.sql`, suite 161 (`supabase/tests/databas
 - **El transportista no se entera.** La marca está en `load_client_prices`, que ningún transportista lee, que no está en Realtime y que ninguna función del transportista devuelve. No está en `loads`, que sí leen.
 - **Quién la ve.** La empresa cliente (`client_loads`), Logística (`logistics_loads`, principal o `loads.view`) y el administrador (`admin_brokered_loads`). El aviso va a las mismas personas que el de una carga nueva y no lleva montos ni quién la pidió.
 
+## Correo de un empleado y datos de los compañeros (Y2, Y2-D1 a Y2-D7)
+
+**Correo.** Sin cambios de base de datos: `lib/auth/email-change.ts`, la página `/confirmar-correo` y la plantilla `supabase/templates/email-change.html`.
+
+- **Quién cambia el correo: Supabase Auth.** La web solo llama `updateUser({ email })` con la sesión de la persona y `verifyOtp` de tipo `email_change`. Con `double_confirm_changes` hacen falta los dos correos. En el proyecto alojado es _Secure email change_: tiene que estar activado ([release.md](release.md) §3.6).
+- **La respuesta no depende de si el correo tiene cuenta.** Auth contesta `email_exists` cuando la tiene. La web responde antes de preguntarle (`after`), así que ni el texto ni la demora lo dicen, y no muestra el error. La solicitud pendiente sale de `user_metadata.email_change_request`, lo que la persona escribió, y no de `new_email`, que Auth guarda solo si el correo está libre. Lo que Auth rechace queda en los logs con su código, sin la dirección.
+- **Lo que la web no puede tapar.** Quien pide el cambio nota que a su propio correo no llegó nada cuando la dirección ya tiene cuenta. Y con la llave pública y una sesión, la API de Auth contesta `email_exists` a cualquier cuenta. Ya era así antes de Y2 y Supabase no da forma de cambiarlo. Sin sesión no se puede preguntar.
+- **La opción es de pantalla.** Auth acepta `updateUser({ email })` de cualquier cuenta que lo llame por API, con la misma doble confirmación. Tampoco es nuevo.
+- **El enlace** no abre sesión: se confirma con un cliente sin cookies y la sesión que Auth crea al terminar se cierra en el momento. La página va con `no-referrer`, `no-store` y `noindex`, porque el token viaja en la dirección. Un enlace a `/auth/confirm` con `type=email_change` llega a la misma página.
+- **Dónde más está el correo.** En ninguna tabla nuestra: Equipo, Directorio, Usuarios y el envío de avisos lo leen de `auth.users` en el momento. `companies.contact_email` es el contacto de la empresa y no se toca. El token de la sesión conserva el anterior hasta que se renueva; por eso la transferencia de la administración (N9) ahora lo pide a Auth.
+- **Segundo factor.** Una cuenta que lo tenga y no lo haya confirmado en la sesión no puede pedir el cambio (Auth exige `aal2`); la pantalla lo dice.
+- **Cognito.** Con `AUTH_BACKEND=cognito` no hay opción, ni enlace ni acción: esa cuenta entra con el correo de Cognito.
+
+**Compañeros.** Migración `20270120000000_teammate_phones.sql`, suite 163 (`supabase/tests/database/163_teammate_phones.test.sql`), la 01, la 18 y la matriz.
+
+| Quién llama | Filas de `profiles` que lee, con teléfono |
+| --- | --- |
+| cualquier cuenta | la suya |
+| el Gerente | las de su empresa |
+| el administrador, `aal2` | todas |
+
+- **Por qué por filas.** RLS no esconde una columna, y quitar el permiso de la columna `phone` también la quitaría de la fila propia, que la app instalada pide por nombre al abrir: ningún operador podría entrar.
+- **`company_teammates()`** da `user_id` y nombre de la empresa de quien llama, nunca el teléfono. La usan el chat (quién es de mi lado) y el detalle del viaje del transportista (cuántas cuentas hay).
+- **La app 0.3.0** hace cuatro consultas a `profiles`: la fila propia, guardar el teléfono propio, los coordinadores de Mi empresa (Gerente) y contar las cuentas de la empresa. La cuenta solo decide algo para un Gerente hombre-camión. Las cuatro responden igual; `e2e/tests/teammate-phones.spec.ts` manda esas mismas consultas.
+- **Lo que sigue abierto.** El Gerente puede leer por API el teléfono de la cuenta de sus operadores, el mismo dato que Flota le muestra de `operators`. No depende de la versión de la app.
+
 ## Evaluaciones y pausa de publicación (N7, N-D7 y N-D21 a N-D25)
 
 Migración `20270109000000_ratings.sql`, suite 137 (`supabase/tests/database/137_ratings.test.sql`), la 18 y la matriz.

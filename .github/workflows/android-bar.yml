@@ -1,0 +1,69 @@
+# Throwaway branch: the operator's bar (Y3) on an Android emulator, with the
+# demo data. Never merged; no secrets, nothing is deployed.
+name: Android bar
+
+on:
+  push:
+    branches: [test/android-bar]
+
+permissions:
+  contents: write
+
+jobs:
+  bar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: supabase/setup-cli@45a513f8c64c0bc8e0e3dfe572b5c95be85f6359 # v3.0.1
+        with:
+          version: 2.121.0
+      - name: Start the local stack (migrations and the demo seed)
+        run: supabase start --exclude studio,imgproxy,vector,logflare,supavisor,postgres-meta || (sleep 60 && supabase stop --no-backup; supabase start --exclude studio,imgproxy,vector,logflare,supavisor,postgres-meta)
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Emulator image (licenses already accepted in the runner image)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          SM=$ANDROID_HOME/cmdline-tools/latest/bin
+          "$SM/sdkmanager" --install emulator platform-tools 'system-images;android-35;google_apis;x86_64' < /dev/null > sdk.log 2>&1 || { tail -30 sdk.log; exit 1; }
+          echo no | "$SM/avdmanager" create avd -n bar -k 'system-images;android-35;google_apis;x86_64' -d pixel_6
+      - name: Build the app against the local stack
+        working-directory: apps/mobile
+        run: |
+          key=$(cd ../.. && supabase status -o env | sed -n 's/^ANON_KEY="\(.*\)"$/\1/p')
+          {
+            echo "EXPO_PUBLIC_SUPABASE_URL=http://10.0.2.2:54321"
+            echo "EXPO_PUBLIC_SUPABASE_ANON_KEY=$key"
+          } >> "$GITHUB_ENV"
+          export EXPO_PUBLIC_SUPABASE_URL=http://10.0.2.2:54321 EXPO_PUBLIC_SUPABASE_ANON_KEY=$key
+          # Only for this build: http to the stack of the same machine.
+          sed -i 's/allowInsecureLocal: __DEV__/allowInsecureLocal: true/' src/lib/supabase.ts
+          npx --no-install expo prebuild -p android --no-install
+          sed -i 's/<application /<application android:usesCleartextTraffic="true" /' android/app/src/main/AndroidManifest.xml
+          cd android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon -q 2>&1 | tail -40
+          ls -la app/build/outputs/apk/release/
+        env:
+          EXPO_NO_TELEMETRY: '1'
+          SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+      - name: Drive the bar
+        run: |
+          "$ANDROID_HOME/emulator/emulator" -avd bar -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back emulated > emu.log 2>&1 &
+          timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          adb install -r apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+          python3 .github/android-bar/drive.py
+      - name: Keep the pictures
+        if: always()
+        run: |
+          adb logcat -d -t 400 '*:E' > shots/logcat.txt || true
+          mkdir -p "$RUNNER_TEMP/o" && cp shots/* "$RUNNER_TEMP/o/" || true
+          git checkout --orphan pics && git rm -rfq . && git clean -fdxq -e node_modules || true
+          mkdir -p shots && cp "$RUNNER_TEMP/o/"* shots/
+          git add -f shots
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Android bar"
+          git push -f origin HEAD:assets/android-bar

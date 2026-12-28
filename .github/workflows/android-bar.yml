@@ -74,10 +74,9 @@ jobs:
         if: always()
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          mkdir -p shots; adb logcat -d -t 400 '*:E' > shots/logcat.txt || true
-          mkdir -p "$RUNNER_TEMP/o" && cp shots/* "$RUNNER_TEMP/o/" || true
-          git checkout --orphan pics && git rm -rfq . && git clean -fdxq -e node_modules || true
-          mkdir -p shots && cp "$RUNNER_TEMP/o/"* shots/
-          git add -f shots
+          mkdir -p shots; timeout 20 adb logcat -d -t 400 '*:E' > shots/logcat.txt || true
+          d=$(mktemp -d); mkdir -p "$d/shots"; cp shots/* "$d/shots/"; cd "$d"; git init -q -b main; git add -f shots
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Android bar"
-          git push -f origin HEAD:assets/android-bar
+          timeout 90 git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/assets/android-bar
+        env:
+          GH_TOKEN: ${{ github.token }}

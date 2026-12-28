@@ -1,0 +1,10 @@
+# Blaxel job: the pipeline fixer (deployed by scripts/deploy.sh).
+name = "transport-fixer"
+type = "job"
+workspace = "mateo"
+
+[runtime]
+memory = 2048
+timeout = 4200
+maxRetries = 0
+maxConcurrentTasks = 10

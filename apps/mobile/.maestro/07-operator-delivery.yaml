@@ -1,0 +1,45 @@
+# Operator (F7, B21-B23): with the connection back, the queued incident and
+# its photo reach the server; then arrives at the delivery (19 unloads).
+# Continues 06 with the app still open. Precondition: the API is reachable
+# again (`pnpm e2e:mobile` starts the gateway before this flow).
+appId: ${APP_ID}
+name: Operador · sincronizar y entregar
+tags: [operator, offline]
+---
+- scrollUntilVisible:
+    element: 'Enviar ahora'
+    direction: UP
+    centerElement: true
+- tapOn: 'Enviar ahora'
+- extendedWaitUntil:
+    notVisible: 'Hay 1 registro guardado en el teléfono.*'
+    timeout: 60000
+# The photo waits for its incident, then uploads (it retries on its own too).
+- runFlow:
+    when:
+      visible: 'Subir ahora'
+    commands:
+      - tapOn: 'Subir ahora'
+- extendedWaitUntil:
+    notVisible: '1 foto espera para subirse.*'
+    timeout: 60000
+# Sent: the incident is "Abierta" on the server, with its photo.
+- scrollUntilVisible:
+    element: 'Abierta'
+    centerElement: true
+- assertVisible: 'Tráfico detenido en la autopista por obras.'
+- assertVisible: '1 foto'
+- takeScreenshot: 07-1-operator-incident-synced
+# Delivery in Guadalajara.
+- setLocation:
+    latitude: 20.6380
+    longitude: -103.3640
+- runFlow:
+    file: subflows/status-step.yaml
+    env:
+      STEP: 'Llegué a destino'
+# Arrived: 19-operator-unload-estimate.yaml starts the unloading.
+- scrollUntilVisible:
+    element: 'Fin estimado de descarga'
+    timeout: 15000
+- takeScreenshot: 07-2-operator-at-delivery

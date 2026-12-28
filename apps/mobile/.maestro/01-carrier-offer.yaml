@@ -1,0 +1,46 @@
+# Carrier (B19): signs in, sees the GDL -> MTY return trip of CS53-01 (which is
+# unloading in Guadalajara) as a recommendation and offers the proposed price.
+# Seed: jorge.villarreal@demo.test, load 02 of supabase/seed.sql.
+appId: ${APP_ID}
+name: Transportista · ofertar en el viaje de regreso
+tags: [carrier, star]
+---
+- runFlow:
+    file: subflows/sign-in.yaml
+    env:
+      EMAIL: jorge.villarreal@demo.test
+# The home opens as a dashboard (V8): the indicators and "Requiere tu
+# atención" first, the recommendations further down.
+- extendedWaitUntil:
+    visible: 'Requiere tu atención'
+    timeout: 30000
+- scrollUntilVisible:
+    element: 'Viajes de regreso'
+    centerElement: true
+    timeout: 30000
+- scrollUntilVisible:
+    element: 'CS53-01 · termina en Guadalajara'
+    centerElement: true
+- takeScreenshot: 01-1-carrier-home-return-trip
+# The recommendation under the unit (a trip on the road may share the route).
+- tapOn:
+    text: 'Guadalajara → Monterrey.*'
+    below: 'CS53-01 · termina en Guadalajara'
+- extendedWaitUntil:
+    visible: 'Detalle de la carga'
+    timeout: 15000
+- takeScreenshot: 01-2-carrier-load-detail
+# The screen's primary action sits in the bottom bar, always in view (U4).
+- extendedWaitUntil:
+    visible: 'Aceptar el precio propuesto'
+    timeout: 15000
+- tapOn: 'Aceptar el precio propuesto'
+# Confirmation sheet.
+# The sheet slides up: tap its button once it settled.
+- waitForAnimationToEnd
+- tapOn: 'Confirmar'
+- extendedWaitUntil:
+    visible: 'Oferta enviada.'
+    timeout: 15000
+- assertVisible: 'Tu oferta está esperando respuesta.'
+- takeScreenshot: 01-3-carrier-offer-sent

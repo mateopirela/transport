@@ -1,0 +1,9 @@
+{
+  "imports": {
+    "../../../packages/shared/src/csf-qr": "../../../packages/shared/src/csf-qr.ts",
+    "../../../packages/shared/src/observability/logger": "../../../packages/shared/src/observability/logger.ts",
+    "../../../packages/shared/src/observability/redact": "../../../packages/shared/src/observability/redact.ts",
+    "../../../packages/shared/src/observability/sentry": "../../../packages/shared/src/observability/sentry.ts",
+    "../../../packages/shared/src/official-url": "../../../packages/shared/src/official-url.ts"
+  }
+}

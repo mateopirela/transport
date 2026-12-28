@@ -52,8 +52,9 @@ function clientEventIdOf(formData: FormData): string | undefined {
 /**
  * Assigns (or reassigns) the unit and the operator of a won trip
  * (assign_trip, B06): the RPC checks the status, the business unit of both,
- * the unit's documents and the operator's license (D16), and notifies the
- * operator.
+ * that the unit matches the load (Y4), its documents and the operator's
+ * license (D16), and notifies the operator. A refusal reloads the trip too:
+ * what the form offered may no longer be so.
  */
 export async function assignCarrierTrip(_prev: FormState, formData: FormData): Promise<FormState> {
   const tripId = uuidOf(formData, 'tripId');
@@ -73,7 +74,10 @@ export async function assignCarrierTrip(_prev: FormState, formData: FormData): P
     p_vehicle_id: vehicleId,
     p_operator_id: operatorId,
   });
-  if (error) return { error: tripError(error), values: refillValues(formEntries(formData)) };
+  if (error) {
+    revalidatePath(paths.carrier, 'layout');
+    return { error: tripError(error), values: refillValues(formEntries(formData)) };
+  }
   return done(c.assign.done);
 }
 

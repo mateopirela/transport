@@ -10,7 +10,7 @@ export const adjustmentsWebCopy = {
   },
   /** Assigning a trip: who may be chosen, without naming business units. */
   assign: {
-    managerHint: 'Como Gerente puedes asignar cualquier camión y operador de tu empresa.',
+    managerHint: 'Como Gerente puedes elegir entre todos los camiones y operadores de tu empresa.',
     coordinatorHint: 'Solo aparecen los camiones y operadores que puedes asignar a este viaje.',
   },
   fleet: {

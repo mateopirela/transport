@@ -1,5 +1,6 @@
 // Spanish copy of which loads reach a carrier (N3): what the carrier has to
-// complete of its units, and how many carriers a load reaches for Logística.
+// complete of its units, how many carriers a load reaches for Logística, and
+// why a unit is not assigned to a trip (Y4).
 
 /** What load_unit_matches reports as not recorded, in the order it is read. */
 const missingDataLabels = {
@@ -15,9 +16,28 @@ export type MissingUnitData = keyof typeof missingDataLabels;
 
 const isMissingUnitData = (key: string): key is MissingUnitData => key in missingDataLabels;
 
+/** What load_unit_conflicts reports as known not to match (Y4), in the order it is read. */
+const conflictLabels = {
+  truck_type: missingDataLabels.truck_type,
+  body: missingDataLabels.body,
+  length: missingDataLabels.length,
+  double_trailer: missingDataLabels.double_trailer,
+  axles: missingDataLabels.axles,
+  weight: 'capacidad de carga',
+  volume: 'volumen',
+} as const;
+
+const isUnitConflict = (key: string): key is keyof typeof conflictLabels => key in conflictLabels;
+
 /** "tamaño y configuración de ejes"; a key this version does not know is left out. */
-function missingDataText(missing: readonly string[]): string {
-  const labels: string[] = missing.filter(isMissingUnitData).map((key) => missingDataLabels[key]);
+const missingDataText = (missing: readonly string[]) =>
+  listText(missing.filter(isMissingUnitData).map((key) => missingDataLabels[key]));
+
+const conflictsText = (conflicts: readonly string[]) =>
+  listText(conflicts.filter(isUnitConflict).map((key) => conflictLabels[key]));
+
+function listText(names: readonly string[]): string {
+  const labels = [...names];
   // By hand: the app's engine (Hermes) has no Intl.ListFormat.
   const last = labels.pop();
   return last === undefined || labels.length === 0
@@ -49,6 +69,19 @@ export const loadMatchingCopy = {
     onlyMatching:
       'Aquí ves las cargas que puede llevar alguna de tus unidades registradas. Si te falta alguna, regístrala en tu flota.',
     fleet: 'Ver mis unidades',
+  },
+  /** A unit known not to match the load of a contracted trip (Y4). */
+  assign: {
+    tag: (conflicts: readonly string[]) => {
+      const text = conflictsText(conflicts);
+      return text ? `No cumple: ${text}` : 'No cumple con la carga';
+    },
+    refused: (conflicts: readonly string[]) => {
+      const text = conflictsText(conflicts);
+      return `Esta unidad no cumple con lo que pide la carga${text ? `: ${text}` : ''}. Elige otra, o corrige sus datos en tu flota si están mal registrados.`;
+    },
+    noneFits:
+      'Ninguna de estas unidades cumple con lo que pide la carga. Registra otra en tu flota, o corrige sus datos si están mal registrados.',
   },
   logistics: {
     title: 'A quién le llega',

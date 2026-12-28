@@ -351,7 +351,7 @@ async function assignmentOptions(
   isManager: boolean,
 ): Promise<AssignmentOptions> {
   const context = await loadCompanyContext(client, companyId);
-  const [vehicles, operators, busy, offer, usual, pairs] = await Promise.all([
+  const [vehicles, operators, busy, offer, usual, pairs, refused] = await Promise.all([
     listVehicles(client, context),
     listOperators(client, companyId),
     client
@@ -367,9 +367,12 @@ async function assignmentOptions(
       .eq('company_id', companyId)
       .is('archived_at', null),
     client.from('license_unit_compatibility').select('license_type, vehicle_kind, allowed'),
+    // Y4: the units known not to match the load, as assign_trip checks them.
+    client.rpc('carrier_trip_refused_units', { p_trip_id: trip.id }),
   ]);
   if (offer.error) throw offer.error;
   const others = check(busy);
+  const conflicts = new Map(check(refused).map((r) => [r.vehicle_id, r.conflicts]));
   const inScope = (row: { business_unit_id: string }) =>
     isManager || row.business_unit_id === trip.business_unit_id;
   const usualOperator = new Map(check(usual).map((v) => [v.id, v.current_operator_id]));
@@ -385,6 +388,7 @@ async function assignmentOptions(
         expiredDocuments: v.unitDocumentsExpired,
         // assign_trip checks the unit and the chosen operator apart (R4).
         documentIssue: v.unitDocumentIssue,
+        conflicts: conflicts.get(v.id) ?? null,
         currentOperatorId: usualOperator.get(v.id) ?? null,
         otherTrips: others.filter((t) => t.vehicle_id === v.id).length,
       })),

@@ -1,0 +1,122 @@
+# Hombre-camión (D13): the shipper accepted José's offer (`pnpm e2e:mobile`,
+# step owner-operator-accepted). He assigns JSM-01 and himself to the trip,
+# opens "Mi viaje" (the operator's trip screen inside the carrier tabs),
+# confirms the assigned route, which is mandatory (T3, D31-E1: the trip runs
+# the pilot corridor, so it got its route when it was assigned), accepts
+# sharing his location and sets off.
+appId: ${APP_ID}
+name: Hombre-camión · opera su propio viaje
+tags: [carrier, owner-operator, operator]
+---
+- setLocation:
+    latitude: 25.6866
+    longitude: -100.3161
+- runFlow:
+    file: subflows/sign-in.yaml
+    env:
+      EMAIL: jose.sanchez@demo.test
+- extendedWaitUntil:
+    visible: 'Viajes, tab.*'
+    timeout: 30000
+- tapOn: 'Viajes, tab.*'
+- extendedWaitUntil:
+    visible: 'Santa Catarina → Tonalá.*'
+    timeout: 15000
+- tapOn: 'Santa Catarina → Tonalá.*'
+- extendedWaitUntil:
+    visible: 'Camión y operador'
+    timeout: 15000
+- scrollUntilVisible:
+    element: 'JSM-01.*'
+    centerElement: true
+- tapOn: 'JSM-01.*'
+- scrollUntilVisible:
+    element: 'José Sánchez Medina.*'
+    centerElement: true
+- tapOn: 'José Sánchez Medina.*'
+# The screen's primary action sits in the bottom bar, always in view (U4);
+# then the confirmation sheet.
+- tapOn: 'Asignar camión y operador'
+# The sheet slides up: tap its button once it settled.
+- waitForAnimationToEnd
+- tapOn: 'Sí, asignar'
+- extendedWaitUntil:
+    visible: 'Listo. Avisamos a .*'
+    timeout: 15000
+- takeScreenshot: 14-1-owner-operator-assigned
+# G6: what the trip shares with the shipper (company, unit and operator).
+# Further down since T3: the assigned route (map and segments) sits in between.
+- scrollUntilVisible:
+    element: 'Documentos compartidos con el cliente'
+    centerElement: true
+    timeout: 60000
+- takeScreenshot: 14-2-owner-operator-shared-documents
+# Back to the tabs (the trip is a stack screen with a back button). A tap
+# while the scroll above still glides only stops it, so wait for it first,
+# and tap again if the tabs are not there yet.
+- waitForAnimationToEnd
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          point: '9%,8%'
+      - waitForAnimationToEnd
+      - assertVisible: 'Mi viaje, tab.*'
+- tapOn: 'Mi viaje, tab.*'
+- extendedWaitUntil:
+    visible: 'Tu siguiente paso'
+    timeout: 30000
+- takeScreenshot: 14-3-owner-operator-my-trip
+# D31-E1: before leaving, the block's step is the confirmation of the route.
+- assertVisible: 'Confirma la ruta asignada'
+- assertNotVisible: 'Salir a recolección'
+# The route itself, right under the steps: mandatory, with its segments and
+# the navigation through the corridor.
+- scrollUntilVisible:
+    element: 'Ruta obligatoria'
+    centerElement: true
+    timeout: 15000
+- takeScreenshot: 14-6-owner-operator-assigned-route
+- scrollUntilVisible:
+    element: 'Abrir en Google Maps.*'
+    centerElement: true
+    timeout: 15000
+- takeScreenshot: 14-7-owner-operator-route-segments
+- scrollUntilVisible:
+    element: 'Revisar y confirmar la ruta'
+    direction: UP
+    timeout: 15000
+- tapOn: 'Revisar y confirmar la ruta'
+# The sheet slides up: "Confirmar ruta" stays off until the box is ticked.
+- waitForAnimationToEnd
+- assertVisible: 'Seguiré la ruta asignada'
+- takeScreenshot: 14-8-owner-operator-confirm-route
+- tapOn: 'Seguiré la ruta asignada'
+- tapOn: 'Confirmar ruta'
+- extendedWaitUntil:
+    notVisible: 'Confirmar ruta'
+    timeout: 15000
+# Confirmed: the step is the departure again.
+- extendedWaitUntil:
+    visible: 'Salir a recolección'
+    timeout: 15000
+- takeScreenshot: 14-9-owner-operator-route-confirmed
+- runFlow:
+    file: subflows/status-step.yaml
+    env:
+      STEP: 'Salir a recolección'
+# Once the trip is active, tracking asks for the consent first (B22), right
+# under the "Tu siguiente paso" block.
+- scrollUntilVisible:
+    element: 'Revisar y aceptar'
+    direction: DOWN
+    timeout: 15000
+- runFlow:
+    file: subflows/location-consent.yaml
+    env:
+      SHOT: 14-4-owner-operator-consent
+- scrollUntilVisible:
+    element: 'Compartiendo ubicación'
+    direction: UP
+    timeout: 30000
+- takeScreenshot: 14-5-owner-operator-on-the-way

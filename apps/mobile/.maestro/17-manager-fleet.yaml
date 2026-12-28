@@ -1,0 +1,66 @@
+# Flota (T3, D52): Jorge, the Gerente, has the company's trucks, operators and
+# coordinators in one tab. Each row names its business unit and a filter
+# narrows the lists to one (D19-E2: "Unidad de negocio" only here and in Mi
+# Empresa). "Más" no longer has "Operadores" nor "Suscripción" (D24-E2: no
+# subscription for anyone) and keeps "Cobranza", the Gerente's (D53).
+# Read-only: any seed. Andrea coordinates the "Corredor MTY–GDL" (CS53-01,
+# Pedro López) and Héctor "Regional Monterrey" (RF53-01, Raúl Méndez).
+appId: ${APP_ID}
+name: Gerente · Flota
+tags: [carrier, manager]
+---
+- runFlow:
+    file: subflows/sign-in.yaml
+    env:
+      EMAIL: jorge.villarreal@demo.test
+# Tab buttons read "<label>, tab, n of 5".
+- extendedWaitUntil:
+    visible: 'Flota, tab.*'
+    timeout: 30000
+- tapOn: 'Flota, tab.*'
+- extendedWaitUntil:
+    visible: '.*CS53-01.*'
+    timeout: 15000
+# The filter of Flota: every business unit, or one.
+- assertVisible: 'Todas'
+- assertVisible: '.*Unidad de negocio: Corredor MTY–GDL.*'
+- takeScreenshot: 17-1-fleet-units
+- tapOn: 'Regional Monterrey'
+- extendedWaitUntil:
+    visible: '.*RF53-01.*'
+    timeout: 15000
+- assertNotVisible: '.*CS53-01.*'
+- takeScreenshot: 17-2-fleet-units-filtered
+- tapOn: 'Todas'
+- extendedWaitUntil:
+    visible: '.*CS53-01.*'
+    timeout: 15000
+# Operators: the section's primary is the invitation (D43).
+- tapOn: 'Operadores'
+- extendedWaitUntil:
+    visible: 'Pedro López.*'
+    timeout: 15000
+- assertVisible: 'Invitar operador'
+- takeScreenshot: 17-3-fleet-operators
+# Coordinators, with the business units each one runs.
+- tapOn: 'Coordinadores'
+- extendedWaitUntil:
+    visible: 'Andrea Cavazos'
+    timeout: 15000
+- assertVisible: 'Héctor Ibarra'
+- assertVisible: 'Quién coordina cada unidad de negocio de tu empresa.'
+- takeScreenshot: 17-4-fleet-coordinators
+- scrollUntilVisible:
+    element: 'Invitar coordinador'
+    centerElement: true
+- takeScreenshot: 17-5-fleet-invite-coordinator
+# "Más": the operators moved to Flota and there is no subscription.
+- tapOn: 'Más, tab.*'
+- extendedWaitUntil:
+    visible: 'Mi empresa'
+    timeout: 15000
+- assertVisible: 'Cobranza'
+- assertVisible: 'Rutas habituales'
+- assertNotVisible: 'Operadores'
+- assertNotVisible: 'Suscripción'
+- takeScreenshot: 17-6-manager-more

@@ -1,0 +1,10 @@
+# Blaxel job: the pipeline orchestrator (deployed by scripts/deploy.sh).
+name = "transport-orchestrator"
+type = "job"
+workspace = "mateo"
+
+[runtime]
+memory = 2048
+timeout = 36000
+maxRetries = 0
+maxConcurrentTasks = 10

@@ -1,0 +1,49 @@
+# Takes one evidence photo. Needs BUTTON ('Tomar foto' or 'Agregar foto') and
+# NOTICE, where the confirmation shows up from the button: DOWN for the trip's
+# photos (notice under the camera button), UP for an incident's (on top of
+# the incidents, above the list).
+# The iOS simulator has no camera: its development build runs with
+# EXPO_PUBLIC_E2E_FAKE_CAMERA=1, so the button returns a fixed photo at once.
+# On Android the emulator's camera app takes it (shutter.yaml).
+appId: ${APP_ID}
+---
+- scrollUntilVisible:
+    element: ${BUTTON}
+    centerElement: true
+- tapOn: ${BUTTON}
+# launchApp grants the camera, but iOS sometimes still asks the first time
+# (the grant can race with clearState): allow it.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - extendedWaitUntil:
+          visible: 'Allow'
+          timeout: 2000
+          optional: true
+      - runFlow:
+          when:
+            visible: 'Allow'
+          commands:
+            - tapOn: 'Allow'
+- runFlow:
+    when:
+      platform: Android
+    file: shutter.yaml
+# `direction` is read before variables are resolved: one branch per value.
+- runFlow:
+    when:
+      true: ${NOTICE === 'UP'}
+    commands:
+      - scrollUntilVisible:
+          element: 'Foto guardada.*'
+          direction: UP
+          timeout: 15000
+- runFlow:
+    when:
+      true: ${NOTICE === 'DOWN'}
+    commands:
+      - scrollUntilVisible:
+          element: 'Foto guardada.*'
+          direction: DOWN
+          timeout: 15000

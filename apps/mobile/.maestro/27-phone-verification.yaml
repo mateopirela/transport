@@ -1,0 +1,54 @@
+# The phone by SMS (W4, D15-E4). With the platform setting on (`pnpm
+# e2e:mobile`, step phone-verification-on), Andrea Cavazos signs in and has
+# to confirm her phone before her panel: she asks for the code, writes a
+# wrong one, then the right one, and goes on to her home.
+# No SMS is sent: supabase/config.toml has a fixed code for her phone
+# (81 1000 0014). The step after it turns the setting off again.
+appId: ${APP_ID}
+name: Coordinador · confirma su teléfono por SMS
+tags: [carrier, coordinator, phone]
+---
+- runFlow:
+    file: subflows/sign-in.yaml
+    env:
+      EMAIL: andrea.cavazos@demo.test
+- extendedWaitUntil:
+    visible: 'Confirma tu teléfono'
+    timeout: 30000
+- assertVisible: 'Te enviaremos un código por SMS al 81 1000 0014.'
+- assertNotVisible: 'Inicio, tab.*'
+- takeScreenshot: 27-1-phone-send
+# Changing it is at hand, and so is the way back.
+- tapOn: 'Cambiar teléfono'
+- extendedWaitUntil:
+    visible: 'Escribe tu teléfono'
+    timeout: 10000
+- takeScreenshot: 27-2-phone-change
+- tapOn: 'Volver sin cambiarlo'
+- tapOn: 'Enviar código'
+- extendedWaitUntil:
+    visible: 'Enviamos un código por SMS al 81 1000 0014.'
+    timeout: 15000
+- assertVisible: 'Podrás pedir otro en .*'
+- runFlow:
+    file: subflows/fill-field.yaml
+    env:
+      LABEL: 'Código de 6 dígitos'
+      TEXT: '000000'
+- tapOn: 'Confirmar teléfono'
+- extendedWaitUntil:
+    visible: 'El código no es correcto o ya venció.*'
+    timeout: 15000
+- takeScreenshot: 27-3-phone-wrong-code
+- runFlow:
+    file: subflows/fill-field.yaml
+    env:
+      LABEL: 'Código de 6 dígitos'
+      TEXT: '123456'
+- takeScreenshot: 27-4-phone-code
+- tapOn: 'Confirmar teléfono'
+- extendedWaitUntil:
+    visible: 'Inicio, tab.*'
+    timeout: 30000
+- assertNotVisible: 'Confirma tu teléfono'
+- takeScreenshot: 27-5-phone-confirmed

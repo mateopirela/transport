@@ -1,0 +1,8 @@
+{
+  "name": "Transporte de carga: Logística",
+  "short_name": "Logística",
+  "lang": "es-MX",
+  "start_url": "/logistica",
+  "scope": "/",
+  "display": "standalone"
+}

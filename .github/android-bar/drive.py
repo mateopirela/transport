@@ -34,10 +34,13 @@ def swipe(up=True):
     a, b = (1500, 800) if up else (800, 1500)
     sh(f'input swipe 540 {a} 540 {b} 500'); time.sleep(1)
 def scroll(pat, tries=14):
+    last = None
     for up in (True, False):
         for _ in range(tries):
             n = find(pat)
-            if n and 250 < n['b'][1] < 1950: return n
+            if n and 250 < n['b'][1] < 1900: return n
+            if n and last == n['b']: return n  # the end of the scroll
+            last = n and n['b']
             swipe(up)
     shot('FALLO'); print('NOT SCROLLED', pat); print([(n['t'] or n['d']) for n in nodes() if n['t'] or n['d']]); sys.exit(1)
 def field(label, text):
@@ -60,7 +63,6 @@ sh('settings put system screen_off_timeout 1800000')
 print('screen', sh('wm size'))
 ev = f"set session_replication_role=replica; "
 sql(ev + f"update public.trips set status='in_transit' where id='{TRIP}'")
-print(sql(f"select string_agg(event_type::text, ',' order by created_at) from public.trip_events where trip_id='{TRIP}'"))
 launch(); wait('Entrar', 120)
 field('Correo o teléfono', 'pedro.lopez@demo.test'); field('Contraseña', 'Demo1234'); sh('input keyevent 111'); time.sleep(1)
 tap(wait('Entrar'))

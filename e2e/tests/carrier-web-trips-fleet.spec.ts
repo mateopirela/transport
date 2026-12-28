@@ -225,7 +225,8 @@ test('the carrier staff assign, document and cancel trips and run the fleet on t
     await form.getByLabel(fleetCopy.units.fleetNumberLabel).fill('');
     await form.getByLabel(fleetCopy.units.modelYearLabel).fill('1900');
     const expectEdited = async () => {
-      expect(await tickedFeatures(form)).toEqual(['tarp', 'cargo_securing']);
+      // Polled: right after a reload the form may not be there yet.
+      await expect.poll(() => tickedFeatures(form)).toEqual(['tarp', 'cargo_securing']);
       await expect(form.getByLabel(fleetCopy.units.cameraLabel)).not.toBeChecked();
       await expect(form.getByLabel(fleetCopy.units.gpsLabel)).toBeChecked();
       await expect(form.getByLabel(fleetCopy.units.fleetNumberLabel)).toHaveValue('');

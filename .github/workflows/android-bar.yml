@@ -46,7 +46,7 @@ jobs:
           sed -i 's/allowInsecureLocal: __DEV__/allowInsecureLocal: true/' src/lib/supabase.ts
           npx --no-install expo prebuild -p android --no-install
           sed -i 's/<application /<application android:usesCleartextTraffic="true" /' android/app/src/main/AndroidManifest.xml
-          cd android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon -q 2>&1 | tail -40
+          export JAVA_HOME=$JAVA_HOME_17_X64; cd android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon -q 2>&1 | tail -40
           ls -la app/build/outputs/apk/release/
         env:
           EXPO_NO_TELEMETRY: '1'
@@ -56,11 +56,11 @@ jobs:
           "$ANDROID_HOME/emulator/emulator" -avd bar -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back emulated > emu.log 2>&1 &
           timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
           adb install -r apps/mobile/android/app/build/outputs/apk/release/app-release.apk
-          python3 .github/android-bar/drive.py
+          mkdir -p shots; set -o pipefail; python3 -u .github/android-bar/drive.py 2>&1 | tee shots/drive.txt
       - name: Keep the pictures
         if: always()
         run: |
-          adb logcat -d -t 400 '*:E' > shots/logcat.txt || true
+          mkdir -p shots; adb logcat -d -t 400 '*:E' > shots/logcat.txt || true
           mkdir -p "$RUNNER_TEMP/o" && cp shots/* "$RUNNER_TEMP/o/" || true
           git checkout --orphan pics && git rm -rfq . && git clean -fdxq -e node_modules || true
           mkdir -p shots && cp "$RUNNER_TEMP/o/"* shots/

@@ -24,6 +24,8 @@ export const LOGISTICS_NOTICE_PERMISSION = {
   incident_reported: 'trips.view',
   coverage_confirmation_pending: 'trips.coverage',
   verification_pending: 'directory.verify',
+  // Z1: a carrier stopped by its ratings, to who can resume it.
+  carrier_held_by_rating: 'directory.verify',
   document_expiring: 'directory.view',
   // M1b: the overdue payment, to who sees Finanzas; the quick pay request, to who decides it.
   freight_overdue: 'finance.view',

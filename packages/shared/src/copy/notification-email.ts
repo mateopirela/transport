@@ -121,7 +121,8 @@ export function notificationWebPath(
     // L13: a document about to expire opens the file of its company; an overdue
     // payment, Finanzas.
     const documentCompanyId = uuid(data, 'companyId');
-    if (type === 'document_expiring' && documentCompanyId) {
+    // Z1: a carrier stopped by its ratings opens its file, where it is resumed.
+    if ((type === 'document_expiring' || type === 'carrier_held_by_rating') && documentCompanyId) {
       return `${LOGISTICS_PATH}/directorio/${documentCompanyId}`;
     }
     if (type === 'freight_overdue') return `${LOGISTICS_PATH}/finanzas`;

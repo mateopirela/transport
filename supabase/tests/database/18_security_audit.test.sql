@@ -383,6 +383,9 @@ select set_eq(
     -- N7: the principal or an employee with directory.verify pauses and resumes publishing to a
     -- carrier, audited; Logística reads the pauses.
     'logistics_hold_carrier', 'logistics_release_carrier', 'logistics_carrier_holds', 'logistics_held_carriers',
+    -- Z1 (166_rating_hold): when a badly rated carrier stops by itself. Logística reads it, the
+    -- principal alone changes it, audited.
+    'logistics_hold_policy', 'set_logistics_hold_policy',
     -- Person type of a company (X4, 93_admin_taxpayer_type): admins only, audited.
     'admin_set_company_taxpayer_type',
     -- Quick pay (I4): the carrier staff read the fee and request it; the

@@ -35,11 +35,11 @@ import {
   listDirectoryDocuments,
   listDirectoryUnits,
 } from '@/lib/logistics/directory';
-import { listPublishingHolds } from '@/lib/logistics/publishing-holds';
+import { getHoldPolicy, listPublishingHolds } from '@/lib/logistics/publishing-holds';
 import { getVerificationCompany, getVerificationDocumentsPage } from '@/lib/logistics/verification';
 import { withParams } from '@/lib/pagination';
 import { getCarrierRatings, listTripRatings } from '@/lib/ratings/queries';
-import { logisticsDirectoryCompanyPath, paths } from '@/lib/routing';
+import { holdPolicyPath, logisticsDirectoryCompanyPath, paths } from '@/lib/routing';
 
 const c = logisticsDirectoryCopy;
 const p = c.profile;
@@ -94,13 +94,14 @@ export default async function LogisticsDirectoryCompanyPage({
   if (!profile) {
     // An employee who only verifies sees the company through its verification.
     if (!verification || !reviewDocuments) notFound();
-    const [ratings, holds] =
+    const [ratings, holds, holdPolicy] =
       verification.company.type === 'carrier'
         ? await Promise.all([
             getCarrierRatings(supabase, [companyId.data]),
             listPublishingHolds(supabase, companyId.data),
+            getHoldPolicy(supabase),
           ])
-        : [null, null];
+        : [null, null, null];
     return (
       <>
         <BackLink href={paths.logisticsVerification}>
@@ -130,6 +131,8 @@ export default async function LogisticsDirectoryCompanyPage({
               pageHref={() => filePath}
               holds={holds}
               canHold={canVerify}
+              policy={holdPolicy}
+              policyHref={null}
             />
           </div>
         )}
@@ -149,6 +152,7 @@ export default async function LogisticsDirectoryCompanyPage({
           getCarrierRatings(supabase, [company.id]),
           listTripRatings(supabase, { carrierId: company.id }, pages.ratings),
           listPublishingHolds(supabase, company.id),
+          getHoldPolicy(supabase),
         ])
       : null,
   ]);
@@ -222,6 +226,8 @@ export default async function LogisticsDirectoryCompanyPage({
             }
             holds={standing[2]}
             canHold={canVerify}
+            policy={standing[3]}
+            policyHref={access.principal ? holdPolicyPath : null}
           />
         )}
 

@@ -16,6 +16,7 @@
     "../../../packages/shared/src/copy/logistics-trips": "../../../packages/shared/src/copy/logistics-trips.ts",
     "../../../packages/shared/src/copy/logistics-verification": "../../../packages/shared/src/copy/logistics-verification.ts",
     "../../../packages/shared/src/copy/notifications": "../../../packages/shared/src/copy/notifications.ts",
+    "../../../packages/shared/src/copy/ratings": "../../../packages/shared/src/copy/ratings.ts",
     "../../../packages/shared/src/copy/route-deviation": "../../../packages/shared/src/copy/route-deviation.ts",
     "../../../packages/shared/src/copy/ui": "../../../packages/shared/src/copy/ui.ts",
     "../../../packages/shared/src/copy/web-push": "../../../packages/shared/src/copy/web-push.ts",

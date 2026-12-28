@@ -4,6 +4,8 @@ import type { RatingSubject } from '../enums';
 const count = (n: number) => (n === 1 ? '1 evaluación' : `${n} evaluaciones`);
 const stars = (n: number) => (n === 1 ? '1 estrella' : `${n} estrellas`);
 const average = (n: number) => n.toFixed(1);
+/** An average in words: "1.0 estrella" is never said, since it is a mean. */
+const stars1 = (n: number) => `${average(n)} estrellas`;
 
 export const ratingsCopy = {
   nav: 'Evaluaciones',
@@ -114,6 +116,10 @@ export const ratingsCopy = {
     mark: 'Sin publicación',
     active: 'Este transportista recibe las cargas nuevas.',
     held: 'Este transportista no recibe cargas nuevas.',
+    /** When it sets itself (Z1). */
+    rule: (min: number, n: number) =>
+      `Se detiene sola cuando su promedio baja de ${stars1(min)} con ${count(n)} o más.`,
+    ruleChange: 'Cambiar en Equipo',
     help: 'Al detenerla deja de ver las cargas publicadas y no puede ofertar en otras nuevas. Sus viajes y las negociaciones que ya tiene abiertas siguen igual.',
     reason: 'Motivo',
     reasonHint: 'Queda en el historial. El transportista no lo ve.',
@@ -125,14 +131,46 @@ export const ratingsCopy = {
     stopConfirm: 'Detener',
     resume: 'Reanudar publicación',
     resumeTitle: '¿Reanudar la publicación a este transportista?',
-    resumeBody: 'Volverá a ver las cargas publicadas de inmediato.',
+    resumeBody:
+      'Volverá a ver las cargas publicadas de inmediato. Para detenerla sola otra vez contarán únicamente las evaluaciones que reciba desde ahora.',
     resumeConfirm: 'Reanudar',
     stopped: 'Detuvimos la publicación a este transportista.',
     resumed: 'Reanudamos la publicación a este transportista.',
     history: 'Historial',
+    /** Why the ratings stopped it, with the numbers of that day (Z1). */
+    byRating: (avg: number, n: number, min: number) =>
+      `Promedio de ${stars1(avg)} en ${count(n)}. El mínimo era ${average(min)}.`,
+    stoppedByRating: (date: string) => `Se detuvo sola el ${date}`,
     stoppedBy: (name: string, date: string) => `Detenida por ${name} el ${date}`,
     resumedBy: (name: string, date: string) => `Reanudada por ${name} el ${date}`,
     someone: 'una cuenta de Logística',
+    notice: {
+      title: 'Un transportista dejó de recibir cargas',
+      body: (company: string | null, avg: number | null, n: number | null) =>
+        `${company ?? 'Un transportista'} bajó del promedio mínimo${
+          avg !== null && n !== null ? `: ${stars1(avg)} en ${count(n)}` : ''
+        }. Ya no recibe cargas nuevas; sus viajes siguen igual. Puedes reanudarlo en su ficha.`,
+    },
+    /** The two numbers of the principal, in Equipo (Z1). */
+    policy: {
+      title: 'Pausa por calificación',
+      description:
+        'Si el promedio que le dan los clientes a un transportista baja del mínimo, deja de recibir cargas nuevas. Sus viajes y las negociaciones que ya tiene abiertas siguen igual. Te avisamos, y tú decides si lo reanudas desde su ficha en Directorio.',
+      average: 'Promedio mínimo (estrellas)',
+      averageHint: 'De 1 a 5, con un decimal si quieres. Con 1 ningún transportista se detiene.',
+      ratings: 'Evaluaciones necesarias',
+      ratingsHint: 'De 1 a 100. Con menos, el promedio todavía no cuenta.',
+      note: 'Un cambio cuenta desde la siguiente evaluación de cada transportista. Al guardarlo no se detiene ni se reanuda a nadie.',
+      submit: 'Guardar pausa por calificación',
+      pending: 'Guardando…',
+      saved: 'Pausa por calificación guardada.',
+      errors: {
+        average: 'Escribe un promedio de 1 a 5, por ejemplo 3 o 3.5.',
+        ratings: 'Escribe un número entero de 1 a 100.',
+        notAllowed: 'Solo el principal de Logística cambia la pausa por calificación.',
+        generic: 'No pudimos guardar la pausa por calificación. Inténtalo de nuevo.',
+      },
+    },
     errors: {
       reason: 'Escribe un motivo de al menos 3 letras.',
       alreadyHeld: 'La publicación a este transportista ya estaba detenida.',

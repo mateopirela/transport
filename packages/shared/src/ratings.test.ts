@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
+import { notificationContent } from './copy/notifications';
 import { ratingsCopy } from './copy/ratings';
 import { TRIP_STATUSES } from './enums';
 import {
   carrierHoldErrorText,
   holdCarrierSchema,
+  holdPolicyErrorText,
+  holdPolicySchema,
   isRateableTrip,
   MAX_RATING_COMMENT,
   parseCompanyRating,
@@ -117,6 +120,36 @@ describe('ratings of a trip (N7)', () => {
       'Llega tarde',
     );
     expect(releaseCarrierSchema.parse({ companyId: ID, reason: '' }).reason).toBeUndefined();
+  });
+
+  it('takes the minimum average with one decimal and a whole number of ratings (Z1)', () => {
+    const read = (minAverage: string, minRatings: string) =>
+      holdPolicySchema.safeParse({ minAverage, minRatings });
+    expect(read('3', '5').data).toEqual({ minAverage: 3, minRatings: 5 });
+    expect(read(' 3.5 ', ' 12 ').data).toEqual({ minAverage: 3.5, minRatings: 12 });
+    expect(read('2,5', '100').data).toEqual({ minAverage: 2.5, minRatings: 100 });
+    expect(read('5.0', '1').data).toEqual({ minAverage: 5, minRatings: 1 });
+    const e = ratingsCopy.hold.policy.errors;
+    for (const bad of ['', '0', '0.9', '5.1', '6', '3.55', 'tres', '3.', '-3']) {
+      expect(read(bad, '5').error?.issues.map((issue) => issue.message)).toEqual([e.average]);
+    }
+    for (const bad of ['', '0', '101', '2.5', 'cinco', '-1', '05']) {
+      expect(read('3', bad).error?.issues.map((issue) => issue.message)).toEqual([e.ratings]);
+    }
+    expect(holdPolicyErrorText({ code: '42501' })).toBe(e.notAllowed);
+    expect(holdPolicyErrorText({ code: '22023' })).toBe(e.generic);
+  });
+
+  it('tells Logística which carrier its ratings stopped, with the numbers (Z1)', () => {
+    const { body } = notificationContent('carrier_held_by_rating', {
+      companyName: 'Fletes del Norte',
+      average: 2.7,
+      ratings: 6,
+    });
+    expect(body).toContain('Fletes del Norte bajó del promedio mínimo: 2.7 estrellas en 6 evaluac');
+    const empty = notificationContent('carrier_held_by_rating', {}).body;
+    expect(empty).toContain('Un transportista bajó del promedio mínimo.');
+    expect(empty).not.toMatch(/null|undefined|NaN/);
   });
 
   it('words the errors without the text of the database', () => {

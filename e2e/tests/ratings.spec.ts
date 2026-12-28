@@ -41,6 +41,23 @@ test('each role rates a finished trip and reads only what is theirs', async ({ p
     return other;
   };
 
+  // Z1: with this minimum, less than five stars stop the carrier.
+  const setPolicy = async (other: Page, average: string, ratings: string) => {
+    await other.goto('/logistica/equipo');
+    const form = other.getByTestId('hold-policy-form');
+    await form.getByLabel(h.policy.average).fill(average);
+    await form.getByLabel(h.policy.ratings).fill(ratings);
+    await form.getByRole('button', { name: h.policy.submit }).click();
+  };
+  await test.step('the principal sets when a badly rated carrier stops by itself', async () => {
+    const logistica = await as('logistica');
+    await setPolicy(logistica, '6', '1');
+    await expect(logistica.getByText(h.policy.errors.average)).toBeVisible();
+    await setPolicy(logistica, '5', '1');
+    await expect(logistica.getByText(h.policy.saved)).toBeVisible();
+    await logistica.context().close();
+  });
+
   await test.step('the client rates the carrier, once, and is asked for the stars', async () => {
     await signInOnWeb(page, 'ana');
     // Nothing to rate while the trip is under way.
@@ -97,6 +114,19 @@ test('each role rates a finished trip and reads only what is theirs', async ({ p
     await expect(standing).toContainText(comments.carrier);
     await expect(logistica.getByText(comments.coordinator)).toHaveCount(0);
     await expect(logistica.getByText(comments.operator)).toHaveCount(0);
+
+    // Those stars stopped it (Z1): it says why, and Logística resumes it.
+    await expect(standing).toContainText(h.stoppedByRating('').trim());
+    await expect(standing).toContainText(h.rule(5, 1));
+    await logistica.goto('/logistica/notificaciones');
+    await expect(logistica.getByText(h.notice.title).first()).toBeVisible();
+    await logistica.goto(`/logistica/directorio/${ids.regiosCompany}`);
+    await standing.getByRole('button', { name: h.resume }).click();
+    await confirmDialog(logistica, h.resumeConfirm);
+    await expect(standing.getByRole('button', { name: h.stop })).toBeVisible();
+    await expect(standing).toContainText(h.stoppedByRating('').trim());
+    await setPolicy(logistica, '3', '5');
+    await expect(logistica.getByText(h.policy.saved)).toBeVisible();
     await logistica.context().close();
   });
 });

@@ -166,6 +166,10 @@ export const logisticsTeamMemberPath = (userId: string) => `${LOGISTICS_PATH}/eq
 export const logisticsDirectoryCompanyPath = (companyId: string) =>
   `${LOGISTICS_PATH}/directorio/${companyId}`;
 
+/** Equipo: where the principal sets when a badly rated carrier stops by itself (Z1). */
+export const HOLD_POLICY_ANCHOR = 'pausa-por-calificacion';
+export const holdPolicyPath = `${LOGISTICS_PATH}/equipo#${HOLD_POLICY_ANCHOR}`;
+
 /**
  * Directorio (M2b): the file of a company opened on the page of the reviewer's
  * documents that holds `documentId`, scrolled to it. The page is looked up in

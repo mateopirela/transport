@@ -81,6 +81,14 @@ export function TripAssignForm({
     licensePairs: options.licensePairs,
   });
 
+  // What the server refused is of the unit and the operator that were sent: with
+  // another choice, even one made while it answered, it no longer applies.
+  const sent = state.values;
+  const refusal =
+    !sent || ((sent.vehicleId ?? '') === vehicleId && (sent.operatorId ?? '') === operatorId)
+      ? state.error
+      : undefined;
+
   if (!canAssignTrip(status)) {
     return <p className="text-subhead text-text-dim">{app.locked}</p>;
   }
@@ -110,7 +118,7 @@ export function TripAssignForm({
           {isManager ? hints.managerHint : hints.coordinatorHint}
         </p>
       </div>
-      {state.error && <Notice tone="error">{state.error}</Notice>}
+      {refusal && <Notice tone="error">{refusal}</Notice>}
       {state.message && <Notice tone="success">{state.message}</Notice>}
       {options.units.length === 0 && <Notice tone="info">{app.noUnits}</Notice>}
       {options.operators.length === 0 && <Notice tone="info">{app.noOperators}</Notice>}
@@ -176,7 +184,7 @@ export function TripAssignForm({
         .filter((b) => b !== 'missingSelection')
         .map((b) => ({ key: b, text: details[b] ?? app.blockers[b] }))
         // The server just said it above.
-        .filter(({ text }) => text !== state.error)
+        .filter(({ text }) => text !== refusal)
         .map(({ key, text }) => (
           <Notice key={key} tone="error">
             {text}

@@ -60,7 +60,11 @@ export function useTripAssignment({
   const [vehicleId, setVehicleId] = useState(initial.vehicleId);
   const [operatorId, setOperatorId] = useState(initial.operatorId);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [refused, setRefused] = useState<{
+    vehicleId: string;
+    operatorId: string;
+    text: string;
+  } | null>(null);
   const [done, setDone] = useState<string | null>(null);
 
   const assigned = current.vehicleId !== null && current.operatorId !== null;
@@ -75,6 +79,11 @@ export function useTripAssignment({
     loadRequirements,
     licensePairs: options.licensePairs,
   });
+
+  // What the server refused is of the unit and the operator that were sent: with
+  // another choice, even one made while it answered, it no longer applies.
+  const error =
+    refused?.vehicleId === vehicleId && refused?.operatorId === operatorId ? refused.text : null;
 
   if (!canAssignTrip(status)) {
     return {
@@ -92,14 +101,18 @@ export function useTripAssignment({
 
   async function submit(target: { vehicleId: string; operatorId: string; operatorName: string }) {
     setSaving(true);
-    setError(null);
+    setRefused(null);
     setDone(null);
     try {
       await assignTrip(client, tripId, target.vehicleId, target.operatorId);
       setDone(copy.done(target.operatorName));
       await onAssigned();
     } catch (e) {
-      setError(carrierTripErrorMessage(e));
+      setRefused({
+        vehicleId: target.vehicleId,
+        operatorId: target.operatorId,
+        text: carrierTripErrorMessage(e),
+      });
       // What the form offered may no longer be so (Y4). The choice stays.
       await onAssigned();
     } finally {

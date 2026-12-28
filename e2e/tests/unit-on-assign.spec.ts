@@ -38,12 +38,27 @@ async function setLength(feet: number): Promise<void> {
   expect(error).toBeNull();
 }
 
-test.afterEach(() => setLength(53));
+let tripId: string | undefined;
+
+test.afterEach(async () => {
+  await setLength(53);
+  if (!tripId) return;
+  // CS53-01 and Pedro are free again for whatever runs next, whatever failed.
+  const { error } = await (
+    await signInAs('jorge')
+  ).rpc('cancel_trip', {
+    p_trip_id: tripId,
+    p_reason_code: 'carrier_request',
+    p_notes: '',
+  });
+  tripId = undefined;
+  expect(error).toBeNull();
+});
 
 test('a trip only takes a unit that matches what its load asked for', async ({ page }) => {
   const sofia = await signInAs('sofia');
   const jorge = await signInAs('jorge');
-  const tripId = await test.step('Andrea wins the load without naming a unit', async () => {
+  const wonId = await test.step('Andrea wins the load without naming a unit', async () => {
     const loadId = await loadWithCarriers(sofia, {
       unitType: 'dry_van',
       weightKg: 20000,
@@ -56,11 +71,12 @@ test('a trip only takes a unit that matches what its load asked for', async ({ p
     });
     const offerId = await makeOffer(await signInAs('andrea'), { loadId, amountCents: 2_400_000 });
     await acceptOffer(await deskClient(), offerId);
-    return (await findTrip(jorge, { loadId })).id;
+    tripId = (await findTrip(jorge, { loadId })).id;
+    return tripId;
   });
 
   await signInOnWeb(page, 'jorge');
-  await page.goto(`/transportista/viajes/${tripId}`);
+  await page.goto(`/transportista/viajes/${wonId}`);
   const unit = page.getByLabel(c.unit);
   const submit = page.getByRole('button', { name: c.submit });
   await waitForHydration(unit);
@@ -86,15 +102,19 @@ test('a trip only takes a unit that matches what its load asked for', async ({ p
     // The form read the units again.
     await expect(unit.locator(`option[value="${ids.dryVan}"]`)).toContainText(m.tag(['length']));
     await expect(submit).toBeDisabled();
-    expect((await findTrip(jorge, { tripId })).status).toBe('pending_assignment');
+    // It was said of that unit: with another one it is gone.
+    await unit.selectOption(ids.reefer);
+    await expect(page.getByText(m.refused(['body']))).toBeVisible();
+    await expect(page.getByText(m.refused(['length']))).toHaveCount(0);
+    expect((await findTrip(jorge, { tripId: wonId })).status).toBe('pending_assignment');
   });
 
   await test.step('nor does the API take another way in', async () => {
     await expect(
-      assignTrip(jorge, { tripId, vehicleId: ids.torton, operatorId: ids.raulOperator }),
+      assignTrip(jorge, { tripId: wonId, vehicleId: ids.torton, operatorId: ids.raulOperator }),
     ).rejects.toThrow('does not match the load');
     // The client of the load learns nothing of the units of the carrier.
-    const { data } = await sofia.rpc('carrier_trip_refused_units', { p_trip_id: tripId });
+    const { data } = await sofia.rpc('carrier_trip_refused_units', { p_trip_id: wonId });
     expect(data).toEqual([]);
   });
 
@@ -112,12 +132,4 @@ test('a trip only takes a unit that matches what its load asked for', async ({ p
       page.getByText(carrierTripsCopy.assign.current('CS53-01', 'Pedro López')),
     ).toBeVisible();
   });
-
-  // CS53-01 is free again for whatever runs next.
-  const { error } = await jorge.rpc('cancel_trip', {
-    p_trip_id: tripId,
-    p_reason_code: 'carrier_request',
-    p_notes: '',
-  });
-  expect(error).toBeNull();
 });

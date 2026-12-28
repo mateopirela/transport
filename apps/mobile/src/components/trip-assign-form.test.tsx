@@ -164,5 +164,26 @@ describe('the unit of a trip and what its load asks', () => {
     const chosen = pressable(root, `CS53-01 · ${assign.tag(['length'])}`);
     expect(chosen?.props.accessibilityState).toMatchObject({ checked: true });
     expect(blocked(root)).toBe(true);
+
+    // It was said of that unit: with another one it is gone.
+    await press(root, 'CS53-02');
+    expect(texts(root)).not.toContain(refused);
+    expect(blocked(root)).toBe(false);
+  });
+
+  it('does not say of one unit what the server refused of another', async () => {
+    let refuse: (reason: unknown) => void = () => undefined;
+    assignTrip.mockReturnValue(new Promise((_, reject) => (refuse = reject)));
+    const root = await render([VAN, unit('other', 'CS53-02')]);
+    await press(root, 'CS53-01');
+    await press(root, copy.submit);
+    await press(root, copy.confirm);
+    // Changed while the server answers.
+    await press(root, 'CS53-02');
+    await act(async () =>
+      refuse({ code: '22023', message: 'vehicle not found: it does not match the load (length)' }),
+    );
+    expect(texts(root)).not.toContain(assign.refused(['length']));
+    expect(blocked(root)).toBe(false);
   });
 });

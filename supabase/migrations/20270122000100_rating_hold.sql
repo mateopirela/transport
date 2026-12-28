@@ -14,7 +14,7 @@
 --     (directory.verify) is told. The carrier is not, as in N7.
 --
 -- Revert: drop the trigger, hold_badly_rated_carrier, the two RPCs and the
--- table, and restore logistics_carrier_holds. The pauses it set keep working;
+-- table, and restore logistics_carrier_holds and audit_admin_action. The pauses it set keep working;
 -- lift them first if they should not.
 
 create function pg_temp.patch_rating_hold(p_function regprocedure, p_from text, p_to text)
@@ -130,6 +130,17 @@ comment on table public.carrier_publishing_holds is
   'In force while lifted_at is null. Written by logistics_hold_carrier, logistics_release_carrier and the trigger of '
   'trip_ratings; read by logistics_carrier_holds.';
 
+-- The admin reads the audit log but no rating (137_ratings): resuming a carrier is
+-- recorded without the numbers its ratings had.
+select pg_temp.patch_rating_hold(
+  'public.audit_admin_action()',
+  'then to_jsonb(old) end;',
+  'then to_jsonb(old) - array[''rating_average'', ''rating_count'', ''rating_min_average''] end;');
+select pg_temp.patch_rating_hold(
+  'public.audit_admin_action()',
+  'then to_jsonb(new) end;',
+  'then to_jsonb(new) - array[''rating_average'', ''rating_count'', ''rating_min_average''] end;');
+
 -- The pauses of one carrier, as in N7, plus the numbers of the automatic ones.
 drop function public.logistics_carrier_holds(uuid);
 create function public.logistics_carrier_holds(p_company_id uuid)
@@ -209,7 +220,9 @@ begin
 
   insert into public.notifications (user_id, type, data)
   select r.user_id, 'carrier_held_by_rating', jsonb_build_object(
-    'companyId', c.id, 'companyName', c.legal_name, 'average', v_average, 'ratings', v_ratings
+    'companyId', c.id, 'companyName', c.legal_name, 'average', v_average, 'ratings', v_ratings,
+    -- Who leaves Logística loses the notice too (admin_set_logistics).
+    'logistics', true
   )
   from public.companies c
   cross join public.logistics_recipients('directory.verify') as r(user_id)

@@ -889,7 +889,7 @@ Migración `20270109000000_ratings.sql`, suite 137 (`supabase/tests/database/137
   - **Los dos números.** `carrier_hold_policy` (una fila) tiene RLS sin políticas y ningún permiso para `anon` ni `authenticated`. `logistics_hold_policy` los devuelve a quien lee las pausas; `set_logistics_hold_policy` pide ser el principal, con `aal2`, valida el rango y deja el cambio en `audit_log`.
   - **Quién la pone.** Solo el disparador de `trip_ratings`, después de una evaluación `carrier`. Nadie puede llamar a su función. Toma un candado por transportista, así que dos evaluaciones a la vez se cuentan las dos. Un cliente no puede detener a nadie por su cuenta: evalúa una vez por viaje entregado, y hacen falta las evaluaciones mínimas.
   - **Riesgo conocido.** Un solo cliente con muchos viajes entregados puede juntar las evaluaciones mínimas y detener a un transportista. Logística recibe el aviso, lee los comentarios y lo reanuda.
-  - **El registro.** La fila guarda el promedio, la cuenta y el mínimo de ese momento, sin autor. No va a `audit_log`, porque no la hace una persona; reanudarla sí. El aviso lleva la empresa y los dos números, nunca quién evaluó.
+  - **El registro.** La fila guarda el promedio, la cuenta y el mínimo de ese momento, sin autor. No va a `audit_log`, porque no la hace una persona; reanudarla sí, sin el promedio ni la cuenta, porque el administrador lee la bitácora y no las evaluaciones. El aviso lleva la empresa y los dos números, nunca quién evaluó, y se borra a quien deja el rol de Logística.
 - **El transportista en pausa** no recibe aviso ni ve el motivo. Puede deducirla porque su lista de cargas queda vacía.
 
 ## Nueva carga del cliente y cobertura (N2, N-D9 a N-D15)

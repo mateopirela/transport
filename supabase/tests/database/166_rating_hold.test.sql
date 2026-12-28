@@ -8,7 +8,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(61);
+select plan(63);
 
 create schema tests;
 grant usage on schema tests to authenticated, anon;
@@ -260,8 +260,8 @@ select is(tests.sees(7), 0, 'the Gerente no longer sees a new load');
 select is(tests.sees(13), 1, 'another carrier does');
 select is(tests.run(8, format('select count(*) from public.trips where id = %L', tests.val('t9')))::integer, 1, 'its trips stay');
 select is(tests.told(), '15,17', 'the principal and who can resume it are told, not the client, the carrier or the admin');
-select is((select n.data from public.notifications n where n.type = 'carrier_held_by_rating' and n.user_id = tests.id(17)) - 'logistics',
-  jsonb_build_object('companyId', tests.co(3), 'companyName', 'Fletes Z1 SA de CV', 'average', 2.7, 'ratings', 6),
+select is((select n.data from public.notifications n where n.type = 'carrier_held_by_rating' and n.user_id = tests.id(17)),
+  jsonb_build_object('companyId', tests.co(3), 'companyName', 'Fletes Z1 SA de CV', 'average', 2.7, 'ratings', 6, 'logistics', true),
   'with the company and its numbers');
 select is(public.logistics_notice_perm('carrier_held_by_rating'), 'directory.verify', 'the notice opens with directory.verify');
 
@@ -275,6 +275,9 @@ select is(tests.told(), '15,17', 'nor tells them twice');
 select lives_ok(format('select tests.run(17, %L)', format('select public.logistics_release_carrier(%L, ''Hablamos con ellos'')', tests.co(3))),
   'an employee with directory.verify resumes it');
 select is(tests.sees(8), 1, 'and new loads reach it again');
+select is((select string_agg(a.action || ':' || (a.new_data ->> 'lift_reason') || ':' || (a.old_data ? 'rating_average' or a.new_data ?| array['rating_average', 'rating_count', 'rating_min_average'])::text, ',')
+           from public.audit_log a where a.table_name = 'carrier_publishing_holds' and a.actor_id = tests.id(17)),
+  'update:Hablamos con ellos:false', 'the audit log, which the admin reads, records who resumed it and not its stars');
 -- One transaction has one clock: what happened until here moves to yesterday.
 update public.trip_ratings set created_at = created_at - interval '1 day' where carrier_company_id = tests.co(3);
 update public.carrier_publishing_holds set created_at = created_at - interval '1 day', lifted_at = lifted_at - interval '1 day'
@@ -293,6 +296,9 @@ select is(tests.held(), '3.0/2<3.5', 'with them, the second rating since it was 
 select throws_ok(format('insert into public.carrier_publishing_holds (company_id, reason, rating_average, rating_count, rating_min_average) values (%L, ''Las dos'', 2, 5, 3)', tests.co(4)),
   '23514', null, 'a pause is by hand or by the ratings, not both');
 select throws_ok(format('insert into public.carrier_publishing_holds (company_id) values (%L)', tests.co(4)), '23514', null, 'and never without a why');
+
+select tests.run(14, format('select public.admin_set_logistics(%L, false)', tests.id(15)));
+select is(tests.told(), '17,17', 'who leaves Logística loses the notices of both pauses');
 
 select * from finish();
 rollback;

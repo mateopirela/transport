@@ -1,0 +1,20 @@
+screen Physical size: 1080x2400
+
+sql SET
+UPDATE 1 
+OK   en transito: la barra tiene documentos, chat y finalizar
+OK   la barra cabe en la pantalla ([786, 2147, 999, 2189] de 2400)
+OK   la barra sigue fija al desplazar
+OK   finalizar antes de tiempo dice que falta
+OK   ofrece ir al siguiente paso
+OK   documentos se abre
+OK   chat se abre con campo para escribir
+sql SET
+UPDATE 1 
+OK   descargando: la barra esta
+teclado True
+OK   la tecla Listo pide confirmar el fin del viaje
+sql delivered 
+OK   el viaje queda entregado: delivered
+OK   la barra desaparece al entregar
+RESULT ALL OK

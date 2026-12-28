@@ -78,7 +78,7 @@ export const logisticsCopy = {
     'finance.view': {
       label: 'Ver Finanzas',
       description:
-        'Ve ingresos, costos, márgenes, lo que se debe y lo que falta por cobrar, y descarga el Excel.',
+        'Ve ingresos, costos, márgenes, lo que se debe y lo que falta por cobrar, y descarga los archivos.',
     },
     'finance.record': {
       label: 'Registrar cobros y pagos',

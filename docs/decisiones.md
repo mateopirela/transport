@@ -380,6 +380,19 @@ JP pidió conservar la lista de cargas que se recogen en 48 horas y que, aparte,
 
 Por confirmar con JP: preguntas 35 y 36 de [preguntas-jp.md](preguntas-jp.md). Revertir: quitar `request_urgent_quote`, la casilla y el botón.
 
+### Finanzas en Google Sheets y saldos por empresa (Y1): pedido por JP el 2026-12-23; los detalles, pendientes de confirmar
+
+JP pidió llevar los datos de Finanzas a Google Sheets y ver los saldos pendientes. El panel ya decía el total por cobrar y por pagar, su antigüedad y cada partida, pero no cuánto suma cada empresa.
+
+| # | Propuesta |
+|---|---|
+| Y1-D1 | **Un CSV por tabla, no una conexión.** Seis archivos: saldos por empresa, por cobrar y por pagar, viajes, gastos, utilidad por mes y flujo de efectivo. Se importan a mano en Google Sheets. Son las hojas del Excel que traen una sola tabla y salen de los mismos datos. El Excel sigue igual, con una hoja más |
+| Y1-D2 | **Saldo por cliente y por transportista.** En el panel, en el Excel y en CSV: viajes con saldo, lo vencido y el saldo, de mayor a menor. Son de hoy: no cambian con los filtros, igual que las cuentas por cobrar y por pagar que ya existían |
+| Y1-D3 | **Lo retenido va aparte.** Al transportista se le paga cuando el cliente ya pagó (D33-E1). Por eso, de lo vencido con cada transportista se dice cuánto espera a su cliente. No es una regla nueva: es el estado "Retenido" que él ve en Cobranza |
+| Y1-D4 | **Formato.** UTF-8 con marca de orden (BOM): Google Sheets no la necesita, pero Excel la usa para leer bien los acentos si alguien abre el archivo con doble clic. Montos en pesos con punto decimal, sin signo ni separador de miles; fechas `AAAA-MM-DD`; un mes es su primer día. La hoja debe tener la configuración regional de México (u otra con punto decimal) para sumar los montos |
+
+Quedan fuera hasta que JP decida: la conexión con su cuenta de Google y los enlaces públicos. Revertir: quitar el parámetro `tabla` de la descarga y los dos cuadros del panel.
+
 ### Correo de un empleado y teléfonos de los compañeros (Y2): propuestas, pendientes de confirmar con JP
 
 Dos pendientes de la ola N ([plan-ola-n.md](plan-ola-n.md) §6). Un empleado de un cliente no podía cambiar el correo con el que entra, y la API le daba a cualquier cuenta el teléfono de toda su empresa aunque ninguna pantalla lo mostrara.

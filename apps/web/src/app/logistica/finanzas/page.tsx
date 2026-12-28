@@ -7,6 +7,7 @@ import {
 import { Download } from 'lucide-react';
 import type { Metadata } from 'next';
 
+import { FinanceCsvFiles } from '@/components/logistics/finance-csv';
 import { FinanceFilters, FinanceViewBar } from '@/components/logistics/finance-filters';
 import {
   BudgetView,
@@ -23,6 +24,7 @@ import { financeAccess } from '@/lib/logistics/access';
 import { logisticsContext } from '@/lib/logistics/context';
 import { fetchTripMargins } from '@/lib/logistics/finance';
 import {
+  financeFileHref,
   financeKindFilter,
   financeViewFromParam,
   firstParam,
@@ -40,9 +42,9 @@ export const metadata: Metadata = { title: c.title };
  * `finance.view`. A panel, the collections and payments (M1b), the payments to
  * authorize (M1), the costs, the budget, the profit of each trip and the
  * reports, with a filter by year, month, client and type of expense, and the
- * Excel file of what it shows. Recording, writing costs and authorizing have
- * their own keys. Postgres asks for each one; the checks here only decide what
- * to draw.
+ * files of what it shows (the Excel, and its tables as CSV, Y1). Recording,
+ * writing costs and authorizing have their own keys. Postgres asks for each
+ * one; the checks here only decide what to draw.
  */
 export default async function LogisticsFinancePage({
   searchParams,
@@ -91,7 +93,7 @@ export default async function LogisticsFinancePage({
         action={
           !hasPeriod ? undefined : (
             <a
-              href={`${paths.logisticsFinance}/exportar?${exportQuery.toString()}`}
+              href={financeFileHref(exportQuery)}
               download
               title={c.export.hint}
               className={buttonVariants({ variant: hasForm ? 'secondary' : 'primary' })}
@@ -122,6 +124,7 @@ export default async function LogisticsFinancePage({
           kind={kind}
         />
       )}
+      {hasPeriod && <FinanceCsvFiles filters={exportQuery} />}
       {view === 'movements' && (
         <MovementsView
           supabase={supabase}

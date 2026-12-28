@@ -21,7 +21,13 @@ export interface XlsxBold {
   kind: 'bold';
   text: string;
 }
-export type XlsxCell = string | number | null | XlsxMoney | XlsxPercent | XlsxBold;
+/** A day (or the first day of a month): its words here, "YYYY-MM-DD" in the CSV (csv.ts). */
+export interface XlsxDay {
+  kind: 'day';
+  iso: string;
+  text: string;
+}
+export type XlsxCell = string | number | null | XlsxMoney | XlsxPercent | XlsxBold | XlsxDay;
 
 export interface XlsxSheet {
   name: string;
@@ -31,6 +37,7 @@ export interface XlsxSheet {
 export const money = (cents: number): XlsxMoney => ({ kind: 'money', cents });
 export const percent = (bps: number | null): XlsxPercent => ({ kind: 'percent', bps });
 export const bold = (text: string): XlsxBold => ({ kind: 'bold', text });
+export const day = (iso: string, text: string): XlsxDay => ({ kind: 'day', iso, text });
 
 export const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
@@ -78,6 +85,7 @@ export function sheetName(raw: string, taken: readonly string[] = []): string {
 
 function cellXml(cell: XlsxCell, ref: string): string {
   if (cell === null) return '';
+  if (typeof cell === 'object' && cell.kind === 'day') return cellXml(cell.text, ref);
   if (typeof cell === 'number') {
     return Number.isFinite(cell) ? `<c r="${ref}"><v>${cell}</v></c>` : '';
   }
@@ -101,7 +109,7 @@ function cellWidth(cell: XlsxCell): number {
   if (cell === null) return 0;
   if (typeof cell === 'string') return cell.length;
   if (typeof cell === 'number') return String(cell).length;
-  if (cell.kind === 'bold') return cell.text.length;
+  if (cell.kind === 'bold' || cell.kind === 'day') return cell.text.length;
   if (cell.kind === 'money') return (cell.cents / 100).toFixed(2).length + 3;
   return 7;
 }

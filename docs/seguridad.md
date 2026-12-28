@@ -360,6 +360,10 @@ Migración `20261228000000_logistics_finance.sql`, suite 101, la 18 y la matriz 
   - `reverse_freight_payment` la ejecutan el principal y el admin, los dos con `aal2`. Un empleado con todas las claves, el cliente, el transportista, el operador y `anon` reciben `42501`. Es la única escritura de `freight_payment_reversals`; `freight_payments` no cambia y ninguna función edita o borra un pago.
   - La tabla solo la lee el admin (RLS) y queda en `audit_log`. Finanzas lee motivo, autor y fecha por `logistics_finance_payments`, que pide `finance.view`. El cliente y el transportista no leen el motivo ni el pago anulado en sus listas, y el aviso al Gerente lleva solo el monto.
   - Concurrencia: toma el candado del tope de pago rápido y luego el del libro, en el mismo orden que la aprobación. `payment_id` es único, así que la segunda anulación recibe `55000 already_reversed`. El índice único de la clave de rastreo pasó a ser un trigger con candado consultivo por dirección y clave, porque la regla ahora mira otra tabla.
+- **CSV para Google Sheets (Y1).** Sin cambios en la base ni en los permisos.
+  - Los CSV salen de la misma ruta que el Excel (`/logistica/finanzas/exportar?tabla=…`), con la misma comprobación (`finance.view`), los mismos datos y `Cache-Control: private, no-store`. Una tabla que no está en la lista responde 404.
+  - Los nombres de empresas y las descripciones los escriben otras personas. Un texto que empieza con `=`, `+`, `-` o `@` (también después de espacios o en su forma ancha), con tabulador o con salto de línea lleva un apóstrofo delante, para que la hoja no lo ejecute como fórmula. Las cifras las escribe el servidor y no lo llevan: un monto negativo sigue siendo número.
+  - Un archivo descargado ya no lo protege la plataforma: quitarle el permiso a un empleado no borra lo que bajó, igual que con el Excel. No hay enlaces públicos ni conexión con la cuenta de Google.
 - **Pasos para Mateo:** ninguno en el panel.
 
 ## Cargas de Logística: filtros, cancelar y rechazo de cotización (L4, L-D1, L-D3 y L-D6)
@@ -772,6 +776,7 @@ Migración `20270114000000_csf_check.sql`, Edge Function `check-csf`, suite 139 
 - **Quién decide.** La función solo informa. `finish_csf_check_service` aprueba dentro de Postgres si el interruptor está en `approve`, el requisito tiene `auto_review_eligible`, el documento sigue pendiente y vigente, el dígito del RFC pasa y `logistics_sat_state` da `clear`. Una lista del SAT sin cargar no cuenta como limpia.
 - **Registro.** `verification_reviews` con `source = 'automatic'` y sin revisor, y `audit_log`.
 - **Revertir.** `logistics_revert_automatic_approval` pide ser el principal o tener `directory.verify`, con `aal2`, y un motivo. El documento vuelve a la cola, el que había reemplazado vuelve a contar y no se comprueba de nuevo.
+- **Aviso a la empresa.** La web y la app (Y4) leen el interruptor de `platform_settings` y muestran el aviso donde se envía la Constancia, solo si no está apagado. Si no se puede leer, no sale y el documento se envía igual.
 - **Quién lo ve.** `document_source_checks` no tiene escritura directa. El admin lee sus columnas menos el token; Logística, solo por sus RPC. Las empresas no ven el resultado.
 - **Qué sale de la plataforma.** El idCIF y el RFC del QR, hacia el SAT, en la misma dirección que abre un teléfono. La bitácora de la función no escribe RFC, nombres ni direcciones.
 - **Riesgo conocido.** Quien altere el texto de un PDF conservando RFC, nombre e idCIF (por ejemplo, el domicilio) pasa: el domicilio no se compara. El filtro del texto oculto no ve una letra cuyo dibujo no corresponde a su código, ni un nombre trazado como dibujo junto al texto verdadero. El validador del SAT no pide sesión, así que la garantía es la de esa página. Una constancia verdadera prueba que el RFC existe y está activo; no prueba que quien la subió represente a esa empresa. Eso lo decide quien aprueba la empresa.
@@ -837,6 +842,32 @@ Migración `20270119000000_urgent_quote.sql`, suite 161 (`supabase/tests/databas
 - **El transportista no se entera.** La marca está en `load_client_prices`, que ningún transportista lee, que no está en Realtime y que ninguna función del transportista devuelve. No está en `loads`, que sí leen.
 - **Quién la ve.** La empresa cliente (`client_loads`), Logística (`logistics_loads`, principal o `loads.view`) y el administrador (`admin_brokered_loads`). El aviso va a las mismas personas que el de una carga nueva y no lleva montos ni quién la pidió.
 
+## Correo de un empleado y datos de los compañeros (Y2, Y2-D1 a Y2-D7)
+
+**Correo.** Sin cambios de base de datos: `lib/auth/email-change.ts`, la página `/confirmar-correo` y la plantilla `supabase/templates/email-change.html`.
+
+- **Quién cambia el correo: Supabase Auth.** La web solo llama `updateUser({ email })` con la sesión de la persona y `verifyOtp` de tipo `email_change`. Con `double_confirm_changes` hacen falta los dos correos. En el proyecto alojado es _Secure email change_: tiene que estar activado ([release.md](release.md) §3.6).
+- **La respuesta no depende de si el correo tiene cuenta.** Auth contesta `email_exists` cuando la tiene. La web responde antes de preguntarle (`after`), así que ni el texto ni la demora lo dicen, y no muestra el error. La solicitud pendiente sale de `user_metadata.email_change_request`, lo que la persona escribió, y no de `new_email`, que Auth guarda solo si el correo está libre. Lo que Auth rechace queda en los logs con su código, sin la dirección.
+- **Lo que la web no puede tapar.** Quien pide el cambio nota que a su propio correo no llegó nada cuando la dirección ya tiene cuenta. Y con la llave pública y una sesión, la API de Auth contesta `email_exists` a cualquier cuenta. Ya era así antes de Y2 y Supabase no da forma de cambiarlo. Sin sesión no se puede preguntar.
+- **La opción es de pantalla.** Auth acepta `updateUser({ email })` de cualquier cuenta que lo llame por API, con la misma doble confirmación. Tampoco es nuevo.
+- **El enlace** no abre sesión: se confirma con un cliente sin cookies y la sesión que Auth crea al terminar se cierra en el momento. La página va con `no-referrer`, `no-store` y `noindex`, porque el token viaja en la dirección. Un enlace a `/auth/confirm` con `type=email_change` llega a la misma página.
+- **Dónde más está el correo.** En ninguna tabla nuestra: Equipo, Directorio, Usuarios y el envío de avisos lo leen de `auth.users` en el momento. `companies.contact_email` es el contacto de la empresa y no se toca. El token de la sesión conserva el anterior hasta que se renueva; por eso la transferencia de la administración (N9) ahora lo pide a Auth.
+- **Segundo factor.** Una cuenta que lo tenga y no lo haya confirmado en la sesión no puede pedir el cambio (Auth exige `aal2`); la pantalla lo dice.
+- **Cognito.** Con `AUTH_BACKEND=cognito` no hay opción, ni enlace ni acción: esa cuenta entra con el correo de Cognito.
+
+**Compañeros.** Migración `20270120000000_teammate_phones.sql`, suite 163 (`supabase/tests/database/163_teammate_phones.test.sql`), la 01, la 18 y la matriz.
+
+| Quién llama | Filas de `profiles` que lee, con teléfono |
+| --- | --- |
+| cualquier cuenta | la suya |
+| el Gerente | las de su empresa |
+| el administrador, `aal2` | todas |
+
+- **Por qué por filas.** RLS no esconde una columna, y quitar el permiso de la columna `phone` también la quitaría de la fila propia, que la app instalada pide por nombre al abrir: ningún operador podría entrar.
+- **`company_teammates()`** da `user_id` y nombre de la empresa de quien llama, nunca el teléfono. La usan el chat (quién es de mi lado) y el detalle del viaje del transportista (cuántas cuentas hay).
+- **La app 0.3.0** hace cuatro consultas a `profiles`: la fila propia, guardar el teléfono propio, los coordinadores de Mi empresa (Gerente) y contar las cuentas de la empresa. La cuenta solo decide algo para un Gerente hombre-camión. Las cuatro responden igual; `e2e/tests/teammate-phones.spec.ts` manda esas mismas consultas.
+- **Lo que sigue abierto.** El Gerente puede leer por API el teléfono de la cuenta de sus operadores, el mismo dato que Flota le muestra de `operators`. No depende de la versión de la app.
+
 ## Evaluaciones y pausa de publicación (N7, N-D7 y N-D21 a N-D25)
 
 Migración `20270109000000_ratings.sql`, suite 137 (`supabase/tests/database/137_ratings.test.sql`), la 18 y la matriz.
@@ -896,7 +927,8 @@ Migración `20270111000000_load_matching.sql`, suite 135 (`supabase/tests/databa
 
 - **Empresa que dejó de estar aprobada.** Sigue abriendo los enlaces internos que creó antes, sin la opción de ofertar, como antes de N3 (`71_access_audit`). La lista y el detalle no le muestran cargas abiertas.
 - **Con qué unidad se oferta (N11, N-D34).** Migración `20270116000000_offer_unit_rule.sql`, suite 142. La comparación por unidad quedó en `load_unit_fits`, interna, y la leen `load_unit_matches` y `unit_may_take_load`. `make_offer` y `counter_offer` rechazan (`22023`) una unidad propia con un dato que contradice la carga, después de bloquear la fila de la unidad. Un dato que falta no la excluye. `carrier_offer_units(load)` da al gerente y al coordinador sus unidades que pueden ofertar; de una carga que no les llega no devuelve nada.
-- **Qué no cubre.** Una oferta puede ir sin unidad, y después de contratar el transportista puede asignar cualquiera de las suyas sin que se compare con la carga. El administrador de la plataforma sí puede nombrar en `admin_create_offer` una unidad que no cumple: es la contratación manual.
+- **Con qué unidad se viaja (Y4, Y4-D1 a Y4-D3).** Migración `20270121000000_unit_on_assign_rule.sql`, suite 164. `assign_trip` es la única función que escribe la unidad de un viaje y rechaza (`22023`), después de bloquear la fila de la unidad, la que contradice la carga, la pida quien la pida. No revisa la que el viaje ya tiene ni la de la oferta aceptada. La comparación quedó en `load_unit_comparison`, interna, que dice además qué no coincide; `load_unit_fits` y `load_unit_conflicts` leen de ella, así que ofertar y asignar usan la misma regla. `carrier_trip_refused_units(trip)` da al gerente y al coordinador que pueden asignar ese viaje sus unidades que no cumplen y por qué; a los demás no les devuelve nada, y al coordinador solo las de la unidad de negocio del viaje.
+- **Qué no cubre.** Una oferta puede ir sin unidad: se revisa al asignarla. El administrador de la plataforma sí puede nombrar en `admin_create_offer` una unidad que no cumple: es la contratación manual.
 - **Límite conocido.** El enlace público de una carga lo crea el cliente y lo abre quien lo tenga. No pasa por esta regla y no permite ofertar.
 
 ## Avisos en el navegador de Logística (M4, M-D2, N-D6)

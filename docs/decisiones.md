@@ -393,6 +393,49 @@ JP pidió que, mientras el operador va en camino, una barra de la app reúna los
 
 Por confirmar con JP: si la barra debe verse también camino a la recolección, y si el hombre-camión quiere ahí el chat con el cliente. Revertir: quitar `TransitBar` y `TransitDocumentsSheet` de `trip.tsx`; no hay cambios de base de datos.
 
+### La unidad que se asigna y el aviso de la Constancia en la app (Y4): propuestas, pendientes de confirmar con JP
+
+Dos pendientes de la ola N ([plan-ola-n.md](plan-ola-n.md) §6). Desde N11 no se oferta con una unidad que se sabe que no cumple (N-D34), pero después de contratar se podía asignar otra que no cumplía.
+
+| # | Propuesta |
+|---|---|
+| Y4-D1 | **Se asigna con la misma regla con la que se oferta.** Al asignar o cambiar el camión de un viaje, el servidor rechaza una unidad con un dato registrado que contradice lo que pidió la carga (N-D17) y dice cuál. Un dato que falta no excluye (N-D16), un tractocamión cuenta con sus remolques (N-D18) y una carga que no pide camión acepta cualquiera. Vale para el Gerente, el Coordinador y el administrador de la plataforma, sin excepción manual |
+| Y4-D2 | **La unidad con la que se contrató se queda.** La que nombra la oferta aceptada no se vuelve a revisar, igual que en N-D34. Así también se puede asignar la que nombró el administrador en una contratación manual. Si la oferta no nombró unidad, cualquiera que se asigne se revisa |
+| Y4-D3 | **Un viaje ya asignado sigue.** La unidad que ya tiene no se vuelve a revisar aunque cambien sus datos: el viaje sale y termina, y se puede cambiar solo al operador. Se revisa la que entra en su lugar |
+| Y4-D4 | **El formulario lo dice antes.** La unidad que no cumple aparece en la lista con el motivo y no se puede enviar. No se oculta, para que el transportista vea si le falta corregir un dato |
+| Y4-D5 | **El aviso de la Constancia, en la app.** El Gerente y el hombre-camión lo leen donde envían la Constancia de Situación Fiscal, con el mismo texto que en la web y solo con el interruptor prendido (M3). Sigue apagado hasta que JP apruebe el texto |
+
+Por confirmar con JP: si un transportista contratado se queda sin ninguna unidad que cumpla (por ejemplo, porque se le descompuso), si Logística puede autorizarle otra. Hoy no: corrige los datos de su unidad si están mal, registra otra o el viaje se cancela. Revertir: quitar la revisión de `assign_trip`; los viajes asignados no cambian.
+
+### Finanzas en Google Sheets y saldos por empresa (Y1): pedido por JP el 2026-12-23; los detalles, pendientes de confirmar
+
+JP pidió llevar los datos de Finanzas a Google Sheets y ver los saldos pendientes. El panel ya decía el total por cobrar y por pagar, su antigüedad y cada partida, pero no cuánto suma cada empresa.
+
+| # | Propuesta |
+|---|---|
+| Y1-D1 | **Un CSV por tabla, no una conexión.** Seis archivos: saldos por empresa, por cobrar y por pagar, viajes, gastos, utilidad por mes y flujo de efectivo. Se importan a mano en Google Sheets. Son las hojas del Excel que traen una sola tabla y salen de los mismos datos. El Excel sigue igual, con una hoja más |
+| Y1-D2 | **Saldo por cliente y por transportista.** En el panel, en el Excel y en CSV: viajes con saldo, lo vencido y el saldo, de mayor a menor. Son de hoy: no cambian con los filtros, igual que las cuentas por cobrar y por pagar que ya existían |
+| Y1-D3 | **Lo retenido va aparte.** Al transportista se le paga cuando el cliente ya pagó (D33-E1). Por eso, de lo vencido con cada transportista se dice cuánto espera a su cliente. No es una regla nueva: es el estado "Retenido" que él ve en Cobranza |
+| Y1-D4 | **Formato.** UTF-8 con marca de orden (BOM): Google Sheets no la necesita, pero Excel la usa para leer bien los acentos si alguien abre el archivo con doble clic. Montos en pesos con punto decimal, sin signo ni separador de miles; fechas `AAAA-MM-DD`; un mes es su primer día. La hoja debe tener la configuración regional de México (u otra con punto decimal) para sumar los montos |
+
+Quedan fuera hasta que JP decida: la conexión con su cuenta de Google y los enlaces públicos. Revertir: quitar el parámetro `tabla` de la descarga y los dos cuadros del panel.
+
+### Correo de un empleado y teléfonos de los compañeros (Y2): propuestas, pendientes de confirmar con JP
+
+Dos pendientes de la ola N ([plan-ola-n.md](plan-ola-n.md) §6). Un empleado de un cliente no podía cambiar el correo con el que entra, y la API le daba a cualquier cuenta el teléfono de toda su empresa aunque ninguna pantalla lo mostrara.
+
+| # | Propuesta |
+|---|---|
+| Y2-D1 | **Quién cambia su correo.** Solo un empleado activo de una empresa cliente, desde "Mi cuenta" en el menú de su cuenta. El administrador principal, el transportista, el operador y Logística no tienen la opción, porque nadie la pidió para ellos |
+| Y2-D2 | **Cambia al confirmar en los dos correos.** Supabase manda un mensaje al actual y otro al nuevo. Hasta que los dos confirman, la persona entra con el de siempre. Si pasa una hora, no cambia nada. La contraseña y los permisos siguen igual. Quien ya no abre su correo actual pide a su empresa una invitación nueva |
+| Y2-D3 | **No se dice si un correo ya tiene cuenta.** La pantalla contesta lo mismo en los dos casos: "Si ese correo se puede usar…". Entre dos solicitudes hay que esperar 60 segundos |
+| Y2-D4 | **El enlace pregunta antes de confirmar.** Abre una página con un botón y no inicia sesión en ese dispositivo. Así un filtro de correo que visita los enlaces no confirma por la persona. También sirve el código del mensaje, en "Mi cuenta" |
+| Y2-D5 | **Quién lee el teléfono de otra persona.** El Gerente, el de las cuentas de su empresa: los de sus coordinadores ya los ve en Mi empresa y en Flota. El administrador de la plataforma, todos, como hasta ahora. Un coordinador, un operador y las cuentas de un cliente leen solo el suyo |
+| Y2-D6 | **El nombre sí.** Cualquier cuenta puede leer el nombre de las personas de su empresa, sin el teléfono |
+| Y2-D7 | **Lo que no cambia.** El teléfono del operador en Flota y en el viaje lo siguen viendo su Gerente y su coordinador. La app instalada (Android 0.3.0) funciona igual |
+
+Por confirmar con JP: pregunta 37 de [preguntas-jp.md](preguntas-jp.md). Revertir: quitar el enlace "Mi cuenta" (los cambios ya hechos se quedan) y regresar la política de `profiles`, como dice la migración.
+
 ## D16 · Documentos por perfil (lista de JP)
 
 | Perfil | Datos del registro | Documentos |

@@ -102,7 +102,7 @@ Qué puede hacer cada quien en cada pestaña. **P** = el principal (JP) siempre,
 | Verificar (aprobar, rechazar, solicitar corrección) | — | — | — | P · E | — | — | — |
 | Invitar clientes y transportistas | — | — | — | P · E | — | — | — |
 | Invitar empleados | — | — | — | — | — | P+ | — |
-| Finanzas: ver panel, reportes y Excel | mosaicos de ingresos y margen: P · E | — | — | — | P · E | — | — |
+| Finanzas: ver panel, reportes, Excel y CSV | mosaicos de ingresos y margen: P · E | — | — | — | P · E | — | — |
 | Finanzas: gastos, costos fijos y presupuesto | — | — | — | — | P · E | — | — |
 | Registrar cobros y pagos | — | — | — | — | P · E | — | — |
 | Autorizar pagos rápidos | mosaico de pagos por autorizar: P · E | — | — | — | P · E | — | — |
@@ -129,7 +129,7 @@ Claves de permiso que guarda L1 (una fila por empleado y clave; cada una la comp
 | `directory.view` | Directorio | Ver empresas y fichas |
 | `directory.verify` | Directorio | Aprobar, rechazar o solicitar corrección |
 | `directory.invite` | Directorio | Invitar clientes y transportistas |
-| `finance.view` | Finanzas | Ver Finanzas y descargar el Excel (M1b) |
+| `finance.view` | Finanzas | Ver Finanzas y descargar el Excel (M1b) y los CSV (Y1) |
 | `finance.record` | Finanzas | Registrar cobros y pagos; necesita `finance.view` |
 | `finance.expenses` | Finanzas | Gastos, costos fijos y presupuesto; necesita `finance.view` |
 | `finance.authorize` | Finanzas | Aprobar o rechazar pagos rápidos; necesita `finance.view` |

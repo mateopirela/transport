@@ -117,6 +117,25 @@ export const logisticsFinanceCopy = {
       aging: 'Antigüedad',
       amount: 'Monto',
     },
+    /** What each client owes and what each carrier is owed (Y1). */
+    balances: {
+      receivable: 'Saldo por cliente',
+      payable: 'Saldo por transportista',
+      receivableEmpty: 'Ningún cliente te debe.',
+      payableEmpty: 'No le debes a ningún transportista.',
+      heldNote:
+        'Lo retenido ya venció, pero espera a que el cliente pague. Está incluido en lo vencido.',
+      columns: {
+        kind: 'Tipo',
+        client: 'Cliente',
+        carrier: 'Transportista',
+        company: 'Empresa',
+        trips: 'Viajes',
+        overdue: 'Vencido',
+        held: 'Retenido',
+        balance: 'Saldo',
+      },
+    },
     agingTitle: 'Antigüedad',
     agingColumns: { bucket: 'Antigüedad', receivable: 'Por cobrar', payable: 'Por pagar' },
     kindNames: { receivable: 'Por cobrar', payable: 'Por pagar' },
@@ -234,7 +253,7 @@ export const logisticsFinanceCopy = {
       carrier: 'Transportista',
       delivered: 'Entrega',
       revenue: 'Ingreso',
-      carrierCost: 'Transportista',
+      carrierCost: 'Costo del transportista',
       expenses: 'Gastos del viaje',
       margin: 'Margen',
       marginPercent: 'Margen %',
@@ -326,6 +345,7 @@ export const logisticsFinanceCopy = {
       summary: 'Resumen',
       accrual: 'Devengado',
       cash: 'Flujo',
+      balances: 'Saldos por empresa',
       open: 'Por cobrar y pagar',
       expenses: 'Gastos',
       fixed: 'Costos fijos',
@@ -338,6 +358,45 @@ export const logisticsFinanceCopy = {
     },
     periodLabel: 'Periodo',
     amountsNote: 'Montos en pesos mexicanos.',
+    /** The same tables, one per file, for Google Sheets (Y1). */
+    csv: {
+      title: 'Descargar para Google Sheets (CSV)',
+      help: 'Cada archivo trae una tabla. En Google Sheets, ábrelo con Archivo, Importar, Subir.',
+      files: {
+        balances: {
+          label: 'Saldos por empresa',
+          help: 'Lo que debe cada cliente y lo que se le debe a cada transportista, al día de hoy.',
+          fileName: 'saldos',
+        },
+        open: {
+          label: 'Por cobrar y por pagar',
+          help: 'Cada viaje pendiente de cobro o de pago con su vencimiento, al día de hoy.',
+          fileName: 'pendientes',
+        },
+        trips: {
+          label: 'Viajes',
+          help: 'Los viajes entregados del periodo, con ingreso, costo y margen.',
+          fileName: 'viajes',
+        },
+        expenses: {
+          label: 'Gastos',
+          help: 'Los gastos del periodo.',
+          fileName: 'gastos',
+        },
+        accrual: {
+          label: 'Utilidad por mes',
+          help: 'Ingresos, costos y UAFIR de cada mes del periodo.',
+          fileName: 'utilidad',
+        },
+        cash: {
+          label: 'Flujo de efectivo',
+          help: 'Lo cobrado y lo pagado en cada mes del periodo.',
+          fileName: 'flujo',
+        },
+      },
+      fileName: (file: string, date: string) => `finanzas-${file}-${date}.csv`,
+      unknown: 'Ese archivo no existe.',
+    },
   },
   errors: {
     notAllowed: 'No tienes permiso para hacer este cambio en Finanzas.',

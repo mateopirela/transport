@@ -2,6 +2,7 @@ import {
   clientCan,
   clientTeamCopy,
   clientTripsCopy,
+  emailChangeCopy,
   freightCopy,
   loadsCopy,
   notificationsInboxCopy,
@@ -13,6 +14,7 @@ import { Bell, Building2, House, Package, Plus, Truck, Users, Wallet } from 'luc
 
 import { AppShell, type ShellNavGroup, type ShellNavItem } from '@/components/app-shell';
 import { NotificationBadge } from '@/components/notifications/notification-badge';
+import { mayChangeEmailHere } from '@/lib/auth/email-change-access';
 import { unreadNotificationCount } from '@/lib/notifications/queries';
 import { paths } from '@/lib/routing';
 import { requireAccess } from '@/lib/session';
@@ -80,6 +82,11 @@ export default async function ShipperLayout({ children }: { children: React.Reac
       area={shellCopy.shipperArea}
       groups={groups}
       cta={can('loads.send') ? PUBLISH : undefined}
+      account={
+        mayChangeEmailHere(viewer)
+          ? { href: paths.shipperAccount, label: emailChangeCopy.nav }
+          : undefined
+      }
       viewer={viewer}
     >
       {children}

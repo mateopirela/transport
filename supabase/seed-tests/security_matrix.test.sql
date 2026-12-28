@@ -446,7 +446,11 @@ insert into tests.ownership values
   ('public.subscription_plans', 't.active'),
   -- Company data.
   ('public.companies', 't.id = $1'),
-  ('public.profiles', 't.company_id = $1 or t.id = $2'),
+  -- Y2: a teammate's row carries their phone, so only the Gerente reads it (163_teammate_phones).
+  ('public.profiles', $$
+     t.id = $2 or (t.company_id = $1
+       and exists (select 1 from public.profiles p where p.id = $2 and p.role = 'manager'))
+  $$),
   ('public.documents', 't.company_id = $1'),
   ('public.vehicles', 't.company_id = $1'),
   ('public.operators', 't.company_id = $1'),
@@ -985,6 +989,8 @@ insert into tests.rpc_calls values
   ('logistics_load_reach', $$ (select count(*) from public.logistics_load_reach('5eed0005-0000-4000-8000-000000000026')) $$),
   -- N11: the units a carrier may name in an offer are its own. Regios negotiates this load; nobody here has a unit.
   ('carrier_offer_units', $$ (select count(*) from public.carrier_offer_units(tests.val('negotiating_load'))) $$),
+  -- Y4: nor the units it may assign, on a trip of others.
+  ('carrier_trip_refused_units', $$ (select count(*) from public.carrier_trip_refused_units(tests.val('trip'))) $$),
   ('trip_document_readable', $$ public.trip_document_readable(tests.val('trip'), 'carta_porte', null) $$),
   ('trip_document_object_readable', $$ public.trip_document_object_readable(
        tests.val('trip') || '/a2400000-0000-4000-8000-000000000003.pdf', null) $$),
@@ -1191,6 +1197,8 @@ insert into tests.self_scoped values
   ('request_company_review'),
   -- W1: whether the caller's own phone is confirmed (82_identity_base).
   ('account_phone_status'),
+  -- Y2: the names of the caller's own company, never the phone (163_teammate_phones).
+  ('company_teammates'),
   -- X7: about the caller's own pending phone change (96_operator_phone_login).
   ('phone_login_taken'),
   ('auth_carrier_company_id'), ('auth_is_manager'), ('auth_business_unit_ids'), ('can_operate_unit'),

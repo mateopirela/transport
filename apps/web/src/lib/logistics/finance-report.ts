@@ -22,8 +22,8 @@ import {
 import type { FinanceReportData } from './finance-export';
 
 /**
- * Everything of a period in one go, for the Excel file. Each piece is the
- * function the screen reads, so the file and the screen print the same figures.
+ * Everything of a period in one go, for the Excel file and the CSVs. Each
+ * piece is the function the screen reads, so files and screen print the same figures.
  */
 export async function loadFinanceReport(
   supabase: Supabase,

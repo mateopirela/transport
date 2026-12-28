@@ -7,6 +7,7 @@ import type {
   CarrierTripGroup,
   TripDocumentFileIssue,
 } from '../carrier-trips';
+import { loadMatchingCopy } from './load-matching';
 
 const minutesAgo = (minutes: number) =>
   minutes < 1 ? 'hace un momento' : minutes === 1 ? 'hace 1 min' : `hace ${minutes} min`;
@@ -117,6 +118,8 @@ export const carrierTripsCopy = {
         'La licencia de este operador no está vigente. Actualiza su licencia o elige otro operador.',
       operatorLicenseMismatch:
         'La licencia de este operador no es adecuada para esta unidad o esta carga. Elige otra unidad u otro operador.',
+      /** Y4: the form shows what does not match; this is the fallback. */
+      unitConflicts: loadMatchingCopy.assign.refused([]),
       unitExpired: 'Esta unidad tiene documentos vencidos. Actualízalos o elige otra unidad.',
       /** R4 (D45): the form shows the documents by name; these are the fallbacks. */
       unitDocuments:

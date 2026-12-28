@@ -113,8 +113,8 @@ select results_eq(
 
 select results_eq(
   $$ select id from public.profiles order by id $$,
-  $$ values ('a0000000-0000-4000-8000-000000000001'::uuid), ('a0000000-0000-4000-8000-000000000002'::uuid) $$,
-  'shipper sees its own profile and its teammates only'
+  $$ values ('a0000000-0000-4000-8000-000000000001'::uuid) $$,
+  'shipper sees only its own profile (Y2: the teammates, by name, in company_teammates)'
 );
 
 -- companies: writes

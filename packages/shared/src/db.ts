@@ -6314,6 +6314,13 @@ export interface Database {
         }[];
       };
       carrier_receives_loads: { Args: { p_company_id: string }; Returns: boolean };
+      carrier_trip_refused_units: {
+        Args: { p_trip_id: string };
+        Returns: {
+          conflicts: string[];
+          vehicle_id: string;
+        }[];
+      };
       check_backhaul: { Args: { p_source: string; p_trip_id: string }; Returns: undefined };
       check_freight_invoice_service: {
         Args: {
@@ -6573,6 +6580,13 @@ export interface Database {
           comment: string;
           month: string;
           stars: number;
+        }[];
+      };
+      company_teammates: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          full_name: string;
+          user_id: string;
         }[];
       };
       confirm_delivery: {
@@ -7078,6 +7092,25 @@ export interface Database {
         }[];
       };
       load_route_truck: { Args: { p_load_id: string }; Returns: Json };
+      load_unit_comparison: {
+        Args: { p_company_id: string; p_fitting: boolean; p_load_id: string; p_receiving: boolean };
+        Returns: {
+          company_id: string;
+          conflicts: string[];
+          load_id: string;
+          missing_axles: string[];
+          missing_body: string[];
+          tractor_id: string;
+          vehicle_id: string;
+        }[];
+      };
+      load_unit_conflicts: {
+        Args: { p_company_id: string; p_load_id: string };
+        Returns: {
+          conflicts: string[];
+          vehicle_id: string;
+        }[];
+      };
       load_unit_fits: {
         Args: { p_company_id: string; p_load_id: string; p_receiving: boolean };
         Returns: {
@@ -8873,6 +8906,13 @@ export interface Database {
           subject: Database['public']['Enums']['rating_subject'];
           subject_id: string;
           subject_name: string;
+        }[];
+      };
+      trip_refused_units: {
+        Args: { p_trip_id: string };
+        Returns: {
+          conflicts: string[];
+          vehicle_id: string;
         }[];
       };
       trip_route_approximate_line: {

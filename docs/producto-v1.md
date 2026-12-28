@@ -145,6 +145,7 @@
 - Evidencia de recolección y evidencia firmada de entrega (fotos con hora y ubicación, y quién recibe). Funciona sin señal y sube después.
 - Reportar incidencias (con fotos).
 - **"Reportar al coordinador"** (D28): el botón principal de su viaje abre el chat interno con su coordinador (y el Gerente), con mensajes rápidos ("Ya llegué a cargar", "Ya llegué a descargar", "Voy con retraso", "Estoy esperando turno", "Tengo un problema en carretera", "Todo en orden"), "Enviar foto" y "Enviar mi ubicación". Avisa por push. Sigue abierto si el viaje se cancela o termina (D20-E1).
+- **Barra en tránsito** (Y3): desde que sale con la carga hasta que la entrega, una barra fija al pie de su viaje reúne "Documentos", "Chat" (con su coordinador) y "Finalizar viaje". Si todavía no puede finalizar, le dice qué falta y lo lleva ahí.
 - El operador **no ve el chat con el cliente** (D28): habla con su coordinador y el coordinador con el cliente.
 
 ### Hombre-camión (app y web)

@@ -127,6 +127,7 @@ export function NextStepBlock({
   step,
   busy,
   disabled,
+  actionInBar = false,
   note,
   lines = [],
   body,
@@ -138,6 +139,8 @@ export function NextStepBlock({
   step: NextStep;
   busy: boolean;
   disabled: boolean;
+  /** The bar in transit carries the step's button (Y3): the block only says what to do. */
+  actionInBar?: boolean;
   note?: string | undefined;
   lines?: readonly string[];
   /** In place of where the step happens (delivered: what comes next). */
@@ -161,7 +164,7 @@ export function NextStepBlock({
           {line}
         </BlockLine>
       ))}
-      {step.action ? (
+      {actionInBar ? null : step.action ? (
         <Button
           label={step.action}
           size="large"

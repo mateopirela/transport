@@ -184,3 +184,34 @@ export const operatorNextStepCopy = {
   unitLabel: 'Unidad',
   requirementsLabel: 'Requisitos',
 } as const;
+
+/**
+ * The operator's bar in transit (Y3): the papers, the chat with the
+ * coordinator and finishing the trip, which is the step "Terminar descarga".
+ */
+export const transitBarCopy = {
+  label: 'Acciones del viaje',
+  documents: 'Documentos',
+  chat: 'Chat',
+  chatLabel: (unread: number) =>
+    unread === 0
+      ? 'Chat con tu coordinador'
+      : `Chat con tu coordinador, ${unread === 1 ? '1 mensaje' : `${unread} mensajes`} sin leer`,
+  finish: 'Finalizar viaje',
+  /** What a screen reader adds while something is missing. */
+  pendingHint: 'Te dice qué falta para finalizar el viaje.',
+  pendingTitle: 'Aún no puedes finalizar el viaje',
+  /** A step comes first; `photos` are the ones of the delivery still missing. */
+  pendingStep: (step: 'arrived_at_delivery' | 'unloading_started', count: number) => {
+    const then = [
+      ...(step === 'arrived_at_delivery' ? ['inicia la descarga'] : []),
+      ...(count > 0 ? [`toma ${photos(count)} de la entrega`] : []),
+    ].join(', ');
+    return `Primero toca "${operatorStepActionLabels[step]}" en "${operatorNextStepCopy.label}". Después ${then ? `${then} y ` : ''}escribe quién recibe.`;
+  },
+  goToStep: 'Ir a mi siguiente paso',
+  goToPhotos: 'Ir a las fotos',
+  close: 'Cerrar',
+  /** In the block "Tu siguiente paso" while its button is the bar's. */
+  finishBelow: 'Escribe quién recibe y toca "Finalizar viaje", abajo en la pantalla.',
+} as const;

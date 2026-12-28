@@ -128,10 +128,17 @@ export function EvidenceSection({
 
 /**
  * "Quién recibe": the name of whoever receives the cargo at the destination.
- * The screen sends it through `ref` ("Terminar descarga" in its bottom bar):
- * `submit` returns the name once it is valid.
+ * The screen sends it through `ref` ("Finalizar viaje" in the bar in transit):
+ * `submit` returns the name once it is valid. `onDone` is the keyboard's done
+ * key: with the keyboard up, the bar is out of reach.
  */
-export function ReceiverFields({ ref }: { ref?: Ref<FormHandle<string>> }) {
+export function ReceiverFields({
+  ref,
+  onDone,
+}: {
+  ref?: Ref<FormHandle<string>>;
+  onDone: () => void;
+}) {
   const styles = STYLES[useTheme().theme];
   const [receivedBy, setReceivedBy] = useState('');
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -160,6 +167,8 @@ export function ReceiverFields({ ref }: { ref?: Ref<FormHandle<string>> }) {
           autoCapitalize="words"
           autoComplete="off"
           maxLength={200}
+          returnKeyType="done"
+          onSubmitEditing={onDone}
         />
       </Group>
       <Footnote>{copy.receiverHelp}</Footnote>

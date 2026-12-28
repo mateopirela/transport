@@ -425,6 +425,8 @@ insert into tests.ownership values
   $$),
   -- N7: the pauses of a carrier are Logística's, through logistics_carrier_holds.
   ('public.carrier_publishing_holds', 'false'),
+  -- Z1: when a badly rated carrier stops by itself, through logistics_hold_policy.
+  ('public.carrier_hold_policy', 'false'),
   -- N10: what the client changed carries both prices: Logística's, through logistics_load_changes.
   ('public.load_changes', 'false'),
   -- Brokered loads (I6): the client's price, its shipper only (and admins).
@@ -978,6 +980,8 @@ insert into tests.rpc_calls values
   ('trip_rating_options', $$ (select count(*) from public.trip_rating_options('5eed0008-0000-4000-8000-000000000003')) $$),
   ('rate_trip', $$ public.rate_trip('5eed0008-0000-4000-8000-000000000005', 'carrier', tests.val('carrier_company'), 1) $$),
   ('logistics_carrier_holds', $$ (select count(*) from public.logistics_carrier_holds(tests.val('carrier_company'))) $$),
+  ('logistics_hold_policy', $$ (select count(*) from public.logistics_hold_policy()) $$),
+  ('set_logistics_hold_policy', $$ public.set_logistics_hold_policy(3, 5) $$),
   ('logistics_held_carriers', $$ (select count(*) from public.logistics_held_carriers(array[tests.val('carrier_company')])) $$),
   ('logistics_hold_carrier', $$ public.logistics_hold_carrier(tests.val('carrier_company'), 'Prueba') $$),
   ('logistics_release_carrier', $$ public.logistics_release_carrier(tests.val('carrier_company')) $$),
@@ -1351,6 +1355,7 @@ select results_eq(
             ('revoke_logistics_employee_invitation'), ('set_logistics_employee_limits'),
             ('set_logistics_employee_permissions'),
             ('logistics_carrier_holds'), ('logistics_hold_carrier'), ('logistics_release_carrier'),
+            ('logistics_hold_policy'),
             ('client_administration'), ('create_client_recovery_invitation'), ('recover_client_administration') ) v(n) order by 1 $$,
   'RPCs: logistics reaches the brokered load of the seed and, as the principal, the team (and Finanzas) (nothing else answers it)'
 );
@@ -1415,7 +1420,8 @@ select is_empty(
        'logistics_review_company', 'logistics_document_file', 'create_logistics_company_invitation',
        'revoke_logistics_company_invitation', 'logistics_company_invitations',
        -- N7: nor the pauses of a carrier without the Directorio.
-       'logistics_carrier_holds', 'logistics_hold_carrier', 'logistics_release_carrier']) $$,
+       'logistics_carrier_holds', 'logistics_hold_carrier', 'logistics_release_carrier',
+       'logistics_hold_policy', 'set_logistics_hold_policy']) $$,
   'RPCs: an employee of Logística cannot run the principal''s RPCs or the brokered load''s (nor assign or cancel without the key, nor read a history, nor open the Directorio without directory.view)'
 );
 
@@ -1598,6 +1604,8 @@ insert into tests.employee_probes (name, kind, call, needs, principal) values
   ('trip_ratings (rows)', 'rows', 'select count(*) from public.trip_ratings', '{directory.view}', true),
   ('logistics_carrier_holds', 'rpc',
    format('select count(*) from public.logistics_carrier_holds(%L)', tests.val('carrier_company')),
+   '{directory.view,directory.verify}', true),
+  ('logistics_hold_policy', 'rpc', 'select count(*) from public.logistics_hold_policy()',
    '{directory.view,directory.verify}', true),
   ('logistics_verification_queue', 'rpc', 'select public.logistics_verification_queue()', '{directory.verify}', true),
   ('logistics_verification_company', 'rpc',

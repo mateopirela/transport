@@ -2,12 +2,14 @@ import {
   formatDateTime,
   logisticsCopy,
   logisticsMarginCopy,
+  ratingsCopy,
   visibleLogisticsTabs,
 } from '@transport/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
 import { MinMarginForm } from '@/components/logistics/margin-forms';
+import { HoldPolicyForm } from '@/components/logistics/publishing-hold-form';
 import { RevokeInvitationForm, EmployeeInviteForm } from '@/components/logistics/team-forms';
 import { Empty } from '@/components/ui/empty';
 import { PageHeader } from '@/components/ui/page-header';
@@ -16,8 +18,9 @@ import { Pill } from '@/components/ui/pill';
 import { Table, TableCell, TableRow } from '@/components/ui/table';
 import { logisticsContext } from '@/lib/logistics/context';
 import { getMinMarginCents } from '@/lib/logistics/margin';
+import { getHoldPolicy } from '@/lib/logistics/publishing-holds';
 import { listPendingInvitations, listTeam } from '@/lib/logistics/team';
-import { logisticsTeamMemberPath, paths } from '@/lib/routing';
+import { HOLD_POLICY_ANCHOR, logisticsTeamMemberPath, paths } from '@/lib/routing';
 
 const c = logisticsCopy.team;
 const margin = logisticsMarginCopy.policy;
@@ -32,10 +35,11 @@ export const metadata: Metadata = { title: c.title };
  */
 export default async function LogisticsTeamPage() {
   const { supabase } = await logisticsContext(paths.logisticsTeam, ['team']);
-  const [team, pending, minMarginCents] = await Promise.all([
+  const [team, pending, minMarginCents, holdPolicy] = await Promise.all([
     listTeam(supabase),
     listPendingInvitations(supabase),
     getMinMarginCents(supabase),
+    getHoldPolicy(supabase),
   ]);
   return (
     <>
@@ -54,6 +58,14 @@ export default async function LogisticsTeamPage() {
           <Panel title={margin.title}>
             <MinMarginForm minMarginCents={minMarginCents} />
           </Panel>
+        )}
+
+        {holdPolicy && (
+          <div id={HOLD_POLICY_ANCHOR} className="scroll-mt-24">
+            <Panel title={ratingsCopy.hold.policy.title}>
+              <HoldPolicyForm policy={holdPolicy} />
+            </Panel>
+          </div>
         )}
 
         {pending.length > 0 && (

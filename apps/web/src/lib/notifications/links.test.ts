@@ -298,6 +298,16 @@ describe('the notices of Logística (W3, D39-E1)', () => {
     }
   });
 
+  it('send a carrier stopped by its ratings to its file, where it is resumed (Z1)', () => {
+    const data = { companyId: load };
+    expect(notificationHref('carrier_held_by_rating', data, 'logistica')).toBe(
+      `/logistica/directorio/${load}`,
+    );
+    expect(notificationHref('carrier_held_by_rating', {}, 'logistica')).toBeNull();
+    expect(notificationHref('carrier_held_by_rating', data)).toBeNull();
+    expect(notificationHref('carrier_held_by_rating', data, 'transportista')).toBeNull();
+  });
+
   it('send a company in review to the queue of the Directorio (L9)', () => {
     expect(notificationHref('verification_pending', { companyId: load }, 'logistica')).toBe(
       '/logistica/directorio/verificacion',

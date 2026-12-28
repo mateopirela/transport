@@ -269,6 +269,31 @@ export interface Database {
           },
         ];
       };
+      carrier_hold_policy: {
+        Row: {
+          min_average: number;
+          min_ratings: number;
+          singleton: boolean;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          min_average?: number;
+          min_ratings?: number;
+          singleton?: boolean;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          min_average?: number;
+          min_ratings?: number;
+          singleton?: boolean;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [];
+      };
       carrier_publishing_holds: {
         Row: {
           company_id: string;
@@ -278,7 +303,10 @@ export interface Database {
           lift_reason: string | null;
           lifted_at: string | null;
           lifted_by: string | null;
-          reason: string;
+          rating_average: number | null;
+          rating_count: number | null;
+          rating_min_average: number | null;
+          reason: string | null;
         };
         ComputedFields: never;
         Insert: {
@@ -289,7 +317,10 @@ export interface Database {
           lift_reason?: string | null;
           lifted_at?: string | null;
           lifted_by?: string | null;
-          reason: string;
+          rating_average?: number | null;
+          rating_count?: number | null;
+          rating_min_average?: number | null;
+          reason?: string | null;
         };
         Update: {
           company_id?: string;
@@ -299,7 +330,10 @@ export interface Database {
           lift_reason?: string | null;
           lifted_at?: string | null;
           lifted_by?: string | null;
-          reason?: string;
+          rating_average?: number | null;
+          rating_count?: number | null;
+          rating_min_average?: number | null;
+          reason?: string | null;
         };
         Relationships: [
           {
@@ -7342,6 +7376,9 @@ export interface Database {
           lift_reason: string;
           lifted_at: string;
           lifted_by_name: string;
+          rating_average: number;
+          rating_count: number;
+          rating_min_average: number;
           reason: string;
         }[];
       };
@@ -7594,6 +7631,13 @@ export interface Database {
       logistics_hold_carrier: {
         Args: { p_company_id: string; p_reason: string };
         Returns: undefined;
+      };
+      logistics_hold_policy: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          min_average: number;
+          min_ratings: number;
+        }[];
       };
       logistics_home: {
         Args: Record<PropertyKey, never>;
@@ -8581,6 +8625,10 @@ export interface Database {
         Args: { p_perms: string[]; p_user_id: string };
         Returns: undefined;
       };
+      set_logistics_hold_policy: {
+        Args: { p_min_average: number; p_min_ratings: number };
+        Returns: undefined;
+      };
       set_logistics_min_margin: { Args: { p_min_margin_cents: number }; Returns: undefined };
       set_provider_status: {
         Args: {
@@ -9204,7 +9252,8 @@ export interface Database {
         | 'client_admin_transferred'
         | 'brokered_load_changed'
         | 'load_changed'
-        | 'freight_payment_reversed';
+        | 'freight_payment_reversed'
+        | 'carrier_held_by_rating';
       offer_side: 'shipper' | 'carrier';
       offer_status: 'pending' | 'accepted' | 'rejected' | 'countered' | 'withdrawn' | 'expired';
       pipeline_status:
@@ -9568,6 +9617,7 @@ export const Constants = {
         'brokered_load_changed',
         'load_changed',
         'freight_payment_reversed',
+        'carrier_held_by_rating',
       ],
       offer_side: ['shipper', 'carrier'],
       offer_status: ['pending', 'accepted', 'rejected', 'countered', 'withdrawn', 'expired'],

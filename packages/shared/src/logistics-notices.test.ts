@@ -107,10 +107,17 @@ describe('who of Logística hears a notice', () => {
       'utf8',
     );
     const changed = /when ''(brokered_load_changed)'' then ''([a-z_.]+)''/.exec(corrections);
+    // And the carrier stopped by its ratings (Z1).
+    const holds = readFileSync(
+      join(__dirname, '../../../supabase/migrations/20270122000100_rating_hold.sql'),
+      'utf8',
+    );
+    const held = /when ''(carrier_held_by_rating)'' then ''([a-z_.]+)''/.exec(holds);
     expect({
       ...fromSql,
       ...ofFinance,
       [changed?.[1] ?? '']: changed?.[2],
+      [held?.[1] ?? '']: held?.[2],
       [added?.[1] ?? '']: added?.[2],
     }).toEqual(LOGISTICS_NOTICE_PERMISSION);
   });

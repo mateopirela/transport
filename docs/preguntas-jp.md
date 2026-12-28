@@ -33,7 +33,7 @@ Cuando conteste, la respuesta se anota en su fila de [decisiones.md](decisiones.
 
 ## Evaluaciones y pausa
 
-16. ¿La publicación a un transportista se debe detener sola? Si es así, ¿con qué promedio y desde cuántas evaluaciones? Hoy la detiene una persona (N-D21).
+16. ¿Le parecen bien los números con los que un transportista se detiene solo? Hoy es un promedio menor a 3 estrellas desde 5 evaluaciones, y usted los cambia en Equipo (N-D21-E1, N-D21-E2). ¿Y que siempre lo reanude una persona, aunque el promedio mejore? Hoy es así (N-D21-E3).
 17. ¿Los demás clientes deben leer los comentarios? Hoy ven las estrellas y cuántas evaluaciones hay (N-D23).
 18. ¿El Gerente debe saber qué cliente escribió cada comentario o de qué viaje es? Hoy ve las estrellas, el comentario y el mes (N-D23-E2). ¿Y debe saber cuando Logística le detiene la publicación? Hoy no se le avisa (N-D22).
 

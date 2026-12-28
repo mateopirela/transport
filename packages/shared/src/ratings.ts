@@ -166,6 +166,28 @@ export const releaseCarrierSchema = z.object({
   reason: optionalText(MAX_HOLD_REASON),
 });
 
+/** When a carrier stops getting new loads by itself (Z1): below the average, with enough ratings. */
+export interface HoldPolicy {
+  minAverage: number;
+  minRatings: number;
+}
+
+const p = ratingsCopy.hold.policy.errors;
+
+/** The two numbers of the principal, as typed: "3", "3.5" or "3,5" stars. */
+export const holdPolicySchema = z.object({
+  minAverage: z
+    .string({ error: p.average })
+    .trim()
+    .regex(/^(?:[1-4](?:[.,]\d)?|5(?:[.,]0)?)$/u, { error: p.average })
+    .transform((value) => Number(value.replace(',', '.'))),
+  minRatings: z
+    .string({ error: p.ratings })
+    .trim()
+    .regex(/^(?:[1-9]\d?|100)$/u, { error: p.ratings })
+    .transform(Number),
+});
+
 interface RpcError {
   code?: string | null;
   details?: string | null;
@@ -186,4 +208,9 @@ export function carrierHoldErrorText(error: RpcError | null | undefined): string
   if (error?.details === 'carrier_not_held') return h.notHeld;
   if (error?.code === '42501') return h.notAllowed;
   return h.generic;
+}
+
+/** Spanish message for an error of set_logistics_hold_policy. */
+export function holdPolicyErrorText(error: RpcError | null | undefined): string {
+  return error?.code === '42501' ? p.notAllowed : p.generic;
 }

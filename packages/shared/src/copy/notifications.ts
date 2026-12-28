@@ -18,6 +18,7 @@ import { logisticsNoticesCopy } from './logistics-notices';
 import { logisticsTripsCopy } from './logistics-trips';
 import { logisticsVerificationCopy } from './logistics-verification';
 import { internalChatCopy } from './internal-chat';
+import { ratingsCopy } from './ratings';
 
 export interface NotificationContent {
   title: string;
@@ -34,6 +35,13 @@ function count(data: unknown, key: string): number | undefined {
   if (typeof data !== 'object' || data === null) return undefined;
   const value = (data as Record<string, unknown>)[key];
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+}
+
+/** A figure that may carry a decimal, such as an average of stars. */
+function decimal(data: unknown, key: string): number | null {
+  if (typeof data !== 'object' || data === null) return null;
+  const value = (data as Record<string, unknown>)[key];
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
 /** " MTY → GDL" style suffix, or nothing when the route is unknown. */
@@ -203,6 +211,16 @@ export function notificationContent(type: NotificationType, data: unknown): Noti
       return {
         title: logisticsVerificationCopy.notices.pendingTitle,
         body: logisticsVerificationCopy.notices.pendingBody(text(data, 'companyName') ?? null),
+      };
+    // Z1: the ratings of its clients stopped a carrier (whoever can resume it).
+    case 'carrier_held_by_rating':
+      return {
+        title: ratingsCopy.hold.notice.title,
+        body: ratingsCopy.hold.notice.body(
+          text(data, 'companyName') ?? null,
+          decimal(data, 'average'),
+          count(data, 'ratings') ?? null,
+        ),
       };
     case 'document_expiring': {
       const name = text(data, 'requirementName') ?? 'Uno de tus documentos';

@@ -79,7 +79,8 @@ export function notificationHref(
     if (type === 'verification_pending') return paths.logisticsVerification;
     // L13: a document about to expire opens the file of its company; an overdue
     // payment, Finanzas (the principal's).
-    if (type === 'document_expiring') {
+    // Z1: a carrier stopped by its ratings opens its file, where it is resumed.
+    if (type === 'document_expiring' || type === 'carrier_held_by_rating') {
       const companyId = id(data, 'companyId');
       return companyId && logisticsDirectoryCompanyPath(companyId);
     }
@@ -191,6 +192,7 @@ export function notificationHref(
       case 'margin_approval_requested':
       case 'margin_approval_decided':
       case 'verification_pending':
+      case 'carrier_held_by_rating':
       case 'brokered_load_quoted':
       case 'brokered_load_contracted':
       case 'quick_pay_requested':
@@ -261,6 +263,7 @@ export function notificationHref(
     case 'margin_approval_requested':
     case 'margin_approval_decided':
     case 'verification_pending':
+    case 'carrier_held_by_rating':
       return null;
     // N9: only who received the administration has something to open.
     case 'client_admin_transferred':

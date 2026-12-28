@@ -15,6 +15,18 @@ jobs:
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Emulator image (licenses already accepted in the runner image)
+        run: |
+          mkdir -p "$HOME/.android/avd"
+          export ANDROID_AVD_HOME="$HOME/.android/avd" PATH="$ANDROID_HOME/platform-tools:$PATH"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          SM=$ANDROID_HOME/cmdline-tools/latest/bin
+          "$SM/sdkmanager" --install emulator platform-tools 'system-images;android-35;google_apis;x86_64' < /dev/null > sdk.log 2>&1 || { tail -30 sdk.log; exit 1; }
+          echo no | "$SM/avdmanager" create avd -n bar -k 'system-images;android-35;google_apis;x86_64' -d pixel_6
+          nohup "$ANDROID_HOME/emulator/emulator" -avd bar -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back emulated > emu.log 2>&1 &
+          timeout 240 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { cat emu.log; exit 1; }
+          adb devices; tail -5 emu.log
       - uses: supabase/setup-cli@45a513f8c64c0bc8e0e3dfe572b5c95be85f6359 # v3.0.1
         with:
           version: 2.121.0
@@ -26,13 +38,6 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Emulator image (licenses already accepted in the runner image)
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-          SM=$ANDROID_HOME/cmdline-tools/latest/bin
-          "$SM/sdkmanager" --install emulator platform-tools 'system-images;android-35;google_apis;x86_64' < /dev/null > sdk.log 2>&1 || { tail -30 sdk.log; exit 1; }
-          echo no | "$SM/avdmanager" create avd -n bar -k 'system-images;android-35;google_apis;x86_64' -d pixel_6
       - uses: actions/cache/restore@v5
         id: apk
         with:
@@ -66,8 +71,6 @@ jobs:
       - name: Drive the bar
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          "$ANDROID_HOME/emulator/emulator" -avd bar -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back emulated > emu.log 2>&1 &
-          timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
           adb install -r app-release.apk
           mkdir -p shots; set -o pipefail; python3 -u .github/android-bar/drive.py 2>&1 | tee shots/drive.txt
       - name: Keep the pictures
